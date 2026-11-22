@@ -652,12 +652,62 @@ function SetUp({ api, go }) {
         </ZList></ZSection>
       ) : null}
 
+      <StaffAssignments api={api} classes={list} />
+
       <ZSection title="People" action="Import a list" onAction={() => go("SC01")}><ZList>
         <ZRow icon={ZI.users} title="Staff and students" sub="Upload a list, correct it, then hand out one-time codes" chev onClick={() => go("SC01")} />
       </ZList></ZSection>
       <p className="zl-sub">Nobody is given a password. Each person joins with their own HOWDI account and a one-time code, and a student only after their guardian confirms.</p>
     </>
   );
+}
+
+// Staff assignment is exposed only after the server confirms the selected school's structure capability.
+// The member picker contains public handles for active staff in this school; it never searches outside the tenant.
+function StaffAssignments({ api, classes }) {
+  const access = useAsk(() => api.roles(), [api.space]);
+  const canEdit = (access.data?.roles || []).some((r) => (access.data.you || []).includes(r.code) && r.capabilities?.includes("school.structure"));
+  const members = useAsk(() => api.members(), [api.space], { enabled: canEdit });
+  const subjects = useAsk(() => api.subjects(), [api.space], { enabled: canEdit });
+  const sections = classes.flatMap((c) => (c.sections || []).map((s) => ({ key: `${c.label}|${s.name}`, label: `${c.label} · ${s.name}`, class: c.label, section: s.name })));
+  const [section, setSection] = useState("");
+  const selected = sections.find((s) => s.key === section) || sections[0];
+  const [classTeacher, setClassTeacher] = useState("");
+  const [subject, setSubject] = useState("");
+  const [subjectTeacher, setSubjectTeacher] = useState("");
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState(null);
+  const staff = (members.data?.members || []).filter((m) => m.status === "active" && m.handle && !["student", "guardian"].includes(m.role));
+  const assign = async (kind) => {
+    if (busy || !selected) return;
+    setBusy(kind); setMessage(null);
+    try {
+      if (kind === "class") await api.setClassTeacher({ class: selected.class, section: selected.section, teacher: classTeacher || null });
+      else await api.assignSubject({ class: selected.class, section: selected.section, subject, teacher: subjectTeacher || null });
+      setMessage({ ok: true, text: kind === "class" ? "Class teacher assignment saved." : "Subject teacher assignment saved." });
+    } catch (e) { setMessage({ ok: false, text: reason(e) }); }
+    finally { setBusy(""); }
+  };
+  if (access.loading) return <ZCard><p>Checking school structure access…</p></ZCard>;
+  if (access.err) return <ZNote kind="err" icon={ZI.alert}>Could not confirm who may assign staff. {reason(access.err)} <button type="button" className="zk-link" onClick={access.reload}>Retry</button></ZNote>;
+  if (!canEdit) return <ZNote kind="info" icon={ZI.info}>Staff assignment is available to school members with structure access.</ZNote>;
+  if (members.loading || subjects.loading) return <ZCard><p>Loading this school's active staff and subjects…</p></ZCard>;
+  if (members.err || subjects.err) return <ZNote kind="err" icon={ZI.alert}>Could not load staff assignment options. {reason(members.err || subjects.err)} <button type="button" className="zk-link" onClick={() => { members.reload(); subjects.reload(); }}>Retry</button></ZNote>;
+  if (!sections.length) return <ZCard><b>Assign teachers</b><p className="zl-muted">Add a class section first.</p></ZCard>;
+  return <ZSection title="Staff assignments">
+    <ZCard><b>Assign a class teacher</b><p className="zl-muted">Staff are selected by their public @handle from this school's active members.</p>
+      <ZField label="Class and section"><select className="zk-input" value={selected.key} onChange={(e) => { setSection(e.target.value); setClassTeacher(""); setSubject(""); setSubjectTeacher(""); setMessage(null); }}>{sections.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select></ZField>
+      <ZField label="Class teacher"><select className="zk-input" value={classTeacher} onChange={(e) => setClassTeacher(e.target.value)}><option value="">Choose staff member</option>{staff.map((m) => <option key={`${m.handle}:${m.role}`} value={m.handle}>@{m.handle} · {m.role_label || m.role}</option>)}</select></ZField>
+      <ZBtn kind="sec" disabled={busy !== "" || !classTeacher} onClick={() => assign("class")}>{busy === "class" ? "Saving…" : "Save class teacher"}</ZBtn>
+    </ZCard>
+    <ZCard><b>Assign a subject teacher</b>
+      <ZField label="Subject"><select className="zk-input" value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">Choose subject</option>{(subjects.data?.subjects || []).map((s) => <option key={s.code} value={s.code}>{s.name} · {s.code}</option>)}</select></ZField>
+      <ZField label="Subject teacher"><select className="zk-input" value={subjectTeacher} onChange={(e) => setSubjectTeacher(e.target.value)}><option value="">Choose staff member</option>{staff.map((m) => <option key={`${m.handle}:${m.role}`} value={m.handle}>@{m.handle} · {m.role_label || m.role}</option>)}</select></ZField>
+      <ZBtn kind="sec" disabled={busy !== "" || !subject || !subjectTeacher} onClick={() => assign("subject")}>{busy === "subject" ? "Saving…" : "Save subject teacher"}</ZBtn>
+    </ZCard>
+    {message && <ZNote kind={message.ok ? "info" : "err"} icon={message.ok ? ZI.check : ZI.alert} role="status">{message.text}</ZNote>}
+    {!staff.length && <ZNote kind="info">No active staff handles are available. Add staff to this school before assigning teachers.</ZNote>}
+  </ZSection>;
 }
 
 // ---- CAD1 Desktop console --------------------------------------------------------------------------------------------------------------------

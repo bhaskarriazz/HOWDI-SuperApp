@@ -32,6 +32,7 @@ export function school(ctx, space) {
   return {
     space,
     roles: () => ctx.api("/api/v8/org/roles", { headers: { "X-HOWDI-Space": space } }),
+    members: () => ctx.api("/api/v8/org/members", { headers: { "X-HOWDI-Space": space } }),
     overview: (date) => call(`/overview${q({ date })}`),
     years: () => call("/years"),
     createYear: (body) => call("/years", { method: "POST", body }),
@@ -39,6 +40,7 @@ export function school(ctx, space) {
     classes: (year) => call(`/classes${q({ year })}`),
     createClass: (body) => call("/classes", { method: "POST", body }),
     createSection: (body) => call("/sections", { method: "POST", body }),
+    setClassTeacher: (body) => call("/sections/class-teacher", { method: "POST", body }),
     subjects: (year) => call(`/subjects${q({ year })}`),
     createSubject: (body) => call("/subjects", { method: "POST", body }),
     assignSubject: (body) => call("/subjects/teacher", { method: "POST", body }),

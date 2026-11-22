@@ -1,8 +1,7 @@
 // Zen V2 — Home module: ORGANISATION SETUP (CFG-001..010), SALES (CRM-001..016), HUMAN RESOURCES (HRM-001..014), EMPLOYEE WORKSPACE (EMP-001..012),
 // POINT OF SALE (POS-001..014) and STORE OPERATIONS (STR-001..010). NEW ZEN V2 PROPOSALS composed from the Atlas titles;
-// awaiting final visual acceptance. No backend exists for any of these areas yet (no configuration, lead, customer, quotation, order or
-// target records), so every screen is a truthful "not available yet" state inside the organisation frame. CFG001 and CRM001 are the hubs.
-// Nothing here creates, imports, saves or sends anything, and no sample records, figures or invoices are shown.
+// awaiting final visual acceptance. Configuration now has a local, unsaved planner; other unsupported areas remain explicit honest states.
+// No sample records, figures, invoices, imports or external writes are created by the screens in this module.
 import { ZI, ZCard, ZNote } from "../../ZenKit.jsx";
 import { Frame } from "./org.jsx";
 import { WORK, LIVE as LIVE_HR } from "./orgWork.jsx";
@@ -12,6 +11,7 @@ import { HOSPITALITY_WORK, LIVE as LIVE_HOT } from "./orgHospitality.jsx";
 import { BATCH15_WORK, LIVE as LIVE_B15 } from "./orgBatch15.jsx";
 import { BATCH16_WORK, LIVE as LIVE_B16 } from "./orgBatch16.jsx";
 import { OPS_WORK, LIVE as LIVE_OPS } from "./orgOps.jsx";
+import { CFGScreen } from "./orgConfig.jsx";
 const LIVE = new Set([...LIVE_HR, ...LIVE_STORE, ...LIVE_SALES, ...LIVE_HOT, ...LIVE_B15, ...LIVE_B16, ...LIVE_OPS]);
 
 const CFG = [
@@ -196,7 +196,7 @@ const make = (id, title, list, why) => function Screen({ back, go, ctx, params }
 };
 
 export const SCREENS = {};
-for (const [id, t] of CFG) SCREENS[id] = make(id, t, id === "CFG001" ? CFG.slice(1) : null, WHY_CFG);
+for (const [id] of CFG) SCREENS[id] = (props) => <CFGScreen {...props} id={id} />;
 for (const [id, t] of CRM) SCREENS[id] = make(id, t, id === "CRM001" ? CRM.slice(1) : null, WHY_CRM);
 for (const [id, t] of HRM) SCREENS[id] = make(id, t, id === "HRM001" ? HRM.slice(1) : null, WHY_HRM);
 for (const [id, t] of EMP) SCREENS[id] = make(id, t, id === "EMP001" ? EMP.slice(1) : null, WHY_EMP);

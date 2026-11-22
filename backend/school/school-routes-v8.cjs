@@ -21,6 +21,7 @@ const A = require('./school-academics.cjs');
 const AD = require('./school-admissions.cjs');
 const R = require('./school-reports.cjs');
 const { createSchoolCertificates } = require('./school-certificates.cjs');
+const { createSchoolLifecycle } = require('./school-lifecycle.cjs');
 const { createSchoolHots } = require('./school-hots.cjs');
 
 const BASE = '/api/v8/school';
@@ -30,6 +31,7 @@ function createSchoolV8(deps) {
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
   const certificates = createSchoolCertificates({ pool, db, artifacts: deps.certificateArtifacts || null });
+  const studentLifecycle = createSchoolLifecycle({ db });
   const hots = createSchoolHots({ pool, db, mediaStore: deps.hotsMediaStore || null,
     provider: deps.hotsProvider || null, learnerPolicy: deps.hotsLearnerPolicy || null });
 
@@ -73,6 +75,7 @@ function createSchoolV8(deps) {
     ['GET', '/students/:no', true, (ctx, b, url, p) => P.getStudent(db, ctx, p.no)],
     ['POST', '/students/:no/invite', true, (ctx, b, url, p) => P.inviteStudent(db, ctx, p.no, b)],
     ['POST', '/students/:no/guardians', true, (ctx, b, url, p) => P.addGuardian(db, ctx, p.no, b)],
+    ['POST', '/students/:no/lifecycle', true, (ctx, b, url, p) => studentLifecycle.transition(ctx, p.no, b)],
     ['POST', '/guardian-links/:code/revoke', true, (ctx, b, url, p) => P.revokeGuardianLink(db, ctx, p.code)],
     ['POST', '/guardian-links/:code/consent', true, (ctx, b, url, p) => P.setConsent(db, ctx, p.code, b)],
 

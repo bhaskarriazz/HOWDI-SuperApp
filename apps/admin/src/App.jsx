@@ -50,7 +50,7 @@ const SCREENS = {
   "x/move": { label: "Move oversight", need: "rides.read", C: MoveOversight, search: "Move oversight" },
   "x/works": { label: "Works oversight", need: "works.read", C: WorksOversight, search: "Works oversight" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
-  ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" ? { need: "platform.config.read" } : {}), C: MoreAdmin, search: "Search" }]))
+  ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" || r === "provider-capabilities" ? { need: "platform.config.read" } : r === "runtime-incidents" ? { need: "audit.read" } : {}), C: MoreAdmin, search: "Search" }]))
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [

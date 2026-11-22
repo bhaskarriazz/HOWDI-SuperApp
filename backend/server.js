@@ -21577,6 +21577,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     require("./admin-cases.cjs").createAdminCases({
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args), getRequestIp,
     }).register(app);
+    require("./admin-runtime-incidents.cjs").createAdminRuntimeIncidents({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    }).register(app);
 
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.

@@ -32,7 +32,7 @@ function CertificateDesk({ current }) {
   const [reasonText, setReasonText] = useState("");
   const [preview, setPreview] = useState(false);
   const label = kind === "bonafide" ? "Bonafide / study certificate" : "Transfer / leaving certificate";
-  const nav = <div className="zh-chips" role="group" aria-label="School certificate sections">{CERT_TABS.map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={`zh-chip${tab === key ? " on" : ""}`} onClick={() => { setTab(key); setPreview(false); }}>{title}</button>)}</div>;
+  const nav = <div className="zk-chips scroll" role="group" aria-label="School certificate sections">{CERT_TABS.map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={tab === key ? "on" : ""} onClick={() => { setTab(key); setPreview(false); }}>{title}</button>)}</div>;
   let body;
   if (tab === "request") body = <>
     <ZNote kind="shield" icon={ZI.info}>School-issued documents are separate from HOWDI Learn course certificates and academic report cards. Choose a type to preview the request fields.</ZNote>
@@ -59,7 +59,7 @@ function TransportDesk({ current }) {
   const [admission, setAdmission] = useState("");
   const [preview, setPreview] = useState(false);
   const sections = [["request", "Request"], ["roster", "Roster & routes"], ["safety", "Safety"]];
-  const nav = <div className="zh-chips" role="group" aria-label="School transport sections">{sections.map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={`zh-chip${tab === key ? " on" : ""}`} onClick={() => { setTab(key); setPreview(false); }}>{title}</button>)}</div>;
+  const nav = <div className="zk-chips scroll" role="group" aria-label="School transport sections">{sections.map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={tab === key ? "on" : ""} onClick={() => { setTab(key); setPreview(false); }}>{title}</button>)}</div>;
   let body;
   if (tab === "request") body = <><ZNote kind="shield" icon={ZI.info}>Transport is managed by the selected school. This screen does not request device location or contact a driver.</ZNote><ZCard><form onSubmit={(e) => { e.preventDefault(); setPreview(true); }} style={{ display: "grid", gap: 10 }}>
     <b>Preview a transport request</b><ZField label="Request type"><select className="zk-input" value={kind} onChange={(e) => { setKind(e.target.value); setPreview(false); }}><option value="pickup">Request transport information</option><option value="change">Request a route change</option><option value="withdraw">Request to stop transport</option></select></ZField>

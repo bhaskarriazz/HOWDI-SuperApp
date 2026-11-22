@@ -255,8 +255,12 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     const age = Date.now() - new Date(row.mfa_verified_at).getTime();
     return age >= 0 && age <= STEP_UP_MS;
   }
+  const staffAccessAudit = require("./admin-staff-access-audit.cjs").createStaffAccessAuditHandler({
+    pool, sendJSON, need, auditRequired, catalogActions: new Set(Object.keys(require("./admin-authz.cjs").CATALOG || {})),
+  });
   async function managed(req, res, pathname, session) {
     const m = req.method;
+    if (await staffAccessAudit(req, res, session, pathname)) return true;
     if (m === "GET" && pathname === "/api/admin/staff/me") return sendJSON(res, 200, { status: "success", identity: session.auth_method === "staff" ? { type: "staff", staff_code: session.staff_code, role: session.staff_role, display_name: session.staff_name } : { type: "shared", warning: "Shared admin credential: not an individual identity." }, session_ref: String(session.id).slice(0, 8) });
     // SR-05 N-3: regenerate my recovery codes (staff session + a fresh TOTP code); old codes are invalidated; new ones use the current key.
     if (m === "POST" && pathname === "/api/admin/staff/me/recovery-codes") {

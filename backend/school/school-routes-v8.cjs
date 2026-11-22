@@ -21,6 +21,7 @@ const A = require('./school-academics.cjs');
 const AD = require('./school-admissions.cjs');
 const R = require('./school-reports.cjs');
 const { createSchoolCertificates } = require('./school-certificates.cjs');
+const { createSchoolHots } = require('./school-hots.cjs');
 
 const BASE = '/api/v8/school';
 
@@ -29,6 +30,8 @@ function createSchoolV8(deps) {
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
   const certificates = createSchoolCertificates({ pool, db, artifacts: deps.certificateArtifacts || null });
+  const hots = createSchoolHots({ pool, db, mediaStore: deps.hotsMediaStore || null,
+    provider: deps.hotsProvider || null, learnerPolicy: deps.hotsLearnerPolicy || null });
 
   // Routes are matched in order: [method, pattern, needsSpace, handler(ctxOrUser, body, url, params)]
   const ROUTES = [
@@ -114,6 +117,22 @@ function createSchoolV8(deps) {
     ['POST', '/notices', true, (ctx, b) => A.createNotice(db, ctx, b)],
     ['GET', '/notices', true, (ctx, b, url) => A.listNotices(db, ctx, { status: url.searchParams.get('status') })],
 
+    // HOTS uses a separate media-job contract. It remains fail-closed until its owner-reviewed schema,
+    // private media store, learner eligibility/consent policy, and approved generation provider are installed.
+    ['POST', '/hots/media-jobs', true, (ctx, b) => hots.create(ctx, b)],
+    ['GET', '/hots/media-jobs', true, (ctx, b, url) => hots.list(ctx, { state: url.searchParams.get('state'), cursor: url.searchParams.get('cursor') })],
+    ['GET', '/hots/media-jobs/:code', true, (ctx, b, url, p) => hots.detail(ctx, p.code)],
+    ['GET', '/hots/media-jobs/:code/preview', true, (ctx, b, url, p) => hots.teacherPreview(ctx, p.code)],
+    ['POST', '/hots/media-jobs/:code/generate', true, (ctx, b, url, p) => hots.generate(ctx, p.code)],
+    ['POST', '/hots/media-jobs/:code/retry', true, (ctx, b, url, p) => hots.generate(ctx, p.code, { retry: true })],
+    ['POST', '/hots/media-jobs/:code/refresh', true, (ctx, b, url, p) => hots.refresh(ctx, p.code)],
+    ['POST', '/hots/media-jobs/:code/cancel', true, (ctx, b, url, p) => hots.cancel(ctx, p.code)],
+    ['POST', '/hots/media-jobs/:code/review', true, (ctx, b, url, p) => hots.review(ctx, p.code, b)],
+    ['POST', '/hots/media-jobs/:code/approval', true, (ctx, b, url, p) => hots.approve(ctx, p.code, b)],
+    ['POST', '/hots/media-jobs/:code/assignments', true, (ctx, b, url, p) => hots.assign(ctx, p.code, b)],
+    ['GET', '/hots/assignments/:code/content', true, (ctx, b, url, p) => hots.learnerContent(ctx, p.code)],
+    ['POST', '/hots/assignments/:code/progress', true, (ctx, b, url, p) => hots.progress(ctx, p.code, b)],
+
     ['POST', '/assessments', true, (ctx, b) => A.createAssessment(db, ctx, b)],
     ['GET', '/assessments', true, (ctx, b, url) => A.listAssessments(db, ctx, { state: url.searchParams.get('state'), cursor: url.searchParams.get('cursor') })],
     ['GET', '/assessments/:code/marks', true, (ctx, b, url, p) => A.assessmentMarks(db, ctx, p.code)],
@@ -160,7 +179,7 @@ function createSchoolV8(deps) {
       if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
 
       const sub = p.slice(basePrefix.length) || '/';
-      if (sub === '/certificates' || sub.startsWith('/certificates/') || sub === '/me/certificates') res.setHeader('Cache-Control', 'no-store');
+      if (sub === '/certificates' || sub.startsWith('/certificates/') || sub === '/me/certificates' || sub === '/hots' || sub.startsWith('/hots/')) res.setHeader('Cache-Control', 'no-store');
       const match = ROUTES.map((route) => ({ route, params: matchPath(route[0], route[1], req.method, sub) })).find((m) => m.params);
       if (!match) { fail(res, 404, 'NOT_FOUND', 'Not found.'); return true; }
       const [, , needsSpace, run] = match.route;

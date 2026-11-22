@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
+import { normalizeMembershipCatalog } from "./membership-catalog.mjs";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
@@ -60,6 +61,21 @@ export function G06({ ctx, go, back }) {
   const name = firstName(ctx) || "You";
   const [so, setSo] = useState({ open: false, busy: false, err: "" });
   const [planOpen, setPlanOpen] = useState(false);
+  const [planRefresh, setPlanRefresh] = useState(0);
+  const [planCatalog, setPlanCatalog] = useState({ status: "idle", plans: [] });
+  useEffect(() => {
+    if (!planOpen) return undefined;
+    let live = true;
+    setPlanCatalog({ status: "loading", plans: [] });
+    Promise.resolve().then(() => ctx.api("/api/memberships/plans")).then((payload) => {
+      if (!live) return;
+      const catalog = normalizeMembershipCatalog(payload);
+      setPlanCatalog(catalog ? { status: "ready", plans: catalog.plans } : { status: "error", plans: [] });
+    }).catch(() => {
+      if (live) setPlanCatalog({ status: "error", plans: [] });
+    });
+    return () => { live = false; };
+  }, [ctx, planOpen, planRefresh]);
   const closeSo = () => setSo({ open: false, busy: false, err: "" });
   const doSignOut = async () => {
     setSo((s) => ({ ...s, busy: true, err: "" }));
@@ -78,9 +94,9 @@ export function G06({ ctx, go, back }) {
         <ZRow icon={ZI.book} title="Personal vs organisation" sub="What your school or store can see" chev onClick={() => go("G08")} />
       </ZList>
 
-      {/* 2. Membership & Plans (HOWDI Plus / Subscriptions) */}
+      {/* 2. Membership & Plans */}
       <ZList>
-        <ZRow icon={ZI.spark} title="Membership / Plans" sub="HOWDI Plus, Pro & subscription plans" chev onClick={() => setPlanOpen(true)} />
+        <ZRow icon={ZI.spark} title="Membership / Plans" sub="Canonical membership catalog" chev onClick={() => setPlanOpen(true)} />
       </ZList>
 
       {/* 2. Activity & Content */}
@@ -119,39 +135,21 @@ export function G06({ ctx, go, back }) {
         </ZSheet>
       )}
       {planOpen && (
-        <ZSheet title="Membership / Plans" sub="Choose your HOWDI membership tier" onClose={() => setPlanOpen(false)}>
+        <ZSheet title="Membership / Plans" sub="Informational catalog; purchases are unavailable" onClose={() => setPlanOpen(false)}>
           <div style={{ display: "grid", gap: "12px", padding: "8px 0" }}>
-            <div style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <b>HOWDI Free</b>
-                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#ecfdf3", color: "#166534" }}>Current Plan</span>
-              </div>
-              <p style={{ margin: "6px 0 0", fontSize: "13px", color: "var(--z-muted, #64748b)" }}>Essential Connect, Shop, Move, Work and Learn features.</p>
-            </div>
-            <div style={{ padding: "14px", border: "2px solid var(--v8-primary, #1f5af6)", borderRadius: "14px", background: "#f8faff" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <b style={{ color: "var(--v8-primary, #1f5af6)" }}>HOWDI Plus</b>
-                  <small style={{ display: "block", color: "var(--z-muted, #64748b)" }}>₹99 / month</small>
+            {planCatalog.status === "loading" && <div role="status" aria-live="polite">Loading membership information…</div>}
+            {planCatalog.status === "error" && <ZNote kind="err" icon={ZI.alert}>Membership information is unavailable. No purchase or access change was made. <ZLink onClick={() => setPlanRefresh((n) => n + 1)}>Try again</ZLink></ZNote>}
+            {planCatalog.status === "ready" && planCatalog.plans.map((plan) => (
+              <div key={plan.code} data-testid={`G06-plan-${plan.code}`} style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                  <b>{plan.name}</b>
+                  <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#f1f5f9", color: "#475569" }}>{plan.statusLabel}</span>
                 </div>
-                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#fff7ed", color: "#9a3412" }}>Popular</span>
+                {plan.description && <p style={{ margin: "6px 0 0", fontSize: "13px", color: "var(--z-muted, #64748b)" }}>{plan.description}</p>}
+                {plan.benefits.length > 0 && <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>{plan.benefits.map((benefit, index) => <li key={`${plan.code}-${index}`}>{benefit}</li>)}</ul>}
               </div>
-              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
-                <li>Extra cashback offers on Shop & Services</li>
-                <li>Exclusive theme customization & personalized icons</li>
-                <li>Priority support & member badge</li>
-              </ul>
-            </div>
-            <div style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
-              <b>HOWDI Pro</b>
-              <small style={{ display: "block", color: "var(--z-muted, #64748b)" }}>₹199 / month</small>
-              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
-                <li>All Plus features included</li>
-                <li>Creator tools & advanced analytics</li>
-                <li>Priority promotion and verified badge</li>
-              </ul>
-            </div>
-            <ZNote icon={ZI.info}>Non-commercial preview: Subscription billing will connect in production when payments are active.</ZNote>
+            ))}
+            {planCatalog.status === "ready" && <ZNote icon={ZI.info}>This catalog is informational. Subscription billing and purchases are disabled. A subscription does not grant school or organisation membership or administrative capabilities. Identity verification is separate and is never granted by a paid tier.</ZNote>}
             <ZBtn onClick={() => setPlanOpen(false)}>Done</ZBtn>
           </div>
         </ZSheet>

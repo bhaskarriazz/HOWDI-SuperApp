@@ -4,8 +4,18 @@ const crypto = require('node:crypto');
 
 const ROUTE = '/api/contact-us';
 const CATEGORIES = Object.freeze(['account', 'orders', 'safety', 'privacy', 'other']);
-const fault = (status, code, message) => Object.assign(new Error(message), { status, code });
-const clean = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max) : '';
+class ContactFault extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const fault = (status, code, message) => new ContactFault(status, code, message);
+const clean = (value) => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() : '';
+const digest = (secret, ...fields) => crypto.createHmac('sha256', secret).update(JSON.stringify(fields)).digest('hex');
+const UNCONFIRMED = 'Submission status could not be confirmed. Retry using the same submission key.';
 
 function contactUsConfigFromEnv(env = process.env) {
   const origins = String(env.HOWDI_CONTACT_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean);
@@ -32,14 +42,15 @@ function validateContactBody(body, config) {
     throw fault(400, 'CONTACT_INVALID_FIELDS', 'Remove unsupported fields and try again.');
   }
   const value = {
-    name: clean(body.name, 80),
-    email: clean(body.email, 254).toLowerCase(),
-    category: clean(body.category, 24).toLowerCase(),
-    subject: clean(body.subject, 120),
-    message: clean(body.message, 3000),
+    name: clean(body.name),
+    email: clean(body.email).toLowerCase(),
+    category: clean(body.category).toLowerCase(),
+    subject: clean(body.subject),
+    message: clean(body.message),
   };
-  if (!value.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) || !CATEGORIES.includes(value.category) ||
-      value.subject.length < 3 || value.message.length < 10 || body.consent !== true || body.privacy_notice_version !== config.privacyNoticeVersion) {
+  if (!value.name || value.name.length > 80 || value.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) ||
+      !CATEGORIES.includes(value.category) || value.subject.length < 3 || value.subject.length > 120 ||
+      value.message.length < 10 || value.message.length > 3000 || body.consent !== true || body.privacy_notice_version !== config.privacyNoticeVersion) {
     throw fault(400, 'CONTACT_INVALID_INPUT', 'Check the contact details, category, message and current privacy acknowledgement.');
   }
   return value;
@@ -67,41 +78,53 @@ function createContactUsRoutes({ getBody, sendJSON, config, getIdentity, rateLim
       const key = String(req.headers?.['idempotency-key'] || '');
       if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key)) throw fault(400, 'CONTACT_IDEMPOTENCY_REQUIRED', 'A valid submission key is required.');
       const body = validateContactBody(await getBody(req), config);
-      const identity = await getIdentity(req);
-      const remoteAddress = String(req.socket?.remoteAddress || '');
-      if (!remoteAddress) throw fault(503, 'CONTACT_RATE_LIMIT_UNAVAILABLE', 'Contact submissions are temporarily unavailable.');
-      const principal = identity?.customerId ? `customer:${identity.customerId}` : `network:${remoteAddress}`;
-      const rateKey = crypto.createHmac('sha256', config.rateLimitSecret).update(`contact-us\0${principal}`).digest('hex');
+      const viewer = await getIdentity(req);
+      const customerId = viewer?.customerId ? String(viewer.customerId) : null;
+      if (viewer != null && !customerId) throw fault(503, 'CONTACT_IDENTITY_UNAVAILABLE', 'Contact submissions are temporarily unavailable.');
+      const identity = { kind: customerId ? 'customer' : 'guest', customerId };
+      const principal = customerId || req.socket?.remoteAddress;
+      if (!principal) throw fault(503, 'CONTACT_RATE_LIMIT_UNAVAILABLE', 'Contact submissions are temporarily unavailable.');
+      const scope = [config.queueId, identity.kind, principal];
+      const rateKey = digest(config.rateLimitSecret, 'contact-us-rate-v1', identity.kind, principal);
       const rate = await rateLimiter.consume({ key: rateKey, max: config.maxPerHour, windowSeconds: 3600 });
-      if (!rate || rate.allowed !== true) throw fault(rate ? 429 : 503, rate ? 'CONTACT_RATE_LIMITED' : 'CONTACT_RATE_LIMIT_UNAVAILABLE', rate ? 'Too many contact requests. Try again later.' : 'Contact submissions are temporarily unavailable.');
+      if (rate?.allowed === false) throw fault(429, 'CONTACT_RATE_LIMITED', 'Too many contact requests. Try again later.');
+      if (rate?.allowed !== true) throw fault(503, 'CONTACT_RATE_LIMIT_UNAVAILABLE', 'Contact submissions are temporarily unavailable.');
 
       const instant = now();
       const retainUntil = new Date(instant.getTime() + config.retentionDays * 86400000).toISOString();
-      const idempotencyHash = crypto.createHmac('sha256', config.rateLimitSecret).update(`contact-idempotency\0${key}`).digest('hex');
+      const idempotencyHash = digest(config.rateLimitSecret, 'contact-us-idempotency-v1', ...scope, key);
+      const requestFingerprint = digest(config.rateLimitSecret, 'contact-us-payload-v1', idempotencyHash, config.privacyNoticeVersion, body);
+      // The queue must atomically deduplicate on idempotencyHash, persist the original fingerprint and
+      // return that stored fingerprint on every acknowledgement. Retention is set only on first insert.
       const submission = await submitContact({
         queueId: config.queueId,
         idempotencyHash,
-        identity: identity?.customerId ? { kind: 'customer', customerId: String(identity.customerId) } : { kind: 'guest', customerId: null },
+        requestFingerprint,
+        identity,
         contact: body,
+        privacyNoticeVersion: config.privacyNoticeVersion,
         retainUntil,
       });
       if (submission?.uncertain === true || submission?.durable !== true) {
-        throw fault(503, 'CONTACT_SUBMISSION_UNCONFIRMED', 'Submission status could not be confirmed. Retry using the same submission key; no delivery is claimed.');
+        throw fault(503, 'CONTACT_SUBMISSION_UNCONFIRMED', UNCONFIRMED);
       }
-      if (!/^CT-[A-Z0-9]{8,16}$/.test(String(submission.ticketReference || '')) ||
-          !Number.isFinite(Date.parse(submission.acceptedAt)) || submission.status !== 'RECEIVED') {
-        throw fault(503, 'CONTACT_ACK_INVALID', 'Submission status could not be confirmed. Retry using the same submission key; no delivery is claimed.');
+      if (typeof submission.ticketReference !== 'string' || !/^CT-[A-Z0-9]{8,16}$/.test(submission.ticketReference) ||
+          typeof submission.acceptedAt !== 'string' || !Number.isFinite(Date.parse(submission.acceptedAt)) ||
+          typeof submission.requestFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(submission.requestFingerprint) ||
+          typeof submission.duplicate !== 'boolean' || submission.status !== 'RECEIVED') {
+        throw fault(503, 'CONTACT_ACK_INVALID', UNCONFIRMED);
       }
-      const requestFingerprint = crypto.createHash('sha256').update(JSON.stringify([body.category, body.subject, body.message])).digest('hex');
-      await audit({ event: 'CONTACT_US_DURABLY_RECEIVED', category: body.category, identityKind: identity?.customerId ? 'customer' : 'guest',
-        ticketReference: submission.ticketReference, duplicate: submission.duplicate === true, requestFingerprint });
-      sendJSON(res, 202, { status: 'success', acknowledgement: 'received', ticket_reference: submission.ticketReference, duplicate: submission.duplicate === true });
+      if (submission.requestFingerprint !== requestFingerprint) {
+        if (submission.duplicate) throw fault(409, 'CONTACT_IDEMPOTENCY_CONFLICT', 'This submission key was already used for different contact details.');
+        throw fault(503, 'CONTACT_ACK_INVALID', UNCONFIRMED);
+      }
+      await audit({ event: 'CONTACT_US_DURABLY_RECEIVED', category: body.category, identityKind: identity.kind,
+        ticketReference: submission.ticketReference, duplicate: submission.duplicate });
+      sendJSON(res, 202, { status: 'success', acknowledgement: 'received', ticket_reference: submission.ticketReference, duplicate: submission.duplicate });
     } catch (error) {
-      const status = Number.isInteger(error?.status) ? error.status : 503;
-      const code = typeof error?.code === 'string' ? error.code : 'CONTACT_SUBMISSION_UNAVAILABLE';
-      const message = status === 503 && code === 'CONTACT_SUBMISSION_UNAVAILABLE'
-        ? 'Submission status could not be confirmed. Retry using the same submission key; no delivery is claimed.'
-        : String(error?.message || 'Contact submissions are temporarily unavailable.');
+      const { status, code, message } = error instanceof ContactFault
+        ? error
+        : { status: 503, code: 'CONTACT_SUBMISSION_UNAVAILABLE', message: UNCONFIRMED };
       sendJSON(res, status, { status: 'error', code, message });
     }
     return true;

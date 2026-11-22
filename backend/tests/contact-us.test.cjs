@@ -10,6 +10,10 @@ const body = Object.freeze({ name: 'Test Person', email: 'test@example.test', ca
   message: 'Please help with this synthetic test request.', consent: true, privacy_notice_version: 'notice-v1' });
 const req = () => ({ method: 'POST', url: ROUTE, headers: { origin: 'https://beta.howdi.in', 'idempotency-key': 'contact-request-key-0001' }, socket: { remoteAddress: '192.0.2.20' } });
 const response = () => ({ setHeader() {} });
+const ack = (submission, duplicate = false) => ({
+  durable: true, status: 'RECEIVED', ticketReference: 'CT-89ABCDEF0123', acceptedAt: '2026-11-22T10:00:00.000Z',
+  requestFingerprint: submission.requestFingerprint, duplicate,
+});
 function harness(overrides = {}) {
   const calls = { rate: [], submissions: [], audits: [], responses: [] };
   const routes = createContactUsRoutes({
@@ -18,7 +22,7 @@ function harness(overrides = {}) {
     sendJSON: (res, status, data) => { calls.responses.push({ status, data }); },
     getIdentity: async () => null,
     rateLimiter: { consume: async (request) => { calls.rate.push(request); return { allowed: true }; } },
-    submitContact: async (submission) => { calls.submissions.push(submission); return { durable: true, status: 'RECEIVED', ticketReference: 'CT-89ABCDEF0123', acceptedAt: '2026-11-22T10:00:00.000Z', duplicate: false }; },
+    submitContact: async (submission) => { calls.submissions.push(submission); return ack(submission); },
     audit: async (event) => { calls.audits.push(event); },
     now: () => new Date('2026-11-22T10:00:00.000Z'),
     ...overrides,
@@ -64,6 +68,10 @@ test('strict public payload rejects forged identity, unsupported fields, consent
     { ...body, category: 'payments' },
     { ...body, privacy_notice_version: 'unapproved' },
     { ...body, consent: false },
+    { ...body, name: 'x'.repeat(81) },
+    { ...body, email: `${'x'.repeat(244)}@example.test` },
+    { ...body, subject: 'x'.repeat(121) },
+    { ...body, message: 'x'.repeat(3001) },
   ]) {
     const h = harness({ getBody: async () => invalid });
     await h.routes.handle(req(), response(), new URL('https://api.howdi.in/api/contact-us'));
@@ -81,9 +89,10 @@ test('durable acknowledgement binds server identity, hashed idempotency and rete
   assert.equal(h.calls.submissions[0].queueId, 'SUPPORT_INTAKE');
   assert.equal(h.calls.submissions[0].retainUntil, '2027-02-20T10:00:00.000Z');
   assert.match(h.calls.submissions[0].idempotencyHash, /^[a-f0-9]{64}$/);
-  assert.deepEqual(h.calls.audits[0], { event: 'CONTACT_US_DURABLY_RECEIVED', category: 'account', identityKind: 'customer', ticketReference: 'CT-89ABCDEF0123', duplicate: false,
-    requestFingerprint: h.calls.audits[0].requestFingerprint });
-  for (const secret of [body.email, body.name, body.message, req().socket.remoteAddress]) {
+  assert.match(h.calls.submissions[0].requestFingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(h.calls.submissions[0].privacyNoticeVersion, 'notice-v1');
+  assert.deepEqual(h.calls.audits[0], { event: 'CONTACT_US_DURABLY_RECEIVED', category: 'account', identityKind: 'customer', ticketReference: 'CT-89ABCDEF0123', duplicate: false });
+  for (const secret of [body.email, body.name, body.message, req().socket.remoteAddress, h.calls.submissions[0].requestFingerprint]) {
     assert.equal(JSON.stringify(h.calls.responses).includes(secret), false);
     assert.equal(JSON.stringify(h.calls.audits).includes(secret), false);
   }
@@ -101,6 +110,8 @@ test('uncertain storage, invalid acknowledgement and audit failure never claim s
   const cases = [
     { submitContact: async () => ({ uncertain: true, durable: false }) },
     { submitContact: async () => ({ durable: true, status: 'RECEIVED', ticketReference: 'not-opaque', acceptedAt: '2026-11-22T10:00:00Z' }) },
+    { submitContact: async (submission) => ({ ...ack(submission), requestFingerprint: undefined }) },
+    { submitContact: async (submission) => ({ ...ack(submission), requestFingerprint: 'f'.repeat(64) }) },
     { audit: async () => { throw new Error('audit down'); } },
   ];
   for (const override of cases) {
@@ -109,6 +120,74 @@ test('uncertain storage, invalid acknowledgement and audit failure never claim s
     assert.equal(h.calls.responses[0].status, 503);
     assert.notEqual(h.calls.responses[0].data.acknowledgement, 'received');
     assert.equal(h.calls.responses[0].data.code === 'CONTACT_SUBMISSION_UNCONFIRMED' || h.calls.responses[0].data.code === 'CONTACT_ACK_INVALID' || h.calls.responses[0].data.code === 'CONTACT_SUBMISSION_UNAVAILABLE', true);
+  }
+});
+
+test('idempotency scope separates customers, guest networks and support queues', async () => {
+  const hashes = [];
+  for (const [customerId, network, queueId] of [
+    ['account-a', '192.0.2.20', 'SUPPORT_INTAKE'],
+    ['account-b', '192.0.2.20', 'SUPPORT_INTAKE'],
+    [null, '192.0.2.20', 'SUPPORT_INTAKE'],
+    [null, '192.0.2.21', 'SUPPORT_INTAKE'],
+    ['account-a', '192.0.2.20', 'OTHER_QUEUE'],
+  ]) {
+    const h = harness({ config: { ...config, queueId }, getIdentity: async () => customerId ? { customerId } : null });
+    const request = req();
+    request.socket.remoteAddress = network;
+    for (let i = 0; i < 2; i++) await h.routes.handle(request, response());
+    const [first, retry] = h.calls.submissions;
+    assert.equal(first.idempotencyHash, retry.idempotencyHash);
+    assert.equal(first.requestFingerprint, retry.requestFingerprint);
+    hashes.push(first.idempotencyHash);
+  }
+  assert.equal(new Set(hashes).size, hashes.length);
+});
+
+test('durable duplicate acknowledges the original payload and rejects changed content under the same key', async () => {
+  const receipts = new Map();
+  let payload = body;
+  const h = harness({
+    getBody: async () => payload,
+    submitContact: async (submission) => {
+      if (receipts.has(submission.idempotencyHash)) return { ...receipts.get(submission.idempotencyHash), duplicate: true };
+      const receipt = ack(submission);
+      receipts.set(submission.idempotencyHash, receipt);
+      return receipt;
+    },
+  });
+  await h.routes.handle(req(), response());
+  await h.routes.handle(req(), response());
+  payload = { ...body, email: 'different@example.test' };
+  await h.routes.handle(req(), response());
+  assert.deepEqual(h.calls.responses.map(({ status }) => status), [202, 202, 409]);
+  assert.equal(h.calls.responses[1].data.duplicate, true);
+  assert.equal(h.calls.responses[2].data.code, 'CONTACT_IDEMPOTENCY_CONFLICT');
+  assert.equal('ticket_reference' in h.calls.responses[2].data, false);
+  assert.equal(receipts.size, 1);
+  assert.equal(h.calls.audits.length, 2);
+});
+
+test('an unexpected adapter exception cannot forward a response code, PII or a raw error', async () => {
+  const h = harness({ submitContact: async () => {
+    throw Object.assign(new Error(body.email), { status: 403, code: 'PRIVATE_DB_OBJECT' });
+  } });
+  await h.routes.handle(req(), response());
+  assert.equal(h.calls.responses[0].status, 503);
+  assert.equal(h.calls.responses[0].data.code, 'CONTACT_SUBMISSION_UNAVAILABLE');
+  assert.doesNotMatch(JSON.stringify(h.calls.responses), /example\.test|PRIVATE_DB_OBJECT/);
+  assert.equal(h.calls.audits.length, 0);
+});
+
+test('unavailable identity or rate-limit authority cannot fall back to a guest intake', async () => {
+  for (const overrides of [
+    { getIdentity: async () => ({}) },
+    { rateLimiter: { consume: async () => ({}) } },
+  ]) {
+    const h = harness(overrides);
+    await h.routes.handle(req(), response());
+    assert.equal(h.calls.responses[0].status, 503);
+    assert.equal(h.calls.submissions.length, 0);
   }
 });
 

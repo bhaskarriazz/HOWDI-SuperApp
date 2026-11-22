@@ -80,7 +80,7 @@ The current Drive `AI Task Tracker` gained the ownership correction at row **477
 
 ### CW2 ownership-transfer PR #112
 
-- PR #112 remains **open/draft**, based on the current integration branch at `7092244`, with ownership documentation head `644383b346174857b27c0b2b16458d2cd99b0f6b`.
+- PR #112 remains **open/draft** on branch `cw2/ownership-transfer-20261122`, based on the current integration branch at `7092244`. Its live head SHA is recorded in the PR and current Drive trackers.
 - It changes only the owner inventory and handoff documents. Gemini should review it against the release branch as well, since PR #111 updated the same inventory file on the release lineage.
 
 ## Runtime and test evidence limits

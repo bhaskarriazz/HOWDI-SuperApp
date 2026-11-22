@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox } = require('../hpay-financial-sandbox.cjs');
+const { LEDGERS, createHpaySandboxLedger, createRefundReviewSandbox, runHpayFinancialSandbox } = require('../hpay-financial-sandbox.cjs');
 const { runHpayReconciliationSandbox, listHpaySandboxScenarios } = require('../hpay-reconciliation-sandbox.cjs');
 
 test('ephemeral financial rehearsal keeps separate ledgers balanced and records no live settlement', () => {
@@ -61,4 +61,24 @@ test('fixed HPay endpoint exposes the scenario only when present in the preset c
   assert.equal(result.metrics.providerCalls, 0);
   assert.equal(result.financialMovement, false);
   assert.equal(result.persisted, false);
+});
+
+test('synthetic refund review is idempotent, maker/checker separated and has no financial side effects', () => {
+  const sandbox = createRefundReviewSandbox();
+  const input = { reference: 'sandbox:order:01', amountMinor: 400, currency: 'INR', idempotencyKey: 'sandbox:refund:req:01', maker: 'sandbox:staff:maker' };
+  const first = sandbox.request(input);
+  assert.equal(first.duplicate, false);
+  assert.equal(first.record.state, 'REQUESTED');
+  assert.throws(() => sandbox.request({ ...input, amountMinor: 401 }), { code: 'IDEMPOTENCY_CONFLICT' });
+  const self = sandbox.decide({ caseRef: first.record.caseRef, actor: input.maker, decision: 'approve' });
+  assert.equal(self.accepted, false);
+  assert.equal(self.code, 'SELF_APPROVAL_FORBIDDEN');
+  const decision = sandbox.decide({ caseRef: first.record.caseRef, actor: 'sandbox:staff:checker', decision: 'approve' });
+  assert.equal(decision.accepted, true);
+  assert.equal(decision.record.state, 'REVIEW_APPROVED_NO_EFFECT');
+  const replay = sandbox.request(input);
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.record.state, 'REVIEW_APPROVED_NO_EFFECT');
+  assert.equal(sandbox.decide({ caseRef: first.record.caseRef, actor: 'sandbox:staff:other', decision: 'reject' }).code, 'ALREADY_DECIDED');
+  assert.throws(() => sandbox.request({ ...input, amountMinor: 0 }), { code: 'INVALID_REVIEW_INPUT' });
 });

@@ -3,7 +3,7 @@
 // Fixed, synthetic reconciliation rehearsals. This module never reads from or writes to a ledger,
 // payment provider, customer record, or database. Results are illustrative test cases, not acceptance
 // evidence about live provider or production reconciliation behavior.
-const { runHpayFinancialSandbox, runHpayControlSuite } = require('./hpay-financial-sandbox.cjs');
+const { runHpayFinancialSandbox, runHpayRefundReviewRehearsal, runHpayControlSuite } = require('./hpay-financial-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -36,10 +36,10 @@ const SCENARIOS = Object.freeze({
     control: "HOLD - independent approval is required; no transfer occurs",
   }),
   REFUND_REPLAY: Object.freeze({
-    title: "Duplicate refund request",
-    summary: "Two identical synthetic refund requests share one idempotency key; the duplicate must not create a second review record or ledger movement.",
-    metrics: Object.freeze({ requestsReceived: 2, uniqueRequests: 1, simulatedReviewCases: 1, simulatedRefunds: 0 }),
-    control: "PASS - duplicate request is not replayed; no refund is issued",
+    title: "Refund idempotency and dual-control review rehearsal",
+    summary: "A synthetic refund request is exercised through idempotency, maker/checker review and terminal-state protection. Review approval is not refund execution.",
+    metrics: Object.freeze({ requestsReceived: 3, uniqueReviewCases: 1, refundsIssued: 0, providerCalls: 0 }),
+    control: "PASS - synthetic review is audited by the rehearsal; no refund is issued",
   }),
   SUBSCRIPTION_ORG_ISOLATION: Object.freeze({
     title: "Subscription and organisation access separation",
@@ -86,6 +86,7 @@ function runHpayReconciliationSandbox(scenarioId) {
     throw error;
   }
   if (id === 'LEDGER_CONSERVATION') return runHpayFinancialSandbox();
+  if (id === 'REFUND_REPLAY') return runHpayRefundReviewRehearsal();
   if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,

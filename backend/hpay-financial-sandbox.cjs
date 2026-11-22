@@ -148,6 +148,81 @@ function runHpayFinancialSandbox() {
   };
 }
 
+// A deterministic, process-local review rehearsal. Approval means only that the synthetic case
+// passed its review transition; it never creates a refund, ledger entry, provider call, or stored record.
+function createRefundReviewSandbox() {
+  const requests = new Map();
+  const records = new Map();
+  function request({ reference, amountMinor, currency, idempotencyKey, maker }) {
+    if (!/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(reference || "")) ||
+        !/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(idempotencyKey || "")) ||
+        !/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(maker || "")) ||
+        !Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > 100_000_000 || !CURRENCIES.has(currency)) {
+      throw Object.assign(new Error("Synthetic refund review input is invalid."), { code: "INVALID_REVIEW_INPUT" });
+    }
+    const fingerprint = JSON.stringify([reference, amountMinor, currency, maker]);
+    const prior = requests.get(idempotencyKey);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw Object.assign(new Error("Synthetic idempotency key conflict."), { code: "IDEMPOTENCY_CONFLICT" });
+      return { record: records.get(prior.record.caseRef) || prior.record, duplicate: true };
+    }
+    const record = Object.freeze({ caseRef: "SYNTHETIC-REFUND-REVIEW-01", reference, amountMinor, currency, maker, state: "REQUESTED" });
+    requests.set(idempotencyKey, { fingerprint, record });
+    records.set(record.caseRef, record);
+    return { record, duplicate: false };
+  }
+  function decide({ caseRef, actor, decision }) {
+    const current = records.get(caseRef);
+    if (!current) throw Object.assign(new Error("Synthetic review case not found."), { code: "NOT_FOUND" });
+    if (!/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(actor || "")) || !["approve", "reject"].includes(decision)) {
+      throw Object.assign(new Error("Synthetic review decision is invalid."), { code: "INVALID_DECISION" });
+    }
+    if (actor === current.maker) return { accepted: false, code: "SELF_APPROVAL_FORBIDDEN", record: current };
+    if (current.state !== "REQUESTED") return { accepted: false, code: "ALREADY_DECIDED", record: current };
+    const next = Object.freeze({ ...current, state: decision === "approve" ? "REVIEW_APPROVED_NO_EFFECT" : "REVIEW_REJECTED_NO_EFFECT", checker: actor });
+    records.set(caseRef, next);
+    return { accepted: true, record: next };
+  }
+  return { request, decide };
+}
+
+function runHpayRefundReviewRehearsal() {
+  const sandbox = createRefundReviewSandbox();
+  const input = { reference: "sandbox:order:01", amountMinor: 400, currency: "INR", idempotencyKey: "sandbox:refund:req:01", maker: "sandbox:staff:maker" };
+  const first = sandbox.request(input);
+  const duplicate = sandbox.request(input);
+  let conflictingReplayRejected = false;
+  try { sandbox.request({ ...input, amountMinor: 401 }); }
+  catch (error) { conflictingReplayRejected = error.code === "IDEMPOTENCY_CONFLICT"; }
+  const selfApproval = sandbox.decide({ caseRef: first.record.caseRef, actor: input.maker, decision: "approve" });
+  const checkerDecision = sandbox.decide({ caseRef: first.record.caseRef, actor: "sandbox:staff:checker", decision: "approve" });
+  const secondDecision = sandbox.decide({ caseRef: first.record.caseRef, actor: "sandbox:staff:other", decision: "reject" });
+  const finalReplay = sandbox.request(input);
+  const checks = [
+    { id: "refund-idempotency", status: duplicate.duplicate && duplicate.record.caseRef === first.record.caseRef ? "PASS" : "FAIL", detail: "same synthetic key resolves to one review case" },
+    { id: "refund-idempotency-conflict", status: conflictingReplayRejected ? "PASS" : "FAIL", detail: "reusing the key with changed amount is rejected" },
+    { id: "refund-maker-checker", status: !selfApproval.accepted && selfApproval.code === "SELF_APPROVAL_FORBIDDEN" ? "PASS" : "FAIL", detail: "the requester cannot approve their own synthetic case" },
+    { id: "refund-review-transition", status: checkerDecision.accepted && checkerDecision.record.state === "REVIEW_APPROVED_NO_EFFECT" ? "PASS" : "FAIL", detail: "a distinct synthetic checker records a review decision only" },
+    { id: "refund-decision-replay", status: !secondDecision.accepted && secondDecision.code === "ALREADY_DECIDED" ? "PASS" : "FAIL", detail: "terminal review state rejects another decision" },
+    { id: "refund-final-state-idempotency", status: finalReplay.duplicate && finalReplay.record.state === "REVIEW_APPROVED_NO_EFFECT" ? "PASS" : "FAIL", detail: "an idempotent request replay returns the current terminal review state" },
+    { id: "refund-no-financial-effect", status: checkerDecision.record.state === "REVIEW_APPROVED_NO_EFFECT" ? "PASS" : "FAIL", detail: "review approval creates no refund, balance update, ledger entry, or provider call" },
+  ];
+  const passed = checks.filter((item) => item.status === "PASS").length;
+  return {
+    scenarioId: "REFUND_REPLAY",
+    title: "Refund idempotency and dual-control review rehearsal",
+    summary: "Runs an ephemeral synthetic request through duplicate protection, maker/checker review, and terminal-state checks. Review approval is not refund execution.",
+    metrics: { requestsReceived: 4, uniqueReviewCases: 1, duplicateRequests: 2, conflictingReplaysRejected: conflictingReplayRejected ? 1 : 0, selfApprovalsRejected: selfApproval.code === "SELF_APPROVAL_FORBIDDEN" ? 1 : 0, reviewState: checkerDecision.record.state, refundsIssued: 0, ledgerEntries: 0, providerCalls: 0, persistedRecords: 0 },
+    checks,
+    control: passed === checks.length ? "PASS · synthetic review controls held; no refund was issued" : "FAIL · a synthetic review control failed",
+    evidenceType: "EPHEMERAL_SYNTHETIC_SANDBOX",
+    productionEvidence: false,
+    persisted: false,
+    providerCalls: 0,
+    financialMovement: false,
+  };
+}
+
 function runHpayControlSuite() {
   const checks = [];
   const check = (id, passed, detail) => checks.push({ id, status: passed ? 'PASS' : 'FAIL', detail });
@@ -181,14 +256,10 @@ function runHpayControlSuite() {
   check('payout-separation', payout.proposer !== payout.approver && payout.sameActorRejected && payout.disbursements === 0,
     'maker/checker separation is required; no transfer is attempted');
 
-  const refundByKey = new Map();
-  const refundKey = 'suite:refund:001';
-  const refundPayload = { amountMinor: 400, currency: 'INR', state: 'REVIEW_REQUIRED' };
-  refundByKey.set(refundKey, refundPayload);
-  const replayedRefund = refundByKey.get(refundKey);
-  const refundReplaySafe = replayedRefund === refundPayload && replayedRefund.state === 'REVIEW_REQUIRED';
+  const refundReview = runHpayRefundReviewRehearsal();
+  const refundReplaySafe = refundReview.checks.every((item) => item.status === 'PASS') && refundReview.metrics.refundsIssued === 0;
   check('refund-idempotency', refundReplaySafe,
-    'duplicate key resolves to the same review record; no refund is issued');
+    'synthetic refund request, maker/checker review and replay controls pass without creating a refund');
 
   const canonicalCatalog = ['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM'];
   const orgMembership = [];
@@ -231,4 +302,4 @@ function runHpayControlSuite() {
   };
 }
 
-module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox, runHpayControlSuite };
+module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox, createRefundReviewSandbox, runHpayRefundReviewRehearsal, runHpayControlSuite };

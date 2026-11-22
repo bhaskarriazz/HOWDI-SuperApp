@@ -1,18 +1,32 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
-const {Pool}=require('pg');const {createShopReviews}=require('../shop-reviews.cjs');
+const {createShopReviews}=require('../shop-reviews.cjs');
+const {fixtureTargets,verifyFixtureConnection}=require('./r48-disposable-pg.cjs');
 const url=process.env.SHOP_REVIEWS_PG_URL;
-const valid = Boolean(url && new URL(url).pathname.endsWith('_preview'));
 let pool, runtime;
-test('purchase reviews: ownership, delivery, replay races, moderation and atomic audit',{skip: valid ? false : 'Explicit disposable *_preview SHOP_REVIEWS_PG_URL required'},async t=>{
- require('./disposable-shop-learn.cjs')(url,process.env.SHOP_REVIEWS_RUNTIME_PG_URL||url);
- pool=new Pool({connectionString:url});
- runtime=new Pool({connectionString:process.env.SHOP_REVIEWS_RUNTIME_PG_URL || url});
- const c=await pool.connect();await c.query('BEGIN');const tag=crypto.randomBytes(4).toString('hex');
- const users=[];for(let n=0;n<2;n++)users.push((await c.query(`INSERT INTO users(full_name,email,phone,password_hash) VALUES($1,$2,$3,'fixture') RETURNING id`,['Reviews '+tag+n,tag+n+'@example.test','8'+Math.random().toString().slice(2,11)])).rows[0]);
- const order=(await c.query(`INSERT INTO orders(user_id,order_number,status) VALUES($1,$2,'delivered') RETURNING id`,[users[0].id,'CW2-REV-'+tag])).rows[0];
- const items=[];for(const status of ['DELIVERED','PACKED'])items.push((await c.query(`INSERT INTO order_items(order_id,product_id,product_name,quantity,unit_price,line_total,fulfillment_status) VALUES($1,'987654','Synthetic mug',1,100,100,$2) RETURNING id`,[order.id,status])).rows[0]);
- await c.query('COMMIT');c.release();const [item,pending]=items;
+test('purchase reviews: ownership, delivery, replay races, moderation and atomic audit',{skip: !url && 'Verified disposable loopback SHOP_REVIEWS_PG_URL required'},async t=>{
+ const [ownerTarget,runtimeTarget]=fixtureTargets(url,process.env.SHOP_REVIEWS_RUNTIME_PG_URL);
+ if(ownerTarget.user===runtimeTarget.user)throw new Error('Shop Reviews requires separate fixture owner and runtime roles');
+ const {Pool}=require('pg');
+ pool=new Pool(ownerTarget);
+ runtime=new Pool(runtimeTarget);
+ const c=await pool.connect();
+ const tag=crypto.randomBytes(4).toString('hex');
+ const users=[], items=[];
+ try {
+  await verifyFixtureConnection(c,ownerTarget);
+  await verifyFixtureConnection(runtime,runtimeTarget,{restricted:true});
+  await c.query('BEGIN');
+  for(let n=0;n<2;n++)users.push((await c.query(`INSERT INTO users(full_name,email,phone,password_hash) VALUES($1,$2,$3,'fixture') RETURNING id`,['Reviews '+tag+n,tag+n+'@example.test','8'+Math.random().toString().slice(2,11)])).rows[0]);
+  const order=(await c.query(`INSERT INTO orders(user_id,order_number,status) VALUES($1,$2,'delivered') RETURNING id`,[users[0].id,'CW2-REV-'+tag])).rows[0];
+  for(const status of ['DELIVERED','PACKED'])items.push((await c.query(`INSERT INTO order_items(order_id,product_id,product_name,quantity,unit_price,line_total,fulfillment_status) VALUES($1,'987654','Synthetic mug',1,100,100,$2) RETURNING id`,[order.id,status])).rows[0]);
+  await c.query('COMMIT');
+ } catch (error) {
+  c.release(error);
+  throw error;
+ }
+ c.release();
+ const [item,pending]=items;
  const api=createShopReviews({pool:runtime});const payload={order_item_id:item.id,rating:5,text:'A sturdy synthetic mug.',tags:['Warm'],thank_maker:true,idempotency_key:'reviews-'+tag+'-original'};let result;
  await t.test('guest refuses',()=>assert.rejects(api.submit(null,payload),e=>e.status===401));
  await t.test('cross-account refuses',()=>assert.rejects(api.submit(users[1],payload),e=>e.status===404));

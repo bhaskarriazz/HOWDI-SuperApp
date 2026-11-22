@@ -4,10 +4,9 @@
 // Runs in a rolled-back transaction (TEACHER_PG_URL). Calls the real gate functions; no HTTP server needed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Client } = require('pg');
+const { withDisposableTransaction, insertFixtureUsers } = require('./r48-disposable-pg.cjs');
 const G = require('../teacher-gate.cjs');
 const URL = process.env.TEACHER_PG_URL;
 
@@ -17,15 +16,7 @@ async function harness(c, uid) {
   const probe = (pathname, method = 'GET') => G.teachingRefusal({ pool, pathname, getUser, req: { method } });
   return { pool, probe };
 }
-const ids = async (c, n) => {
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const tag = crypto.randomBytes(8).toString('hex');
-    const row = (await c.query(`INSERT INTO users(full_name,email,phone,password_hash) VALUES($1,$2,$3,'teacher-gate-test') RETURNING id`, [`Teacher Gate ${tag}`, `teacher-gate-${tag}@example.test`, `8${String(Date.now()).slice(-8)}${String(i).padStart(2,'0')}`])).rows[0];
-    out.push(row.id);
-  }
-  return out;
-};
+const ids = (client, count) => insertFixtureUsers(client, count, 'teacher-gate');
 
 test('TA1 pure rules: the prefix covers teaching routes and excludes the applicant and public surfaces', () => {
   assert.ok(G.TEACHING_PREFIX.test('/api/teacher/schedule'));
@@ -38,9 +29,8 @@ test('TA1 pure rules: the prefix covers teaching routes and excludes the applica
   assert.ok(!G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings'));
   assert.ok(!G.HISTORICAL_STATEMENT_READ.test('/api/teacher/earnings/statement/extra'));
 });
-test('TA2-TA6 teaching access requires both APPROVED profile and ACTIVE TEACHER role', {skip: URL ? false : 'set TEACHER_PG_URL to a disposable PostgreSQL database to run (port 54330 unavailable)'}, async () => {
-  const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
-  try {
+test('TA2-TA6 teaching access requires both APPROVED profile and ACTIVE TEACHER role', {skip: !URL && 'set TEACHER_PG_URL to a verified disposable loopback database'}, async () => {
+  await withDisposableTransaction(require('pg').Client, URL, async (c) => {
     const [noProfile, approved, suspended, rejected, submitted, roleless] = await ids(c, 6);
     const role = (await c.query(`SELECT id FROM roles WHERE code='TEACHER' LIMIT 1`)).rows[0];
     if (role) for (const u of [noProfile, approved, suspended, rejected, submitted]) await c.query(`INSERT INTO user_roles(user_id,role_id,role_status) VALUES($1,$2,'ACTIVE') ON CONFLICT DO NOTHING`, [u, role.id]);
@@ -70,20 +60,19 @@ test('TA2-TA6 teaching access requires both APPROVED profile and ACTIVE TEACHER 
     // TA6 applicant and personal routes stay open to every authenticated user (resubmission, profile, personal Connect)
     assert.equal(await (await harness(c, rejected)).probe('/api/teacher/profile/submit', 'POST'), null);
     assert.equal(await (await harness(c, rejected)).probe('/api/teacher/connect', 'GET'), null);
-  } finally { await c.query('ROLLBACK'); await c.end(); }
+  });
 });
 test('TA7 public teacher discovery requires APPROVED: the search predicate and its result filter exclude suspended and rejected profiles', async () => {
   const src = fs.readFileSync(path.join(__dirname, '../global-search-k5b.cjs'), 'utf8');
   assert.match(src, /tp\.application_status='APPROVED'/);
   assert.match(src, /teacherOk=\(r\)=>[^;]*application_status[^;]*APPROVED/);
   if (URL) {
-    const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
-    try {
+    await withDisposableTransaction(require('pg').Client, URL, async (c) => {
       const [a, b, d] = await ids(c, 3);
       await c.query(`INSERT INTO learning_teacher_profiles(user_id,teacher_code,application_status) VALUES($1,'TA7-S','SUSPENDED'),($2,'TA7-R','REJECTED'),($3,'TA7-A','APPROVED')`, [a, b, d]);
-      const { rows } = await c.query(`SELECT teacher_code FROM learning_teacher_profiles WHERE teacher_code LIKE 'TA7-%' AND application_status='APPROVED'`);
+      const { rows } = await c.query(`SELECT teacher_code FROM learning_teacher_profiles WHERE user_id = ANY($1) AND application_status='APPROVED'`, [[a, b, d]]);
       assert.deepEqual(rows.map((r) => r.teacher_code), ['TA7-A']);
-    } finally { await c.query('ROLLBACK'); await c.end(); }
+    });
   }
 });
 

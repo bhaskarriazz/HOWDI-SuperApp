@@ -2,77 +2,12 @@
 
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { Pool } = require("pg");
-const { execSync } = require("node:child_process");
 const { createCustomerAuthRoutes } = require("../customer-auth-routes.cjs");
 const { base64url } = require("../customer-auth-providers.cjs");
+const { fixtureTargets, verifyFixtureConnection } = require("./r48-disposable-pg.cjs");
 
-// Read secrets from Windows Credential Manager if available
-function readSecret(target) {
-  try {
-    const ps = `
-      $type = @"
-      using System;
-      using System.Runtime.InteropServices;
-      public class CredReader {
-          [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
-          public static extern bool CredRead(string target, int type, int reservedFlag, out IntPtr credentialPtr);
-          [DllImport("advapi32.dll", SetLastError = true)]
-          public static extern void CredFree(IntPtr credential);
-          [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-          public struct CREDENTIAL {
-              public int Flags;
-              public int Type;
-              public string TargetName;
-              public string Comment;
-              public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-              public int CredentialBlobSize;
-              public IntPtr CredentialBlob;
-              public int Persist;
-              public int AttributeCount;
-              public IntPtr Attributes;
-              public string TargetAlias;
-              public string UserName;
-          }
-          public static string Read(string target) {
-              IntPtr ptr;
-              if (!CredRead(target, 1, 0, out ptr)) return null;
-              try {
-                  CREDENTIAL c = (CREDENTIAL)Marshal.PtrToStructure(ptr, typeof(CREDENTIAL));
-                  if (c.CredentialBlobSize == 0 || c.CredentialBlob == IntPtr.Zero) return "";
-                  byte[] blob = new byte[c.CredentialBlobSize];
-                  Marshal.Copy(c.CredentialBlob, blob, 0, c.CredentialBlobSize);
-                  if (blob.Length >= 2 && blob[1] == 0 && blob[0] != 0) {
-                      return System.Text.Encoding.Unicode.GetString(blob);
-                  }
-                  return System.Text.Encoding.UTF8.GetString(blob);
-              } finally {
-                  CredFree(ptr);
-              }
-          }
-      }
-"@
-      Add-Type -TypeDefinition $type -Language CSharp
-      [CredReader]::Read('${target}')
-    `;
-    return execSync("powershell -NoProfile -NonInteractive -Command -", { input: ps, encoding: "utf8" }).trim();
-  } catch {
-    return "";
-  }
-}
-
-async function runIntegrationTests() {
+async function runIntegrationTests(pool) {
   console.log("=== HOWDI CUSTOMER BETA AUTH INTEGRATION SUITE ===");
-
-  const dbUrl =
-    readSecret("HOWDI-Q004-Recovery-Owner-DATABASE_URL") ||
-    readSecret("HOWDI-Q004-Backend-DATABASE_URL") ||
-    process.env.DATABASE_URL;
-
-  let pool = null;
-  if (dbUrl) {
-    pool = new Pool({ connectionString: dbUrl });
-  }
 
   const responses = [];
   const sendJSON = (res, statusCode, body) => {
@@ -138,13 +73,13 @@ async function runIntegrationTests() {
   const code1 = lastResp.body.dev_code;
   assert.equal(typeof code1, "string");
   assert.equal(code1.length, 4);
-  console.log("   ✓ Code issued successfully:", code1);
+  console.log("   ✓ Four-digit verification code issued");
 
   // -------------------------------------------------------------
   // Test 2: Invalid code attempt and attempt count decrement
   // -------------------------------------------------------------
   console.log("-> Test 2: Invalid verification code submission...");
-  currentBody = { email: testEmail1, code: "9999" };
+  currentBody = { email: testEmail1, code: code1 === "9999" ? "9998" : "9999" };
   handled = await handler(
     { method: "POST", url: "/api/auth/email/verify" },
     {},
@@ -334,7 +269,6 @@ async function runIntegrationTests() {
   if (pool) {
     console.log("-> Cleaning up synthetic test records...");
     await pool.query("DELETE FROM users WHERE email IN ($1, $2, $3)", [testEmail1, returningEmail, googleEmail]).catch(() => {});
-    await pool.end();
   }
 
   console.log("\n=================================================");
@@ -342,7 +276,24 @@ async function runIntegrationTests() {
   console.log("=================================================");
 }
 
-runIntegrationTests().catch((e) => {
+async function main() {
+  const fixtureUrl = process.env.HOWDI_CUSTOMER_AUTH_TEST_PG_URL;
+  if (!fixtureUrl) {
+    console.log("SKIP: six database auth checks require an explicitly approved disposable HOWDI_CUSTOMER_AUTH_TEST_PG_URL");
+    return;
+  }
+  const [target] = fixtureTargets(fixtureUrl);
+  const { Pool } = require("pg");
+  const pool = new Pool(target);
+  try {
+    await verifyFixtureConnection(pool, target);
+    await runIntegrationTests(pool);
+  } finally {
+    await pool.end();
+  }
+}
+
+main().catch((e) => {
   console.error("❌ Integration test failure:", e);
   process.exit(1);
 });

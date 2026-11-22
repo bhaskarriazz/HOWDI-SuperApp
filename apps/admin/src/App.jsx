@@ -18,10 +18,19 @@ import UsersAccounts from "./screens/UsersAccounts.jsx";
 import MoreAdmin, { MORE } from "./screens/MoreAdmin.jsx";
 import ConnectSafety from "./screens/ConnectSafety.jsx";
 import AuditSecurity from "./screens/AuditSecurity.jsx";
+import LearningIncidents from "./screens/LearningIncidents.jsx";
+import LearningOverview from "./screens/LearningOverview.jsx";
+import LearningContentReview from "./screens/LearningContentReview.jsx";
+import SupportQueue from "./screens/SupportQueue.jsx";
+import MoveOversight from "./screens/MoveOversight.jsx";
+import WorksOversight from "./screens/WorksOversight.jsx";
+import Cases from "./screens/Cases.jsx";
+import HpayFinanceReadOnly from "./screens/HpayFinanceReadOnly.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
   "x/users": { label: "Users & Identity", need: "users.read.masked", C: UsersAccounts, search: "Search users" },
+  "x/hpay": { label: "HPay/Finance", need: "finance.read", C: HpayFinanceReadOnly, search: "Search finance record" },
   "x/shop": {label:"Shop",need:"shop.moderate",C:ShopReviews,search:"Search reviews"},
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
   boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search campaign, owner or case ID" },
@@ -33,17 +42,25 @@ const SCREENS = {
   reviewers: { label: "Reviewer identities", need: "staff.grant", C: ReviewerIdentities, search: "Search staff code" },
   safety: { label: "SmartView safety", need: "safety.read", C: SmartViewSafety, search: "Search domain or report ID" },
   "x/connect": { label: "Connect Safety", need: "moderation.read", C: ConnectSafety, search: "Search report code" },
+  "x/learning-incidents": { label: "Learning incidents", need: "support.case.read", C: LearningIncidents, search: "Search incident" },
+  "x/learn": { label: "Learn & Earn", need: "learn.read", C: LearningOverview, search: "Learn overview" },
+  "x/learn-review": { label: "Learning content review", need: "learn.read", C: LearningContentReview, search: "Search content review" },
+  "x/support": { label: "Support queue", need: "support.case.read", C: SupportQueue, search: "Search support queue" },
+  "x/support-cases": { label: "Support cases", need: "support.case.read", C: Cases, search: "Search case reference" },
+  "x/move": { label: "Move oversight", need: "rides.read", C: MoveOversight, search: "Move oversight" },
+  "x/works": { label: "Works oversight", need: "works.read", C: WorksOversight, search: "Works oversight" },
   "x/audit": { label: "Audit & Security", need: ["audit.read", "learn.read"], C: AuditSecurity, search: "Search audit events" },
-  ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, C: MoreAdmin, search: "Search" }]))
+  ...Object.fromEntries(MORE.map(([r, label]) => [r, { label, ...(r === "feature-controls" ? { need: "platform.config.read" } : {}), C: MoreAdmin, search: "Search" }]))
 };
 const nav = (route, label, extra = {}) => ({ route, label, ...extra });
 const NAV_MAIN = [
   nav("", "Overview"),
   nav("x/users", "Users & Identity"), nav("x/connect", "Connect Safety"), nav("x/shop", "Shop"), nav("x/works", "Works"),
-  nav("x/learn", "Learn & Earn"), nav("x/move", "Move"), nav("x/hpay", "HPay/Finance", { hold: true }),
+  nav("x/learn", "Learn & Earn"), nav("x/learn-review", "Learning content review"), nav("x/learning-incidents", "Learning incidents"), nav("x/move", "Move"), nav("x/hpay", "HPay/Finance"),
   nav("x/support", "Support"), nav("x/content", "Content Control"), nav("x/audit", "Audit & Security"), nav("x/settings", "Settings")
 ];
 const NAV_NEW = [
+  nav("x/support-cases", "Support cases"),
   nav("boost", "Boost approvals"), nav("campaigns", "Campaigns"), nav("subscriptions", "Subscriptions"),
   nav("disputes", "Disputes"), nav("roles", "Role verification"), nav("orgs", "Organisation review"), nav("reviewers", "Reviewer identities"), nav("safety", "SmartView safety"),
   ...MORE.map(([r, label]) => nav(r, label))
@@ -98,7 +115,7 @@ export default function App() {
   const need = (SCREENS[base] || {}).need;
   const loaded = grants !== null;
   const allowed = !need || (loaded && (Array.isArray(need) ? need.some((a) => holds(grants, a)) : holds(grants, need)));
-  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit");
+  const scopedSearch = allowed && (base === "x/connect" || base === "x/audit" || base === "x/learning-incidents" || base === "x/support");
   function onSearchKey(event) {
     if (event.key !== "Enter" || base !== "x/connect") return;
     const report = search.trim().toUpperCase();

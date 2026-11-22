@@ -33,10 +33,10 @@ module.exports=async function verifyPrivateContracts(db){
   r=await call(null,'GET','/api/communications/user/me');check('private_routes_require_session',r.status===401);
   r=await call(a,'GET','/api/memberships/user/me');check('membership_read_creates_no_entitlement',r.status===200&&r.body.membership===null&&r.body.organisation_access===false);
   check('billing_history_other_account_not_returned',r.body.history.length===0);
-  r=await call(b,'GET','/api/subscription/user/me');check('own_historical_billing_read_without_account_identifier',r.status===200&&r.body.history.length===1&&r.body.history[0].action==='IMPORTED_TEST'&&!('user_id'in r.body.history[0]));
+  r=await call(b,'GET','/api/subscription/user/me');check('own_historical_billing_read_without_internal_identifiers',r.status===200&&r.body.history.length===1&&r.body.history[0].action==='IMPORTED_TEST'&&!('user_id'in r.body.history[0])&&!('id'in r.body.history[0])&&(!r.body.subscription||!('id'in r.body.subscription)));
   r=await call(a,'GET','/api/memberships/plans');check('canonical_catalog_only',r.status===200&&r.body.plans.length===3&&r.body.plans.every(p=>CANONICAL_PLANS.includes(p.plan_code)));
   r=await call(a,'PUT','/api/subscription/user/me',{plan_code:'HOWDI_PREMIUM',role:'owner'});check('canonical_purchase_and_forged_org_privileges_disabled',r.status===503&&r.body.code==='MONEY_DISABLED');
-  r=await call(a,'PUT','/api/subscription/user/me',{plan_code:'pro'});check('legacy_identifier_not_mapped',r.status===400&&r.body.code==='INVALID_SUBSCRIPTION_PLAN');
+  r=await call(a,'PUT','/api/subscription/user/me',{plan_code:'pro'});check('legacy_identifier_is_not_mapped_and_mutation_stays_disabled',r.status===503&&r.body.code==='MONEY_DISABLED');
   check('subscription_mutation_privilege_absent',!(await db.query(`SELECT has_table_privilege(current_user,'user_subscriptions','UPDATE') AS ok`)).rows[0].ok);
   check('historical_alternate_catalog_not_runtime_visible',!(await db.query(`SELECT has_table_privilege(current_user,'subscription_plans','SELECT') AS ok`)).rows[0].ok);
   check('billing_insert_privilege_absent',!(await db.query(`SELECT has_table_privilege(current_user,'subscription_billing_history','INSERT') AS ok`)).rows[0].ok);

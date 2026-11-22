@@ -38,7 +38,7 @@ export default function Disputes({ route, params, me }) {
       return (
         <>
           {head("DISPUTES · NEWEST FIRST", "Disputes queue", <span className="hint">{rows.length} open case{rows.length === 1 ? "" : "s"}</span>)}
-          <p className="hint" style={{ margin: "-6px 0 14px" }}>Phone numbers and addresses stay hidden in every case. Held amounts, SLA and assignment aren't tracked yet.</p>
+          <p className="hint" style={{ margin: "-6px 0 14px" }}>Common contact patterns are redacted and attachment names are hidden. Free-text may still contain sensitive details. Held amounts, SLA and assignment aren't tracked yet.</p>
           {rows.length === 0 ? <EmptyState what="open disputes" hint="No disputes in the queue." /> : (
             <div className="card" style={{ overflowX: "auto" }}>
               <table className="tbl" aria-label="Disputes queue">
@@ -65,7 +65,7 @@ export default function Disputes({ route, params, me }) {
           <div className="checkline plainw"><span>Order</span><span>#{cur.order_id}</span></div>
           <div className="checkline plainw"><span>Opened</span><span>{new Date(cur.created_at).toLocaleString()} · {ago(cur.created_at)}</span></div>
           <div className="checkline plainw"><span>Last updated</span><span>{new Date(cur.updated_at).toLocaleString()}</span></div>
-          <div className="checkline plainw"><span>Parties</span><span className="dim">Hidden — contact details are never shown here</span></div>
+          <div className="checkline plainw"><span>Parties</span><span className="dim">Hidden — direct identifiers are not part of this view</span></div>
           <div className="sectionlbl" style={{ marginTop: 18 }}>CUSTOMER'S ACCOUNT</div>
           <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{cur.description || "No description was provided."}</p>
           <div className="row" style={{ marginTop: 20 }}><a className="btn primary" href={href("disputes/evidence", { id: cur.id })} style={{ display: "inline-grid", placeItems: "center" }}>Review evidence</a></div>
@@ -114,11 +114,10 @@ export default function Disputes({ route, params, me }) {
       <>{head(code + " · AUDIT", "Audit trail")}
         <div className="card"><div className="pad">
           <ol className="tl" aria-label="Case timeline">
-            <li><b>Dispute opened</b><span>{new Date(cur.created_at).toLocaleString()}</span></li>
-            {String(cur.updated_at) !== String(cur.created_at) && <li><b>Case updated · {String(cur.status).toLowerCase()}</b><span>{new Date(cur.updated_at).toLocaleString()}</span></li>}
-            <li className="live"><b>You viewed this case</b><span>{me ? me.display_name + " · " + me.staff_code : ""}</span></li>
+            <li><b>Dispute record created</b><span>{new Date(cur.created_at).toLocaleString()}</span></li>
+            <li><b>Current recorded status</b><span>{String(cur.status)} | Last updated {new Date(cur.updated_at).toLocaleString()}</span></li>
           </ol>
-          <p className="hint">No admin decisions have been recorded for this case. Your name, role, reason and time are written for every future decision.</p>
+          <p className="hint">This source stores the current status and timestamps only. It does not expose an immutable event history or record staff page views, so no such audit events are shown here.</p>
         </div></div></>
     );
     return <EmptyState what="screen" />;

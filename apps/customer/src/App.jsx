@@ -3313,18 +3313,6 @@ function App() {
 
 
   // ==============================
-  // SUBSCRIPTION + MEMBERSHIP (LIVE POSTGRESQL)
-  // ==============================
-  const [subscriptionPlan, setSubscriptionPlan] = useState("free");
-  const [subscriptionAutoRenew, setSubscriptionAutoRenew] = useState(true);
-  const [subscriptionNotice, setSubscriptionNotice] = useState("");
-  const [subscriptionBilling, setSubscriptionBilling] = useState("monthly");
-  const [subscriptionCancelOpen, setSubscriptionCancelOpen] = useState(false);
-  const [subscriptionPayment, setSubscriptionPayment] = useState("");
-  const [subscriptionHistory, setSubscriptionHistory] = useState([]);
-  const [subscriptionLoading, setSubscriptionLoading] = useState(false);
-
-  // ==============================
   // HELP & SUPPORT
   // ==============================
   const [supportSearch, setSupportSearch] = useState("");
@@ -7775,129 +7763,6 @@ function App() {
     await openCoursePlayer(course);
   };
 
-  const loadSubscriptionData = async () => {
-    if (!currentUser) return;
-    setSubscriptionLoading(true);
-    try {
-      const response = await fetch(`${SHOP_API_BASE}/api/subscription/user/me`, { cache: "no-store", headers: customerSessionHeaders() });
-      if (response.status === 404) {
-        // Optional preview service unconfigured on this host
-        setSubscriptionPlan("free");
-        setSubscriptionNotice("");
-        return;
-      }
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to load subscription.");
-      const subscription = data.subscription || {};
-      setSubscriptionPlan(subscription.plan_code || "free");
-      setSubscriptionBilling(subscription.billing_cycle || "monthly");
-      setSubscriptionAutoRenew(subscription.auto_renew !== false);
-      setSubscriptionPayment(subscription.payment_method_id ? String(subscription.payment_method_id) : "");
-      setSubscriptionHistory(Array.isArray(data.history) ? data.history.map((item) => ({
-        id:item.id, action:item.action, plan:item.plan_name || item.plan_code || "HOWDI Free",
-        date:new Date(item.created_at).toLocaleString("en-IN"), billing:item.billing_cycle
-      })) : []);
-    } catch (error) {
-      console.error("HOWDI SUBSCRIPTION LOAD ERROR:", error);
-      setSubscriptionNotice(error.message || "Unable to load subscription.");
-    } finally {
-      setSubscriptionLoading(false);
-    }
-  };
-
-  useEffect(() => { if (!currentUser || accountRead("subscription","membership")) loadSubscriptionData(); }, [currentUser, navigationOSArea, profileOpen, profileTab]);
-
-  const saveSubscription = async ({ plan = subscriptionPlan, billing = subscriptionBilling, payment = subscriptionPayment, autoRenew = subscriptionAutoRenew, action } = {}) => {
-    if (!currentUser) throw new Error("Please login again.");
-    const response = await fetch(`${SHOP_API_BASE}/api/subscription/user/me`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", ...customerSessionHeaders() },
-      body: JSON.stringify({
-        plan_code: plan,
-        billing_cycle: billing,
-        payment_method_id: payment || null,
-        auto_renew: autoRenew,
-        action: action || (plan === "free" ? "Cancelled" : "Updated")
-      })
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.status !== "success") throw new Error(data.message || "Unable to update subscription.");
-    return data;
-  };
-
-  const changeSubscriptionPlan = async (plan) => {
-    setSubscriptionLoading(true);
-    setSubscriptionNotice("");
-    try {
-      const action = plan === "free" ? "Cancelled" : subscriptionPlan === "free" ? "Started" : "Changed";
-      const data = await saveSubscription({ plan, action });
-      setSubscriptionPlan(data.subscription?.plan_code || plan);
-      setSubscriptionNotice(plan === "free" ? "Your paid subscription has been cancelled. You are now on HOWDI Free." : `${plan === "plus" ? "HOWDI Plus" : "HOWDI Pro"} membership is now active.`);
-      await loadSubscriptionData();
-    } catch (error) {
-      setSubscriptionNotice(error.message || "Unable to update subscription.");
-    } finally {
-      setSubscriptionLoading(false);
-    }
-  };
-
-  const confirmSubscriptionCancellation = async () => {
-    if (subscriptionPlan === "free") { setSubscriptionCancelOpen(false); return; }
-    setSubscriptionCancelOpen(false);
-    await changeSubscriptionPlan("free");
-  };
-
-  const chooseSubscriptionPlan = async (plan) => {
-    if (plan === subscriptionPlan) return;
-    if (plan === "free") { setSubscriptionCancelOpen(true); return; }
-    if (!subscriptionPayment && paymentMethods.length) {
-      setSubscriptionPayment(String(paymentMethods[0].id));
-      // The same selected method is sent immediately so the plan change is saved in one action.
-      setSubscriptionLoading(true);
-      try {
-        const selected = String(paymentMethods[0].id);
-        const action = subscriptionPlan === "free" ? "Started" : "Changed";
-        await saveSubscription({ plan, payment: selected, action });
-        setSubscriptionPlan(plan);
-        setSubscriptionNotice(`${plan === "plus" ? "HOWDI Plus" : "HOWDI Pro"} membership is now active.`);
-        await loadSubscriptionData();
-      } catch (error) {
-        setSubscriptionNotice(error.message || "Unable to update subscription.");
-      } finally { setSubscriptionLoading(false); }
-      return;
-    }
-    await changeSubscriptionPlan(plan);
-  };
-
-  const toggleSubscriptionAutoRenew = async () => {
-    const next = !subscriptionAutoRenew;
-    setSubscriptionAutoRenew(next);
-    setSubscriptionLoading(true);
-    try {
-      await saveSubscription({ autoRenew: next, action: next ? "Auto-renew enabled" : "Auto-renew disabled" });
-      setSubscriptionNotice(next ? "Auto-renew is turned on." : "Auto-renew is turned off.");
-      await loadSubscriptionData();
-    } catch (error) {
-      setSubscriptionAutoRenew(!next);
-      setSubscriptionNotice(error.message || "Unable to update auto-renew.");
-    } finally {
-      setSubscriptionLoading(false);
-    }
-  };
-
-  const changeSubscriptionBilling = async (billing) => {
-    setSubscriptionBilling(billing);
-    if (!currentUser) return;
-    setSubscriptionLoading(true);
-    try {
-      await saveSubscription({ billing, action: "Billing cycle changed" });
-      setSubscriptionNotice(`Billing frequency changed to ${billing}.`);
-      await loadSubscriptionData();
-    } catch (error) {
-      setSubscriptionNotice(error.message || "Unable to update billing frequency.");
-    } finally { setSubscriptionLoading(false); }
-  };
-
   const formatSupportDate = (value) => {
     if (!value) return "";
     const date = new Date(value);
@@ -9733,7 +9598,7 @@ return () => window.clearInterval(timer);
     setPaymentMethods([]); setOrders([]); setSelectedOrder(null);
     setWalletData(null); setWalletTransactions([]); setWalletCenterTransactions([]);
     setSecuritySessions([]); setSecurityHistory([]);
-    setLearningCourses([]); setSubscriptionHistory([]);
+    setLearningCourses([]); setMembershipPlans([]); setMembershipData({ membership: null, activity: [] });
   };
 
   // HOWDI V16.6H — My HOWDI ↔ Learn & Earn session bridge.
@@ -11754,7 +11619,7 @@ return () => window.clearInterval(timer);
     if (["addresses"].includes(profileTab)) loadAddresses();
     if (["payments", "subscription"].includes(profileTab)) loadPaymentMethods();
     if (profileTab === "overview") loadRoleCenter({silent:true});
-    if (["subscription", "membership"].includes(profileTab)) loadSubscriptionData();
+    if (["subscription", "membership"].includes(profileTab)) loadMembershipCenter();
     if (["wallet", "cashback"].includes(profileTab)) loadWalletData();
     if (profileTab === "wallet") loadWalletCenter();
     if (["rewards"].includes(profileTab)) loadRewardsCenter();
@@ -14509,14 +14374,12 @@ const removeNotification = async (notificationId) => {
         <>
           <div className="mh-drawer-shade" onMouseDown={() => setMyHowdiDrawer(null)} />
           <aside className="mh-drawer">
-            <div className="mh-drawer-head"><span><HowdiIcon name="star" size={18} /></span><h3>Subscription</h3><button className="mh-drawer-close" onClick={() => setMyHowdiDrawer(null)}>×</button></div>
+            <div className="mh-drawer-head"><span><HowdiIcon name="star" size={18} /></span><h3>Membership</h3><button className="mh-drawer-close" onClick={() => setMyHowdiDrawer(null)}>×</button></div>
             <div className="mh-drawer-body">
-              <div className="mh-plan"><h4>{subscriptionPlan === "plus" ? "HOWDI Plus" : subscriptionPlan === "pro" ? "HOWDI Pro" : "HOWDI Free"}</h4><p>{subscriptionLoading ? "Checking membership…" : subscriptionAutoRenew ? "Membership and renewal controls" : "Auto-renew is currently off"}</p></div>
-              {subscriptionNotice && <div className="mh-notice" style={{marginTop:10}}>{subscriptionNotice}</div>}
+              <div className="mh-plan"><h4>{formatPlanLabel(membershipData.membership?.plan_code)}</h4><p>{membershipLoading ? "Checking membership…" : membershipData.membership ? `Server-reported status: ${membershipData.membership.status}` : "No active membership was confirmed."}</p></div>
               <div className="mh-settings-list" style={{marginTop:12}}>
-                <button onClick={() => openHowdiAccount("subscription")}>Manage Plan <span>›</span></button>
-                <button onClick={() => openHowdiAccount("subscription")}>Billing History <span>›</span></button>
-                <button onClick={() => {setMyHowdiDrawer(null);openNavigationOSArea("hpay","payments")}}>Payment Method <span>›</span></button>
+                <button onClick={() => openHowdiAccount("membership")}>Membership details <span>›</span></button>
+                <button onClick={() => openHowdiAccount("payments")}>Saved payment methods <span>›</span></button>
               </div>
             </div>
           </aside>
@@ -15501,7 +15364,7 @@ const removeNotification = async (notificationId) => {
               >
                 {profileTab !== "overview" && (
                   <HowdiMyHowdiPanelHeader
-                    title={({ roles: "My roles", addresses: "Address book", payments: "Payment methods", shopping: "Shopping", orders: "My Orders", wishlist: "Wishlist", "shopping-cart": "Cart", rewards: "Rewards history", cashback: "Cashback history", subscription: "Subscription", settings: "Settings & privacy", security: "Privacy & security", support: "Help & support", preferences: "Preferences", notifications: "Notifications" })[profileTab] || "My HOWDI"}
+                    title={({ roles: "My roles", addresses: "Address book", payments: "Payment methods", shopping: "Shopping", orders: "My Orders", wishlist: "Wishlist", "shopping-cart": "Cart", rewards: "Rewards history", cashback: "Cashback history", subscription: "Membership", settings: "Settings & privacy", security: "Privacy & security", support: "Help & support", preferences: "Preferences", notifications: "Notifications" })[profileTab] || "My HOWDI"}
                     onBack={() => { if (navStackRef.current.length) { closeProfile(); return; } openHowdiAccount("overview"); }}
                     action={profileTab === "addresses" ? { label: "Add", onClick: openNewAddress } : null}
                   />
@@ -15518,7 +15381,7 @@ const removeNotification = async (notificationId) => {
                       handle={handle}
                       roleBadges={(roleCenter?.roles || []).filter((r) => String(r.status || "").toUpperCase() === "ACTIVE" && r.publicBadge).map((r) => r.label)}
                       walletBalance={walletBalance}
-                      planLabel={formatPlanLabel(subscriptionPlan)}
+                      planLabel={formatPlanLabel(membershipData.membership?.plan_code)}
                       avatarUrl={myV8Profile?.me?.avatar_url || ""}
                       verified={myV8Profile?.me?.verified === true}
                       premium={myV8Profile?.me?.premium === true}
@@ -17135,12 +16998,12 @@ const removeNotification = async (notificationId) => {
                               <div style={{ color: "#7c3aed", fontSize: "11px", fontWeight: 900 }}>{active ? "ACTIVE PLAN" : plan.plan_code.replace("HOWDI_","HOWDI ")}</div>
                               <h3 style={{ color: "#0f172a", margin: "8px 0 4px", fontSize: "22px" }}>{plan.name}</h3>
                               <p style={{ color: "#64748b", fontSize: "12px", lineHeight: 1.55, minHeight: "38px" }}>{plan.description}</p>
-                              <div style={{ fontSize: "27px", fontWeight: 900, color: "#312e81", margin: "9px 0" }}>₹{Number(plan.price || 0).toLocaleString("en-IN")} <span style={{ fontSize: "11px", color: "#64748b" }}>/{String(plan.billing_cycle || "MONTHLY").toLowerCase()}</span></div>
+                              <div style={{ fontSize: "27px", fontWeight: 900, color: "#312e81", margin: "9px 0" }}>{plan.catalog_status === "AVAILABLE" ? `INR ${Number(plan.price || 0).toLocaleString("en-IN")}` : plan.catalog_status === "PRICING_NOT_FINAL" ? "Pricing not finalized" : "Unavailable"} <span style={{ fontSize: "11px", color: "#64748b" }}>/{String(plan.billing_cycle || "MONTHLY").toLowerCase()}</span></div>
                               <div style={{ display: "grid", gap: "7px", margin: "9px 0 17px", flex: 1 }}>
                                 {(plan.benefits || []).map((benefit, index) => <div key={index} style={{ color: "#475569", fontSize: "11px" }}>✓ {benefit}</div>)}
                               </div>
-                              <button type="button" onClick={() => activateMembership(plan.plan_code)} disabled={active || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "11px", background: active ? "#ede9fe" : "#6d28d9", color: active ? "#6d28d9" : "#fff", fontWeight: 900, cursor: active ? "default" : "pointer" }}>
-                                {active ? "Current membership" : membershipActionLoading === plan.plan_code ? "Activating..." : "Choose membership"}
+                              <button type="button" onClick={() => activateMembership(plan.plan_code)} disabled={active || plan.purchase_enabled !== true || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "11px", background: active || plan.purchase_enabled !== true ? "#ede9fe" : "#6d28d9", color: active || plan.purchase_enabled !== true ? "#6d28d9" : "#fff", fontWeight: 900, cursor: active || plan.purchase_enabled !== true ? "not-allowed" : "pointer" }}>
+                                {active ? "Current membership" : membershipActionLoading === plan.plan_code ? "Activating..." : plan.purchase_enabled === true ? "Choose membership" : "Membership changes disabled"}
                               </button>
                             </div>
                           );
@@ -17807,96 +17670,15 @@ const removeNotification = async (notificationId) => {
                 )}
 
                 {profileTab === "subscription" && (
-                  <div style={{ minHeight: "420px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "18px", flexWrap: "wrap", marginBottom: "20px" }}>
-                      <div>
-                        <div style={{ fontSize: "12px", fontWeight: 800, letterSpacing: "1px", color: "#64748b" }}>HOWDI SUBSCRIPTION</div>
-                        <h3 style={{ fontSize: "28px", margin: "6px 0" }}>Choose what works for you</h3>
-                        <p style={{ color: "#64748b", margin: 0 }}>More value, better rewards and member-only benefits.</p>
-                      </div>
-                      <div style={{ padding: "9px 13px", borderRadius: "999px", background: subscriptionPlan === "free" ? "#f1f5f9" : "#ecfdf3", color: subscriptionPlan === "free" ? "#475569" : "#166534", fontSize: "12px", fontWeight: 900 }}>
-                        {subscriptionPlan === "free" ? "FREE PLAN" : subscriptionPlan === "plus" ? "PLUS ACTIVE" : "PRO ACTIVE"}
-                      </div>
-                    </div>
-
-                    {subscriptionNotice && !/(failed to fetch|temporarily unavailable|server|backend|postgres|network|database|sql|column .*does not exist|is not defined|parsedurl|connection refused|undefined)/i.test(String(subscriptionNotice)) && <div style={{ marginBottom: "15px", padding: "11px 13px", borderRadius: "11px", background: "#ecfdf3", color: "#166534", fontSize: "13px", fontWeight: 800 }}>{subscriptionNotice}</div>}
-
-                    {subscriptionLoading && <div style={{ marginBottom: "12px", fontSize: "13px", fontWeight: 800, color: "#64748b" }}>Updating your membership…</div>}
-
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", marginBottom: "14px" }}>
-                      <div style={{ fontWeight: 900, color: "#334155" }}>Billing frequency</div>
-                      <div style={{ display: "flex", gap: "5px", padding: "4px", border: "1px solid #dbe3dc", borderRadius: "12px", background: "#f8faf8" }}>
-                        <button type="button" onClick={() => changeSubscriptionBilling("monthly")} style={{ border: 0, borderRadius: "9px", padding: "8px 12px", background: subscriptionBilling === "monthly" ? "#365947" : "transparent", color: subscriptionBilling === "monthly" ? "#fff" : "#475569", fontWeight: 900, cursor: "pointer" }}>Monthly</button>
-                        <button type="button" onClick={() => changeSubscriptionBilling("yearly")} style={{ border: 0, borderRadius: "9px", padding: "8px 12px", background: subscriptionBilling === "yearly" ? "#365947" : "transparent", color: subscriptionBilling === "yearly" ? "#fff" : "#475569", fontWeight: 900, cursor: "pointer" }}>Yearly · Save more</button>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "12px", marginBottom: "16px" }}>
-                      {[
-                        { id: "free", name: "HOWDI Free", monthly: 0, yearly: 0, icon: "", features: ["Browse local services", "Shop local products", "Basic rewards"] },
-                        { id: "plus", name: "HOWDI Plus", monthly: 99, yearly: 999, icon: "", features: ["Extra cashback offers", "Priority support", "Member-only deals"] },
-                        { id: "pro", name: "HOWDI Pro", monthly: 199, yearly: 1999, icon: "", features: ["Higher rewards", "Premium offers", "Priority access"] },
-                      ].map((plan) => {
-                        const active = subscriptionPlan === plan.id;
-                        const price = subscriptionBilling === "yearly" ? plan.yearly : plan.monthly;
-                        return (
-                          <div key={plan.id} style={{ position: "relative", border: active ? "2px solid #365947" : "1px solid #e2e8f0", borderRadius: "18px", padding: "18px", background: active ? "#f8faf8" : "#fff", boxShadow: active ? "0 8px 24px rgba(54,89,71,.08)" : "none" }}>
-                            {plan.id === "plus" && <div style={{ position: "absolute", top: "12px", right: "12px", padding: "4px 7px", borderRadius: "999px", background: "#fff7ed", color: "#9a3412", fontSize: "10px", fontWeight: 900 }}>POPULAR</div>}
-                            <div style={{ fontSize: "28px" }}>{plan.icon}</div>
-                            <h4 style={{ fontSize: "18px", margin: "10px 0 4px" }}>{plan.name}</h4>
-                            <div style={{ display: "flex", alignItems: "baseline", gap: "5px" }}><strong style={{ fontSize: "27px" }}>₹{price}</strong><span style={{ color: "#64748b", fontSize: "12px" }}>{plan.id === "free" ? "forever" : subscriptionBilling === "yearly" ? "/ year" : "/ month"}</span></div>
-                            {subscriptionBilling === "yearly" && plan.id !== "free" && <div style={{ color: "#166534", fontSize: "11px", fontWeight: 800, marginTop: "4px" }}>Save vs monthly billing</div>}
-                            <div style={{ display: "grid", gap: "8px", margin: "16px 0" }}>{plan.features.map((feature) => <div key={feature} style={{ color: "#475569", fontSize: "13px" }}>✓ {feature}</div>)}</div>
-                            <button type="button" onClick={() => chooseSubscriptionPlan(plan.id)} style={{ width: "100%", border: active ? "1px solid #b7cdbf" : 0, borderRadius: "10px", padding: "10px 12px", background: active ? "#fff" : "#365947", color: active ? "#365947" : "#fff", fontWeight: 900, cursor: active ? "default" : "pointer" }}>{active ? "Current plan" : plan.id === "free" ? "Cancel paid plan" : "Choose plan →"}</button>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {subscriptionPlan !== "free" && (
-                      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.15fr) minmax(260px, .85fr)", gap: "12px", marginBottom: "14px" }}>
-                        <div style={{ border: "1px solid #e2e8f0", borderRadius: "18px", padding: "18px", background: "#fff" }}>
-                          <div style={{ fontWeight: 900, fontSize: "17px" }}>Payment method</div>
-                          <p style={{ color: "#64748b", fontSize: "13px", margin: "7px 0 12px" }}>Choose one of your saved payment methods for subscription billing.</p>
-                          {paymentMethods.length ? <select value={subscriptionPayment || String(paymentMethods[0].id)} onChange={(e) => setSubscriptionPayment(e.target.value)} style={{ width: "100%", height: "42px", border: "1px solid #cbd5e1", borderRadius: "10px", padding: "0 10px", background: "#fff", fontWeight: 700 }}>
-                            {paymentMethods.map((method) => <option key={method.id} value={String(method.id)}>{method.type === "UPI" ? `UPI · ${method.value}` : `${method.type === "CARD" ? "Card" : "Bank"} · ${method.value}`}</option>)}
-                          </select> : <div style={{ padding: "11px", borderRadius: "10px", background: "#fff7ed", color: "#9a3412", fontSize: "13px", fontWeight: 800 }}>Add a payment method in Payments before subscribing.</div>}
-                        </div>
-                        <div style={{ border: "1px solid #e2e8f0", borderRadius: "18px", padding: "18px", background: "#fff" }}>
-                          <div style={{ fontWeight: 900, fontSize: "17px" }}>Auto-renew</div>
-                          <p style={{ color: "#64748b", fontSize: "13px", lineHeight: 1.5, margin: "7px 0 12px" }}>Automatically renew your membership at the end of the billing period.</p>
-                          <button type="button" onClick={toggleSubscriptionAutoRenew} style={{ width: "100%", border: "1px solid #dbe3dc", borderRadius: "10px", padding: "10px 12px", background: subscriptionAutoRenew ? "#365947" : "#fff", color: subscriptionAutoRenew ? "#fff" : "#334155", fontWeight: 900, cursor: "pointer" }}>{subscriptionAutoRenew ? "✓ Auto-renew on" : "Auto-renew off"}</button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, .9fr)", gap: "12px" }}>
-                      <div style={{ border: "1px solid #e2e8f0", borderRadius: "18px", padding: "18px", background: "#fff" }}>
-                        <div style={{ fontWeight: 900, fontSize: "17px" }}>Subscription details</div>
-                        <div style={{ display: "grid", gap: "10px", marginTop: "14px", color: "#64748b", fontSize: "13px" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}><span>Current plan</span><strong style={{ color: "#0f172a" }}>{subscriptionPlan === "free" ? "HOWDI Free" : subscriptionPlan === "plus" ? "HOWDI Plus" : "HOWDI Pro"}</strong></div>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}><span>Status</span><strong style={{ color: "#166534" }}>Active</strong></div>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}><span>Billing</span><strong style={{ color: "#0f172a" }}>{subscriptionPlan === "free" ? "No billing" : subscriptionBilling === "yearly" ? "Yearly" : "Monthly"}</strong></div>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "10px" }}><span>Next billing</span><strong style={{ color: "#0f172a" }}>{subscriptionPlan === "free" ? "—" : "30 days from activation"}</strong></div>
-                        </div>
-                      </div>
-                      <div style={{ border: "1px solid #e2e8f0", borderRadius: "18px", padding: "18px", background: "#fff" }}>
-                        <div style={{ fontWeight: 900, fontSize: "17px" }}>Recent subscription activity</div>
-                        {subscriptionHistory.length ? <div style={{ display: "grid", gap: "9px", marginTop: "12px" }}>{subscriptionHistory.slice(0, 4).map((item) => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}><span><strong>{item.action}</strong> · {item.plan}</span><span style={{ color: "#64748b" }}>{item.date}</span></div>)}</div> : <p style={{ color: "#64748b", fontSize: "13px", marginBottom: 0 }}>No subscription activity yet.</p>}
-                      </div>
-                    </div>
-
-                    {subscriptionCancelOpen && (
-                      <div style={{ position: "fixed", inset: 0, zIndex: 2200, background: "rgba(15,23,42,.58)", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }} onClick={() => setSubscriptionCancelOpen(false)}>
-                        <div style={{ width: "min(430px,100%)", background: "#fff", borderRadius: "20px", padding: "24px", boxShadow: "0 25px 70px rgba(15,23,42,.25)" }} onClick={(e) => e.stopPropagation()}>
-                          <div style={{ fontSize: "32px" }}><HowdiIcon name="alert" size={18} /></div>
-                          <h3 style={{ margin: "8px 0" }}>Cancel paid subscription?</h3>
-                          <p style={{ color: "#64748b", lineHeight: 1.5, fontSize: "14px" }}>You'll switch to HOWDI Free and paid benefits will stop.</p>
-                          <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "18px" }}><button type="button" onClick={() => setSubscriptionCancelOpen(false)} style={{ border: "1px solid #dbe3dc", borderRadius: "10px", padding: "10px 14px", background: "#fff", fontWeight: 800, cursor: "pointer" }}>Keep plan</button><button type="button" onClick={confirmSubscriptionCancellation} style={{ border: 0, borderRadius: "10px", padding: "10px 14px", background: "#b91c1c", color: "#fff", fontWeight: 900, cursor: "pointer" }}>Yes, cancel</button></div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <section aria-label="Membership status" style={{ minHeight: "300px", padding: "24px", border: "1px solid #e2e8f0", borderRadius: "18px", background: "#fff" }}>
+                    <div style={{ color: "#64748b", fontSize: "12px", fontWeight: 900, letterSpacing: "1px" }}>HOWDI MEMBERSHIP</div>
+                    <h3 style={{ color: "#0f172a", fontSize: "26px", margin: "7px 0" }}>{formatPlanLabel(membershipData.membership?.plan_code)}</h3>
+                    <p style={{ color: "#64748b", lineHeight: 1.6, maxWidth: "620px" }}>
+                      {membershipLoading ? "Checking membership…" : membershipData.membership ? `Server-reported status: ${membershipData.membership.status}.` : "No active membership was confirmed for this account."}
+                    </p>
+                    <p style={{ color: "#64748b", lineHeight: 1.6, maxWidth: "620px" }}>Pricing and membership changes are unavailable while purchases are disabled. Membership is separate from access to a school or organisation.</p>
+                    <button type="button" onClick={() => setProfileTab("membership")} style={{ border: 0, borderRadius: "10px", padding: "11px 16px", background: "#365947", color: "#fff", fontWeight: 900, cursor: "pointer" }}>View membership details</button>
+                  </section>
                 )}
 
                 {profileTab === "settings" && (
@@ -18141,12 +17923,12 @@ const removeNotification = async (notificationId) => {
                               <div style={{ fontSize: "12px", color: "#a16207", fontWeight: 900, letterSpacing: "1px" }}>{plan.plan_code.replace("HOWDI_", "HOWDI ")}</div>
                               <h3 style={{ margin: "8px 0 6px", color: "#0f172a", fontSize: "25px" }}>{plan.name}</h3>
                               <p style={{ color: "#64748b", fontSize: "13px", minHeight: "42px", lineHeight: 1.5 }}>{plan.description}</p>
-                              <div style={{ margin: "16px 0", color: "#0f172a" }}><strong style={{ fontSize: "29px" }}>₹{Number(plan.price).toFixed(0)}</strong><span style={{ color: "#64748b", fontSize: "12px" }}> / {String(plan.billing_cycle).toLowerCase()}</span></div>
+                              <div style={{ margin: "16px 0", color: "#0f172a" }}><strong style={{ fontSize: "29px" }}>{plan.catalog_status === "AVAILABLE" ? `INR ${Number(plan.price || 0).toFixed(0)}` : plan.catalog_status === "PRICING_NOT_FINAL" ? "Pricing not finalized" : "Unavailable"}</strong><span style={{ color: "#64748b", fontSize: "12px" }}> / {String(plan.billing_cycle).toLowerCase()}</span></div>
                               <div style={{ display: "grid", gap: "8px", marginBottom: "18px" }}>
                                 {(plan.benefits || []).map((benefit, index) => <div key={index} style={{ color: "#475569", fontSize: "12px" }}>✓ {benefit}</div>)}
                               </div>
-                              <button type="button" onClick={() => subscribeMembership(plan.plan_code)} disabled={active || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "12px", background: active ? "#94a3b8" : "#a16207", color: "#fff", fontWeight: 900, cursor: active ? "default" : "pointer" }}>
-                                {membershipActionLoading === plan.plan_code ? "Activating..." : active ? "Current membership" : membershipData.membership ? "Switch to this plan" : "Join membership"}
+                              <button type="button" onClick={() => subscribeMembership(plan.plan_code)} disabled={active || plan.purchase_enabled !== true || membershipActionLoading === plan.plan_code} style={{ width: "100%", border: 0, borderRadius: "10px", padding: "12px", background: active || plan.purchase_enabled !== true ? "#94a3b8" : "#a16207", color: "#fff", fontWeight: 900, cursor: active || plan.purchase_enabled !== true ? "not-allowed" : "pointer" }}>
+                                {membershipActionLoading === plan.plan_code ? "Activating..." : active ? "Current membership" : plan.purchase_enabled === true ? membershipData.membership ? "Switch to this plan" : "Join membership" : "Membership changes disabled"}
                               </button>
                             </div>
                           );
@@ -21193,7 +20975,7 @@ const removeNotification = async (notificationId) => {
                       block it replaces is kept below behind hpayView==="classic" so no existing action is lost. */}
                   {hpayView==="home"&&<HowdiWalletV8 loading={hpayLoading} error={hpayError} hpayId={hpayAccount?.hpay_id||""} accountStatus={hpayAccount?.status||hpayAccount?.account_status||""}
                     providerConnected={hpayProviderConnected} balance={walletBalance} rewardPoints={rewardPoints} cashbackEarned={cashbackStats?.total||0}
-                    planLabel={String(subscriptionPlan||"free").split(/[_\s]+/).map((w)=>w.toUpperCase()==="HOWDI"?"HOWDI":w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()).join(" ")} transactions={walletTransactions} requestsCount={hpayRequests.length}
+                    planLabel={formatPlanLabel(membershipData.membership?.plan_code)} transactions={walletTransactions} requestsCount={hpayRequests.length}
                     onAction={(kind)=>{setHpayAction(kind);setHpayAmount("");setHpayNote("");setHpayStatus(null);}} onOpenView={(v)=>setHpayView(v)}
                     onOpenAccount={(tab)=>openHowdiAccount(tab)} onRetry={loadHpayDashboard} onOpenClassic={()=>setHpayView("classic")} />}
                   {hpayView==="classic"&&<>

@@ -22,6 +22,13 @@ const vibeNotifRoute=between("            if(pathname==='/api/v1/vibes/engagemen
 const partnerGoalRoute=between('            if(req.method==="POST"&&pathname==="/api/connect/partner-goals"){','            if(req.method==="POST"&&/^\\/api\\/connect\\/partner-goals\\/\\d+\\/checkin');
 const endorsementRoute=between('            if(req.method==="POST"&&pathname==="/api/connect/skill-endorsement-request"){','            if(req.method==="PATCH"&&/^\\/api\\/connect\\/skill-endorsement-request\\/\\d+\\/respond');
 
+const postTipRoute=between('            if(req.method==="POST"&&/^\\/api\\/connect\\/posts\\/\\d+\\/tip\\/?$/.test(pathname)){','            if(req.method==="GET"&&/^\\/api\\/connect\\/posts\\/\\d+\\/insights');
+const realtimeTipRoute=between('            if(req.method==="POST"&&/^\\/api\\/connect\\/realtime\\/\\d+\\/tip\\/?$/.test(pathname)){','            if(req.method==="GET"&&pathname==="/api/connect/conversations"){');
+const creatorSubscribeRoute=between('            if(req.method==="POST"&&/^\\/api\\/connect\\/creator-plans\\/\\d+\\/subscribe\\/?$/.test(pathname)){','            if(req.method==="POST"&&/^\\/api\\/connect\\/creator-subscriptions\\/\\d+\\/grant');
+const creatorPlanCreateRoute=between('            if(req.method==="POST"&&pathname==="/api/connect/creator-plans"){','            if(req.method==="GET"&&/^\\/api\\/connect\\/creator-plans\\/\\d+');
+const creatorPayoutCreateRoute=between('            if(req.method==="POST"&&pathname==="/api/connect/creator-payouts"){','            if(req.method==="GET"&&pathname==="/api/connect/creator-payouts"){');
+const creatorResumeRoute=between('            if(req.method==="POST"&&/^\\/api\\/connect\\/creator-subscriptions\\/\\d+\\/resume\\/?$/.test(pathname)){','            if(req.method==="PATCH"&&/^\\/api\\/connect\\/membership-coupons\\/\\d+\\/toggle');
+
 const A=101,B=202,C=303;
 // SR-01 DEP-010: the session helper accepts only explicitly ACTIVE accounts, so the synthetic session rows say so.
 const SESSIONS={'session-A':{id:A,full_name:'Alice Rao',howdi_id:'HOW-SECRET-A',is_active:true,account_status:'ACTIVE'},'session-B':{id:B,full_name:'Bob Singh',howdi_id:'HOW-SECRET-B',is_active:true,account_status:'ACTIVE'}};
@@ -160,6 +167,51 @@ test('K5E preferences 1: GET /me and GET /<own id> return the session user\'s pr
     assert.ok(!sel.includes('*')&&!/\buser_id\b/.test(sel.slice(0,sel.indexOf(' FROM'))),'explicit column list, no user_id, no wildcard');
     assert.equal(r.calls.find(c=>c.sql.startsWith('INSERT INTO user_notification_preferences')).params[0],A,'actor is the session user');
   }
+});
+
+test('financial hold: posts/Space tips, paid creator membership and payout writes fail closed without financial rows',async()=>{
+  const cases=[
+    [postTipRoute,'/api/connect/posts/41/tip'],
+    [realtimeTipRoute,'/api/connect/realtime/7/tip'],
+    [creatorSubscribeRoute,'/api/connect/creator-plans/0/subscribe'],
+    [creatorPayoutCreateRoute,'/api/connect/creator-payouts'],
+  ];
+  for(const [route,pathname] of cases){
+    const r=await run(route,{method:'POST',route:pathname,body:{userId:B,user_id:B,amount:25},extra:{
+      handler:(sql)=>sql.includes('FROM howdi_connect_creator_plans')?{rows:[{id:3,price:'25.00'}]}:{rows:[]},
+      context:{k5eBlockedPair:async()=>false,k5eProfileHiddenFrom:async()=>false,sr03:{isFreePrice:(v)=>Number(v)===0}},
+    }});
+    assert.equal(r.status,503,pathname);
+    assert.equal(r.data.code,'MONEY_DISABLED',pathname);
+    assert.ok(!r.calls.some(c=>/^INSERT INTO howdi_(connect_tips|connect_space_tips|connect_creator_subscriptions|connect_creator_payouts)/i.test(c.sql)),`${pathname} must not create a financial row`);
+  }
+});
+
+test('financial identity: tip and creator-plan actors are taken from the authenticated session, not request body IDs',async()=>{
+  const tip=await run(postTipRoute,{method:'POST',route:'/api/connect/posts/41/tip',body:{userId:B,user_id:B,amount:15},extra:{
+    handler:(sql)=>sql.startsWith('SELECT p.user_id FROM howdi_community_posts')?{rows:[{user_id:B}]}:sql.startsWith('INSERT INTO howdi_connect_tips')?{rows:[{id:1,post_id:41,amount:15,currency:'INR',status:'PENDING'}]}:{rows:[]},
+    context:{howdiMoneyDisabled:()=>false,connectPostVisibleSql:()=>"TRUE"},
+  }});
+  assert.equal(tip.status,201);
+  const tipInsert=tip.calls.find(c=>c.sql.startsWith('INSERT INTO howdi_connect_tips'));
+  assert.equal(tipInsert.params[1],A);assert.equal(tipInsert.params[2],B);
+
+  const plan=await run(creatorPlanCreateRoute,{method:'POST',route:'/api/connect/creator-plans',body:{userId:B,planName:'Supporter',price:0},extra:{
+    handler:(sql)=>sql.startsWith('INSERT INTO howdi_connect_creator_plans')?{rows:[{id:9,creator_user_id:A,plan_name:'Supporter',price:0}]}:{rows:[]},
+  }});
+  assert.equal(plan.status,201);
+  const planWrites=plan.calls.filter(c=>/^(?:UPDATE howdi_connect_creator_plans|INSERT INTO howdi_connect_creator_plans)/.test(c.sql));
+  assert.ok(planWrites.length>=2);
+  assert.ok(planWrites.every(c=>c.params[0]===A),'plan writes belong to session A, not forged body actor B');
+});
+
+test('financial hold: paid paused membership cannot be reactivated without settlement',async()=>{
+  const r=await run(creatorResumeRoute,{method:'POST',route:'/api/connect/creator-subscriptions/0/resume',body:{userId:B},extra:{
+    handler:(sql)=>sql.includes('JOIN howdi_connect_creator_plans')?{rows:[{price:'49.00'}]}:{rows:[]},
+    context:{sr03:{isFreePrice:(v)=>Number(v)===0}},
+  }});
+  assert.equal(r.status,503);assert.equal(r.data.code,'MONEY_DISABLED');
+  assert.ok(!r.calls.some(c=>/^UPDATE howdi_connect_creator_subscriptions SET status='ACTIVE'/.test(c.sql)));
 });
 
 test('K5E preferences 2: a foreign id is 403 for GET and PUT — identical for every id, and nothing is read or written',async()=>{

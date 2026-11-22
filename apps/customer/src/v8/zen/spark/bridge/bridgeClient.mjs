@@ -79,14 +79,19 @@ export const reportApi = (api) => ({
 export const REPORT_TONE = { open: "plain", blocked: "plain", dismissed: "plain" };
 
 // ---- Plans (read-only)
-export const plansApi = (api) => ({ get: () => api("/api/v8/subscriptions/plans") });
-export const ACCESS_TEXT = { included: "Included", not_included: "Not included", always_included: "Always included" };
-// Shapes the API payload into rows the table renders: [{label, always, cells:[{plan,text,on}]}]
+export const plansApi = (api) => ({ get: () => api("/api/memberships/plans") });
+export const ACCESS_TEXT = { listed: "Listed benefit", not_listed: "Not listed" };
+// Benefits are descriptive catalog text only; this shape never grants access or entitlements.
 export function planRows(data) {
   const plans = data?.plans || [];
+  const benefits = [...new Set(plans.flatMap((plan) => Array.isArray(plan.benefits) ? plan.benefits : []))];
   return {
-    plans: plans.map((p) => ({ slug: p.slug, name: p.name, price: p.price_status === "free" ? p.price : "Price to be announced" })),
-    rows: (data?.features || []).map((f) => ({ key: f.key, label: f.label, always: Boolean(f.always_free), cells: plans.map((p) => { const c = (f.cells || []).find((x) => x.plan === p.slug); const a = c ? c.access : "not_included"; return { plan: p.slug, text: ACCESS_TEXT[a] || "Not included", on: a !== "not_included" }; }) })),
-    billingAvailable: Boolean(data?.billing?.available),
+    plans: plans.map((p) => ({ slug: p.plan_code, name: p.name, catalogStatus: p.catalog_status,
+      price: p.catalog_status === "AVAILABLE" ? "Included" : p.catalog_status === "UNAVAILABLE" ? "Unavailable" : "Pricing not finalized",
+      purchaseEnabled: p.purchase_enabled === true })),
+    rows: benefits.map((benefit, index) => ({ key: `${index}:${benefit}`, label: benefit,
+      cells: plans.map((p) => { const listed = (p.benefits || []).includes(benefit); return { plan: p.plan_code, text: ACCESS_TEXT[listed ? "listed" : "not_listed"], on: listed }; }) })),
+    billingAvailable: data?.billing_available === true,
+    organisationAccess: data?.organisation_access === true,
   };
 }

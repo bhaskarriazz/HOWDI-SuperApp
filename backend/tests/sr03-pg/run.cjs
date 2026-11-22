@@ -84,50 +84,41 @@ const code = (r) => r.json && r.json.code;
       t('F-1 a pending member can take the free plan; the unpaid pending row is closed, not activated', sw.status === 201 && fanRows.join(',') === 'CANCELLED,ACTIVE', [sw.status, fanRows]);
     });
 
-    // ================= F-2 HOWDI memberships (all activation endpoints)
+    // ================= F-2 canonical HOWDI membership and subscription mutations remain disabled
     await section('F-2', async () => {
-      const plans = (await pool.query(`SELECT plan_code,price FROM membership_plans WHERE is_active=TRUE`)).rows;
-      const paidCodes = plans.filter((p) => Number(p.price) > 0).map((p) => p.plan_code), freeCode = (plans.find((p) => Number(p.price) === 0) || {}).plan_code;
-      t('fixture: seeded paid and free HOWDI plans', paidCodes.length >= 1 && !!freeCode, plans);
-      for (const pc of paidCodes) {
-        for (const [ep, u, table] of [['/api/memberships/subscribe', U.m1, 'user_memberships'], ['/api/membership/subscribe', U.m2, 'user_subscriptions']]) {
-          const before = await count(table, 'user_id=$1', [u.id]);
-          const r = await api('POST', ep, { tok: u.token, body: { plan_code: pc, planCode: pc } });
-          t(`F-2 ${ep} ${pc}: 402 PAYMENT_REQUIRED, nothing written`, r.status === 402 && code(r) === 'PAYMENT_REQUIRED' && (await count(table, 'user_id=$1', [u.id])) === before && (await count(table, `user_id=$1 AND status='ACTIVE'`, [u.id])) === 0, [r.status, r.text.slice(0, 160)]);
-        }
+      const plans = (await pool.query(`SELECT plan_code,price,is_active FROM membership_plans WHERE plan_code=ANY($1::text[]) ORDER BY plan_code`, [['HOWDI_MEMBER','HOWDI_PLUS','HOWDI_PREMIUM']])).rows;
+      t('fixture: canonical subscription catalog only; unpriced paid tiers remain inactive', plans.map(p=>p.plan_code).sort().join(',')==='HOWDI_MEMBER,HOWDI_PLUS,HOWDI_PREMIUM'&&plans.find(p=>p.plan_code==='HOWDI_MEMBER').is_active===true&&plans.filter(p=>p.plan_code!=='HOWDI_MEMBER').every(p=>!p.is_active&&Number(p.price)===0), plans);
+      const beforeMemberships=await count('user_memberships','user_id=ANY($1)',[[U.m1.id,U.m2.id]]);
+      const beforeSubscriptions=await count('user_subscriptions','user_id=ANY($1)',[[U.m1.id,U.m2.id,U.m3.id]]);
+      const hist0=await count('subscription_billing_history','user_id=$1',[U.m3.id]);
+      for (const [ep,u] of [['/api/memberships/subscribe',U.m1],['/api/membership/subscribe',U.m2],['/api/subscription/subscribe',U.m3]]) {
+        const r=await api('POST',ep,{tok:u.token,body:{plan_code:'HOWDI_PLUS',planCode:'HOWDI_PLUS',role:'owner'}});
+        t(`F-2 ${ep}: canonical or legacy purchase is fail-closed`,r.status===503&&code(r)==='MONEY_DISABLED',[r.status,r.text.slice(0,120)]);
       }
-      const hist0 = await count('subscription_billing_history', 'user_id=$1', [U.m3.id]);
-      for (const plan of ['plus', 'pro']) for (const cyc of ['monthly', 'yearly']) {
-        const r = await api('PUT', '/api/subscription/user/me', { tok: U.m3.token, body: { plan_code: plan, billing_cycle: cyc, payment_method_id: '1' } });
-        t(`F-2 PUT /api/subscription/user/me ${plan}/${cyc} with a saved method: 402, no activation`, r.status === 402 && code(r) === 'PAYMENT_REQUIRED', [r.status, r.text.slice(0, 160)]);
+      for(const plan of ['plus','pro','HOWDI_PREMIUM']) for(const cyc of ['monthly','yearly']) {
+        const r=await api('PUT','/api/subscription/user/me',{tok:U.m3.token,body:{plan_code:plan,billing_cycle:cyc,payment_method_id:'1'}});
+        t(`F-2 subscription PUT ${plan}/${cyc} is disabled`,r.status===503&&code(r)==='MONEY_DISABLED',[r.status,r.text.slice(0,120)]);
       }
-      t('F-2 no billing-history amount was fabricated', (await count('subscription_billing_history', 'user_id=$1', [U.m3.id])) === hist0);
-      t('F-2 no paid user_subscriptions row for the alias user', (await count('user_subscriptions s', `s.user_id=$1 AND s.status='ACTIVE' AND LOWER(COALESCE(to_jsonb(s)->>'plan_code','')) IN ('plus','pro')`, [U.m3.id])) === 0);
-      const fr = await api('POST', '/api/memberships/subscribe', { tok: U.m1.token, body: { plan_code: freeCode } });
-      t(`F-2 free ${freeCode} still activates on /api/memberships/subscribe`, fr.status === 201 && (await count('user_memberships', `user_id=$1 AND status='ACTIVE'`, [U.m1.id])) === 1, [fr.status, fr.text.slice(0, 120)]);
-      const fr2 = await api('POST', '/api/membership/subscribe', { tok: U.m2.token, body: { plan_code: freeCode } });
-      t(`F-2 free ${freeCode} still activates on /api/membership/subscribe`, fr2.status === 201 || fr2.status === 200, [fr2.status, fr2.text.slice(0, 120)]);
-      const pf = await api('PUT', '/api/subscription/user/me', { tok: U.m3.token, body: { plan_code: 'free', billing_cycle: 'monthly' } });
-      // Pre-existing (not SR-03): on the schema the server creates, user_subscriptions has no plan_code column, so this legacy PUT
-      // answers 500 for every plan; the free plan must simply never be caught by the payment hold.
-      t('F-2 PUT free plan is not refused by the payment hold', pf.status !== 402 && code(pf) !== 'PAYMENT_REQUIRED', [pf.status, pf.text.slice(0, 120)]);
-      if (pf.status >= 500) console.log('  NOTE pre-existing: PUT /api/subscription/user/me answers', pf.status, 'on the created schema (plan_code column missing)');
-      const g = await api('GET', '/api/subscription/user/me', { tok: U.free.token });
-      t('F-2 GET /api/subscription/user/me still provides default free member access', g.status === 200, g.status);
-      for (const [ep, b] of [['/api/memberships/subscribe', { plan_code: paidCodes[0] }], ['/api/membership/subscribe', { plan_code: paidCodes[0] }]]) {
-        const un = await api('POST', ep, { body: b }); const su = await api('POST', ep, { tok: U.susp.token, body: b });
-        t(`F-2 ${ep}: unauthenticated and suspended refused`, un.status === 401 && su.status === 401, [un.status, su.status]);
+      t('F-2 disabled mutations create no membership/subscription or billing rows',(await count('user_memberships','user_id=ANY($1)',[[U.m1.id,U.m2.id]]))===beforeMemberships&&(await count('user_subscriptions','user_id=ANY($1)',[[U.m1.id,U.m2.id,U.m3.id]]))===beforeSubscriptions&&(await count('subscription_billing_history','user_id=$1',[U.m3.id]))===hist0);
+      const beforeRead=await count('user_subscriptions','user_id=$1',[U.free.id]);
+      const g=await api('GET','/api/subscription/user/me',{tok:U.free.token});
+      t('F-2 self subscription GET is read-only and redacts internal identifiers',g.status===200&&(!g.json.subscription||(!('id'in g.json.subscription)&&!('user_id'in g.json.subscription)))&&g.json.history.every(h=>!('id'in h)&&!('user_id'in h)),g.text.slice(0,160));
+      t('F-2 self subscription GET creates no default subscription',(await count('user_subscriptions','user_id=$1',[U.free.id]))===beforeRead);
+      for(const ep of ['/api/memberships/subscribe','/api/membership/subscribe','/api/subscription/subscribe']) {
+        const un=await api('POST',ep,{body:{plan_code:'HOWDI_PLUS'}}),su=await api('POST',ep,{tok:U.susp.token,body:{plan_code:'HOWDI_PLUS'}});
+        t(`F-2 ${ep}: unauthenticated and suspended sessions refused`,un.status===401&&su.status===401,[un.status,su.status]);
       }
-      const par = await Promise.all(Array.from({ length: 10 }, () => api('POST', '/api/memberships/subscribe', { tok: U.m1.token, body: { plan_code: paidCodes[0] } })));
-      t('F-2 10 parallel paid activations all refused; the free membership is untouched', par.every((x) => x.status === 402) && (await count('user_memberships', `user_id=$1 AND status='ACTIVE'`, [U.m1.id])) === 1);
+      const par=await Promise.all(Array.from({length:10},()=>api('POST','/api/memberships/subscribe',{tok:U.m1.token,body:{plan_code:'HOWDI_PLUS'}})));
+      t('F-2 10 parallel purchase attempts are disabled with no activation',par.every(x=>x.status===503&&code(x)==='MONEY_DISABLED')&&(await count('user_memberships','user_id=$1',[U.m1.id]))===0);
     });
-
     // ================= existing unpaid activations: reported, never changed
     let seeded = {};
     await section('report', async () => {
       const plan = (await pool.query(`SELECT id FROM howdi_connect_subscription_plans WHERE plan_code='sr03-gold'`)).rows[0];
       const cs = (await pool.query(`INSERT INTO howdi_connect_subscriptions(subscriber_user_id,creator_user_id,plan_id,billing_cycle,status,amount,currency) VALUES($1,$2,$3,'MONTHLY','ACTIVE',499,'INR') RETURNING id`, [U.fan2.id, U.creator.id, plan.id])).rows[0];
-      const pm = (await pool.query(`SELECT id FROM membership_plans WHERE price>0 AND is_active=TRUE ORDER BY price DESC LIMIT 1`)).rows[0];
+      const pm = (await pool.query(`INSERT INTO membership_plans(plan_code,name,description,price,billing_cycle,benefits,is_active)
+        VALUES('SR03_TEST_HISTORICAL_PAID','Test-only historical membership','Disposable database audit fixture',499,'MONTHLY','[]'::jsonb,FALSE)
+        RETURNING id`)).rows[0];
       const um = (await pool.query(`INSERT INTO user_memberships(user_id,plan_id,status,started_at,expires_at,auto_renew) VALUES($1,$2,'ACTIVE',NOW(),NOW()+INTERVAL '30 days',TRUE) RETURNING id`, [U.fan2.id, pm.id])).rows[0];
       seeded = { cs: cs.id, um: um.id };
     });

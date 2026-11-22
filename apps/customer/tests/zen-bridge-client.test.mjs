@@ -56,14 +56,27 @@ test("reportTarget sends only the origin and refuses private/official/non-web", 
   assert.equal(B.reportTarget("scam-site.example.org").ok, true);
 });
 
-test("planRows: shapes the matrix; unannounced prices stay unannounced", () => {
-  const data = { billing: { available: false }, plans: [{ slug: "free", name: "Free", price: "₹0 · everyone", price_status: "free" }, { slug: "plus", name: "HOWDI+", price: null, price_status: "not_announced" }],
-    features: [{ key: "learn_earn", label: "Learn & Earn", always_free: true, cells: [{ plan: "free", access: "always_included" }, { plan: "plus", access: "always_included" }] }, { key: "ad_free", label: "Ad-free", cells: [{ plan: "free", access: "not_included" }, { plan: "plus", access: "included" }] }] };
+test("planRows: shapes only the canonical informational catalog; purchase and access remain disabled", () => {
+  const data = { billing_available: false, organisation_access: false, plans: [
+    { plan_code: "HOWDI_MEMBER", name: "HOWDI Member", price: 0, catalog_status: "AVAILABLE", purchase_enabled: false, benefits: ["Member profile badge"] },
+    { plan_code: "HOWDI_PLUS", name: "HOWDI Plus", price: null, catalog_status: "PRICING_NOT_FINAL", purchase_enabled: false, benefits: ["Member profile badge", "Enhanced member benefits"] },
+    { plan_code: "HOWDI_PREMIUM", name: "HOWDI Premium", price: null, catalog_status: "PRICING_NOT_FINAL", purchase_enabled: false, benefits: ["Premium member benefits"] },
+  ] };
   const v = B.planRows(data);
-  assert.deepEqual(v.plans.map((p) => p.price), ["₹0 · everyone", "Price to be announced"]);
+  assert.deepEqual(v.plans.map((p) => p.slug), ["HOWDI_MEMBER", "HOWDI_PLUS", "HOWDI_PREMIUM"]);
+  assert.deepEqual(v.plans.map((p) => p.price), ["Included", "Pricing not finalized", "Pricing not finalized"]);
   assert.equal(v.billingAvailable, false);
-  assert.deepEqual(v.rows[0].cells.map((c) => c.text), ["Always included", "Always included"]);
-  assert.deepEqual(v.rows[1].cells.map((c) => c.on), [false, true]);
+  assert.equal(v.organisationAccess, false);
+  assert.deepEqual(v.rows.find((row) => row.label === "Member profile badge").cells.map((c) => c.text), ["Listed benefit", "Listed benefit", "Not listed"]);
+  assert.deepEqual(v.rows.find((row) => row.label === "Member profile badge").cells.map((c) => c.on), [true, true, false]);
+  assert.ok(v.plans.every((plan) => !plan.purchaseEnabled));
+  assert.ok(!v.plans.some((plan) => ["free", "plus", "pro", "org"].includes(plan.slug)));
+});
+
+test("plan discovery uses the canonical membership API", async () => {
+  const paths = [];
+  await B.plansApi(async (url) => { paths.push(url); return { plans: [] }; }).get();
+  assert.deepEqual(paths, ["/api/memberships/plans"]);
 });
 
 test("scope guards: network only in the bridge client; no payment/entitlement/enforcement code; SmartView stays network-free", () => {

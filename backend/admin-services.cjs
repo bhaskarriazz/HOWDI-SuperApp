@@ -1,19 +1,12 @@
 "use strict";
-// Admin services for the approved boards AD01 (Boost approvals), AD02 (Campaigns lifecycle), AD03 (Subscriptions), AD06 (SmartView safety).
+// Admin services for AD01 (Boost approvals), AD02 (Campaigns lifecycle), the read-only canonical AD03 catalog, and AD06 (SmartView safety).
 // Non-money only: no prices are stored or invented ("[PRICE TBD]" stays a label), no refunds/charges/invoices are created.
-// Authorization is enforced centrally by admin-route-policy + routeGate BEFORE these handlers run (platform scope, staff sessions only);
-// the actor of every write is the server-derived one. Subscription matrix changes use the maker/checker primitives (no self-approval).
+// Authorization is enforced centrally by admin-route-policy + routeGate BEFORE these handlers run (platform scope, staff sessions only).
 const crypto = require("node:crypto");
+const { listCanonicalMembershipPlans, CANONICAL_PLANS } = require("./q004-private-contracts.cjs");
 
 const BOOST_TYPES = ["Post", "Profile", "Vibe", "Store"];
 const BOOST_FLAGS = ["Claims", "Minors", "Health", "Finance", "Adult"];
-const PLANS = [["free", "Free", "₹0 · everyone"], ["plus", "HOWDI+", "[PRICE TBD — not set]"], ["creator", "Creator", "[PRICE TBD — not set]"], ["biz", "Business OS", "[PRICE TBD — not set]"], ["pro", "Professional", "[PRICE TBD — not set]"], ["org", "Organisation", "[PRICE TBD — not set]"]];
-// approved board AD03 matrix. 2 = locked (always on, not changeable). Order: free, plus, creator, biz, pro, org
-const FEATURES = [
-  ["learn_earn", "Learn & Earn (always free)", [2, 2, 2, 2, 2, 2]], ["smartview", "SmartView reader & translate", [1, 1, 1, 1, 1, 1]],
-  ["ad_free", "Ad-free Connect", [0, 1, 1, 0, 1, 0]], ["creator_ws", "Memberships & Creator workspace", [0, 0, 1, 1, 1, 1]],
-  ["store_domain", "My store & custom domain", [0, 0, 0, 1, 0, 1]], ["verified_badge", "Verified professional badge", [0, 0, 0, 0, 1, 1]], ["team_seats", "Team seats & roles", [0, 0, 0, 1, 0, 1]],
-];
 const PROTECTED_BRANDS = ["howdi", "howdipay", "hpay"];
 const OFFICIAL = new Set(["howdi.in", "www.howdi.in"]);
 const DOWNLOAD_POLICIES = ["Open in external browser", "Block", "Ask every time"];
@@ -39,13 +32,6 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
       CONSTRAINT howdi_boost_status_chk CHECK (status IN ('pending','approved','changes_requested','rejected','paused','stopped')))`);
     await pool.query(`CREATE INDEX IF NOT EXISTS howdi_boost_status_idx ON howdi_boost_requests(status, submitted_at)`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_boost_events (id BIGSERIAL PRIMARY KEY, code VARCHAR(16) NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), actor VARCHAR(80) NOT NULL, action VARCHAR(24) NOT NULL, from_status VARCHAR(20), to_status VARCHAR(20), reason VARCHAR(400))`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_sub_plans (slug VARCHAR(16) PRIMARY KEY, name VARCHAR(40) NOT NULL, price_label VARCHAR(60) NOT NULL, sort INT NOT NULL)`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_sub_features (key VARCHAR(24) PRIMARY KEY, label VARCHAR(80) NOT NULL, sort INT NOT NULL)`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_sub_matrix (plan VARCHAR(16) NOT NULL REFERENCES howdi_sub_plans(slug), feature VARCHAR(24) NOT NULL REFERENCES howdi_sub_features(key), value SMALLINT NOT NULL CHECK (value IN (0,1,2)), updated_by VARCHAR(80) NOT NULL DEFAULT 'seed', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(plan,feature))`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS howdi_sub_applied (approval_id BIGINT PRIMARY KEY, plan VARCHAR(16) NOT NULL, feature VARCHAR(24) NOT NULL, old_value SMALLINT NOT NULL, new_value SMALLINT NOT NULL, applied_by VARCHAR(80) NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-    for (let i = 0; i < PLANS.length; i++) await pool.query(`INSERT INTO howdi_sub_plans(slug,name,price_label,sort) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [...PLANS[i], i]);
-    for (let i = 0; i < FEATURES.length; i++) { const [k, l, cells] = FEATURES[i]; await pool.query(`INSERT INTO howdi_sub_features(key,label,sort) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [k, l, i]);
-      for (let j = 0; j < PLANS.length; j++) await pool.query(`INSERT INTO howdi_sub_matrix(plan,feature,value) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, [PLANS[j][0], k, cells[j]]); }
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_sv_blocklist (domain VARCHAR(253) PRIMARY KEY, kind VARCHAR(20) NOT NULL, reason VARCHAR(200), added_by VARCHAR(80) NOT NULL, added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), removed_at TIMESTAMPTZ, removed_by VARCHAR(80), removed_reason VARCHAR(200))`);
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_sv_rules (key VARCHAR(20) PRIMARY KEY, label VARCHAR(80) NOT NULL, on_ BOOLEAN NOT NULL, set_by VARCHAR(80) NOT NULL DEFAULT 'seed', set_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     await pool.query(`INSERT INTO howdi_sv_rules(key,label,on_) VALUES('private','Block private-network addresses',TRUE),('lookalike','Lookalike detection',TRUE) ON CONFLICT DO NOTHING`);
@@ -103,50 +89,18 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
 
   // ---------------------------------------------------------------- Subscriptions (AD03)
   async function subs(req, res, p, m, session) {
-    const actor = actorOf(session);
     if (p === "/api/admin/subscriptions" && m === "GET") {
-      const plans = (await pool.query(`SELECT slug,name,price_label FROM howdi_sub_plans ORDER BY sort`)).rows;
-      const feats = (await pool.query(`SELECT key,label FROM howdi_sub_features ORDER BY sort`)).rows;
-      const mx = (await pool.query(`SELECT plan,feature,value FROM howdi_sub_matrix`)).rows;
-      const matrix = feats.map((f) => ({ feature: f.key, label: f.label, cells: plans.map((pl) => (mx.find((x) => x.plan === pl.slug && x.feature === f.key) || { value: 0 }).value) }));
-      const pending = (await pool.query(`SELECT a.id,a.payload,a.status,a.created_at,a.decided_at,a.expires_at,(ap.approval_id IS NOT NULL) applied FROM howdi_admin_approvals a LEFT JOIN howdi_sub_applied ap ON ap.approval_id=a.id WHERE a.action='subscriptions.change.initiate' AND (a.status='pending' OR (a.status='approved' AND ap.approval_id IS NULL)) ORDER BY a.id DESC LIMIT 50`)).rows;
-      const last = (await pool.query(`SELECT applied_by,applied_at FROM howdi_sub_applied ORDER BY applied_at DESC LIMIT 1`)).rows[0] || null;
-      return sendJSON(res, 200, { status: "success", lock: "Changes need founder approval", plans, matrix, pending_changes: pending.map((x) => ({ id: String(x.id), ...x.payload, status: x.status, created_at: x.created_at, decided_at: x.decided_at, expires_at: x.expires_at })), last_applied: last,
-        subscribers: { tracked: false, note: "No subscriber records exist yet." }, invoices: { state: "HOLD", note: "Invoices are view-only and on hold: money operations are disabled." } });
+      const plans = await listCanonicalMembershipPlans(pool);
+      const counts = (await pool.query(`SELECT p.plan_code,UPPER(s.status) AS status,COUNT(*)::int AS count
+        FROM user_subscriptions s JOIN membership_plans p ON p.id=s.plan_id
+        WHERE p.plan_code=ANY($1::text[]) GROUP BY p.plan_code,UPPER(s.status) ORDER BY p.plan_code,UPPER(s.status)`, [CANONICAL_PLANS])).rows;
+      return sendJSON(res, 200, { status: "success", plans, organisation_access: false, billing_available: false, purchase_enabled: false,
+        subscribers: { tracked: true, counts, note: "Aggregate counts only; subscription tier does not grant organisation membership or capabilities." },
+        legacy_feature_matrix: { state: "RETIRED", mutable: false, note: "Historical catalog records are preserved but are not authoritative and cannot be changed here." },
+        invoices: { state: "HOLD", note: "Invoices and all money operations remain disabled." } });
     }
-    if (p === "/api/admin/subscriptions/changes" && m === "POST") {
-      const b = await getBody(req); const plan = clean(b.plan, 16), feature = clean(b.feature, 24), value = Number(b.value), reason = clean(b.reason, 300);
-      if (![0, 1].includes(value) || reason.length < 5) return err(res, 400, "INVALID_INPUT", "Choose on (1) or off (0) and give a reason of at least 5 characters.");
-      const cur = (await pool.query(`SELECT value FROM howdi_sub_matrix WHERE plan=$1 AND feature=$2`, [plan, feature])).rows[0];
-      if (!cur) return err(res, 404, "NOT_FOUND", "Unknown plan or feature.");
-      if (cur.value === 2) return err(res, 409, "LOCKED", "This feature is always on and cannot be changed.");
-      if (cur.value === value) return err(res, 409, "NO_CHANGE", "That is already the current setting.");
-      if (plan === "free" && feature === "learn_earn") return err(res, 409, "LOCKED", "Learn & Earn is always free.");
-      const r = await authz.propose(session, "subscriptions.change.initiate", null, { plan, feature, from: cur.value, to: value, reason });
-      if (r.error) return err(res, r.status, r.error, "Not allowed.");
-      await audit(req, session, "SUBSCRIPTION_CHANGE_PROPOSED", { approval: r.row.id, plan, feature, to: value });
-      return sendJSON(res, 201, { status: "success", approval_id: String(r.row.id), note: "A different person with founder approval rights must approve this before it can be applied. It expires in 24 hours." });
-    }
-    const am = p.match(/^\/api\/admin\/subscriptions\/changes\/(\d+)\/apply$/);
-    if (am && m === "POST") {
-      const a = (await pool.query(`SELECT * FROM howdi_admin_approvals WHERE id=$1 AND action='subscriptions.change.initiate'`, [am[1]])).rows[0];
-      if (!a) return err(res, 404, "NOT_FOUND", "Change not found.");
-      if (a.status !== "approved") return err(res, 409, "NOT_APPROVED", "This change has not been approved.");
-      if (new Date(a.decided_at).getTime() + 24 * 3600 * 1000 < Date.now()) return err(res, 409, "APPROVAL_EXPIRED", "The approval is more than 24 hours old; propose it again.");
-      if (a.payload_hash !== require("./admin-authz.cjs").hashPayload(a.payload)) return err(res, 409, "PAYLOAD_ALTERED", "The approved change was altered.");
-      const { plan, feature, from, to } = a.payload; const c = await pool.connect();
-      try {
-        await c.query("BEGIN");
-        const cur = (await c.query(`SELECT value FROM howdi_sub_matrix WHERE plan=$1 AND feature=$2 FOR UPDATE`, [plan, feature])).rows[0];
-        if (!cur || cur.value === 2 || cur.value !== from) { await c.query("ROLLBACK"); return err(res, 409, "STALE", "The setting changed since this was proposed; propose it again."); }
-        const ins = await c.query(`INSERT INTO howdi_sub_applied(approval_id,plan,feature,old_value,new_value,applied_by) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, [a.id, plan, feature, from, to, actor]);
-        if (!ins.rowCount) { await c.query("ROLLBACK"); return err(res, 409, "ALREADY_APPLIED", "This change was already applied."); }
-        await c.query(`UPDATE howdi_sub_matrix SET value=$3,updated_by=$4,updated_at=NOW() WHERE plan=$1 AND feature=$2`, [plan, feature, to, actor]);
-        await c.query("COMMIT");
-      } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
-      await audit(req, session, "SUBSCRIPTION_CHANGE_APPLIED", { approval: a.id, plan, feature, to });
-      return sendJSON(res, 200, { status: "success", applied: { plan, feature, value: to } });
-    }
+    if (p === "/api/admin/subscriptions/changes" || /^\/api\/admin\/subscriptions\/changes\/\d+\/apply$/.test(p))
+      return err(res, 503, "CANONICAL_MEMBERSHIP_READ_ONLY", "The legacy entitlement matrix is retired. Membership and billing changes are disabled.");
     return false;
   }
 

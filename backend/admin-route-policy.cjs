@@ -13,6 +13,8 @@ const RULES = [
   R(/^\/api\/admin\/login$/, { kind: "self" }),
   R(/^\/api\/admin\/(staff|authz)(\/|$)/, { kind: "self" }),
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
+  // Fixed-fixture reconciliation rehearsal only: no ledger/provider access or financial side effect.
+  R(/^\/api\/admin\/hpay\/sandbox\/reconciliation$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/commercial\/(platform-charges|billing|reconciliation)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/learn-earn\/(teacher-compensation|teacher-payouts|teacher-settlements|teacher-payout-reconciliation|teacher-dispute-adjustments|settlement-exceptions|hpay-economy|commerce|access-plans|dual-control)(\/|$)/, { kind: "money" }),
@@ -41,14 +43,21 @@ const RULES = [
   R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", anyOf: ["verification.review", "audit.read"], staffOnly: true }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
+  R(/^\/api\/admin\/learn-earn\/incidents(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/learn-earn\/overview\/?$/, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/learn-earn\/ai-studio(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/v165c\/support(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/learn-earn(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read" }),
-  R(/^\/api\/admin\/users(\/|$)/, { kind: "action", action: "users.manage", readAction: "users.read.masked" }),
+  // User identity/status is platform-wide and contains sensitive account state. Require native staff sessions and a global grant.
+  R(/^\/api\/admin\/users(\/|$)/, { kind: "action", action: "users.manage", readAction: "users.read.masked", staffOnly: true, platformOnly: true }),
   // Q001-04B Step A (emergency tenant-isolation containment): these handlers have no per-organisation data filter and the marketplace order tables carry no organisation link,
   // so only a PLATFORM-scope grant may reach them. An organisation-scoped grant never satisfies this family, whatever organisation id the caller supplies.
   R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read", platformOnly: true }),
   R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review" }),
   R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
+  R(/^\/api\/admin\/v8\/works\/oversight$/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
+  R(/^\/api\/admin\/v8\/rides\/oversight$/, { kind: "action", action: "rides.manage", readAction: "rides.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),
   R(/^\/api\/admin\/v8\/roles(\/|$)/, { kind: "action", action: "roles.review", readAction: "roles.review" }),
   R(/^\/api\/admin\/v8\/reviews(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),
@@ -56,10 +65,11 @@ const RULES = [
   R(/^\/api\/admin\/connect(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),
   R(/^\/api\/admin\/v165c\/moderation(\/|$)/, { kind: "action", action: "content.moderate", readAction: "content.moderate" }),
   R(/^\/api\/admin\/support-access(\/|$)/, { kind: "action", action: "support.access.request", readAction: "support.access.read", staffOnly: true }),
-  R(/^\/api\/admin\/v165c\/support(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read" }),
+  // Support-case workflow is a global staff operation; it never replaces the separate read-only support queue.
+  R(/^\/api\/admin\/support-cases(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/verification(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review" }),
-  R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read" }),
-  R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read" }),
+  R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),
   // Vibe admin (ADM-S0) — the six commerce routes keep their session check and now also need these actions
   // Vibe admin money-adjacent routes (settlements, payouts, refunds, credit notes, invoices, commission, payment reconciliation, finance exceptions)

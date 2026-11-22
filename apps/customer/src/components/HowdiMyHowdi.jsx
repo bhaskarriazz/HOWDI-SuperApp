@@ -9,7 +9,7 @@ import "./HowdiMyHowdi.css";
 export const MY_HOWDI_SECTIONS = [
   ["My account", [["overview", "Dashboard"], ["roles", "My roles"], ["addresses", "Address"], ["payments", "Payments"]]],
   ["Shopping", [["shopping-cart", "Cart"], ["wishlist", "Wishlist"], ["orders", "My orders"]]],
-  ["Wallet & benefits", [["wallet", "Wallet"], ["rewards", "Rewards history"], ["cashback", "Cashback history"], ["subscription", "Subscription"]]],
+  ["Wallet & benefits", [["wallet", "Wallet"], ["rewards", "Rewards history"], ["cashback", "Cashback history"], ["subscription", "Membership"]]],
   ["Account control", [["settings", "Settings"], ["security", "Privacy & security"], ["support", "Help & support"]]],
 ];
 
@@ -30,9 +30,12 @@ export function HowdiMyHowdiNav({ tab, onOpen }) {
 
 const KIND_ICON = { works: "works", order: "box", learn: "learn" };
 
-// Subscription plan codes from the server ("HOWDI_MEMBER", "free") shown as names ("HOWDI Member", "Free").
-export const formatPlanLabel = (code) => String(code || "free").split(/[_\s]+/).filter(Boolean)
-  .map((w) => (w.toUpperCase() === "HOWDI" ? "HOWDI" : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(" ");
+// Only canonical server membership identifiers are presented as verified membership.
+export const formatPlanLabel = (code) => ({
+  HOWDI_MEMBER: "HOWDI Member",
+  HOWDI_PLUS: "HOWDI Plus",
+  HOWDI_PREMIUM: "HOWDI Premium",
+}[String(code || "").trim().toUpperCase()] || "Membership not confirmed");
 
 // Slide-6 phone panel header: back chevron · centred title · optional right action ("Add"). Replaces the legacy
 // "My HOWDI — All sections" disclosure and the green section bar. The frozen global header and dock are untouched.
@@ -47,7 +50,7 @@ export function HowdiMyHowdiPanelHeader({ title, onBack, action }) {
 }
 
 export default function HowdiMyHowdiDashboard({
-  displayName, handle, roleBadges = [], walletBalance = 0, planLabel = "Free", completion = [], continueItems = [],
+  displayName, handle, roleBadges = [], walletBalance = 0, planLabel = "Membership not confirmed", completion = [], continueItems = [],
   recentOrder = null, onOpen, onEditProfile, onOpenContinue, onOpenOrder, onCopyHandle, copyNotice,
   avatarUrl = "", verified = false, premium = false, headline = "", publicLink = "", onBack,
 }) {
@@ -87,7 +90,7 @@ export default function HowdiMyHowdiDashboard({
           <h3><span className="howdi-mh-lbl-desk">Quick access</span><span className="howdi-mh-lbl-phone">Account overview</span></h3>
           <div className="howdi-mh-quick-row">
             <button type="button" onClick={() => onOpen("wallet")}><span className="howdi-mh-qi"><HowdiIcon name="wallet" size={22} /></span><b>Wallet</b><strong>₹{Number(walletBalance || 0).toLocaleString("en-IN")}</strong><small>Available balance</small></button>
-            <button type="button" onClick={() => onOpen("subscription")}><span className="howdi-mh-qi"><HowdiIcon name="star" size={22} /></span><b>Subscription</b><strong>{planLabel}</strong><small>Manage plan</small></button>
+            <button type="button" onClick={() => onOpen("subscription")}><span className="howdi-mh-qi"><HowdiIcon name="star" size={22} /></span><b>Membership</b><strong>{planLabel}</strong><small>View membership</small></button>
             <button type="button" onClick={() => onOpen("support")}><span className="howdi-mh-qi"><HowdiIcon name="comment" size={22} /></span><b>Support</b><strong>Get help</strong><small>Visit help centre</small></button>
           </div>
         </section>

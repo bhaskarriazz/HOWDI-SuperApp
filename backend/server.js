@@ -19,6 +19,17 @@
     const connectHighlights = require("./connect-highlights.cjs");
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
+    const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
+    const adminPlatformControlWrite = require("./admin-platform-control-write.cjs");
+    const adminLearningIncidents = require("./admin-learning-incidents.cjs");
+    const adminLearningOverview = require("./admin-learning-overview.cjs");
+    const adminLearningContentReview = require("./admin-learning-content-review.cjs");
+    const adminSupportQueueRead = require("./admin-support-queue-read.cjs");
+    const adminMoveOversight = require("./admin-move-oversight.cjs");
+    const adminWorksOversight = require("./admin-works-oversight.cjs");
+    const hpayReadOnlyOverview = require("./hpay-read-only-overview.cjs");
+    const adminDisputeQueueProjection = require("./admin-dispute-queue-projection.cjs");
+    const adminAuditReadProjection = require("./admin-audit-read-projection.cjs");
 
     const HOWDI_OPENAI_MODEL = String(process.env.OPENAI_MODEL || "gpt-5.6-luna").trim();
     const HOWDI_OPENAI_API_KEY = String(process.env.OPENAI_API_KEY || "").trim();
@@ -3134,16 +3145,6 @@
         await pool.query(`CREATE INDEX IF NOT EXISTS user_memberships_user_idx ON user_memberships(user_id, created_at DESC);`);
         await pool.query(`CREATE INDEX IF NOT EXISTS membership_activity_membership_idx ON membership_activity(user_membership_id, created_at DESC);`);
 
-        await pool.query(`
-          INSERT INTO membership_plans(plan_code,name,description,price,billing_cycle,benefits,is_active)
-          VALUES
-            ('HOWDI_PLUS','HOWDI Plus','Extra convenience and member benefits for regular HOWDI shoppers.',99,'MONTHLY',
-              '["Priority customer support","Member-only offers","Early access to selected drops","Enhanced rewards opportunities"]'::jsonb,TRUE),
-            ('HOWDI_PREMIUM','HOWDI Premium','Our enhanced membership experience with more exclusive benefits.',199,'MONTHLY',
-              '["Everything in HOWDI Plus","Premium member offers","Priority order support","Exclusive launches","Enhanced rewards opportunities"]'::jsonb,TRUE)
-          ON CONFLICT(plan_code) DO NOTHING;
-        `);
-
         console.log("✅ HOWDI Membership / Subscription Center PostgreSQL Foundation ready");
 
         // =====================================================
@@ -3429,10 +3430,10 @@
           VALUES
             ('HOWDI_MEMBER','HOWDI Member','Foundation membership plan for customers.',0,'MONTHLY',
               '["Member profile badge","Membership benefits foundation","Priority access to selected future HOWDI experiences"]'::jsonb,10,TRUE),
-            ('HOWDI_PLUS','HOWDI Plus','Enhanced HOWDI membership foundation.',199,'MONTHLY',
-              '["Everything in HOWDI Member","Enhanced member benefits","Selected exclusive offers foundation","Future priority member experiences"]'::jsonb,20,TRUE),
-            ('HOWDI_PREMIUM','HOWDI Premium','Premium membership foundation.',499,'MONTHLY',
-              '["Everything in HOWDI Plus","Premium member benefits","Priority access foundation","Future premium experiences"]'::jsonb,30,TRUE)
+            ('HOWDI_PLUS','HOWDI Plus','Enhanced HOWDI membership foundation.',0,'MONTHLY',
+              '["Everything in HOWDI Member","Enhanced member benefits","Selected exclusive offers foundation","Future priority member experiences"]'::jsonb,20,FALSE),
+            ('HOWDI_PREMIUM','HOWDI Premium','Premium membership foundation.',0,'MONTHLY',
+              '["Everything in HOWDI Plus","Premium member benefits","Priority access foundation","Future premium experiences"]'::jsonb,30,FALSE)
           ON CONFLICT(plan_code) DO NOTHING;
         `);
 
@@ -9933,6 +9934,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     const adminUsersInst = require("./admin-console-users.cjs").createAdminConsoleUsers({
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
       audit: (req, session, action, metadata) => auditAdminSecurity(req, session, action, metadata, { required: true }),
+      opaqueUserRef: (id) => connectUserRef(id), resolveUserRef: (ref) => connectUserIdFromRef(ref),
     });
     professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a),getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE"))});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
@@ -9949,6 +9951,14 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
         if (required) throw new Error("ADMIN_SECURITY_AUDIT_UNAVAILABLE");
       });
     }
+    const hpaySandboxInst = require("./hpay-sandbox-routes.cjs").createHpaySandboxRoutes({
+      getBody: (...args) => getBody(...args),
+      sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    });
+    const hpayLegacyDetailInst = require("./hpay-legacy-detail-routes.cjs").createHpayLegacyDetailRoutes({
+      sendJSON: (...args) => sendJSON(...args),
+    });
     // ADM-S0 (founder-approved local P0 correction): the six Vibe Admin commerce routes used to accept ANY non-empty x-howdi-admin-token.
     // This is their single enforcement point. It reuses the persisted admin-session authority (howdi_admin_sessions, the same
     // getAdminSessionFromRequest as /api/admin/*): missing, unknown, expired and revoked tokens are rejected BEFORE any query or body read.
@@ -21562,6 +21572,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       delete:(p,h)=>howdiRegisterAppRouteR2("DELETE",p,h)
     };
 
+    // Support case workflow is isolated from the existing read-only support queue.
+    // It remains unavailable until the owner-reviewed schema proposal is installed.
+    require("./admin-cases.cjs").createAdminCases({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args), getRequestIp,
+    }).register(app);
+
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.
     require("./smartview/smartview-routes.cjs").registerSmartViewRoutes(app, { getSessionUserFromRequest });
@@ -22027,6 +22043,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
+          if (await hpaySandboxInst.handle(req, res, url)) return;
+          if (await hpayLegacyDetailInst.handle(req, res, url)) return;
+
           // Teaching access gate: teaching routes require an APPROVED profile and active TEACHER role; personal Connect reads remain separate.
           {const __tr=await require('./teacher-gate.cjs').teachingRefusal({pool,pathname,getUser:getSessionUserFromRequest,req}); if(__tr) return sendJSON(res,__tr.status,__tr.body);}
 
@@ -22087,6 +22106,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Shop reviews: customer writes are tied to a delivered owned order item; moderation is
           // restricted by the central staff/MFA/platform RBAC guard and the adapter's global-grant check.
+          // Subscription routes use one canonical contract; intercept legacy handlers below to prevent
+          // duplicate catalogs, internal plan identifiers, and legacy plan mutation.
+          if (/^\/api\/(?:memberships|membership|subscription)(?:\/|$)/.test(url.pathname)) {
+            if (await require("./q004-private-contracts.cjs").createQ004PrivateContracts({pool,getBody,requireSelf:k5eRequireSelf,sendJSON}).handle(req,res,url)) return;
+          }
           if (process.env.HOWDI_Q004_PRIVATE_CONTRACTS === "1" && previewReferrals.disabled && HOWDI_PREVIEW_SCHEMA_READY) {
             if (await require("./q004-private-contracts.cjs").createQ004PrivateContracts({pool,getBody,requireSelf:k5eRequireSelf,sendJSON}).handle(req,res,url)) return;
           }
@@ -22113,6 +22137,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // MOVE PHASE 0 — rides preview routes (/api/v8/rides/* and /api/admin/v8/rides/*). Dispatched after the
           // Security Batch 1 admin guard above so admin rides paths still require the persistent admin session first.
+          if (req.method === "GET" && url.pathname.replace(/\/+$/, "") === "/api/admin/v8/rides/oversight") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!ridesV8.enabled() || !req.howdiAdminSession || req.howdiAdminSession.viaSharedToken) {
+              return sendJSON(res, 404, { status: "error", code: "MOVE_OVERSIGHT_UNAVAILABLE", message: "Move oversight is unavailable." });
+            }
+            try {
+              await adminMoveOversight.assertDisposablePreviewDatabase(pool);
+              await auditAdminSecurity(req, req.adminSession || null, "ADMIN_MOVE_OVERSIGHT_VIEW", { preview_only: true }, { required: true });
+              return sendJSON(res, 200, { status: "success", overview: await adminMoveOversight.readMoveOversight(pool) });
+            } catch (error) {
+              const status = error?.code === "PREVIEW_DATABASE_REQUIRED" ? 404 : 503;
+              return sendJSON(res, status, { status: "error", code: "MOVE_OVERSIGHT_UNAVAILABLE", message: status === 404 ? "Move oversight is unavailable." : "Move oversight is temporarily unavailable." });
+            }
+          }
           try {
             if (await ridesV8.handle(req, res, url)) return;
             if (await movePreviewWorkflow.handle(req, res, url)) return;
@@ -22129,6 +22167,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // WORKS V8 — preview-gated dispatch (/api/v8/works/* and /api/admin/v8/works/*), after the Security Batch 1
           // admin guard above so admin Works paths still require the persistent admin session first.
+          if (req.method === "GET" && url.pathname.replace(/\/+$/, "") === "/api/admin/v8/works/oversight") {
+            res.setHeader("Cache-Control", "no-store");
+            if (!worksV8PreviewOn || !req.howdiAdminSession || req.howdiAdminSession.viaSharedToken) {
+              return sendJSON(res, 404, { status: "error", code: "WORKS_OVERSIGHT_UNAVAILABLE", message: "Works oversight is unavailable." });
+            }
+            try {
+              await adminWorksOversight.assertDisposablePreviewDatabase(pool);
+              await auditAdminSecurity(req, req.adminSession || null, "ADMIN_WORKS_OVERSIGHT_VIEW", { preview_only: true }, { required: true });
+              return sendJSON(res, 200, { status: "success", overview: await adminWorksOversight.readWorkOversight(pool) });
+            } catch (error) {
+              const status = error?.code === "PREVIEW_DATABASE_REQUIRED" ? 404 : 503;
+              return sendJSON(res, status, { status: "error", code: "WORKS_OVERSIGHT_UNAVAILABLE", message: status === 404 ? "Works oversight is unavailable." : "Works oversight is temporarily unavailable." });
+            }
+          }
           if (isWorksV8Path(url.pathname.replace(/\/+$/, ""))) {
             if (!worksV8PreviewOn) { res.setHeader("Cache-Control", "no-store"); return sendJSON(res, 404, { status: "error", code: "WORKS_PREVIEW_DISABLED", message: "Works preview is unavailable." }); }
             try {
@@ -25358,6 +25410,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // ============================================================
             // HOWDI V17.5 — HPAY RECONCILIATION + AUDIT
             // ============================================================
+            if(req.method==="GET" && (pathname==="/api/admin/hpay/oversight" || pathname==="/api/admin/hpay/oversight/")){
+              try{
+                return sendJSON(res,200,{status:"success",overview:await hpayReadOnlyOverview.getHpayReadOnlyOverview(pool)});
+              }catch{
+                return sendJSON(res,500,{status:"error",message:"Unable to load HPay oversight"});
+              }
+            }
+
             if(req.method==="GET" && (pathname==="/api/admin/hpay/reconciliation" || pathname==="/api/admin/hpay/reconciliation/")){
               try{
                 return sendJSON(res,200,{status:"success",reconciliation:await getHpayReconciliationOverview()});
@@ -25674,34 +25734,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }catch(error){
                 console.error("❌ HPay overview query failed:",error);
                 return sendJSON(res,500,{status:"error",message:"Unable to load HPay overview",detail:error.message||null});
-              }
-            }
-
-            if(req.method==="GET" && (pathname==="/api/admin/hpay/accounts"||pathname==="/api/admin/hpay/accounts/")){
-              try{
-                await syncWorkerHpayEarnings();
-                const rows=(await pool.query(`
-                  SELECT
-                    ha.id,ha.hpay_account_id,ha.howdi_id,ha.display_name,ha.status,
-                    hp.program_key,hp.program_name,ap.participant_reference,
-                    CASE
-                      WHEN hp.program_key='vendor_commerce' THEN COALESCE((SELECT SUM(vs.net_payable_amount) FROM vendor_settlements vs WHERE vs.vendor_profile_id=ap.participant_reference::bigint AND vs.status='PAID'),0)
-                      WHEN hp.program_key='worker_services' THEN COALESCE((SELECT SUM(s.net_payable_amount) FROM hpay_universal_settlements s WHERE s.hpay_account_id=ha.id AND s.program_id=hp.id AND s.status='PAID'),0)
-                      ELSE 0
-                    END::numeric paid,
-                    CASE
-                      WHEN hp.program_key='vendor_commerce' THEN COALESCE((SELECT SUM(vs.net_payable_amount) FROM vendor_settlements vs WHERE vs.vendor_profile_id=ap.participant_reference::bigint AND vs.status IN ('HOLD','ELIGIBLE','APPROVED')),0)
-                      WHEN hp.program_key='worker_services' THEN COALESCE((SELECT SUM(e.net_payable_amount) FROM hpay_universal_earnings e WHERE e.hpay_account_id=ha.id AND e.program_id=hp.id AND e.status IN ('HOLD','ELIGIBLE')),0)
-                      ELSE 0
-                    END::numeric pending
-                  FROM hpay_universal_accounts ha
-                  JOIN hpay_universal_account_programs ap ON ap.hpay_account_id=ha.id
-                  JOIN hpay_programs hp ON hp.id=ap.program_id
-                  ORDER BY ha.display_name,hp.program_name
-                `)).rows;
-                return sendJSON(res,200,{status:"success",accounts:rows});
-              }catch(error){
-                return sendJSON(res,500,{status:"error",message:"Unable to load HPay accounts",detail:error.message||null});
               }
             }
 
@@ -29286,7 +29318,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
 
     // SR-01 closeout — accounts recorded at start-up because they have no account_status. Read-only, masked contact details.
-    // Resolution is PUT /api/admin/users/:id/status with { account_status, reason } (users.manage; the reason is mandatory here).
+    // Resolution is PUT /api/admin/users/:id/status with { account_status, reason } (users.manage; every change needs a reason).
     if (req.method === "GET" && /^\/api\/admin\/users\/status-review\/?$/.test(pathname)) {
       const mask = (v, keep) => { const t = String(v || ""); return t ? (t.length <= keep ? "•".repeat(t.length) : "•".repeat(Math.max(0, t.length - keep)) + t.slice(-keep)) : null; };
       const rows = (await pool.query(`
@@ -29397,24 +29429,29 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // ADMIN — ACCOUNT STATUS UPDATE
     // Backward compatible with old { is_active: true/false } API.
-    // New API accepts { account_status, reason, changed_by_user_id }.
+    // New API accepts { account_status, reason }; changed_by_user_id is ignored and actor identity is session-derived.
     // =====================================================
 
     if (
       req.method === "PUT" &&
-      /^\/api\/admin\/users\/[^/]+\/status\/?$/.test(pathname)
+      /^\/api\/admin\/users\/(?:\d+|ref\/\d+)\/status\/?$/.test(pathname)
     ) {
       const match = pathname.match(
-        /^\/api\/admin\/users\/([^/]+)\/status\/?$/
+        /^\/api\/admin\/users\/(\d+|ref\/\d+)\/status\/?$/
       );
 
-      const userId = decodeURIComponent(match?.[1] || "");
+      let userId = "";
+      try { userId = decodeURIComponent(match?.[1] || ""); } catch { userId = ""; }
+      if (userId.startsWith("ref/")) {
+        const resolvedUserId = connectUserIdFromRef(userId.slice(4));
+        userId = resolvedUserId ? String(resolvedUserId) : "";
+      }
       const body = await getBody(req);
 
-      if (!userId) {
+      if (!/^[1-9][0-9]{0,18}$/.test(userId) || BigInt(userId) > 9223372036854775807n) {
         return sendJSON(res, 400, {
           status: "error",
-          message: "User ID is required",
+          message: "Account reference is invalid",
         });
       }
 
@@ -29434,7 +29471,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       }
 
       const changeReason = clean(body.reason ?? body.change_reason) || null;
-      const changedByUserId = body.changed_by_user_id || null;
+      if (!changeReason || changeReason.length < 5) {
+        return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "Give a reason of at least 5 characters for this account status change." });
+      }
+      // Attribution is derived from the authenticated staff session below. Never trust a Customer user ID supplied by the caller.
+      const changedByUserId = null;
       const staffActor = (req.howdiAdminSession && req.howdiAdminSession.username) || (req.adminSession && req.adminSession.username) || null; // server-derived
       const client = await pool.connect();
 
@@ -29476,7 +29517,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         const currentUser = currentResult.rows[0];
         const previousStatus = normalizeAccountStatus(currentUser.account_status);
-        // SR-01 closeout: resolving a status-less account is a recorded staff decision — a reason is required.
+        // SR-01 closeout: resolving a status-less account remains a recorded staff decision.
         if (!previousStatus && (!changeReason || changeReason.length < 5)) {
           await client.query("ROLLBACK");
           return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "This account has no recorded status. Give a reason (at least 5 characters) for the status you are setting." });
@@ -29564,12 +29605,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           [currentUser.id, nextStatus, staffActor || "unknown-staff", changeReason]
         );
 
+        await client.query(`
+          INSERT INTO howdi_admin_security_audit(session_id,username,action,method,path,ip_address,metadata)
+          VALUES($1,$2,'ADMIN_ACCOUNT_STATUS_CHANGED',$3,'/api/admin/users/:id/status',$4,$5::jsonb)
+        `, [req.adminSession?.id || null, staffActor, req.method, getRequestIp(req), JSON.stringify({
+          previous_status: previousStatus || null, next_status: nextStatus, reason_present: Boolean(changeReason),
+        })]);
+
         await client.query("COMMIT");
 
         return sendJSON(res, 200, {
           status: "success",
           message: `HOWDI account status updated to ${nextStatus}`,
-          user: updateResult.rows[0],
+          user: {
+            display_name: updateResult.rows[0].full_name || null,
+            account_status: updateResult.rows[0].account_status,
+            is_active: updateResult.rows[0].is_active === true,
+            updated_at: updateResult.rows[0].updated_at || null,
+          },
         });
       } catch (error) {
         await client.query("ROLLBACK");
@@ -36527,6 +36580,50 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             // V19.1 — TEACHER PORTAL FOUNDATION API
             // =====================================================
+            if(req.method==="GET" && (pathname==="/api/admin/learn-earn/incidents" || pathname==="/api/admin/learn-earn/incidents/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_INCIDENTS_VIEW",{limit:100},{required:true});
+                const items=await adminLearningIncidents.listLearningIncidents(pool);
+                return sendJSON(res,200,{status:"success",items});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"INCIDENTS_UNAVAILABLE",message:"Learning incidents are temporarily unavailable."});
+              }
+            }
+
+            if(req.method==="GET" && (pathname==="/api/admin/learn-earn/overview" || pathname==="/api/admin/learn-earn/overview/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_OVERVIEW_VIEW",{scope:"aggregate-only"},{required:true});
+                const overview=await adminLearningOverview.getLearningOverview(pool);
+                return sendJSON(res,200,{status:"success",overview});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"LEARNING_OVERVIEW_UNAVAILABLE",message:"Learn overview is temporarily unavailable."});
+              }
+            }
+
+            if(req.method==="GET" && (pathname==="/api/admin/learn-earn/ai-studio/review-queue" || pathname==="/api/admin/learn-earn/ai-studio/review-queue/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_CONTENT_REVIEW_QUEUE_VIEW",{limit:100},{required:true});
+                const items=await adminLearningContentReview.listPendingLearningContentReviews(pool);
+                return sendJSON(res,200,{status:"success",items,policy:{human_review_required:true,auto_publish:false}});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"LEARNING_REVIEW_QUEUE_UNAVAILABLE",message:"The Learn content review queue is temporarily unavailable."});
+              }
+            }
+
+            if(req.method==="GET" && (pathname==="/api/admin/v165c/support" || pathname==="/api/admin/v165c/support/")){
+              try{
+                res.setHeader("Cache-Control","no-store");
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_SUPPORT_QUEUE_VIEW",{limit:100},{required:true});
+                const items=await adminSupportQueueRead.listSupportQueue(pool);
+                return sendJSON(res,200,{status:"success",items});
+              }catch{
+                return sendJSON(res,503,{status:"error",code:"SUPPORT_QUEUE_UNAVAILABLE",message:"The support queue is temporarily unavailable."});
+              }
+            }
+
             if(req.method==="GET" && (pathname==="/api/admin/learn-earn/teachers" || pathname==="/api/admin/learn-earn/teachers/")){
               try{
                 const rows=(await pool.query(`
@@ -41808,9 +41905,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const client=await pool.connect();
               try{
                 const body=await getBody(req);
-                const decision=clean(body.decision).toUpperCase(),feedback=clean(body.feedback).slice(0,5000)||null,reviewer=clean(body.reviewer||'HOWDI Admin').slice(0,180);
+                const decision=clean(body.decision).toUpperCase(),feedback=clean(body.feedback).slice(0,5000)||null,reviewer=admServerActor(req.adminSession);
                 if(!['APPROVED','CHANGES_REQUIRED','REJECTED'].includes(decision)){client.release();return sendJSON(res,400,{status:'error',message:'Decision must be APPROVED, CHANGES_REQUIRED or REJECTED'});}
                 if(['CHANGES_REQUIRED','REJECTED'].includes(decision) && !feedback){client.release();return sendJSON(res,400,{status:'error',message:'Review feedback is required for changes required or rejection'});}
+                await auditAdminSecurity(req,req.adminSession||null,"ADMIN_LEARNING_CONTENT_REVIEW_DECISION",{asset_ref:aiAdminReviewMatch[1],decision},{required:true});
                 await client.query('BEGIN');
                 const asset=(await client.query(`SELECT * FROM learning_ai_assets WHERE id=$1::uuid FOR UPDATE`,[aiAdminReviewMatch[1]])).rows[0];
                 if(!asset){await client.query('ROLLBACK');client.release();return sendJSON(res,404,{status:'error',message:'AI Studio asset not found'});}
@@ -41819,7 +41917,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 await client.query(`INSERT INTO learning_ai_asset_reviews(asset_id,version_number,decision,reviewer,feedback) VALUES($1::uuid,$2,$3,$4,$5)`,[asset.id,asset.current_version,decision,reviewer,feedback]);
                 await client.query(`INSERT INTO learning_ai_asset_events(asset_id,event_type,actor,metadata) VALUES($1::uuid,$2,$3,$4::jsonb)`,[asset.id,'REVIEW_'+decision,reviewer,JSON.stringify({version_number:asset.current_version,feedback})]);
                 await client.query('COMMIT');client.release();
-                return sendJSON(res,200,{status:'success',message:decision==='APPROVED'?'AI Studio content approved by human review.':'Review decision saved.',asset:updated});
+                return sendJSON(res,200,{status:'success',message:decision==='APPROVED'?'AI Studio content approved by human review.':'Review decision saved.',asset:{id:updated.id,status:updated.status,current_version:updated.current_version}});
               }catch(error){try{await client.query('ROLLBACK')}catch{};client.release();return sendJSON(res,500,{status:'error',message:'Unable to review AI Studio asset',detail:error.message||null});}
             }
 
@@ -48488,7 +48586,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/creator-plans"){
-              const body=await getBody(req),uid=Number(body.userId),name=clean(body.planName||"Supporter").trim().slice(0,100),price=Math.max(0,Number(body.price)||0),period=['MONTHLY','YEARLY'].includes(String(body.billingPeriod||'MONTHLY').toUpperCase())?String(body.billingPeriod).toUpperCase():'MONTHLY',benefits=clean(body.benefits||"").slice(0,1500),trialOffer=Math.max(0,Math.min(30,Math.floor(Number(body.trialDays)||0)));
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const body=await getBody(req),uid=Number(sessionUser.id),name=clean(body.planName||"Supporter").trim().slice(0,100),price=Math.max(0,Number(body.price)||0),period=['MONTHLY','YEARLY'].includes(String(body.billingPeriod||'MONTHLY').toUpperCase())?String(body.billingPeriod).toUpperCase():'MONTHLY',benefits=clean(body.benefits||"").slice(0,1500),trialOffer=Math.max(0,Math.min(30,Math.floor(Number(body.trialDays)||0)));
               if(!uid)return sendJSON(res,400,{status:"error",message:"Valid creator required"});
               await pool.query(`UPDATE howdi_connect_creator_plans SET is_active=FALSE,updated_at=NOW() WHERE creator_user_id=$1`,[uid]);
               const plan=(await pool.query(`INSERT INTO howdi_connect_creator_plans(creator_user_id,plan_name,price,billing_period,benefits,trial_days) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[uid,name,price,period,benefits,trialOffer])).rows[0];
@@ -48502,10 +48601,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",plan,subscription});
             }
             if(req.method==="POST"&&/^\/api\/connect\/creator-plans\/\d+\/subscribe\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-plans\/(\d+)\/subscribe/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-plans\/(\d+)\/subscribe/)?.[1]),body=await getBody(req),uid=Number(sessionUser.id);
               if(creator===uid)return sendJSON(res,400,{status:"error",message:"You cannot subscribe to yourself"});
               const plan=(await k5eBlockedPair(uid,creator)||await k5eProfileHiddenFrom(uid,creator))?null:(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[creator])).rows[0];
               if(!plan)return sendJSON(res,404,{status:"error",message:"Creator membership is not available"});
+              if(howdiMoneyDisabled()&&!sr03.isFreePrice(plan.price))return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Paid memberships are unavailable while money operations are disabled. Nothing was subscribed."});
               let amount=Number(plan.price||0),couponApplied=null;
               const couponCode=clean(body.couponCode||"").trim().toUpperCase();
               if(couponCode){
@@ -48527,7 +48628,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               return sendJSON(res,200,{status:"success",amount:Number(amount.toFixed(2)),plan,coupon_applied:couponApplied,trial_days:trialDays,message:trialDays>0?`Free trial started for ${trialDays} days`:"Membership created. Complete through HPay."});
             }
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/grant\/?$/.test(pathname)){
-              const target=Number(pathname.match(/creator-subscriptions\/(\d+)\/grant/)?.[1]),body=await getBody(req),creator=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const target=Number(pathname.match(/creator-subscriptions\/(\d+)\/grant/)?.[1]),creator=Number(sessionUser.id);
               if(!target||target===creator||!(await pool.query(`SELECT 1 FROM users u WHERE u.id=$1 AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2","u.id")}`,[target,creator])).rows[0])return sendJSON(res,404,{status:"error",message:"Member not found"});
               const plan=(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[creator])).rows[0];
               if(!plan)return sendJSON(res,400,{status:"error",message:"Create a membership plan first"});
@@ -48636,10 +48738,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/renew\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/renew/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/renew/)?.[1]),uid=Number(sessionUser.id);
               if(creator===uid)return sendJSON(res,400,{status:"error",message:"You cannot subscribe to yourself"});
               const plan=(await k5eBlockedPair(uid,creator)||await k5eProfileHiddenFrom(uid,creator))?null:(await pool.query(`SELECT * FROM howdi_connect_creator_plans WHERE creator_user_id=$1 AND is_active=TRUE ORDER BY id DESC LIMIT 1`,[creator])).rows[0];
               if(!plan)return sendJSON(res,404,{status:"error",message:"Membership plan not found"});
+              if(howdiMoneyDisabled()&&!sr03.isFreePrice(plan.price))return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Paid memberships cannot be renewed while money operations are disabled. Nothing was changed."});
               // K5E: renewing never downgrades a membership that is still running (it used to flip ACTIVE to PENDING and lock the member out).
               await pool.query(`INSERT INTO howdi_connect_creator_subscriptions(creator_user_id,subscriber_user_id,plan_id,status,amount) VALUES($1,$2,$3,'PENDING',$4)
                 ON CONFLICT(creator_user_id,subscriber_user_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,status=CASE WHEN howdi_connect_creator_subscriptions.status='ACTIVE' AND (howdi_connect_creator_subscriptions.current_period_end IS NULL OR howdi_connect_creator_subscriptions.current_period_end>NOW()) THEN 'ACTIVE' ELSE 'PENDING' END,amount=EXCLUDED.amount,updated_at=NOW()`,[creator,uid,plan.id,plan.price]);
@@ -48647,7 +48751,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/cancel\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/cancel/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/cancel/)?.[1]),uid=Number(sessionUser.id);
               const row=(await pool.query(`UPDATE howdi_connect_creator_subscriptions SET status='CANCELLED',updated_at=NOW() WHERE creator_user_id=$1 AND subscriber_user_id=$2 RETURNING *`,[creator,uid])).rows[0];
               if(!row)return sendJSON(res,404,{status:"error",message:"Membership not found"});
               return sendJSON(res,200,{status:"success",message:"Membership cancelled"});
@@ -48676,7 +48781,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&pathname==="/api/connect/creator-payouts"){
-              const body=await getBody(req),uid=Number(body.userId),amount=Math.max(0,Number(body.amount)||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(howdiMoneyDisabled())return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Payout requests are unavailable while money operations are disabled. Nothing was reserved."});
+              const body=await getBody(req),uid=Number(sessionUser.id),amount=Math.max(0,Number(body.amount)||0);
               if(!uid||amount<=0)return sendJSON(res,400,{status:"error",message:"Valid payout amount required"});
               // K5E: the balance check and the insert run in ONE transaction under a per-creator advisory lock, so two concurrent
               // requests can no longer both pass the check and over-draw the balance.
@@ -48895,14 +49002,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/pause\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/pause/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/pause/)?.[1]),uid=Number(sessionUser.id);
               const row=(await pool.query(`UPDATE howdi_connect_creator_subscriptions SET status='PAUSED',paused_at=NOW(),updated_at=NOW() WHERE creator_user_id=$1 AND subscriber_user_id=$2 AND status='ACTIVE' RETURNING *`,[creator,uid])).rows[0];
               if(!row)return sendJSON(res,400,{status:"error",message:"Active membership not found"});
               return sendJSON(res,200,{status:"success",message:"Membership paused"});
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/creator-subscriptions\/\d+\/resume\/?$/.test(pathname)){
-              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/resume/)?.[1]),body=await getBody(req),uid=Number(body.userId);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              const creator=Number(pathname.match(/creator-subscriptions\/(\d+)\/resume/)?.[1]),uid=Number(sessionUser.id);
+              if(howdiMoneyDisabled()){
+                const paused=(await pool.query(`SELECT p.price FROM howdi_connect_creator_subscriptions s JOIN howdi_connect_creator_plans p ON p.id=s.plan_id WHERE s.creator_user_id=$1 AND s.subscriber_user_id=$2 AND s.status='PAUSED' LIMIT 1`,[creator,uid])).rows[0];
+                if(paused&&!sr03.isFreePrice(paused.price))return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Paid memberships cannot be resumed while money operations are disabled. Nothing was changed."});
+              }
               const row=(await pool.query(`UPDATE howdi_connect_creator_subscriptions SET status='ACTIVE',paused_at=NULL,updated_at=NOW() WHERE creator_user_id=$1 AND subscriber_user_id=$2 AND status='PAUSED' RETURNING *`,[creator,uid])).rows[0];
               if(!row)return sendJSON(res,400,{status:"error",message:"Paused membership not found"});
               return sendJSON(res,200,{status:"success",message:"Membership resumed"});
@@ -51478,9 +51591,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
 
             if(req.method==="POST"&&/^\/api\/connect\/realtime\/\d+\/tip\/?$/.test(pathname)){
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(howdiMoneyDisabled())return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Tips are unavailable while money operations are disabled. No tip was created."});
               const communityId=Number(pathname.match(/^\/api\/connect\/realtime\/(\d+)\/tip\/?$/)?.[1]);
               const body=await getBody(req);
-              const fromUserId=Number(body.userId??body.user_id);
+              const fromUserId=Number(sessionUser.id);
               const amount=Number(body.amount||0);
 
               if(!Number.isInteger(communityId)||communityId<=0||!Number.isInteger(fromUserId)||fromUserId<=0||!Number.isFinite(amount)||amount<=0){
@@ -52022,7 +52137,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/posts\/\d+\/tip\/?$/.test(pathname)){
-              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/tip\/?$/)?.[1]),body=await getBody(req),fromUserId=Number(body.userId??body.user_id),amount=Number(body.amount||0);
+              const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
+              if(howdiMoneyDisabled())return sendJSON(res,503,{status:"error",code:"MONEY_DISABLED",message:"Tips are unavailable while money operations are disabled. No tip was created."});
+              const postId=Number(pathname.match(/^\/api\/connect\/posts\/(\d+)\/tip\/?$/)?.[1]),body=await getBody(req),fromUserId=Number(sessionUser.id),amount=Number(body.amount||0);
               // K5E: the post must be visible to the tipper (audience/status/subscribers/block) and the amount a sane positive INR value.
               const post=(await pool.query(`SELECT p.user_id FROM howdi_community_posts p WHERE p.id=$1 AND ${connectPostVisibleSql("p","$2::bigint")}`,[postId,fromUserId])).rows[0];
               if(!post)return sendJSON(res,404,{status:"error",message:"Post not found"});
@@ -57160,80 +57277,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             // =====================================================
             // HPAY — ADMIN LIVE POSTGRESQL API V1
             // =====================================================
-            if (req.method === "GET" && pathname === "/api/admin/hpay/overview") {
-              const [stats, settings, risks] = await Promise.all([
-                pool.query(`
-                  SELECT
-                    COALESCE(SUM(amount) FILTER (WHERE status IN ('SUCCESS','COMPLETED','REFUNDED')),0)::numeric AS processed_volume,
-                    COUNT(*) FILTER (WHERE status IN ('SUCCESS','COMPLETED'))::int AS successful,
-                    COUNT(*) FILTER (WHERE status IN ('PENDING','PROCESSING','CREATED'))::int AS pending,
-                    COUNT(*) FILTER (WHERE status = 'FAILED')::int AS failed,
-                    COALESCE(SUM(amount) FILTER (WHERE status = 'REFUNDED'),0)::numeric AS refunded
-                  FROM hpay_transactions
-                `),
-                pool.query(`SELECT * FROM hpay_platform_settings WHERE id=1`),
-                pool.query(`SELECT COUNT(*)::int AS open_risk_alerts FROM hpay_risk_events WHERE status='OPEN'`)
-              ]);
-              return sendJSON(res, 200, { status:"success", stats:stats.rows[0], settings:settings.rows[0], risk:risks.rows[0] });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/transactions") {
-              const status = clean(url.searchParams.get("status") || "").toUpperCase();
-              const q = clean(url.searchParams.get("q") || "");
-              const result = await pool.query(`
-                SELECT t.*, sa.hpay_id AS sender_hpay_id, ra.hpay_id AS receiver_hpay_id,
-                       su.full_name AS sender_name, ru.full_name AS receiver_name,
-                       su.howdi_id AS sender_howdi_id, ru.howdi_id AS receiver_howdi_id
-                FROM hpay_transactions t
-                LEFT JOIN hpay_accounts sa ON sa.id=t.sender_account_id
-                LEFT JOIN hpay_accounts ra ON ra.id=t.receiver_account_id
-                LEFT JOIN users su ON su.id=sa.user_id
-                LEFT JOIN users ru ON ru.id=ra.user_id
-                WHERE ($1='' OR t.status=$1)
-                  AND ($2='' OR t.transaction_id ILIKE $3 OR COALESCE(t.provider_reference,'') ILIKE $3
-                       OR COALESCE(sa.hpay_id,'') ILIKE $3 OR COALESCE(ra.hpay_id,'') ILIKE $3
-                       OR COALESCE(su.full_name,'') ILIKE $3 OR COALESCE(ru.full_name,'') ILIKE $3)
-                ORDER BY t.created_at DESC
-                LIMIT 250
-              `,[status,q,`%${q}%`]);
-              return sendJSON(res, 200, { status:"success", transactions:result.rows });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/requests") {
-              const result = await pool.query(`
-                SELECT r.*, a.hpay_id AS requester_hpay_id, u.full_name AS requester_name, u.howdi_id AS requester_howdi_id
-                FROM hpay_payment_requests r
-                JOIN hpay_accounts a ON a.id=r.requester_account_id
-                JOIN users u ON u.id=a.user_id
-                ORDER BY r.created_at DESC LIMIT 250
-              `);
-              return sendJSON(res, 200, { status:"success", requests:result.rows });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/accounts") {
-              const result = await pool.query(`
-                SELECT a.*, u.full_name, u.email, u.phone, u.howdi_id,
-                       (SELECT COUNT(*)::int FROM hpay_bank_accounts b WHERE b.account_id=a.id AND b.is_active=TRUE) AS linked_banks
-                FROM hpay_accounts a
-                JOIN users u ON u.id=a.user_id
-                ORDER BY a.created_at DESC LIMIT 250
-              `);
-              return sendJSON(res, 200, { status:"success", accounts:result.rows });
-            }
-
-            if (req.method === "GET" && pathname === "/api/admin/hpay/risk-events") {
-              const result = await pool.query(`
-                SELECT r.*, a.hpay_id, u.full_name, t.transaction_id AS hpay_transaction_id
-                FROM hpay_risk_events r
-                LEFT JOIN hpay_accounts a ON a.id=r.account_id
-                LEFT JOIN users u ON u.id=a.user_id
-                LEFT JOIN hpay_transactions t ON t.id=r.transaction_id
-                ORDER BY CASE r.severity WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END, r.created_at DESC
-                LIMIT 250
-              `);
-              return sendJSON(res, 200, { status:"success", risk_events:result.rows });
-            }
-
             if (req.method === "PUT" && pathname === "/api/admin/hpay/settings") {
               const body = await getBody(req);
               const current = (await pool.query(`SELECT * FROM hpay_platform_settings WHERE id=1`)).rows[0];
@@ -60827,9 +60870,12 @@ app.post("/api/shop/v162d/orders/:orderId/dispute",async(req,res)=>{
 
 app.get("/api/shop/v162d/admin/queues",async(req,res)=>{
  try{
-  const d=await pool.query(`SELECT * FROM howdi_shop_disputes_v162d WHERE status NOT IN ('RESOLVED','CLOSED') ORDER BY created_at DESC LIMIT 100`);
-  const risk=await pool.query(`SELECT * FROM howdi_shop_risk_events_v162d WHERE status='REVIEW' ORDER BY risk_score DESC,created_at DESC LIMIT 100`);
-  res.json({ok:true,disputes:d.rows,risk:risk.rows});
+  const d=await pool.query(`SELECT id,order_id,dispute_type,description,evidence_json,status,created_at,updated_at
+    FROM howdi_shop_disputes_v162d WHERE status NOT IN ('RESOLVED','CLOSED') ORDER BY created_at DESC LIMIT 100`);
+  const risk=await pool.query(`SELECT risk_type,risk_score,status,created_at
+    FROM howdi_shop_risk_events_v162d WHERE status='REVIEW' ORDER BY risk_score DESC,created_at DESC LIMIT 100`);
+  res.setHeader('Cache-Control','no-store');
+  res.json({ok:true,...adminDisputeQueueProjection.projectAdminDisputeQueues(d.rows,risk.rows)});
  }catch(e){res.status(500).json({ok:false,error:"Unable to load"});}
 });
 
@@ -62322,6 +62368,26 @@ app.get("/api/admin/v165c/capabilities",(req,res)=>{
  ]});
 });
 
+app.get("/api/admin/v165c/module-controls",async(req,res)=>{
+ try{
+  res.setHeader("Cache-Control","no-store");
+  const controls=await adminPlatformControlRead.listModuleControls(pool);
+  return res.json({ok:true,controls});
+ }catch{
+  return res.status(500).json({ok:false,error:"Platform module controls are unavailable."});
+ }
+});
+
+app.get("/api/admin/v165c/feature-flags",async(req,res)=>{
+ try{
+  res.setHeader("Cache-Control","no-store");
+  const flags=await adminPlatformControlRead.listFeatureFlags(pool);
+  return res.json({ok:true,flags});
+ }catch{
+  return res.status(500).json({ok:false,error:"Platform feature flags are unavailable."});
+ }
+});
+
 app.get("/api/admin/v165c/control-center",async(req,res)=>{
  try{
   const verification=await pool.query(`SELECT entity_type,COUNT(*)::int count
@@ -62331,13 +62397,11 @@ app.get("/api/admin/v165c/control-center",async(req,res)=>{
   const support=await pool.query(`SELECT module,COUNT(*)::int count,
     COUNT(*) FILTER(WHERE sla_due_at IS NOT NULL AND sla_due_at<NOW())::int sla_breached
     FROM howdi_admin_support_queue_v165c WHERE status NOT IN('RESOLVED','CLOSED') GROUP BY module`);
-  const finance=await pool.query(`SELECT operation_type,COUNT(*)::int count,COALESCE(SUM(amount),0) amount
-    FROM howdi_admin_finance_queue_v165c WHERE status='OPEN' GROUP BY operation_type`);
   const modules=await pool.query(`SELECT module,enabled,maintenance_mode,maintenance_message,updated_at
     FROM howdi_platform_module_controls_v165c ORDER BY module`);
   res.json({ok:true,verification:verification.rows,moderation:moderation.rows,
-    support:support.rows,finance:finance.rows,modules:modules.rows});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+    support:support.rows,modules:modules.rows});
+ }catch{res.status(500).json({ok:false,error:"Admin control center is unavailable."});}
 });
 
 app.post("/api/admin/v165c/verification",async(req,res)=>{
@@ -62400,38 +62464,20 @@ app.post("/api/admin/v165c/finance",async(req,res)=>{
 });
 
 app.put("/api/admin/v165c/module-controls/:module",async(req,res)=>{
- try{
-  const b=req.body||{}; const mod=String(req.params.module).toUpperCase();
-  const r=await pool.query(`INSERT INTO howdi_platform_module_controls_v165c
-   (module,enabled,maintenance_mode,maintenance_message,updated_by)
-   VALUES($1,$2,$3,$4,$5)
-   ON CONFLICT(module) DO UPDATE SET enabled=EXCLUDED.enabled,
-   maintenance_mode=EXCLUDED.maintenance_mode,maintenance_message=EXCLUDED.maintenance_message,
-   updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,
-   [mod,b.enabled!==false,b.maintenanceMode===true,b.maintenanceMessage||null,b.adminUserId||req.user?.id]);
-  res.json({ok:true,module:r.rows[0]});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+ return adminPlatformControlWrite.refusePlatformControlChange(res);
 });
 
 app.put("/api/admin/v165c/feature-flags/:flagKey",async(req,res)=>{
- try{
-  const b=req.body||{};
-  const r=await pool.query(`INSERT INTO howdi_platform_feature_flags_v165c
-   (flag_key,module,enabled,config,updated_by) VALUES($1,$2,$3,$4::jsonb,$5)
-   ON CONFLICT(flag_key) DO UPDATE SET module=EXCLUDED.module,enabled=EXCLUDED.enabled,
-   config=EXCLUDED.config,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,
-   [req.params.flagKey,String(b.module||"PLATFORM").toUpperCase(),b.enabled!==false,
-    JSON.stringify(b.config||{}),b.adminUserId||req.user?.id]);
-  res.json({ok:true,flag:r.rows[0]});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+ return adminPlatformControlWrite.refusePlatformControlChange(res);
 });
 
 app.get("/api/admin/v165c/audit",async(req,res)=>{
  try{
-  const r=await pool.query(`SELECT id,admin_user_id,action,entity_type,entity_id,metadata,created_at
-   FROM howdi_admin_audit_v165c ORDER BY created_at DESC LIMIT 300`);
-  res.json({ok:true,audit:r.rows});
- }catch(e){res.status(500).json({ok:false,error:e.message});}
+   const r=await pool.query(`SELECT action,entity_type,created_at
+    FROM howdi_admin_audit_v165c ORDER BY created_at DESC LIMIT 100`);
+   res.setHeader('Cache-Control','no-store');
+   res.json({ok:true,audit:adminAuditReadProjection.projectAdminAuditRows(r.rows)});
+  }catch(e){res.status(500).json({ok:false,error:"Unable to load audit events"});}
 });
 
 console.log("[HOWDI] V16.5C Platform Admin + Operations Control Center 60+ Pack active");

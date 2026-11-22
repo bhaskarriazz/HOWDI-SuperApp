@@ -1,0 +1,89 @@
+"use strict";
+
+// Fixed, synthetic reconciliation rehearsals. This module never reads from or writes to a ledger,
+// payment provider, customer record, or database. Results are illustrative test cases, not acceptance
+// evidence about live provider or production reconciliation behavior.
+const SCENARIOS = Object.freeze({
+  DUPLICATE_WEBHOOK: Object.freeze({
+    title: "Duplicate provider event",
+    summary: "An identical provider event is received twice; the idempotency key should allow only one posting.",
+    metrics: Object.freeze({ eventsReceived: 2, uniqueEvents: 1, duplicateEvents: 1, simulatedLedgerPostings: 1 }),
+    control: "PASS · duplicate event is ignored in this fixture",
+  }),
+  OUT_OF_ORDER_CALLBACK: Object.freeze({
+    title: "Out-of-order callback",
+    summary: "A stale failure callback arrives after a synthetic successful event.",
+    metrics: Object.freeze({ eventsReceived: 2, staleEvents: 1, finalFixtureState: "SUCCESS", simulatedLedgerPostings: 1 }),
+    control: "PASS · stale callback does not regress the fixture state",
+  }),
+  REFUND_SETTLEMENT_RACE: Object.freeze({
+    title: "Refund and settlement race",
+    summary: "A synthetic refund request overlaps a settlement close; the case must be reviewed rather than auto-refunded.",
+    metrics: Object.freeze({ refundRequests: 1, settlementCloses: 1, automaticRefunds: 0, reviewCases: 1 }),
+    control: "REVIEW · no automatic refund or settlement change",
+  }),
+  LEDGER_TOTAL_MISMATCH: Object.freeze({
+    title: "Provider/ledger total mismatch",
+    summary: "Synthetic aggregate totals differ and should create a review exception, not a balance adjustment.",
+    metrics: Object.freeze({ providerTotalPaise: 125000, ledgerTotalPaise: 120000, differencePaise: 5000, adjustments: 0 }),
+    control: "REVIEW · discrepancy is surfaced; no adjustment is posted",
+  }),
+  PAYOUT_DUAL_CONTROL: Object.freeze({
+    title: "Payout approval separation",
+    summary: "A synthetic payout proposal reaches approval only when proposer and approver are different; the fixture never calls a payout provider.",
+    metrics: Object.freeze({ proposals: 1, distinctActorsRequired: 2, simulatedDisbursements: 0, resultState: "AWAITING_APPROVAL" }),
+    control: "HOLD - independent approval is required; no transfer occurs",
+  }),
+  REFUND_REPLAY: Object.freeze({
+    title: "Duplicate refund request",
+    summary: "Two identical synthetic refund requests share one idempotency key; the duplicate must not create a second review record or ledger movement.",
+    metrics: Object.freeze({ requestsReceived: 2, uniqueRequests: 1, simulatedReviewCases: 1, simulatedRefunds: 0 }),
+    control: "PASS - duplicate request is not replayed; no refund is issued",
+  }),
+  SUBSCRIPTION_ORG_ISOLATION: Object.freeze({
+    title: "Subscription and organisation access separation",
+    summary: "Paid subscription identifiers remain entitlements only; organisation membership and effective capabilities come from their own verified records.",
+    metrics: Object.freeze({ canonicalCatalog: "HOWDI_MEMBER / HOWDI_PLUS / HOWDI_PREMIUM", organisationMembershipGrantedBySubscription: 0, adminCapabilitiesGrantedBySubscription: 0 }),
+    control: "PASS - subscription tier grants no organisation membership or admin capability",
+  }),
+  BOOST_BUDGET_CAP: Object.freeze({
+    title: "Boost budget limit",
+    summary: "A synthetic campaign request exceeds its fixed test budget and is held for review without charging or consuming funds.",
+    metrics: Object.freeze({ fixtureBudgetPaise: 500000, requestedPaise: 650000, simulatedSpendPaise: 0, reviewRequired: 1 }),
+    control: "HOLD - over-budget request is not activated or charged",
+  }),
+  TIP_DISPUTE_REVIEW: Object.freeze({
+    title: "Creator tip dispute",
+    summary: "A synthetic disputed tip is routed to review; the rehearsal neither changes a creator balance nor issues a refund.",
+    metrics: Object.freeze({ disputedTips: 1, simulatedReviewCases: 1, balanceChanges: 0, automaticRefunds: 0 }),
+    control: "REVIEW - dispute requires a human decision; no refund or balance change",
+  }),
+});
+
+function listHpaySandboxScenarios() {
+  return Object.keys(SCENARIOS).map((id) => ({ id, title: SCENARIOS[id].title }));
+}
+
+function runHpayReconciliationSandbox(scenarioId) {
+  const id = String(scenarioId || "").trim().toUpperCase();
+  const scenario = SCENARIOS[id];
+  if (!scenario) {
+    const error = new Error("Choose one of the available synthetic finance scenarios.");
+    error.code = "INVALID_SANDBOX_SCENARIO";
+    throw error;
+  }
+  return {
+    scenarioId: id,
+    title: scenario.title,
+    summary: scenario.summary,
+    metrics: { ...scenario.metrics },
+    control: scenario.control,
+    evidenceType: "FIXED_SYNTHETIC_FIXTURE",
+    productionEvidence: false,
+    persisted: false,
+    providerCalls: 0,
+    financialMovement: false,
+  };
+}
+
+module.exports = { listHpaySandboxScenarios, runHpayReconciliationSandbox };

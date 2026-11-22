@@ -1,5 +1,5 @@
 // G05 Profile · G06 My HOWDI · G07 Roles · G08 Spaces · G09 Role activate — Zen V2.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
 
@@ -238,47 +238,44 @@ const GET = {
   generic: [["Role home", "A space made for this role", ZI.home], ["Tools", "What you need to get started", ZI.tool], ["Learning", "Short guides, free", ZI.book], ["Community", "People with the same role", ZI.users]],
 };
 const PROOF = { kisan: ["Show that you farm", "Upload a proof — farmer ID, FPO membership or land record."] };
+// Only these public roles have a direct activation contract. Verified roles use
+// their existing onboarding route; planned roles must not create role records.
+const DIRECT_ACTIVATION_CODES = new Set(["CREATOR", "LEARNER"]);
 export function G09({ back, params, say, ctx }) {
   const id = params?.role || "kisan";
   const role = ROLES.find((r) => r[0] === id) || ROLES[10];
   const roleTitle = role[1].split(" / ")[0];
-  const [title, body] = PROOF[id] || [`Show that you're a ${roleTitle.toLowerCase()}`, "Upload a proof so our review team can verify your role."];
-  const [file, setFile] = useState("");
-  const ref = useRef(null);
-  const link = ROLE_LINKS[id] || { code: id.toUpperCase(), activate: false, applyLabel: `Apply for ${roleTitle}` };
+  const [title, body] = PROOF[id] || [`Show that you're a ${roleTitle.toLowerCase()}`, "Continue to the secure application to provide the details needed to verify your role."];
+  const link = ROLE_LINKS[id];
   const R = useMyRoles(ctx);
-  const mine = R.byCode[link.code];
+  const mine = link ? R.byCode[link.code] : null;
+  const canActivate = Boolean(link?.activate && DIRECT_ACTIVATION_CODES.has(link.code));
+  const canContinueApplication = typeof link?.apply === "function";
+  const isConnected = canActivate || canContinueApplication;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
   const activate = async () => {
+    if (!canActivate) return;
     setBusy(true);
     setMsg("");
     try {
       const d = await ctx.api(`/api/my-howdi/roles/${link.code}/activate`, { method: "POST" });
+      if (d?.status && d.status !== "success") throw new Error(d.message || "Couldn't turn this role on right now.");
       setMsg(d?.message || `${roleTitle} activated successfully!`);
       if (say) say(d?.message || `${roleTitle} role is now active.`);
       R.reload();
     } catch (e) {
-      setMsg(e.message || "Couldn't turn this role on right now.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitApplication = async () => {
-    setBusy(true);
-    setMsg("");
-    try {
-      const d = await ctx.api(`/api/my-howdi/roles/${link.code}/apply`, {
-        method: "POST",
-        body: JSON.stringify({ documentName: file || "Identity verification document", note: `Application for ${roleTitle}` })
-      });
-      setMsg(d?.message || "Application submitted for review!");
-      if (say) say("Application submitted for review!");
-      R.reload();
-    } catch (e) {
-      setMsg(e.message || "Couldn't submit application right now.");
+      const requiredRole = String(e?.body?.role || "").toUpperCase();
+      const onboarding = e?.status === 409 && e?.body?.status === "onboarding_required"
+        ? Object.values(ROLE_LINKS).find((candidate) => candidate.code === requiredRole && typeof candidate.apply === "function")
+        : null;
+      if (onboarding) {
+        setMsg(e.message || "Continue in the role application to complete verification.");
+        onboarding.apply(ctx);
+      } else {
+        setMsg(e.message || "Couldn't turn this role on right now.");
+      }
     } finally {
       setBusy(false);
     }
@@ -287,6 +284,7 @@ export function G09({ back, params, say, ctx }) {
   return (
     <Page id="G09" bare>
       <Head title={`Activate ${roleTitle}`} onBack={back} />
+      {!isConnected && <ZPreviewBanner>Preview — role activation and applications aren't connected yet. Nothing was uploaded or submitted.</ZPreviewBanner>}
       <ZSteps check tone="current-accent" steps={["Account", "Role", "Verification", "What you'll get", "Your role home"]} current={mine?.status === "PENDING" ? 2 : mine?.status === "ACTIVE" ? 4 : 1} />
       {mine?.status === "ACTIVE" && <ZNote kind="shield">This role is active on your account.</ZNote>}
       {mine?.status === "PENDING" && <ZNote icon={ZI.clock}>Your application is in review. HOWDI turns the role on after review — nothing more to do right now.</ZNote>}
@@ -294,15 +292,13 @@ export function G09({ back, params, say, ctx }) {
       {R.status === "error" && <ZNote kind="err">Couldn't load your role status. <ZLink onClick={R.reload}>Try again</ZLink></ZNote>}
       {msg && <ZNote>{msg}</ZNote>}
 
-      {!link.activate && mine?.status !== "ACTIVE" && (
+      {canContinueApplication && mine?.status !== "ACTIVE" && mine?.status !== "PENDING" && (
         <ZCard><div style={{ display: "grid", gap: 10 }}>
           <h2 style={{ fontSize: 19, fontWeight: 800 }}>{title}</h2>
           <p style={{ fontSize: 15, lineHeight: 1.4 }}>{body}</p>
-          <div className="zh-upl">
-            <span className="zk-ric tile">{ZI.share}</span>
-            <span className="zk-rt"><b>{file || "Photo or PDF document"}</b><small>{file ? "Document attached — ready to submit" : "Only the review team sees it"}</small></span>
-            <button type="button" className="zh-addbtn" onClick={() => ref.current?.click()}>{file ? "Change" : "Add"}</button>
-            <input ref={ref} type="file" accept="image/*,application/pdf" hidden onChange={(e) => setFile(e.target.files?.[0]?.name || "")} />
+          <div className="zh-upl" role="note">
+            <span className="zk-ric tile">{ZI.doc}</span>
+            <span className="zk-rt"><b>Documents are added in your application</b><small>Nothing is uploaded from this screen</small></span>
           </div>
         </div></ZCard>
       )}
@@ -310,7 +306,7 @@ export function G09({ back, params, say, ctx }) {
       <section className="zk-sec">
         <div className="zh-sec2">
           <h2 style={{ fontSize: 17, fontWeight: 800 }}>What you'll get</h2>
-          <small style={{ color: "var(--z-muted)", fontWeight: 700 }}>{mine?.status === "ACTIVE" ? "Included" : "After review"}</small>
+          <small style={{ color: "var(--z-muted)", fontWeight: 700 }}>{mine?.status === "ACTIVE" ? "Included" : isConnected ? "After review" : "Planned"}</small>
         </div>
         <div className="zh-two">
           {(GET[id] || GET.generic).map(([t, s, ic]) => <ZCard key={t} className="zh-bn">{ic}<b>{t}</b><small>{s}</small></ZCard>)}
@@ -321,15 +317,15 @@ export function G09({ back, params, say, ctx }) {
         <ZBtn onClick={() => (link.home ? link.home(ctx) : back())}>Open your role home</ZBtn>
       ) : mine?.status === "PENDING" ? (
         <ZBtn disabled>Application in review</ZBtn>
-      ) : link.activate ? (
+      ) : canActivate ? (
         <ZBtn disabled={busy || R.status === "loading"} onClick={activate}>{busy ? "Turning on…" : link.applyLabel || "Turn on role"}</ZBtn>
+      ) : canContinueApplication ? (
+        <ZBtn disabled={R.status === "loading"} onClick={() => link.apply(ctx)}>{link.applyLabel}</ZBtn>
       ) : (
-        <ZBtn disabled={busy || R.status === "loading"} onClick={link.apply ? () => link.apply(ctx) : submitApplication}>
-          {busy ? "Submitting…" : file ? "Submit document for review" : link.applyLabel || "Submit for review"}
-        </ZBtn>
+        <ZBtn disabled>Coming later</ZBtn>
       )}
       <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>
-        {link.activate ? "Instant activation available for your account." : "Your application is reviewed by HOWDI before the role turns on."}
+        {canActivate ? "Instant activation available for your account." : canContinueApplication ? "HOWDI reviews your application before the role turns on." : "Role activation isn't connected yet. Nothing was submitted."}
       </small>
     </Page>
   );

@@ -13,7 +13,7 @@ test("preset HPay reconciliation scenarios use synthetic fixtures and have no fi
   ]);
   for (const scenario of scenarios) {
     const result = runHpayReconciliationSandbox(scenario.id);
-    assert.equal(result.evidenceType, ["REFUND_REPLAY", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
+    assert.equal(result.evidenceType, ["PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
     assert.equal(result.productionEvidence, false);
     assert.equal(result.persisted, false);
     assert.equal(result.providerCalls, 0);
@@ -52,6 +52,10 @@ test("preset cases expose duplicate, ordering, refund-race and mismatch controls
   assert.equal(mismatch.metrics.adjustments, 0);
   const payout = runHpayReconciliationSandbox("PAYOUT_DUAL_CONTROL");
   assert.equal(payout.metrics.simulatedDisbursements, 0);
+  assert.equal(payout.checks.length, 7);
+  assert.ok(payout.checks.every((check) => check.status === "PASS"));
+  assert.equal(payout.metrics.reviewState, "TEST_APPROVED_NO_DISBURSEMENT");
+  assert.equal(payout.evidenceType, "EPHEMERAL_SYNTHETIC_SANDBOX");
   const refund = runHpayReconciliationSandbox("REFUND_REPLAY");
   assert.equal(refund.metrics.uniqueReviewCases, 1);
   assert.equal(refund.metrics.refundsIssued, 0);

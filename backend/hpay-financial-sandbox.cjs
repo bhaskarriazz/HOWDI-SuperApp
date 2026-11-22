@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
+const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
 const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
@@ -254,9 +255,9 @@ function runHpayControlSuite() {
   check('reconciliation-mismatch', differenceMinor === 5000 && differenceMinor !== 0,
     'mismatch is detected without posting an adjustment');
 
-  const payout = { proposer: 'synthetic:staff:A', sameActorRejected: true, approver: 'synthetic:staff:B', state: 'AWAITING_APPROVAL', disbursements: 0 };
-  check('payout-separation', payout.proposer !== payout.approver && payout.sameActorRejected && payout.disbursements === 0,
-    'maker/checker separation is required; no transfer is attempted');
+  const payout = runQ011PayoutReviewRehearsal();
+  check('payout-separation', payout.checks.every((item) => item.status === 'PASS') && payout.metrics.simulatedDisbursements === 0,
+    'synthetic payout proposal replay, maker/checker, terminal-state, and no-disbursement controls pass');
 
   const refundReview = runHpayRefundReviewRehearsal();
   const refundReplaySafe = refundReview.checks.every((item) => item.status === 'PASS') && refundReview.metrics.refundsIssued === 0;

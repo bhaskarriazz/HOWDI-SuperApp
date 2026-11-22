@@ -6,6 +6,7 @@
 const { runHpayFinancialSandbox, runHpayRefundReviewRehearsal, runHpayControlSuite } = require('./hpay-financial-sandbox.cjs');
 const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
 const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
+const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -33,9 +34,9 @@ const SCENARIOS = Object.freeze({
   }),
   PAYOUT_DUAL_CONTROL: Object.freeze({
     title: "Payout approval separation",
-    summary: "A synthetic payout proposal reaches approval only when proposer and approver are different; the fixture never calls a payout provider.",
-    metrics: Object.freeze({ proposals: 1, distinctActorsRequired: 2, simulatedDisbursements: 0, resultState: "AWAITING_APPROVAL" }),
-    control: "HOLD - independent approval is required; no transfer occurs",
+    summary: "A synthetic payout proposal is exercised through idempotency, maker/checker review and terminal-state controls; no payout provider is called.",
+    metrics: Object.freeze({ proposals: 1, distinctActorsRequired: 2, simulatedDisbursements: 0, resultState: "TEST_APPROVED_NO_DISBURSEMENT" }),
+    control: "PASS - test-only approval; no transfer occurs",
   }),
   REFUND_REPLAY: Object.freeze({
     title: "Refund idempotency and dual-control review rehearsal",
@@ -98,6 +99,7 @@ function runHpayReconciliationSandbox(scenarioId) {
   if (id === 'SUBSCRIPTION_LIFECYCLE') return runQ011SubscriptionLifecycleSandbox();
   if (id === 'BOOST_BUDGET_CAP') return runQ011BoostSandbox();
   if (id === 'TIP_DISPUTE_REVIEW') return runQ011TipSandbox();
+  if (id === 'PAYOUT_DUAL_CONTROL') return runQ011PayoutReviewRehearsal();
   if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,

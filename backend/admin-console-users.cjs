@@ -58,16 +58,69 @@ function statusHistoryDto(row) {
   };
 }
 
+const LIFECYCLE_STATUSES = Object.freeze(['DEACTIVATED', 'DELETION_PENDING']);
+const OBLIGATION_KINDS = new Set([
+  'hpay_balance', 'hpay_balance_v8', 'open_shop_orders', 'open_store_sales',
+  'open_orders', 'open_disputes', 'open_work_orders', 'organisation_last_owner',
+]);
+
+function lifecycleObligationsDto(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const items = Array.isArray(value.items) ? value.items.flatMap((item) => {
+    const kind = String(item?.kind || '');
+    const count = Number(item?.count);
+    return OBLIGATION_KINDS.has(kind) && Number.isSafeInteger(count) && count > 0
+      ? [{ kind, count: Math.min(count, 1_000_000) }] : [];
+  }) : [];
+  const unconfirmed = Array.isArray(value.unconfirmed)
+    ? [...new Set(value.unconfirmed.map((item) => String(item || '')).filter((item) => OBLIGATION_KINDS.has(item)))].slice(0, 8)
+    : [];
+  const retention = value.retention && typeof value.retention === 'object' ? value.retention : {};
+  const classes = Number(retention.classes);
+  const approved = Number(retention.approved);
+  const unapproved = Array.isArray(retention.unapproved) ? retention.unapproved.length : Number(retention.unapproved_count);
+  return {
+    items,
+    unconfirmed,
+    retention: {
+      classes: Number.isSafeInteger(classes) && classes >= 0 ? Math.min(classes, 1000) : null,
+      approved: Number.isSafeInteger(approved) && approved >= 0 ? Math.min(approved, 1000) : null,
+      unapproved_count: Number.isSafeInteger(unapproved) && unapproved >= 0 ? Math.min(unapproved, 1000) : null,
+    },
+    // This console never authorizes final deletion. The lifecycle contract requires an approved retention schedule,
+    // confirmed obligation checks and a separate deletion process before any destructive action.
+    final_deletion_blocked: true,
+  };
+}
+
+function lifecycleDto(row, accountRef) {
+  return {
+    account_ref: accountRef,
+    display_name: row.full_name || null,
+    public_handle: row.public_username ? `@${String(row.public_username).replace(/^@/, '')}` : null,
+    email: maskEmail(row.email),
+    phone: maskPhone(row.phone),
+    account_status: canonicalStatus(row.account_status),
+    latest_action: row.action || null,
+    from_status: canonicalStatus(row.from_status),
+    to_status: canonicalStatus(row.to_status),
+    requested_at: row.created_at || null,
+    window_ends_at: row.window_ends_at || null,
+    obligations: lifecycleObligationsDto(row.obligations),
+  };
+}
+
 function createAdminConsoleUsers({ pool, authz, sendJSON, audit, opaqueUserRef, resolveUserRef }) {
   async function handle(req, res, url, session = req.adminSession) {
     if (req.method !== 'GET') return false;
     const path = url.pathname.replace(/\/+$/, '');
     const statusReview = path === `${DIRECTORY}/status-review`;
+    const lifecycleQueue = path === `${DIRECTORY}/lifecycle`;
     const opaqueStatusHistory = /^\/api\/admin\/users\/ref\/([^/]+)\/status-history$/.exec(path);
     const opaqueDetail = /^\/api\/admin\/users\/ref\/([^/]+)$/.exec(path);
     const statusHistory = /^\/api\/admin\/users\/([^/]+)\/status-history$/.exec(path);
     const detail = /^\/api\/admin\/users\/([^/]+)$/.exec(path);
-    if (path !== DIRECTORY && !statusReview && !opaqueStatusHistory && !opaqueDetail && !statusHistory && !detail) return false;
+    if (path !== DIRECTORY && !statusReview && !lifecycleQueue && !opaqueStatusHistory && !opaqueDetail && !statusHistory && !detail) return false;
 
     res.setHeader('Cache-Control', 'no-store');
     const respond = (status, data) => { sendJSON(res, status, data); return true; };
@@ -88,6 +141,44 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit, opaqueUserRef, 
       } catch { return null; }
     };
     const withAccountRef = (row) => ({ ...accountDto(row, pii), account_ref: accountRef(row.id) });
+
+    if (lifecycleQueue) {
+      const requestedStatus = String(url.searchParams.get('status') || 'ALL').trim().toUpperCase();
+      if (!['ALL', ...LIFECYCLE_STATUSES].includes(requestedStatus)) {
+        return respond(400, { status: 'error', code: 'INVALID_LIFECYCLE_STATUS' });
+      }
+      const ready = (await pool.query(`SELECT to_regclass('public.account_lifecycle_events') IS NOT NULL AS available`)).rows[0]?.available === true;
+      if (!ready) {
+        await audit(req, session, 'ADMIN_ACCOUNT_LIFECYCLE_UNAVAILABLE', { reason: 'LIFECYCLE_SCHEMA_NOT_READY' });
+        return respond(503, { status: 'error', code: 'LIFECYCLE_SCHEMA_NOT_READY' });
+      }
+      const statuses = requestedStatus === 'ALL' ? LIFECYCLE_STATUSES : [requestedStatus];
+      const rows = (await pool.query(`
+        SELECT u.id,u.full_name,u.email,u.phone,u.account_status,cp.public_username,
+               e.action,e.from_status,e.to_status,e.window_ends_at,e.obligations,e.created_at
+        FROM users u
+        LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id
+        LEFT JOIN LATERAL (
+          SELECT action,from_status,to_status,window_ends_at,obligations,created_at
+          FROM account_lifecycle_events WHERE user_id=u.id
+          ORDER BY created_at DESC,id DESC LIMIT 1
+        ) e ON TRUE
+        WHERE UPPER(BTRIM(COALESCE(u.account_status,'')))=ANY($1::text[])
+        ORDER BY e.created_at DESC NULLS LAST,u.updated_at DESC NULLS LAST,u.id DESC
+        LIMIT 100
+      `, [statuses])).rows;
+      const records = rows.map((row) => {
+        let ref = null;
+        try {
+          const value = typeof opaqueUserRef === 'function' ? opaqueUserRef(Number(row.id)) : null;
+          if (Number.isSafeInteger(Number(value)) && Number(value) > 0) ref = String(value);
+        } catch { /* fail closed: no usable reference */ }
+        return lifecycleDto(row, ref);
+      });
+      const counts = records.reduce((out, row) => { out[row.account_status] = (out[row.account_status] || 0) + 1; return out; }, {});
+      await audit(req, session, 'ADMIN_ACCOUNT_LIFECYCLE_READ', { count: records.length, status: requestedStatus, counts });
+      return respond(200, { status: 'success', records, count: records.length, final_deletion_actions_enabled: false });
+    }
 
     if (statusReview) {
       const rows = (await pool.query(`
@@ -171,4 +262,4 @@ function createAdminConsoleUsers({ pool, authz, sendJSON, audit, opaqueUserRef, 
   return { handle };
 }
 
-module.exports = { createAdminConsoleUsers, statusReviewDto, statusHistoryDto };
+module.exports = { createAdminConsoleUsers, statusReviewDto, statusHistoryDto, lifecycleDto, lifecycleObligationsDto };

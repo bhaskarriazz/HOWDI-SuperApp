@@ -101,8 +101,16 @@ export default function HowdiAuthV2({
     try {
       const params = new URLSearchParams(window.location.search);
       const authErr = params.get("auth_error") || params.get("error");
+      const authNotice = params.get("auth_notice");
+      if (authNotice === "google_linked") setNotice("Google is now linked to your HOWDI account.");
       if (authErr) {
         if (authErr === "google_oauth_unavailable") setNotice("Google sign-in is not configured on this server.");
+        else if (authErr === "google_account_link_required") setNotice("This email already has a HOWDI account. Sign in with your existing method. Google account linking is not yet available in settings.");
+        else if (authErr === "google_identity_storage_unavailable") setNotice("Google sign-in is temporarily unavailable. Please use your existing sign-in method.");
+        else if (authErr === "google_identity_already_linked") setNotice("This Google account is already linked to another HOWDI account.");
+        else if (authErr === "google_provider_already_linked") setNotice("A Google account is already linked to this HOWDI account.");
+        else if (authErr === "google_link_session_expired") setNotice("Please sign in again before linking Google.");
+        else if (authErr === "google_identity_audit_unavailable") setNotice("Google account linking is temporarily unavailable. Please try again later.");
         else if (authErr === "access_denied") setNotice("Google sign-in was cancelled.");
         else setNotice(`Sign-in error: ${authErr}`);
       }

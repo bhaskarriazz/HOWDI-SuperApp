@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createCustomerAuthRoutes } = require("../customer-auth-routes.cjs");
 const { base64url } = require("../customer-auth-providers.cjs");
-const { fixtureTargets, verifyFixtureConnection } = require("./r48-disposable-pg.cjs");
+const { customerAuthFixtureTarget, verifyFixtureConnection } = require("./r48-disposable-pg.cjs");
 
 async function runIntegrationTests(pool) {
   console.log("=== HOWDI CUSTOMER BETA AUTH INTEGRATION SUITE ===");
@@ -284,7 +284,7 @@ async function main() {
     console.log("SKIP: six database auth checks require an explicitly approved disposable HOWDI_CUSTOMER_AUTH_TEST_PG_URL");
     return;
   }
-  const [target] = fixtureTargets(fixtureUrl);
+  const target = customerAuthFixtureTarget(fixtureUrl);
   const { Pool } = require("pg");
   const pool = new Pool(target);
   try {

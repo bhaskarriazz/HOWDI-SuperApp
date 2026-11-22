@@ -33773,6 +33773,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           masterIdentityIdFromUserId,
           clean,
           config: process.env,
+          getSessionUserFromRequest,
         });
       }
       if (await customerAuthHandler(req, res, pathname)) return;

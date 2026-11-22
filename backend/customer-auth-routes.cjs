@@ -17,6 +17,14 @@ const {
   timingSafeMatch,
 } = require("./customer-auth-providers.cjs");
 const { createCustomerSmtpSender } = require("./customer-smtp-transport.cjs");
+const {
+  hasGoogleIdentitySchema,
+  findGoogleIdentity,
+  insertGoogleIdentity,
+  linkGoogleIdentity,
+  validSessionId,
+  validSubject,
+} = require("./customer-auth-identities.cjs");
 
 const pendingGoogleStates = new Map();
 const inMemoryEmailStore = new CustomerEmailTokenStore();
@@ -63,6 +71,16 @@ function writeGoogleBrowserCallback(res, { token, user }) {
     "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
   });
   res.end(html);
+  return true;
+}
+
+function writeGoogleLinkCallback(res) {
+  res.writeHead(302, {
+    Location: "/?auth_notice=google_linked",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+  });
+  res.end();
   return true;
 }
 
@@ -145,6 +163,7 @@ function createCustomerAuthRoutes({
   smtp,
   tokenExchangeAdapter,
   jwks,
+  getSessionUserFromRequest,
 }) {
   const _rawSendJSON = sendJSON;
   sendJSON = (res, statusCode, data) => {
@@ -156,6 +175,38 @@ function createCustomerAuthRoutes({
   const isDevMode = config.NODE_ENV !== "production";
   const isTestMode = config.NODE_ENV === "test";
   const isLiveMode = config.NODE_ENV === "production" || (!isTestMode && Boolean(pool));
+
+  async function sessionForExistingCustomer(user, { req, channel }) {
+    if (user.is_active === false || (user.account_status && user.account_status !== "ACTIVE")) {
+      throw { statusCode: 403, code: "ACCOUNT_INACTIVE", message: "This account is inactive or suspended." };
+    }
+    let publicUsername = null;
+    try {
+      const prof = await pool.query(
+        "SELECT public_username FROM howdi_connect_profiles WHERE user_id = $1 LIMIT 1",
+        [user.id]
+      );
+      if (prof.rows.length > 0 && prof.rows[0].public_username) publicUsername = prof.rows[0].public_username;
+    } catch {}
+    const session = await createUserSession(user.id, req);
+    if (typeof logSecurityEvent === "function") {
+      await logSecurityEvent({ userId: user.id, eventType: "LOGIN_SUCCESS", eventMessage: `Customer logged in via ${channel}`, req }).catch(() => {});
+    }
+    return {
+      isNewUser: false,
+      token: session.token,
+      user: {
+        name: user.full_name,
+        full_name: user.full_name,
+        email: user.email,
+        phone: user.phone,
+        public_username: publicUsername,
+        account_type_id: user.account_type_id || 1,
+        account_status: user.account_status || "ACTIVE",
+        role: user.role || "customer",
+      },
+    };
+  }
 
   // Check if DB table customer_email_verification_tokens exists
   let dbTableChecked = false;
@@ -181,7 +232,7 @@ function createCustomerAuthRoutes({
   }
 
   // Helper to resolve or create customer account
-  async function resolveOrCreateCustomer({ email, fullName, req, channel }) {
+  async function resolveOrCreateCustomer({ email, fullName, req, channel, googleSubject = null }) {
     const normEmail = email.toLowerCase().trim();
     if (!pool || typeof pool.query !== "function") {
       // Mock / standalone mode for unit testing
@@ -203,61 +254,47 @@ function createCustomerAuthRoutes({
       };
     }
 
-    // 1. Check existing user
-    const existing = await pool.query(
-      `SELECT id, full_name, email, phone, role, is_active, account_status, account_type_id, howdi_id, master_id
-       FROM users
-       WHERE LOWER(email) = LOWER($1)
-       LIMIT 1`,
-      [normEmail]
-    );
+    // Google login is keyed by the verified provider subject, never by email alone.
+    let existing;
+    if (channel === "google_oauth") {
+      if (!validSubject(googleSubject)) {
+        throw { statusCode: 401, code: "GOOGLE_IDENTITY_INVALID", message: "Google identity is invalid." };
+      }
+      if (!(await hasGoogleIdentitySchema(pool))) {
+        throw { statusCode: 503, code: "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE", message: "Google sign-in is not initialized." };
+      }
+      const linked = await findGoogleIdentity(pool, googleSubject);
+      if (linked) {
+        existing = { rows: [linked] };
+      } else {
+        existing = await pool.query(
+          `SELECT id, full_name, email, phone, role, is_active, account_status, account_type_id, howdi_id, master_id
+             FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+          [normEmail]
+        );
+        if (existing.rows.length) {
+          throw {
+            statusCode: 409,
+            code: "GOOGLE_ACCOUNT_LINK_REQUIRED",
+            message: "Sign in to the existing HOWDI account and link Google from its security settings.",
+          };
+        }
+      }
+    } else {
+      existing = await pool.query(
+        `SELECT id, full_name, email, phone, role, is_active, account_status, account_type_id, howdi_id, master_id
+           FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+        [normEmail]
+      );
+    }
 
     if (existing.rows.length > 0) {
-      const user = existing.rows[0];
-      if (user.is_active === false || (user.account_status && user.account_status !== "ACTIVE")) {
-        throw { statusCode: 403, code: "ACCOUNT_INACTIVE", message: "This account is inactive or suspended." };
-      }
-
-      // Fetch public_username from howdi_connect_profiles
-      let publicUsername = null;
-      try {
-        const prof = await pool.query(
-          "SELECT public_username FROM howdi_connect_profiles WHERE user_id = $1 LIMIT 1",
-          [user.id]
-        );
-        if (prof.rows.length > 0 && prof.rows[0].public_username) {
-          publicUsername = prof.rows[0].public_username;
-        }
-      } catch {}
-
-      const session = await createUserSession(user.id, req);
-      if (typeof logSecurityEvent === "function") {
-        await logSecurityEvent({
-          userId: user.id,
-          eventType: "LOGIN_SUCCESS",
-          eventMessage: `Customer logged in via ${channel}`,
-          req,
-        }).catch(() => {});
-      }
-
-      return {
-        isNewUser: false,
-        token: session.token,
-        user: {
-          name: user.full_name,
-          full_name: user.full_name,
-          email: user.email,
-          phone: user.phone,
-          public_username: publicUsername,
-          account_type_id: user.account_type_id || 1,
-          account_status: user.account_status || "ACTIVE",
-          role: user.role || "customer",
-        },
-      };
+      return sessionForExistingCustomer(existing.rows[0], { req, channel });
     }
 
     // 2. Create new customer user transactionally
     const client = await pool.connect();
+    let clientReleased = false;
     try {
       await client.query("BEGIN");
 
@@ -339,6 +376,10 @@ function createCustomerAuthRoutes({
         );
       } catch {}
 
+      if (channel === "google_oauth") {
+        await insertGoogleIdentity(client, newUser.id, googleSubject);
+      }
+
       await client.query("COMMIT");
 
       const session = await createUserSession(newUser.id, req);
@@ -367,9 +408,28 @@ function createCustomerAuthRoutes({
       };
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
+      if (channel === "google_oauth" && (err.code === "23505" || err.code === "GOOGLE_IDENTITY_CONFLICT")) {
+        const linked = await findGoogleIdentity(client, googleSubject).catch(() => null);
+        if (linked) {
+          client.release();
+          clientReleased = true;
+          return sessionForExistingCustomer(linked, { req, channel });
+        }
+        const emailOwner = await client.query(
+          `SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+          [normEmail]
+        ).catch(() => ({ rows: [] }));
+        if (emailOwner.rows.length) {
+          throw {
+            statusCode: 409,
+            code: "GOOGLE_ACCOUNT_LINK_REQUIRED",
+            message: "Sign in to the existing HOWDI account and link Google from its security settings.",
+          };
+        }
+      }
       throw err;
     } finally {
-      client.release();
+      if (!clientReleased) client.release();
     }
   }
 
@@ -377,7 +437,31 @@ function createCustomerAuthRoutes({
     // ----------------------------------------------------
     // GOOGLE OAUTH: START
     // ----------------------------------------------------
-    if (req.method === "GET" && pathname === "/api/auth/google/start") {
+    const googleLoginStart = req.method === "GET" && pathname === "/api/auth/google/start";
+    const googleLinkStart = req.method === "POST" && pathname === "/api/auth/google/link/start";
+    if (googleLoginStart || googleLinkStart) {
+      let linkContext = null;
+      if (googleLinkStart) {
+        const activeSession = typeof getSessionUserFromRequest === "function"
+          ? await getSessionUserFromRequest(req).catch(() => null)
+          : null;
+        const userId = activeSession?.id;
+        const sessionId = activeSession?.__sr04SessionId;
+        if (!userId || !validSessionId(sessionId)) {
+          return sendJSON(res, 401, { status: "error", code: "SESSION_REQUIRED", message: "Sign in before linking Google." });
+        }
+        if (!(await hasGoogleIdentitySchema(pool))) {
+          return sendJSON(res, 503, { status: "error", code: "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE", message: "Google account linking is not initialized." });
+        }
+        linkContext = { userId: String(userId), sessionId: String(sessionId) };
+      } else if (pool && !(await hasGoogleIdentitySchema(pool))) {
+        if (req.headers.accept?.includes("application/json")) {
+          return sendJSON(res, 503, { status: "error", code: "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE", message: "Google sign-in is not initialized." });
+        }
+        res.writeHead(302, { Location: "/?auth_error=google_identity_storage_unavailable", "Cache-Control": "no-store" });
+        res.end();
+        return true;
+      }
       if (!cfg.clientId) {
         if (req.headers.accept?.includes("application/json")) {
           return sendJSON(res, 503, {
@@ -394,9 +478,17 @@ function createCustomerAuthRoutes({
       const pkce = createPkce();
       const state = createGoogleState();
       const nonce = createGoogleNonce();
-      const browserBinding = googleBrowserBinding(req) || crypto.randomBytes(32).toString("hex");
+      // Login callbacks require the browser cookie. Linking starts from an
+      // authenticated Bearer request and binds the state to the active HOWDI
+      // user/session; it deliberately does not depend on cross-origin cookies.
+      const browserBinding = googleLinkStart ? null : (googleBrowserBinding(req) || crypto.randomBytes(32).toString("hex"));
       const now = Date.now();
-      pendingGoogleStates.set(state, { pkce, nonce, browserBinding, createdAt: now });
+      pendingGoogleStates.set(state, {
+        pkce, nonce, browserBinding, createdAt: now,
+        intent: googleLinkStart ? "link" : "login",
+        linkUserId: linkContext?.userId || null,
+        linkSessionId: linkContext?.sessionId || null,
+      });
 
       for (const [st, val] of pendingGoogleStates.entries()) {
         if (now - val.createdAt > GOOGLE_STATE_MAX_AGE_SECONDS * 1000) {
@@ -414,13 +506,18 @@ function createCustomerAuthRoutes({
       u.searchParams.set("code_challenge", pkce.challenge);
       u.searchParams.set("code_challenge_method", "S256");
 
-      res.writeHead(302, {
+      res.writeHead(googleLinkStart ? 200 : 302, {
         Location: u.toString(),
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
-        "Set-Cookie": `${GOOGLE_BROWSER_COOKIE}=${browserBinding}; Max-Age=${GOOGLE_STATE_MAX_AGE_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+        ...(googleLinkStart ? {
+          "Content-Type": "application/json; charset=utf-8",
+          "Access-Control-Allow-Origin": "*",
+        } : {
+          "Set-Cookie": `${GOOGLE_BROWSER_COOKIE}=${browserBinding}; Max-Age=${GOOGLE_STATE_MAX_AGE_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+        }),
       });
-      res.end();
+      res.end(googleLinkStart ? JSON.stringify({ status: "success", authorization_url: u.toString() }) : undefined);
       return true;
     }
 
@@ -434,11 +531,15 @@ function createCustomerAuthRoutes({
       const errParam = q.get("error");
       const p = state && pendingGoogleStates.get(state);
       const browserBinding = googleBrowserBinding(req);
-      const sameBrowser = Boolean(p && browserBinding && timingSafeMatch(browserBinding, p.browserBinding));
+      const sameBrowser = Boolean(p && p.browserBinding && browserBinding && timingSafeMatch(browserBinding, p.browserBinding));
+      // Account linking is authorized by the initiating HOWDI bearer session
+      // and its opaque, one-time OAuth state. The callback then revalidates
+      // that exact session in the database before writing the provider link.
+      const stateBound = Boolean(p && (p.intent === "link" || sameBrowser));
       const expired = p && Date.now() - p.createdAt > GOOGLE_STATE_MAX_AGE_SECONDS * 1000;
 
       if (errParam) {
-        if (sameBrowser || expired) pendingGoogleStates.delete(state);
+        if (stateBound || expired) pendingGoogleStates.delete(state);
         if (req.headers.accept?.includes("application/json")) {
           return sendJSON(res, 400, {
             status: "error",
@@ -451,7 +552,7 @@ function createCustomerAuthRoutes({
         return true;
       }
 
-      if (!sameBrowser || expired || !code) {
+      if (!stateBound || expired || !code) {
         if (expired) pendingGoogleStates.delete(state);
         return sendJSON(res, 400, {
           status: "error",
@@ -495,11 +596,31 @@ function createCustomerAuthRoutes({
             message: `Invalid Google identity token (${verified.error}).`,
           });
         }
+        if (!validSubject(verified.user?.sub)) {
+          return sendJSON(res, 401, {
+            status: "error",
+            code: "GOOGLE_IDENTITY_INVALID",
+            message: "Google identity is invalid.",
+          });
+        }
 
-        // Account resolution or registration
+        if (p.intent === "link") {
+          const link = await linkGoogleIdentity(pool, {
+            userId: p.linkUserId,
+            sessionId: p.linkSessionId,
+            subject: verified.user.sub,
+          });
+          if (req.headers.accept?.includes("application/json")) {
+            return sendJSON(res, 200, { status: "success", provider: "google", linked: true, already_linked: link.alreadyLinked });
+          }
+          return writeGoogleLinkCallback(res);
+        }
+
+        // Resolve by immutable OIDC subject. An email match alone must never link identities.
         const authResult = await resolveOrCreateCustomer({
           email: verified.user.email,
           fullName: verified.user.name,
+          googleSubject: verified.user.sub,
           req,
           channel: "google_oauth",
         });
@@ -522,6 +643,26 @@ function createCustomerAuthRoutes({
             code: "ACCOUNT_INACTIVE",
             message: "This account is inactive or suspended.",
           });
+        }
+        if (err?.statusCode && [
+          "GOOGLE_ACCOUNT_LINK_REQUIRED",
+          "GOOGLE_IDENTITY_ALREADY_LINKED",
+          "GOOGLE_PROVIDER_ALREADY_LINKED",
+          "GOOGLE_LINK_SESSION_EXPIRED",
+          "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE",
+          "GOOGLE_IDENTITY_AUDIT_UNAVAILABLE",
+        ].includes(err.code)) {
+          if (!req.headers.accept?.includes("application/json")) {
+            const authError = err.code.toLowerCase();
+            res.writeHead(302, {
+              Location: `/?auth_error=${encodeURIComponent(authError)}`,
+              "Cache-Control": "no-store",
+              "Referrer-Policy": "no-referrer",
+            });
+            res.end();
+            return true;
+          }
+          return sendJSON(res, err.statusCode, { status: "error", code: err.code, message: err.message });
         }
         console.error("Google callback failed");
         return sendJSON(res, 500, {

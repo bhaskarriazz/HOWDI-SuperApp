@@ -7,6 +7,7 @@ const PRESERVED_WAVE5 = new Set([
   'cw2_q004_wave5_20261115_preview',
   'cw2_q004_wave5_org_20261115_preview',
 ]);
+const CUSTOMER_AUTH_TEST_DATABASE = 'cw2_q004_r48_customer_auth_20261122_preview';
 
 function fixtureTargets(...urls) {
   requireFixture(...urls);
@@ -27,6 +28,28 @@ function fixtureTargets(...urls) {
       lock_timeout: 3000,
     };
   });
+}
+
+function customerAuthFixtureTarget(url) {
+  let parsed;
+  try { parsed = new URL(url); } catch { throw new Error('Customer auth tests require an explicit PostgreSQL fixture URL'); }
+  const target = {
+    database: parsed.pathname.slice(1),
+    host: parsed.hostname === 'localhost' ? '127.0.0.1' : parsed.hostname.replace(/^\[|\]$/g, ''),
+    port: Number(parsed.port || 5432),
+    user: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 10000,
+    lock_timeout: 3000,
+  };
+  if (!['postgres:', 'postgresql:'].includes(parsed.protocol) ||
+      !['127.0.0.1', '::1'].includes(target.host) || parsed.search || parsed.hash ||
+      target.database !== CUSTOMER_AUTH_TEST_DATABASE || target.host !== '127.0.0.1' ||
+      target.port !== 55433 || target.user !== 'howdi_b0_runtime') {
+    throw new Error('Customer auth PostgreSQL tests require the exact approved loopback disposable database and restricted runtime role');
+  }
+  return target;
 }
 
 async function verifyFixtureConnection(queryable, target, { restricted = false } = {}) {
@@ -76,4 +99,4 @@ async function insertFixtureUsers(db, count, prefix) {
   return ids;
 }
 
-module.exports = { fixtureTargets, verifyFixtureConnection, withDisposableTransaction, insertFixtureUsers };
+module.exports = { fixtureTargets, customerAuthFixtureTarget, verifyFixtureConnection, withDisposableTransaction, insertFixtureUsers };

@@ -48,7 +48,8 @@ The issue bodies, tracker rows and old receipts retain their original authorship
 
 GitHub issue bodies #15, #47, #63, #68, #69 and #78 received append-only ownership corrections. Their historical titles and instructions remain intact. The selected issues currently have no GitHub assignees, and CW2 has no mapped GitHub login in this repository, so no account was invented or substituted; the new owner is recorded in each issue body and both active trackers. PR #71 remains unchanged because its source is attributed to Claude Code, not Claude Main, and it is already existing draft work to preserve.
 
-The active `2026-11-10 Agent Control` owner/next-action cells were corrected for rows **2, 9, 10, 20, 24 and 27**: Q-012-B customer, Auth V2/session follow-through, Organisation home-extra, and Work R4. Each row now names CW2 for the transferred current work; Gemini integration and Codex backend responsibilities remain explicit. Dated transfer notes preserve the earlier instructions and source-author receipts. The protected Auth V2 source-custody gate remains closed. Work R4 remains blocked until the exact original object is available; CW2 is not to reconstruct it.
+
+The current Drive `AI Task Tracker` gained the ownership correction at row **477**, and Spark `00 ACTION BOARD` at row **64**. Older dated AI Task Tracker entries remain historical execution receipts; the row 477 record is the present ownership correction and prevents their old owner text from being read as new assignments. No archived task was deleted or rewritten.
 
 ## R4.7 / R4.8 source reconciliation
 

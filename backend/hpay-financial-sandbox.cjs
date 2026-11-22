@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
+const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
 const CURRENCIES = new Set(['INR', 'USD']);
@@ -267,13 +268,13 @@ function runHpayControlSuite() {
     subscription.metrics.organisationMembershipsGranted === 0 && subscription.metrics.realEntitlements === 0,
     'canonical subscription lifecycle rehearsal keeps test states separate from customer and organisation access');
 
-  const boost = { budgetMinor: 500000, requestedMinor: 650000, state: 'HELD_FOR_REVIEW', spendMinor: 0 };
-  check('boost-budget-cap', boost.requestedMinor > boost.budgetMinor && boost.state === 'HELD_FOR_REVIEW' && boost.spendMinor === 0,
-    'over-budget synthetic request is held without spending');
+  const boost = runQ011BoostSandbox();
+  check('boost-budget-cap', boost.checks.every((item) => item.status === 'PASS') && boost.metrics.liveDeliveries === 0 && boost.metrics.simulatedSpendPaise === 0,
+    'synthetic Boost creative, moderation, disclosure, duration and budget controls pass without delivery or spend');
 
-  const tip = { balanceBeforeMinor: 9000, disputeState: 'REVIEW_REQUIRED', automaticRefundMinor: 0, balanceAfterMinor: 9000 };
-  check('tip-dispute', tip.disputeState === 'REVIEW_REQUIRED' && tip.automaticRefundMinor === 0 && tip.balanceAfterMinor === tip.balanceBeforeMinor,
-    'disputed tip is held without balance change or refund');
+  const tip = runQ011TipSandbox();
+  check('tip-dispute', tip.checks.every((item) => item.status === 'PASS') && tip.metrics.automaticRefunds === 0 && tip.metrics.balanceChanges === 0,
+    'synthetic tip eligibility, dispute and test-reversal controls pass without settlement, balance change or refund');
 
   // A hypothetical fixture rule verifies arithmetic only; no production rule or rate is read or saved.
   const commissionFixture = { basisMinor: 9000, basis: 'net_after_fixture_fee', rateBps: 500 };

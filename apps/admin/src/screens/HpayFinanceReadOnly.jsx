@@ -144,8 +144,8 @@ export default function HpayFinanceReadOnly() {
               <option value="REFUND_REPLAY">Duplicate refund request</option>
               <option value="SUBSCRIPTION_ORG_ISOLATION">Subscription and organisation access separation</option>
               <option value="SUBSCRIPTION_LIFECYCLE">Q-011 subscription lifecycle (test only)</option>
-              <option value="BOOST_BUDGET_CAP">Boost budget limit</option>
-              <option value="TIP_DISPUTE_REVIEW">Creator tip dispute</option>
+              <option value="BOOST_BUDGET_CAP">Boost creative lifecycle (test only)</option>
+              <option value="TIP_DISPUTE_REVIEW">Creator tip dispute lifecycle (test only)</option>
               <option value="LEDGER_CONSERVATION">Ledger conservation and replay controls</option>
               <option value="FINANCIAL_CONTROL_SUITE">Run all synthetic finance controls</option>
             </select>

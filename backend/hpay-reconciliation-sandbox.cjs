@@ -5,6 +5,7 @@
 // evidence about live provider or production reconciliation behavior.
 const { runHpayFinancialSandbox, runHpayRefundReviewRehearsal, runHpayControlSuite } = require('./hpay-financial-sandbox.cjs');
 const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
+const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -55,16 +56,16 @@ const SCENARIOS = Object.freeze({
     control: "PASS - test-only lifecycle; no customer or organisation access is granted",
   }),
   BOOST_BUDGET_CAP: Object.freeze({
-    title: "Boost budget limit",
-    summary: "A synthetic campaign request exceeds its fixed test budget and is held for review without charging or consuming funds.",
-    metrics: Object.freeze({ fixtureBudgetPaise: 500000, requestedPaise: 650000, simulatedSpendPaise: 0, reviewRequired: 1 }),
-    control: "HOLD - over-budget request is not activated or charged",
+    title: "Q-011 Boost creative lifecycle (test only)",
+    summary: "Exercises synthetic creative submission, budget, moderation, sponsored disclosure and duration controls in memory only.",
+    metrics: Object.freeze({ liveDeliveries: 0, simulatedSpendPaise: 0, providerCalls: 0, persistedRecords: 0 }),
+    control: "PASS - no real campaign delivery or spend",
   }),
   TIP_DISPUTE_REVIEW: Object.freeze({
-    title: "Creator tip dispute",
-    summary: "A synthetic disputed tip is routed to review; the rehearsal neither changes a creator balance nor issues a refund.",
-    metrics: Object.freeze({ disputedTips: 1, simulatedReviewCases: 1, balanceChanges: 0, automaticRefunds: 0 }),
-    control: "REVIEW - dispute requires a human decision; no refund or balance change",
+    title: "Q-011 creator tip dispute (test only)",
+    summary: "Exercises synthetic recipient eligibility, tip intent, signed test event, dispute and reversal review without settlement.",
+    metrics: Object.freeze({ disputedTips: 1, balanceChanges: 0, automaticRefunds: 0, providerCalls: 0, persistedRecords: 0 }),
+    control: "PASS - no tip settlement, refund, or balance change",
   }),
   LEDGER_CONSERVATION: Object.freeze({
     title: "Sandbox ledger conservation and replay controls",
@@ -95,6 +96,8 @@ function runHpayReconciliationSandbox(scenarioId) {
   if (id === 'LEDGER_CONSERVATION') return runHpayFinancialSandbox();
   if (id === 'REFUND_REPLAY') return runHpayRefundReviewRehearsal();
   if (id === 'SUBSCRIPTION_LIFECYCLE') return runQ011SubscriptionLifecycleSandbox();
+  if (id === 'BOOST_BUDGET_CAP') return runQ011BoostSandbox();
+  if (id === 'TIP_DISPUTE_REVIEW') return runQ011TipSandbox();
   if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,

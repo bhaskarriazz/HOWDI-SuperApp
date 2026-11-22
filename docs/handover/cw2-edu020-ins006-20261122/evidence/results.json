@@ -1,0 +1,504 @@
+{
+  "source": "production ZenHost + Learn + EDU020/INS006",
+  "auth": "synthetic signed-in session with stable boundary",
+  "school": {
+    "code": "ORG-CW2-SCHOOL",
+    "kind": "school",
+    "name": "Synthetic School (browser fixture)",
+    "role": "owner",
+    "role_label": "Correspondent"
+  },
+  "widths": [
+    390,
+    768,
+    1280,
+    1440
+  ],
+  "results": [
+    {
+      "name": "[390] EDU020 rendered under a live synthetic authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] school membership request carries session authorization",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] selected school is stored under this session boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 certificate/course distinction is visible",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 Documents tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 Review tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 issuance approval is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 Issued copy tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 certificate download is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] EDU020 History tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 rendered under the same authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 says location and driver contact are not used",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 does not invent route or vehicle data",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 keeps tracking and emergency dispatch unavailable",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 incident reporting stays disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] INS006 never calls browser geolocation",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] preview interactions send no writes",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] certificate and transport previews call no unsupported data endpoints",
+      "status": "PASS"
+    },
+    {
+      "name": "[390] no browser page errors",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 rendered under a live synthetic authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] school membership request carries session authorization",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] selected school is stored under this session boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 certificate/course distinction is visible",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 Documents tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 Review tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 issuance approval is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 Issued copy tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 certificate download is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] EDU020 History tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 rendered under the same authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 says location and driver contact are not used",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 does not invent route or vehicle data",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 keeps tracking and emergency dispatch unavailable",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 incident reporting stays disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] INS006 never calls browser geolocation",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] preview interactions send no writes",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] certificate and transport previews call no unsupported data endpoints",
+      "status": "PASS"
+    },
+    {
+      "name": "[768] no browser page errors",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 rendered under a live synthetic authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] school membership request carries session authorization",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] selected school is stored under this session boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 certificate/course distinction is visible",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 Documents tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 Review tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 issuance approval is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 Issued copy tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 certificate download is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] EDU020 History tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 rendered under the same authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 says location and driver contact are not used",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 does not invent route or vehicle data",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 keeps tracking and emergency dispatch unavailable",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 incident reporting stays disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] INS006 never calls browser geolocation",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] preview interactions send no writes",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] certificate and transport previews call no unsupported data endpoints",
+      "status": "PASS"
+    },
+    {
+      "name": "[1280] no browser page errors",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 rendered under a live synthetic authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] school membership request carries session authorization",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] selected school is stored under this session boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 certificate/course distinction is visible",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 Documents tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 Review tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 issuance approval is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 Issued copy tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 certificate download is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] EDU020 History tab shows an honest empty state",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 rendered under the same authenticated session",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 says location and driver contact are not used",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 section controls use the approved Zen chips",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 has no horizontal overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 preview is scoped to the selected school",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 request submission is disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 does not invent route or vehicle data",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 keeps tracking and emergency dispatch unavailable",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 incident reporting stays disabled",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] INS006 never calls browser geolocation",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] preview interactions send no writes",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] certificate and transport previews call no unsupported data endpoints",
+      "status": "PASS"
+    },
+    {
+      "name": "[1440] no browser page errors",
+      "status": "PASS"
+    }
+  ],
+  "browserErrors": [],
+  "passed": 108,
+  "failed": 0,
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    },
+    {
+      "method": "GET",
+      "path": "/api/v8/org/spaces",
+      "authorization": "Bearer SYNTHETIC-CW2-SCHOOL",
+      "space": ""
+    }
+  ]
+}

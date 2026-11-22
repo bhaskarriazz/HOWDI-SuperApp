@@ -12,6 +12,10 @@ export default function HpayFinanceReadOnly() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(0);
+  const [exceptions, setExceptions] = useState([]);
+  const [exceptionsLoading, setExceptionsLoading] = useState(true);
+  const [exceptionsError, setExceptionsError] = useState("");
+  const exceptionsRequest = useRef(0);
   const [sandboxScenario, setSandboxScenario] = useState("DUPLICATE_WEBHOOK");
   const [sandboxResult, setSandboxResult] = useState(null);
   const [sandboxError, setSandboxError] = useState("");
@@ -61,10 +65,29 @@ export default function HpayFinanceReadOnly() {
     setLoading(false);
   }, []);
 
+  const loadExceptions = useCallback(async () => {
+    const boundary = adminSessionBoundary();
+    if (boundary == null) return;
+    const requestId = ++exceptionsRequest.current;
+    setExceptionsLoading(true);
+    setExceptionsError("");
+    const result = await call("/api/admin/hpay/reconciliation/exceptions?days=30&limit=50");
+    if (requestId !== exceptionsRequest.current || boundary !== adminSessionBoundary()) return;
+    if (!result.ok) {
+      setExceptionsError(result.message || "The read-only exception review is unavailable.");
+      setExceptions([]);
+      setExceptionsLoading(false);
+      return;
+    }
+    setExceptions(Array.isArray(result.data?.exceptions) ? result.data.exceptions : []);
+    setExceptionsLoading(false);
+  }, []);
+
   useEffect(() => {
     load();
-    return () => { request.current++; sandboxRequest.current++; };
-  }, [load]);
+    loadExceptions();
+    return () => { request.current++; exceptionsRequest.current++; sandboxRequest.current++; };
+  }, [load, loadExceptions]);
 
   const runSandbox = useCallback(async () => {
     const boundary = adminSessionBoundary();
@@ -92,7 +115,7 @@ export default function HpayFinanceReadOnly() {
       <PageHead kicker="HPAY · FINANCE OVERSIGHT" title="Financial records">
         <div className="row">
           <button className="btn" type="button" onClick={exportAggregates} disabled={exportBusy}>{exportBusy ? "Preparing export…" : "Export aggregates CSV"}</button>
-          <button className="btn" type="button" onClick={load} disabled={loading}>Refresh</button>
+          <button className="btn" type="button" onClick={() => { load(); loadExceptions(); }} disabled={loading || exceptionsLoading}>Refresh</button>
         </div>
       </PageHead>
       {exportError && <p role="alert" className="statebody">{exportError}</p>}
@@ -288,6 +311,20 @@ export default function HpayFinanceReadOnly() {
                   <p className="hint" style={{ marginBottom: 0 }}>Entity references, account identifiers, resolution notes, and payment details are omitted from this summary.</p>
                 </div></section>
               </div>
+              <section className="card" style={{ marginTop: 14 }} aria-label="Read-only reconciliation exception review" data-testid="hpay-exception-review">
+                <div className="pad">
+                  <div className="sectionlbl">EXCEPTION REVIEW · READ ONLY</div>
+                  <p className="hint">Status and category only. Account, payment, entity-reference, amount and resolution-note fields are not exposed. This screen cannot change exception state.</p>
+                  {exceptionsError ? <p className="statebody" role="alert">{exceptionsError}</p>
+                    : exceptionsLoading ? <p className="hint" role="status">Loading exception review…</p>
+                      : exceptions.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Read-only HPay reconciliation exceptions">
+                        <thead><tr><th>Run</th><th>Program</th><th>Issue type</th><th>Severity</th><th>Status</th><th>Recorded</th></tr></thead>
+                        <tbody>{exceptions.map((item, index) => <tr key={`${item.run}:${item.issue_type}:${index}`}>
+                          <td>{item.run}</td><td>{item.program}</td><td>{item.issue_type}</td><td>{chip(item.severity)}</td><td>{chip(item.status)}</td><td>{date(item.created_at)}</td>
+                        </tr>)}</tbody>
+                      </table></div> : <p className="hint">No reconciliation exceptions are available in the last 30 days.</p>}
+                </div>
+              </section>
             </>
           )}
     </>

@@ -21585,6 +21585,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),
     }).register(app);
+    require("./admin-finance-exceptions-read.cjs").createAdminFinanceExceptionsRead({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args), env: process.env,
+    }).register(app);
     require("./hpay-read-only-export.cjs").createHpayReadOnlyExport({
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),

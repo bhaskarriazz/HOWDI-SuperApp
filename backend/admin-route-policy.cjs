@@ -15,6 +15,8 @@ const RULES = [
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
   // Fixed-fixture reconciliation rehearsal only: no ledger/provider access or financial side effect.
   R(/^\/api\/admin\/hpay\/sandbox\/reconciliation$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
+  // The exception review feed is a status-only, audited read. Writes fall through to the money gate below.
+  R(/^\/api\/admin\/hpay\/reconciliation\/exceptions$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true, methods: ["GET", "HEAD"] }),
   // Aggregate-only CSV export; a dedicated route audits the export and emits no transaction-level identifiers.
   R(/^\/api\/admin\/hpay\/oversight\/export\.csv$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
@@ -95,6 +97,7 @@ const RULES = [
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
+    if (r.methods && !r.methods.includes(m)) continue;
     if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), platformOnly: Boolean(r.platformOnly), family: String(r.re) };
     return { kind: r.kind, read };
   }

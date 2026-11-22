@@ -1,31 +1,45 @@
 // G05 Profile · G06 My HOWDI · G07 Roles · G08 Spaces · G09 Role activate — Zen V2.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const scoped = useMemo(() => sessionRequests(ctx), [ctx]);
+  return <G05Profile key={scope} ctx={scoped} back={back} say={say} isCurrent={isCurrent} />;
+}
+
+function G05Profile({ ctx, back, say, isCurrent }) {
   const [st, setSt] = useState({ status: "loading", p: null, posts: [] });
   const [tab, setTab] = useState("posts"); const [tick, setTick] = useState(0);
   useEffect(() => {
+    if (!isCurrent()) { setSt({ status: signedIn(ctx) ? "session" : "guest", p: null, posts: [] }); return undefined; }
     if (!signedIn(ctx)) { setSt({ status: "guest", p: null, posts: [] }); return undefined; }
-    let live = true; setSt((s) => ({ ...s, status: "loading" }));
+    let live = true; setSt({ status: "loading", p: null, posts: [] });
     // Own profile = the public profile route for the account's @username (same route ProfileV2 uses: GET /api/connect/public-profile/username/:u; there is no GET /profile/me).
     const handle = String(ctx.user?.public_username || "").replace(/^@/, "");
     Promise.allSettled([handle ? ctx.api(`/api/connect/public-profile/username/${encodeURIComponent(handle)}`) : Promise.reject(new Error("no-handle")), ctx.api("/api/connect/profile-content")]).then(([a, b]) => {
-      if (!live) return;
+      if (!live || !isCurrent()) return;
       if (a.status === "rejected" && b.status === "rejected") return setSt({ status: "error", p: null, posts: [] });
       const pr = a.status === "fulfilled" ? (a.value?.profile || a.value?.user || a.value) : null;
       setSt({ status: "ready", p: pr, posts: b.status === "fulfilled" && Array.isArray(b.value?.posts) ? b.value.posts : [] });
     });
     return () => { live = false; };
-  }, [ctx, tick]);
-  const p = st.p || {};
+  }, [ctx, isCurrent, tick]);
+  const current = isCurrent();
+  const visibleSt = current ? st : { status: signedIn(ctx) ? "session" : "guest", p: null, posts: [] };
+  const p = visibleSt.p || {};
   const name = p.display_name || p.full_name || p.name || ctx.user?.full_name || ctx.user?.name || "You";
   const handle = p.public_username || p.username || ctx.user?.public_username || "";
   const bio = p.bio || p.headline || p.about || "";
   const num = (...k) => { for (const x of k) if (Number.isFinite(Number(p[x])) && p[x] !== null && p[x] !== "") return Number(p[x]); return null; };
-  const posts = num("posts_count", "post_count") ?? (st.posts.length || null); const fol = num("followers_count", "follower_count"); const fng = num("following_count");
+  const posts = num("posts_count", "post_count") ?? (visibleSt.posts.length || null); const fol = num("followers_count", "follower_count"); const fng = num("following_count");
   // A1 G05: the proof always shows the posts/followers/following row; a count the profile doesn't carry shows "—" rather than hiding the row.
   const stats = [[posts ?? 0, "posts"], [fol ?? "—", "followers"], [fng ?? "—", "following"]];
   const share = async () => {
@@ -36,17 +50,18 @@ export function G05({ ctx, back, say }) {
   return (
     <Page id="G05" bare>
       <Head title="Profile" onBack={back} />
-      {st.status === "guest" && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your profile</b><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
-      {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Your profile didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
-      {st.status === "loading" && <div className="rowf" style={{ gap: 16 }}><Skel w={90} h={90} r={45} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="50%" h={20} /><Skel w="40%" /></div></div>}
-      {st.status === "ready" && <>
+      {visibleSt.status === "guest" && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your profile</b><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
+      {visibleSt.status === "session" && <ZNote kind="err" icon={ZI.alert}>Your sign-in changed. Go back and sign in again before opening your profile.</ZNote>}
+      {visibleSt.status === "error" && <ZNote kind="err" icon={ZI.alert}>Your profile didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+      {visibleSt.status === "loading" && <div className="rowf" style={{ gap: 16 }}><Skel w={90} h={90} r={45} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="50%" h={20} /><Skel w="40%" /></div></div>}
+      {visibleSt.status === "ready" && <>
         <div className="zh-pbadge"><ZAvatar name={name} size={90} src={safeImg(p.avatar_url || p.profile_image_url, ctx.apiBase)} /><div><h2 style={{ fontSize: 22, fontWeight: 800 }}>{name}</h2><small style={{ color: "var(--z-muted)", fontSize: 14 }}>{[handle && `@${handle}`, p.city || p.location].filter(Boolean).join(" · ")}</small></div></div>
         {/* A1 G05: bio line per the proof; when the profile has no bio, a muted prompt to add one (no invented text). */}
         <p style={{ fontSize: 15, lineHeight: 1.45, color: bio ? undefined : "var(--z-muted)" }}>{bio || "Add a short bio from Edit profile."}</p>
         <div className="zh-pstats">{stats.map(([n, l], i) => <span key={l}>{i > 0 && " · "}<b style={{ color: "var(--z-ink)" }}>{n}</b> {l}</span>)}</div>
         <div className="zh-two"><ZBtn kind="sec" className="" onClick={() => { if (ctx.openProfileEditor) ctx.openProfileEditor(); else ctx.openArea("connect", "profile"); }} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Edit profile</ZBtn><ZBtn kind="sec" icon={ZI.share} onClick={share} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)", fontSize: 14 }}>Share</ZBtn></div>
         <div className="zh-tabs3"><ZTabs items={[["posts", "Posts"], ["vibe", "Vibe"], ["tagged", "Tagged"]]} value={tab} onChange={setTab} /></div>
-        {tab === "posts" && (st.posts.length ? <div className="zh-grid3">{st.posts.slice(0, 12).map((x, i) => (
+        {tab === "posts" && (visibleSt.posts.length ? <div className="zh-grid3">{visibleSt.posts.slice(0, 12).map((x, i) => (
           <button type="button" key={x.id ?? i} style={{ all: "unset", cursor: "pointer" }} onClick={() => ctx.openArea("connect", "profile")}><ZPhoto src={safeImg(x.image_url || x.media_url || x.media?.[0]?.url, ctx.apiBase)} label={String(x.title || x.article_title || x.content || x.text || "Post").slice(0, 24)}>{(x.pinned || x.is_featured) && <span className="pin">Pinned</span>}</ZPhoto></button>))}</div>
           : <div className="zh-center"><div className="zh-ico-c">{ZI.photo}</div><h2>No posts yet</h2><p>Share your first post from Connect.</p><ZBtn onClick={() => ctx.openArea("connect")}>Open Connect</ZBtn></div>)}
         {tab !== "posts" && <div className="zh-center"><div className="zh-ico-c">{tab === "vibe" ? ZI.play : ZI.users}</div><h2>Nothing here yet</h2><p>{tab === "vibe" ? "Your Vibe clips will appear here." : "Posts you're tagged in will appear here."}</p></div>}
@@ -184,26 +199,36 @@ export const ROLE_LINKS = {
   civic: { code: "CIVIC", home: (ctx) => ctx.openArea?.("connect"), activate: true, applyLabel: "Turn on Civic" },
 };
 export function useMyRoles(ctx) {
-  const [st, setSt] = useState({ status: "loading", byCode: {} }); const [n, setN] = useState(0);
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
+  const [st, setSt] = useState({ scope: null, status: "loading", byCode: {} }); const [n, setN] = useState(0);
   useEffect(() => {
-    if (!signedIn(ctx)) { setSt({ status: "guest", byCode: {} }); return undefined; }
+    if (!isCurrent()) { setSt({ scope, status: signedIn(ctx) ? "session" : "guest", byCode: {} }); return undefined; }
+    if (!signedIn(ctx)) { setSt({ scope, status: "guest", byCode: {} }); return undefined; }
     let live = true;
-    Promise.allSettled([ctx.api("/api/my-howdi/roles"), ctx.api("/api/v8/rides")]).then(([r, m]) => {
-      if (!live) return;
+    setSt({ scope, status: "loading", byCode: {} });
+    Promise.allSettled([accountCtx.api("/api/my-howdi/roles"), accountCtx.api("/api/v8/rides")]).then(([r, m]) => {
+      if (!live || !isCurrent()) return;
       const byCode = {};
       if (r.status === "fulfilled") for (const x of r.value?.roles || []) byCode[String(x.code).toUpperCase()] = { status: String(x.status || "AVAILABLE").toUpperCase(), reason: x.rejectionReason || "" };
       if (m.status === "fulfilled") { const a = (m.value?.applications || [])[0]; if (a) byCode.RIDER = { status: a.state === "approved" ? "ACTIVE" : ["submitted", "in_review", "under_review"].includes(a.state) ? "PENDING" : a.state === "rejected" ? "REJECTED" : "AVAILABLE", reason: a.note || "" }; }
-      setSt({ status: r.status === "fulfilled" ? "ready" : "error", byCode });
+      setSt({ scope, status: r.status === "fulfilled" ? "ready" : "error", byCode });
     });
     return () => { live = false; };
-  }, [ctx, n]);
-  return { ...st, reload: () => setN((x) => x + 1) };
+  }, [accountCtx, isCurrent, n, scope]);
+  const current = isCurrent();
+  const visible = current && st.scope === scope ? st : { scope, status: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", byCode: {} };
+  return { ...visible, scope, api: accountCtx.api, isCurrent, reload: () => setN((x) => x + 1) };
 }
 const STATUS_LABEL = { ACTIVE: "Active", PENDING: "In review", REJECTED: "Not approved", SUSPENDED: "Paused" };
 export function G07({ back, go, ctx }) {
   const R = useMyRoles(ctx);
   const added = Object.entries(ROLE_LINKS).map(([id, l]) => [id, R.byCode[l.code]]).filter(([, x]) => x && x.status !== "AVAILABLE");
-  const open = (id) => { const l = ROLE_LINKS[id]; if (l && R.byCode[l.code]?.status === "ACTIVE") l.home(ctx); else go("G09", { role: id }); };
+  const open = (id) => { if (R.status !== "ready" || !R.isCurrent()) return; const l = ROLE_LINKS[id]; if (l && R.byCode[l.code]?.status === "ACTIVE") l.home(ctx); else go("G09", { role: id }); };
   return (
     <Page id="G07" bare>
       <Head title="My roles" onBack={back} />
@@ -211,7 +236,11 @@ export function G07({ back, go, ctx }) {
         ? <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>{added.map(([id, x]) => `${ROLES.find((r) => r[0] === id)?.[1].split(" / ")[0]} · ${STATUS_LABEL[x.status] || x.status}`).join("  ·  ")}</small>
         : <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>Added roles show here once approved</small>}</div></div></ZCard>
       <ZNote icon={ZI.info}>Roles change what you see. Your dock and account stay the same.</ZNote>
-      <ZSection title="Add a role"><div className="zh-rolegrid">{ROLES.map(([id, t, s], i) => <ZCard key={id} className={i === ROLES.length - 1 ? "wide" : ""} onClick={() => open(id)} data-role={id} data-role-status={R.byCode[ROLE_LINKS[id]?.code]?.status || "AVAILABLE"}><b>{t}</b><small>{s}</small></ZCard>)}</div></ZSection>
+      {R.status === "error" && <ZNote kind="err">Couldn't load your role status. Role choices are paused until it loads. <ZLink onClick={R.reload}>Try again</ZLink></ZNote>}
+      {R.status === "loading" && <ZNote icon={ZI.clock}>Loading your role status…</ZNote>}
+      {R.status === "session" && <ZNote kind="err">Your sign-in changed. Go back and sign in again to view your roles.</ZNote>}
+      {R.status === "guest" && <ZNote kind="err">Sign in to view and manage your roles.</ZNote>}
+      <ZSection title="Add a role"><div className="zh-rolegrid">{ROLES.map(([id, t, s], i) => <ZCard key={id} className={i === ROLES.length - 1 ? "wide" : ""} onClick={() => open(id)} data-role={id} data-role-status={R.status === "ready" ? (R.byCode[ROLE_LINKS[id]?.code]?.status || "AVAILABLE") : R.status.toUpperCase()}><b>{t}</b><small>{s}</small></ZCard>)}</div></ZSection>
     </Page>
   );
 }
@@ -252,32 +281,37 @@ export function G09({ back, params, say, ctx }) {
   const canActivate = Boolean(link?.activate && DIRECT_ACTIVATION_CODES.has(link.code));
   const canContinueApplication = typeof link?.apply === "function";
   const isConnected = canActivate || canContinueApplication;
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [busyScope, setBusyScope] = useState(null);
+  const [message, setMessage] = useState(null);
+  const busy = Object.is(busyScope, R.scope);
+  const msg = Object.is(message?.scope, R.scope) ? message.value : "";
 
   const activate = async () => {
-    if (!canActivate) return;
-    setBusy(true);
-    setMsg("");
+    if (!canActivate || R.status !== "ready" || !R.isCurrent() || busy) return;
+    const scope = R.scope;
+    setBusyScope(scope);
+    setMessage(null);
     try {
-      const d = await ctx.api(`/api/my-howdi/roles/${link.code}/activate`, { method: "POST" });
+      const d = await R.api(`/api/my-howdi/roles/${link.code}/activate`, { method: "POST" });
+      if (!R.isCurrent() || !Object.is(R.scope, scope)) return;
       if (d?.status && d.status !== "success") throw new Error(d.message || "Couldn't turn this role on right now.");
-      setMsg(d?.message || `${roleTitle} activated successfully!`);
+      setMessage({ scope, value: d?.message || `${roleTitle} activated successfully!` });
       if (say) say(d?.message || `${roleTitle} role is now active.`);
       R.reload();
     } catch (e) {
+      if (!R.isCurrent() || !Object.is(R.scope, scope)) return;
       const requiredRole = String(e?.body?.role || "").toUpperCase();
       const onboarding = e?.status === 409 && e?.body?.status === "onboarding_required"
         ? Object.values(ROLE_LINKS).find((candidate) => candidate.code === requiredRole && typeof candidate.apply === "function")
         : null;
       if (onboarding) {
-        setMsg(e.message || "Continue in the role application to complete verification.");
+        setMessage({ scope, value: e.message || "Continue in the role application to complete verification." });
         onboarding.apply(ctx);
       } else {
-        setMsg(e.message || "Couldn't turn this role on right now.");
+        setMessage({ scope, value: e.message || "Couldn't turn this role on right now." });
       }
     } finally {
-      setBusy(false);
+      if (R.isCurrent() && Object.is(R.scope, scope)) setBusyScope(null);
     }
   };
 
@@ -290,6 +324,9 @@ export function G09({ back, params, say, ctx }) {
       {mine?.status === "PENDING" && <ZNote icon={ZI.clock}>Your application is in review. HOWDI turns the role on after review — nothing more to do right now.</ZNote>}
       {mine?.status === "REJECTED" && <ZNote kind="err">Not approved{mine.reason ? `: ${mine.reason}` : "."} You can update your application.</ZNote>}
       {R.status === "error" && <ZNote kind="err">Couldn't load your role status. <ZLink onClick={R.reload}>Try again</ZLink></ZNote>}
+      {R.status === "loading" && <ZNote icon={ZI.clock}>Checking your role status…</ZNote>}
+      {R.status === "session" && <ZNote kind="err">Your sign-in changed. Go back and sign in again before continuing.</ZNote>}
+      {R.status === "guest" && <ZNote kind="err">Sign in before continuing with a role.</ZNote>}
       {msg && <ZNote>{msg}</ZNote>}
 
       {canContinueApplication && mine?.status !== "ACTIVE" && mine?.status !== "PENDING" && (
@@ -318,9 +355,9 @@ export function G09({ back, params, say, ctx }) {
       ) : mine?.status === "PENDING" ? (
         <ZBtn disabled>Application in review</ZBtn>
       ) : canActivate ? (
-        <ZBtn disabled={busy || R.status === "loading"} onClick={activate}>{busy ? "Turning on…" : link.applyLabel || "Turn on role"}</ZBtn>
+        <ZBtn disabled={busy || R.status !== "ready" || !R.isCurrent()} onClick={activate}>{busy ? "Turning on…" : link.applyLabel || "Turn on role"}</ZBtn>
       ) : canContinueApplication ? (
-        <ZBtn disabled={R.status === "loading"} onClick={() => link.apply(ctx)}>{link.applyLabel}</ZBtn>
+        <ZBtn disabled={R.status !== "ready" || !R.isCurrent()} onClick={() => { if (R.isCurrent() && R.status === "ready") link.apply(ctx); }}>{link.applyLabel}</ZBtn>
       ) : (
         <ZBtn disabled>Coming later</ZBtn>
       )}

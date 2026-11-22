@@ -9,11 +9,11 @@ test("preset HPay reconciliation scenarios use synthetic fixtures and have no fi
   const scenarios = listHpaySandboxScenarios();
   assert.deepEqual(scenarios.map((x) => x.id), [
     "DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH",
-    "PAYOUT_DUAL_CONTROL", "COMMISSION_RULE_REVIEW", "REFUND_REPLAY", "DISPUTE_REFUND_REVIEW", "SUBSCRIPTION_ORG_ISOLATION", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE",
+    "PAYOUT_DUAL_CONTROL", "COMMISSION_RULE_REVIEW", "REFUND_REPLAY", "DISPUTE_REFUND_REVIEW", "RESERVATION_REVERSAL_REVIEW", "SUBSCRIPTION_ORG_ISOLATION", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE",
   ]);
   for (const scenario of scenarios) {
     const result = runHpayReconciliationSandbox(scenario.id);
-    assert.equal(result.evidenceType, ["PAYOUT_DUAL_CONTROL", "COMMISSION_RULE_REVIEW", "REFUND_REPLAY", "DISPUTE_REFUND_REVIEW", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
+    assert.equal(result.evidenceType, ["PAYOUT_DUAL_CONTROL", "COMMISSION_RULE_REVIEW", "REFUND_REPLAY", "DISPUTE_REFUND_REVIEW", "RESERVATION_REVERSAL_REVIEW", "SUBSCRIPTION_LIFECYCLE", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
     assert.equal(result.productionEvidence, false);
     assert.equal(result.persisted, false);
     assert.equal(result.providerCalls, 0);
@@ -24,10 +24,10 @@ test("preset HPay reconciliation scenarios use synthetic fixtures and have no fi
 
 test("finance control suite executes every bounded control and reports only synthetic non-persistent evidence", () => {
   const result = runHpayReconciliationSandbox("FINANCIAL_CONTROL_SUITE");
-  assert.equal(result.metrics.controls, 11);
-  assert.equal(result.metrics.passed, 11);
+  assert.equal(result.metrics.controls, 12);
+  assert.equal(result.metrics.passed, 12);
   assert.equal(result.metrics.failed, 0);
-  assert.equal(result.checks.length, 11);
+  assert.equal(result.checks.length, 12);
   assert.ok(result.checks.every((item) => item.status === "PASS"));
   assert.ok(result.checks.some((item) => item.id === "commission-arithmetic"));
   assert.ok(result.checks.some((item) => item.id === "subscription-org-separation"));
@@ -66,6 +66,11 @@ test("preset cases expose duplicate, ordering, refund-race and mismatch controls
   assert.equal(disputeRefund.metrics.ledgerPostings, 0);
   assert.equal(disputeRefund.checks.length, 7);
   assert.ok(disputeRefund.checks.every((check) => check.status === "PASS"));
+  const reservation = runHpayReconciliationSandbox("RESERVATION_REVERSAL_REVIEW");
+  assert.equal(reservation.metrics.actualReversals, 0);
+  assert.equal(reservation.metrics.ledgerPostings, 0);
+  assert.equal(reservation.checks.length, 7);
+  assert.ok(reservation.checks.every((check) => check.status === "PASS"));
   const refund = runHpayReconciliationSandbox("REFUND_REPLAY");
   assert.equal(refund.metrics.uniqueReviewCases, 1);
   assert.equal(refund.metrics.refundsIssued, 0);

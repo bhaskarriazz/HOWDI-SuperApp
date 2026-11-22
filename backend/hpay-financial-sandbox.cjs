@@ -6,6 +6,7 @@ const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.c
 const { runQ011CommissionRuleRehearsal } = require('./q011-commission-rule-sandbox.cjs');
 const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
 const { runQ011DisputeRefundRehearsal } = require('./q011-dispute-refund-sandbox.cjs');
+const { runQ011ReservationReversalRehearsal } = require('./q011-reservation-reversal-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
 const CURRENCIES = new Set(['INR', 'USD']);
@@ -287,6 +288,11 @@ function runHpayControlSuite() {
   check('dispute-refund-source-controls', disputeRefund.checks.every((item) => item.status === 'PASS') &&
     disputeRefund.metrics.actualRefunds === 0 && disputeRefund.metrics.ledgerPostings === 0,
     'synthetic source ownership, tenant, dispute hold, refund cap, idempotency and dual-control checks pass without effect');
+
+  const reservationReversal = runQ011ReservationReversalRehearsal();
+  check('reservation-failure-reversal-controls', reservationReversal.checks.every((item) => item.status === 'PASS') &&
+    reservationReversal.metrics.actualReversals === 0 && reservationReversal.metrics.ledgerPostings === 0,
+    'synthetic reservation release, signed event ordering, account/tenant scope and reversal dual-control pass without effect');
 
   const ledger = runHpayFinancialSandbox();
   check('ledger-conservation', ledger.control.startsWith('PASS') && ledger.metrics.unbalancedLedgers === 0 && ledger.providerCalls === 0,

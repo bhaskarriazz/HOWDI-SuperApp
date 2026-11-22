@@ -9,6 +9,7 @@ const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monet
 const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
 const { runQ011CommissionRuleRehearsal } = require('./q011-commission-rule-sandbox.cjs');
 const { runQ011DisputeRefundRehearsal } = require('./q011-dispute-refund-sandbox.cjs');
+const { runQ011ReservationReversalRehearsal } = require('./q011-reservation-reversal-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -58,6 +59,12 @@ const SCENARIOS = Object.freeze({
     metrics: Object.freeze({ disputes: 1, refundRequests: 1, actualRefunds: 0, providerCalls: 0, persistedRecords: 0 }),
     control: "PASS - synthetic dispute/refund controls only; no financial effect",
   }),
+  RESERVATION_REVERSAL_REVIEW: Object.freeze({
+    title: "Q-011 reservation and reversal rehearsal",
+    summary: "Tests synthetic account/tenant reservation scope, signed event order, failure release and independent reversal review without posting.",
+    metrics: Object.freeze({ testReservations: 1, testFailuresReleased: 1, actualReversals: 0, ledgerPostings: 0, providerCalls: 0 }),
+    control: "PASS - synthetic reservation/reversal controls only; no financial effect",
+  }),
   SUBSCRIPTION_ORG_ISOLATION: Object.freeze({
     title: "Subscription and organisation access separation",
     summary: "Paid subscription identifiers remain entitlements only; organisation membership and effective capabilities come from their own verified records.",
@@ -90,8 +97,8 @@ const SCENARIOS = Object.freeze({
   }),
   FINANCIAL_CONTROL_SUITE: Object.freeze({
     title: "Synthetic finance control suite",
-    summary: "Run bounded in-memory checks for idempotency, reconciliation, refunds, payout separation, subscription isolation, Boost, tips, commission arithmetic, source-scoped disputes/refunds and ledger conservation.",
-    metrics: Object.freeze({ controls: 11, providerCalls: 0, persistedRecords: 0, financialMovement: false }),
+    summary: "Run bounded in-memory checks for idempotency, reconciliation, refunds, payout separation, subscription isolation, Boost, tips, commission arithmetic, source-scoped disputes/refunds, reservation/reversal and ledger conservation.",
+    metrics: Object.freeze({ controls: 12, providerCalls: 0, persistedRecords: 0, financialMovement: false }),
     control: "PASS - synthetic controls remain isolated from customer funds",
   }),
 });
@@ -116,6 +123,7 @@ function runHpayReconciliationSandbox(scenarioId) {
   if (id === 'PAYOUT_DUAL_CONTROL') return runQ011PayoutReviewRehearsal();
   if (id === 'COMMISSION_RULE_REVIEW') return runQ011CommissionRuleRehearsal();
   if (id === 'DISPUTE_REFUND_REVIEW') return runQ011DisputeRefundRehearsal();
+  if (id === 'RESERVATION_REVERSAL_REVIEW') return runQ011ReservationReversalRehearsal();
   if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,

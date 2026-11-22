@@ -42,7 +42,7 @@ CREATE TABLE public.howdi_admin_support_events_v165c (
   id BIGSERIAL PRIMARY KEY,
   support_case_id BIGINT NOT NULL REFERENCES public.howdi_admin_support_queue_v165c(id) ON DELETE RESTRICT,
   action VARCHAR(32) NOT NULL CHECK (action IN (
-    'CASE_CREATED','CLAIMED','RELEASED','STATUS_CHANGED','NOTE_ADDED','ESCALATION_RECORDED'
+    'CASE_CREATED','CLAIMED','RELEASED','ASSIGNED','STATUS_CHANGED','PRIORITY_CHANGED','SLA_CHANGED','NOTE_ADDED','ESCALATION_RECORDED'
   )),
   actor_staff_id BIGINT NOT NULL REFERENCES public.howdi_staff(id) ON DELETE RESTRICT,
   actor_session_id UUID REFERENCES public.howdi_admin_sessions(id) ON DELETE SET NULL,
@@ -70,6 +70,22 @@ CREATE TRIGGER howdi_admin_support_events_append_only
 
 COMMIT;
 ```
+
+### Existing event-table constraint review delta (not executed)
+
+If the event table already exists, the owner must inspect its exact `action` constraint first. The proposal applies only when the existing constraint is the expected generated name and definition; otherwise stop and prepare a separately reviewed delta. `admin-cases.cjs` keeps assignment, urgency and SLA writes unavailable until one action check accepts the new values and no narrower action check remains.
+
+```sql
+ALTER TABLE public.howdi_admin_support_events_v165c
+  DROP CONSTRAINT IF EXISTS howdi_admin_support_events_v165c_action_check;
+ALTER TABLE public.howdi_admin_support_events_v165c
+  ADD CONSTRAINT howdi_admin_support_events_v165c_action_check CHECK (action IN (
+    'CASE_CREATED','CLAIMED','RELEASED','ASSIGNED','STATUS_CHANGED',
+    'PRIORITY_CHANGED','SLA_CHANGED','NOTE_ADDED','ESCALATION_RECORDED'
+  ));
+```
+
+Rollback of this constraint extension requires confirming that no `ASSIGNED`, `PRIORITY_CHANGED`, or `SLA_CHANGED` event exists, then restoring the previously recorded exact constraint definition. Do not infer or execute rollback from this source proposal.
 
 ## Proposed least-privilege ACL delta (requires separate DB-owner approval)
 

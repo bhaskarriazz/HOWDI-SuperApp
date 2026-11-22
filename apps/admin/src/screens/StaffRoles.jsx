@@ -67,6 +67,12 @@ export function createStaffGrantPanelScope(boundary) {
   };
 }
 
+const ACCESS_EVENT_LABEL = {
+  STAFF_INVITED: "Staff invited", SECOND_FOUNDER_INVITED: "Founder invited", STAFF_ACTIVATED: "Staff activated",
+  FOUNDER_ACCEPTED: "Founder invitation accepted", STAFF_SUSPENDED: "Staff suspended", STAFF_REACTIVATED: "Staff reactivated",
+  STAFF_REVOKED: "Staff access revoked", STAFF_MFA_RESET: "Staff MFA reset", GRANT_ADDED: "Permission added", GRANT_REVOKED: "Permission removed",
+};
+
 export default function StaffRoles() {
   const st = useLive("/api/admin/staff"); const act = useAct(st.reload);
   const [f, setF] = useState({ email: "", display_name: "", role: "support", organization_id: "" }); const [token, setToken] = useState("");
@@ -74,6 +80,8 @@ export default function StaffRoles() {
   const [panel, setPanel] = useState(null);
   const [catalogue, setCatalogue] = useState(null); const [mine, setMine] = useState(null); const [picked, setPicked] = useState([]);
   const [addAction, setAddAction] = useState("");
+  const canReadAccessAudit = Array.isArray(mine) && ["staff.read", "audit.read"].every((action) => mine.some((grant) => grant.action === action && grant.scope === "global"));
+  const accessAudit = useLive(canReadAccessAudit ? "/api/admin/staff/access-audit?days=30" : null);
   useEffect(() => () => scope.dispose(), [scope]);
   useEffect(() => { (async () => {
     const [c, w] = await Promise.all([call("/api/admin/authz/catalogue"), call("/api/admin/authz/whoami")]);
@@ -172,5 +180,25 @@ export default function StaffRoles() {
           <select id="st-add" className="input" value={addAction} onChange={(e) => setAddAction(e.target.value)}><option value="">Choose…</option>{addable.map((c) => <option key={c.action} value={c.action}>{c.action}</option>)}</select>
           <button className="btn" disabled={act.busy || !addAction} onClick={() => addGrant(currentPanel.selection, person)}>Add</button></div>}
       </div>}
-    </div></div></div></>;
+    </div></div></div>
+    {canReadAccessAudit && <section className="card" style={{ marginTop: 14 }} data-testid="staff-access-audit">
+      <div className="pad"><div className="sectionlbl">STAFF ACCESS AUDIT · LAST 30 DAYS</div>
+        <p className="hint">Recent staff invitations, status changes and permission grants or removals. Contact details, session references, IP addresses and raw audit metadata are not displayed.</p>
+        {accessAudit.kind === "loading" ? <p role="status" className="dim">Loading staff access history…</p>
+          : accessAudit.kind !== "ok" ? <p role="alert" className="dim">Staff access history is unavailable; no audit details were returned.</p>
+            : !accessAudit.data.events?.length ? <EmptyState what="staff access changes in the selected period" />
+              : <div style={{ overflowX: "auto" }}><table className="tbl stackm" aria-label="Staff access audit events">
+                <thead><tr><th>Time</th><th>Change</th><th>Actor</th><th>Staff</th><th>Permission scope</th></tr></thead>
+                <tbody>{accessAudit.data.events.map((event, index) => <tr key={`${event.occurred_at || "unknown"}:${event.action}:${index}`}>
+                  <td data-l="Time">{when(event.occurred_at)}</td>
+                  <td data-l="Change">{ACCESS_EVENT_LABEL[event.action] || "Staff access change"}{event.role && <div className="hint">Role: {event.role}</div>}</td>
+                  <td data-l="Actor">{event.actor_staff_code || "Unavailable identity"}</td>
+                  <td data-l="Staff">{event.target_staff_code || "—"}</td>
+                  <td data-l="Permission scope">{event.permission ? `${event.permission} · ${event.scope}` : "—"}</td>
+                </tr>)}</tbody>
+              </table><p className="hint">At most 100 events are returned.</p></div>}
+        {accessAudit.kind === "ok" && <button className="btn" type="button" onClick={accessAudit.reload}>Refresh access history</button>}
+      </div>
+    </section>}
+  </>;
 }

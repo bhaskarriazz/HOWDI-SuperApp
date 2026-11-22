@@ -15,6 +15,10 @@ const RULES = [
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
   // Fixed-fixture reconciliation rehearsal only: no ledger/provider access or financial side effect.
   R(/^\/api\/admin\/hpay\/sandbox\/reconciliation$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
+  // The exception review feed is a status-only, audited read. Writes fall through to the money gate below.
+  R(/^\/api\/admin\/hpay\/reconciliation\/exceptions$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true, methods: ["GET", "HEAD"] }),
+  // Aggregate-only CSV export; a dedicated route audits the export and emits no transaction-level identifiers.
+  R(/^\/api\/admin\/hpay\/oversight\/export\.csv$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/commercial\/(platform-charges|billing|reconciliation)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/learn-earn\/(teacher-compensation|teacher-payouts|teacher-settlements|teacher-payout-reconciliation|teacher-dispute-adjustments|settlement-exceptions|hpay-economy|commerce|access-plans|dual-control)(\/|$)/, { kind: "money" }),
@@ -71,6 +75,17 @@ const RULES = [
   R(/^\/api\/admin\/support-cases(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/verification(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review" }),
   R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/runtime-incidents\/?$/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/notifications\/summary\/?$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
+  // FCM status is aggregate-only; mutation routes require a global explicit grant and remain disabled by their handlers.
+  R(/^\/api\/push\/v1\/admin\/status$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read", staffOnly: true, platformOnly: true, methods: ["GET"] }),
+  R(/^\/api\/push\/v1\/admin\/send$/, { kind: "action", action: "notifications.manage", readAction: "notifications.manage", staffOnly: true, platformOnly: true, methods: ["POST"] }),
+  R(/^\/api\/push\/v1\/admin\/broadcast$/, { kind: "action", action: "notifications.manage", readAction: "notifications.manage", staffOnly: true, platformOnly: true, methods: ["POST"] }),
+  R(/^\/api\/push\/v1\/admin\/tokens\/prune$/, { kind: "action", action: "notifications.manage", readAction: "notifications.manage", staffOnly: true, platformOnly: true, methods: ["DELETE"] }),
+  // Feature-flag changes use a separate independent maker/checker API. Legacy PUT writes remain refused.
+  R(/^\/api\/admin\/v165c\/feature-flags\/change-requests\/?$/, { kind: "action", action: "platform.config.approve", readAction: "platform.config.approve", staffOnly: true, platformOnly: true, methods: ["GET"] }),
+  R(/^\/api\/admin\/v165c\/feature-flags\/change-requests\/\d+\/decision$/, { kind: "action", action: "platform.config.approve", readAction: "platform.config.approve", staffOnly: true, platformOnly: true, methods: ["POST"] }),
+  R(/^\/api\/admin\/v165c\/feature-flags\/[^/]+\/change-requests$/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true, methods: ["POST"] }),
   R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),
   // Vibe admin (ADM-S0) — the six commerce routes keep their session check and now also need these actions
@@ -91,6 +106,7 @@ const RULES = [
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
+    if (r.methods && !r.methods.includes(m)) continue;
     if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), platformOnly: Boolean(r.platformOnly), family: String(r.re) };
     return { kind: r.kind, read };
   }

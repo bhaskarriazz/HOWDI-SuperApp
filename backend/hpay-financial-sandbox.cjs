@@ -1,6 +1,12 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lifecycle-sandbox.cjs');
+const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
+const { runQ011CommissionRuleRehearsal } = require('./q011-commission-rule-sandbox.cjs');
+const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
+const { runQ011DisputeRefundRehearsal } = require('./q011-dispute-refund-sandbox.cjs');
+const { runQ011ReservationReversalRehearsal } = require('./q011-reservation-reversal-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
 const CURRENCIES = new Set(['INR', 'USD']);
@@ -148,6 +154,81 @@ function runHpayFinancialSandbox() {
   };
 }
 
+// A deterministic, process-local review rehearsal. Approval means only that the synthetic case
+// passed its review transition; it never creates a refund, ledger entry, provider call, or stored record.
+function createRefundReviewSandbox() {
+  const requests = new Map();
+  const records = new Map();
+  function request({ reference, amountMinor, currency, idempotencyKey, maker }) {
+    if (!/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(reference || "")) ||
+        !/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(idempotencyKey || "")) ||
+        !/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(maker || "")) ||
+        !Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > 100_000_000 || !CURRENCIES.has(currency)) {
+      throw Object.assign(new Error("Synthetic refund review input is invalid."), { code: "INVALID_REVIEW_INPUT" });
+    }
+    const fingerprint = JSON.stringify([reference, amountMinor, currency, maker]);
+    const prior = requests.get(idempotencyKey);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw Object.assign(new Error("Synthetic idempotency key conflict."), { code: "IDEMPOTENCY_CONFLICT" });
+      return { record: records.get(prior.record.caseRef) || prior.record, duplicate: true };
+    }
+    const record = Object.freeze({ caseRef: "SYNTHETIC-REFUND-REVIEW-01", reference, amountMinor, currency, maker, state: "REQUESTED" });
+    requests.set(idempotencyKey, { fingerprint, record });
+    records.set(record.caseRef, record);
+    return { record, duplicate: false };
+  }
+  function decide({ caseRef, actor, decision }) {
+    const current = records.get(caseRef);
+    if (!current) throw Object.assign(new Error("Synthetic review case not found."), { code: "NOT_FOUND" });
+    if (!/^sandbox:[A-Za-z0-9:_-]{1,72}$/.test(String(actor || "")) || !["approve", "reject"].includes(decision)) {
+      throw Object.assign(new Error("Synthetic review decision is invalid."), { code: "INVALID_DECISION" });
+    }
+    if (actor === current.maker) return { accepted: false, code: "SELF_APPROVAL_FORBIDDEN", record: current };
+    if (current.state !== "REQUESTED") return { accepted: false, code: "ALREADY_DECIDED", record: current };
+    const next = Object.freeze({ ...current, state: decision === "approve" ? "REVIEW_APPROVED_NO_EFFECT" : "REVIEW_REJECTED_NO_EFFECT", checker: actor });
+    records.set(caseRef, next);
+    return { accepted: true, record: next };
+  }
+  return { request, decide };
+}
+
+function runHpayRefundReviewRehearsal() {
+  const sandbox = createRefundReviewSandbox();
+  const input = { reference: "sandbox:order:01", amountMinor: 400, currency: "INR", idempotencyKey: "sandbox:refund:req:01", maker: "sandbox:staff:maker" };
+  const first = sandbox.request(input);
+  const duplicate = sandbox.request(input);
+  let conflictingReplayRejected = false;
+  try { sandbox.request({ ...input, amountMinor: 401 }); }
+  catch (error) { conflictingReplayRejected = error.code === "IDEMPOTENCY_CONFLICT"; }
+  const selfApproval = sandbox.decide({ caseRef: first.record.caseRef, actor: input.maker, decision: "approve" });
+  const checkerDecision = sandbox.decide({ caseRef: first.record.caseRef, actor: "sandbox:staff:checker", decision: "approve" });
+  const secondDecision = sandbox.decide({ caseRef: first.record.caseRef, actor: "sandbox:staff:other", decision: "reject" });
+  const finalReplay = sandbox.request(input);
+  const checks = [
+    { id: "refund-idempotency", status: duplicate.duplicate && duplicate.record.caseRef === first.record.caseRef ? "PASS" : "FAIL", detail: "same synthetic key resolves to one review case" },
+    { id: "refund-idempotency-conflict", status: conflictingReplayRejected ? "PASS" : "FAIL", detail: "reusing the key with changed amount is rejected" },
+    { id: "refund-maker-checker", status: !selfApproval.accepted && selfApproval.code === "SELF_APPROVAL_FORBIDDEN" ? "PASS" : "FAIL", detail: "the requester cannot approve their own synthetic case" },
+    { id: "refund-review-transition", status: checkerDecision.accepted && checkerDecision.record.state === "REVIEW_APPROVED_NO_EFFECT" ? "PASS" : "FAIL", detail: "a distinct synthetic checker records a review decision only" },
+    { id: "refund-decision-replay", status: !secondDecision.accepted && secondDecision.code === "ALREADY_DECIDED" ? "PASS" : "FAIL", detail: "terminal review state rejects another decision" },
+    { id: "refund-final-state-idempotency", status: finalReplay.duplicate && finalReplay.record.state === "REVIEW_APPROVED_NO_EFFECT" ? "PASS" : "FAIL", detail: "an idempotent request replay returns the current terminal review state" },
+    { id: "refund-no-financial-effect", status: checkerDecision.record.state === "REVIEW_APPROVED_NO_EFFECT" ? "PASS" : "FAIL", detail: "review approval creates no refund, balance update, ledger entry, or provider call" },
+  ];
+  const passed = checks.filter((item) => item.status === "PASS").length;
+  return {
+    scenarioId: "REFUND_REPLAY",
+    title: "Refund idempotency and dual-control review rehearsal",
+    summary: "Runs an ephemeral synthetic request through duplicate protection, maker/checker review, and terminal-state checks. Review approval is not refund execution.",
+    metrics: { requestsReceived: 4, uniqueReviewCases: 1, duplicateRequests: 2, conflictingReplaysRejected: conflictingReplayRejected ? 1 : 0, selfApprovalsRejected: selfApproval.code === "SELF_APPROVAL_FORBIDDEN" ? 1 : 0, reviewState: checkerDecision.record.state, refundsIssued: 0, ledgerEntries: 0, providerCalls: 0, persistedRecords: 0 },
+    checks,
+    control: passed === checks.length ? "PASS · synthetic review controls held; no refund was issued" : "FAIL · a synthetic review control failed",
+    evidenceType: "EPHEMERAL_SYNTHETIC_SANDBOX",
+    productionEvidence: false,
+    persisted: false,
+    providerCalls: 0,
+    financialMovement: false,
+  };
+}
+
 function runHpayControlSuite() {
   const checks = [];
   const check = (id, passed, detail) => checks.push({ id, status: passed ? 'PASS' : 'FAIL', detail });
@@ -166,50 +247,70 @@ function runHpayControlSuite() {
   check('provider-replay-ordering', authAccepted && captureAccepted && duplicateIgnored && lateFailureIgnored,
     'signed duplicate and stale events are ignored in isolated memory');
 
-  // A refund/settlement race is a review state, never an automated refund or adjustment.
-  const refundRace = { refund: 'REQUESTED', settlement: 'CLOSING', result: 'REVIEW_REQUIRED', refundsIssued: 0, adjustments: 0 };
-  check('refund-settlement-race', refundRace.result === 'REVIEW_REQUIRED' && refundRace.refundsIssued === 0 && refundRace.adjustments === 0,
-    'conflicting synthetic operations stop for review');
+  // Competing commands carry the same observed source version. The rehearsal arbitrates
+  // before either command mutates its process-local source and sends the conflict to review.
+  const raceSource = { ref: 'sandbox:source:shop:RACE01', version: 7, refundedMinor: 0, settlementState: 'OPEN' };
+  const raceCommands = [
+    { operation: 'refund', sourceRef: raceSource.ref, expectedVersion: 7, amountMinor: 2500 },
+    { operation: 'settlement-close', sourceRef: raceSource.ref, expectedVersion: 7 },
+  ];
+  const raceBound = raceCommands.every((command) => command.sourceRef === raceSource.ref && command.expectedVersion === raceSource.version);
+  const raceConflict = raceBound && raceCommands.some((command) => command.operation === 'refund') &&
+    raceCommands.some((command) => command.operation === 'settlement-close');
+  const raceResult = raceConflict ? 'REVIEW_REQUIRED' : 'NO_CONFLICT';
+  const appliedCommands = raceResult === 'REVIEW_REQUIRED' ? [] : raceCommands;
+  const automaticRefunds = appliedCommands.filter((command) => command.operation === 'refund').length;
+  const automaticSettlementCloses = appliedCommands.filter((command) => command.operation === 'settlement-close').length;
+  check('refund-settlement-race', raceBound && raceConflict && raceResult === 'REVIEW_REQUIRED' &&
+    automaticRefunds === 0 && automaticSettlementCloses === 0 && raceSource.refundedMinor === 0 && raceSource.settlementState === 'OPEN',
+    'same-version refund and close commands remain unchanged and stop for review');
 
-  const providerTotalMinor = 125000;
-  const ledgerTotalMinor = 120000;
+  const providerRows = [{ currency: 'INR', amountMinor: 70000 }, { currency: 'INR', amountMinor: 55000 }];
+  const ledgerRows = [{ currency: 'INR', amountMinor: 80000 }, { currency: 'INR', amountMinor: 40000 }];
+  const sumMinor = (rows) => rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n);
+  const providerTotalMinor = sumMinor(providerRows);
+  const ledgerTotalMinor = sumMinor(ledgerRows);
   const differenceMinor = providerTotalMinor - ledgerTotalMinor;
-  check('reconciliation-mismatch', differenceMinor === 5000 && differenceMinor !== 0,
-    'mismatch is detected without posting an adjustment');
+  const reconciliationAdjustments = 0;
+  check('reconciliation-mismatch', providerTotalMinor === 125000n && ledgerTotalMinor === 120000n &&
+    differenceMinor === 5000n && reconciliationAdjustments === 0,
+    'integer minor-unit aggregation detects a mismatch without posting an adjustment');
 
-  const payout = { proposer: 'synthetic:staff:A', sameActorRejected: true, approver: 'synthetic:staff:B', state: 'AWAITING_APPROVAL', disbursements: 0 };
-  check('payout-separation', payout.proposer !== payout.approver && payout.sameActorRejected && payout.disbursements === 0,
-    'maker/checker separation is required; no transfer is attempted');
+  const payout = runQ011PayoutReviewRehearsal();
+  check('payout-separation', payout.checks.every((item) => item.status === 'PASS') && payout.metrics.simulatedDisbursements === 0,
+    'synthetic payout proposal replay, maker/checker, terminal-state, and no-disbursement controls pass');
 
-  const refundByKey = new Map();
-  const refundKey = 'suite:refund:001';
-  const refundPayload = { amountMinor: 400, currency: 'INR', state: 'REVIEW_REQUIRED' };
-  refundByKey.set(refundKey, refundPayload);
-  const replayedRefund = refundByKey.get(refundKey);
-  const refundReplaySafe = replayedRefund === refundPayload && replayedRefund.state === 'REVIEW_REQUIRED';
+  const refundReview = runHpayRefundReviewRehearsal();
+  const refundReplaySafe = refundReview.checks.every((item) => item.status === 'PASS') && refundReview.metrics.refundsIssued === 0;
   check('refund-idempotency', refundReplaySafe,
-    'duplicate key resolves to the same review record; no refund is issued');
+    'synthetic refund request, maker/checker review and replay controls pass without creating a refund');
 
-  const canonicalCatalog = ['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM'];
-  const orgMembership = [];
-  const requiredCapability = 'school.admissions.review';
-  const hasOrgCapability = orgMembership.some((membership) => membership.active && membership.capabilities.includes(requiredCapability));
-  check('subscription-org-separation', canonicalCatalog.length === 3 && !hasOrgCapability,
-    'subscription identifiers do not create membership or organisation capabilities');
+  const subscription = runQ011SubscriptionLifecycleSandbox();
+  check('subscription-org-separation', subscription.checks.every((item) => item.status === 'PASS') &&
+    subscription.metrics.organisationMembershipsGranted === 0 && subscription.metrics.realEntitlements === 0,
+    'canonical subscription lifecycle rehearsal keeps test states separate from customer and organisation access');
 
-  const boost = { budgetMinor: 500000, requestedMinor: 650000, state: 'HELD_FOR_REVIEW', spendMinor: 0 };
-  check('boost-budget-cap', boost.requestedMinor > boost.budgetMinor && boost.state === 'HELD_FOR_REVIEW' && boost.spendMinor === 0,
-    'over-budget synthetic request is held without spending');
+  const boost = runQ011BoostSandbox();
+  check('boost-budget-cap', boost.checks.every((item) => item.status === 'PASS') && boost.metrics.liveDeliveries === 0 && boost.metrics.simulatedSpendPaise === 0,
+    'synthetic Boost creative, moderation, disclosure, duration and budget controls pass without delivery or spend');
 
-  const tip = { balanceBeforeMinor: 9000, disputeState: 'REVIEW_REQUIRED', automaticRefundMinor: 0, balanceAfterMinor: 9000 };
-  check('tip-dispute', tip.disputeState === 'REVIEW_REQUIRED' && tip.automaticRefundMinor === 0 && tip.balanceAfterMinor === tip.balanceBeforeMinor,
-    'disputed tip is held without balance change or refund');
+  const tip = runQ011TipSandbox();
+  check('tip-dispute', tip.checks.every((item) => item.status === 'PASS') && tip.metrics.automaticRefunds === 0 && tip.metrics.balanceChanges === 0,
+    'synthetic tip eligibility, dispute and test-reversal controls pass without settlement, balance change or refund');
 
-  // A hypothetical fixture rule verifies arithmetic only; no production rule or rate is read or saved.
-  const commissionFixture = { basisMinor: 9000, basis: 'net_after_fixture_fee', rateBps: 500 };
-  const commissionMinor = Math.floor((commissionFixture.basisMinor * commissionFixture.rateBps) / 10000);
-  check('commission-arithmetic', commissionFixture.basis === 'net_after_fixture_fee' && commissionMinor === 450,
-    'illustrative rate calculation is deterministic and creates no payout obligation');
+  const commission = runQ011CommissionRuleRehearsal();
+  check('commission-arithmetic', commission.checks.every((item) => item.status === 'PASS') && commission.metrics.financialPostings === 0,
+    'synthetic commission rule review, idempotency, bounds and integer arithmetic pass without a financial posting');
+
+  const disputeRefund = runQ011DisputeRefundRehearsal();
+  check('dispute-refund-source-controls', disputeRefund.checks.every((item) => item.status === 'PASS') &&
+    disputeRefund.metrics.actualRefunds === 0 && disputeRefund.metrics.ledgerPostings === 0,
+    'synthetic source ownership, tenant, dispute hold, refund cap, idempotency and dual-control checks pass without effect');
+
+  const reservationReversal = runQ011ReservationReversalRehearsal();
+  check('reservation-failure-reversal-controls', reservationReversal.checks.every((item) => item.status === 'PASS') &&
+    reservationReversal.metrics.actualReversals === 0 && reservationReversal.metrics.ledgerPostings === 0,
+    'synthetic reservation release, signed event ordering, account/tenant scope and reversal dual-control pass without effect');
 
   const ledger = runHpayFinancialSandbox();
   check('ledger-conservation', ledger.control.startsWith('PASS') && ledger.metrics.unbalancedLedgers === 0 && ledger.providerCalls === 0,
@@ -219,9 +320,12 @@ function runHpayControlSuite() {
   return {
     scenarioId: 'FINANCIAL_CONTROL_SUITE',
     title: 'Synthetic finance control suite',
-    summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic and ledger conservation. All values are synthetic and no production configuration is read.',
+    summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic, source-scoped dispute/refund controls and ledger conservation. All values are synthetic and no production configuration is read.',
     checks,
-    metrics: { controls: checks.length, passed, failed: checks.length - passed, providerCalls: 0, persistedRecords: 0, financialMovement: false },
+    metrics: { controls: checks.length, passed, failed: checks.length - passed,
+      refundSettlementConflictsHeld: raceResult === 'REVIEW_REQUIRED' ? 1 : 0, automaticRefunds, automaticSettlementCloses,
+      reconciliationDifferenceMinor: Number(differenceMinor), reconciliationAdjustments,
+      providerCalls: 0, persistedRecords: 0, financialMovement: false },
     control: passed === checks.length ? 'PASS · all synthetic finance controls held' : 'FAIL · one or more synthetic finance controls failed',
     evidenceType: 'EPHEMERAL_SYNTHETIC_SANDBOX',
     productionEvidence: false,
@@ -231,4 +335,4 @@ function runHpayControlSuite() {
   };
 }
 
-module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox, runHpayControlSuite };
+module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox, createRefundReviewSandbox, runHpayRefundReviewRehearsal, runHpayControlSuite };

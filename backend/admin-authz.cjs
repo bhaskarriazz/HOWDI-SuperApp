@@ -18,7 +18,7 @@ const CATALOG = {
   "staff.manage.founder": { risk: "sensitive", global_only: true }, "staff.grant": { risk: "sensitive" }, "staff.grant.global": { risk: "sensitive", global_only: true },
   "audit.read": { risk: "standard" },
   "users.read.masked": { risk: "standard" }, "users.read.pii": { risk: "sensitive" },
-  "support.case.read": { risk: "standard" }, "support.case.update": { risk: "standard" },
+  "support.case.read": { risk: "standard" }, "support.case.update": { risk: "standard" }, "support.case.assign": { risk: "sensitive", global_only: true },
   "support.access.read": { risk: "standard" }, "support.access.request": { risk: "sensitive" },
   "orders.read": { risk: "standard" }, "shop.moderate": { risk: "standard" }, "content.moderate": { risk: "standard" },
   "learn.teacher.review": { risk: "standard" }, "learn.teacher.kyc": { risk: "sensitive" },
@@ -28,7 +28,12 @@ const CATALOG = {
   "catalog.read": { risk: "standard" }, "catalog.write": { risk: "sensitive" }, "orders.manage": { risk: "sensitive" }, "users.manage": { risk: "sensitive" },
   "vendors.review": { risk: "sensitive" }, "works.read": { risk: "standard" }, "works.manage": { risk: "sensitive" }, "learn.read": { risk: "standard" }, "learn.manage": { risk: "sensitive" },
   "rides.read": { risk: "standard" }, "rides.manage": { risk: "sensitive" }, "roles.review": { risk: "standard" }, "verification.review": { risk: "sensitive" },
-  "platform.config.read": { risk: "standard" }, "platform.config.write": { risk: "sensitive" }, "org.admin": { risk: "sensitive" },
+  "platform.config.read": { risk: "standard" },
+  // Push sends/pruning remain held until audited delivery, idempotency and dual-control support exists.
+  "notifications.manage": { risk: "sensitive", global_only: true },
+  "platform.config.write": { risk: "sensitive", checker: "platform.config.approve", global_only: true },
+  "platform.config.approve": { risk: "sensitive", global_only: true },
+  "org.admin": { risk: "sensitive" },
   // Approving a reviewer's staff-to-HOWDI identity link (Organisation review independence). Held only by independently authorised
   // supervisors; the module also requires staff.grant and that the approver is neither the person linked nor their identity verifier.
   "org.reviewer_identity.approve": { risk: "sensitive", global_only: true },
@@ -116,6 +121,7 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
   async function propose(session, action, organizationId, payload) {
     const def = CATALOG[action];
     if (!def || !def.checker) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
+    if (action === "platform.config.write") return { error: "DOMAIN_APPROVAL_REQUIRED", status: 409 };
     const d = await can(session, action, { organizationId }); if (!d.allowed) return { error: d.reason, status: 403 };
     const clean = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : {};
     if (JSON.stringify(clean).length > 4000) return { error: "PAYLOAD_TOO_LARGE", status: 400 };
@@ -126,6 +132,7 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
   async function decide(session, id, decision, note) {
     const a = (await pool.query(`SELECT * FROM howdi_admin_approvals WHERE id=$1`, [id])).rows[0];
     if (!a) return { error: "NOT_FOUND", status: 404 };
+    if (a.action === "platform.config.write") return { error: "DOMAIN_APPROVAL_REQUIRED", status: 409 };
     const approveAction = CATALOG[a.action] && CATALOG[a.action].checker; if (!approveAction) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
     const d = await can(session, approveAction, { organizationId: a.organization_id }); if (!d.allowed) return { error: d.reason, status: 403, audit: { action: a.action, approval: a.id } };
     if (Number(a.maker_staff_id) === Number(session.staff_id) || String(a.maker_session_id) === String(session.id)) return { error: "SELF_APPROVAL_FORBIDDEN", status: 403, audit: { action: a.action, approval: a.id } };

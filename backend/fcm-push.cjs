@@ -118,7 +118,9 @@ async function getAccessToken() {
   });
 
   if (status !== 200 || !data.access_token) {
-    throw new Error(`[FCM] Token fetch failed (${status}): ${JSON.stringify(data)}`);
+    const err = new Error('FCM_TOKEN_ENDPOINT_REJECTED');
+    err.code = 'FCM_TOKEN_ENDPOINT_REJECTED';
+    throw err;
   }
 
   _cachedToken    = data.access_token;
@@ -171,13 +173,15 @@ async function sendToToken(fcmToken, payload) {
     }
 
     // 410 / UNREGISTERED — caller should revoke this token from the DB
-    const fcmCode = resp?.error?.details?.[0]?.errorCode || resp?.error?.status || '';
+    const rawCode = resp?.error?.details?.[0]?.errorCode || resp?.error?.status || '';
+    const fcmCode = /^[A-Z][A-Z0-9_]{0,63}$/.test(String(rawCode)) ? String(rawCode) : '';
     const staleToken = status === 404 || fcmCode === 'UNREGISTERED';
-    console.warn(`[FCM] Send failed (${status}) ${fcmCode}: token=${fcmToken.slice(0, 20)}…`);
+    console.warn(`[FCM] Send failed (${Number(status) || 0}) ${fcmCode || 'PROVIDER_REJECTED'}`);
     return { success: false, error: fcmCode || `HTTP_${status}`, staleToken };
   } catch (err) {
-    console.error('[FCM] sendToToken error:', err.message);
-    return { success: false, error: err.message };
+    const code = /^FCM_[A-Z0-9_]{1,64}$/.test(String(err?.code || '')) ? err.code : 'FCM_TRANSPORT_ERROR';
+    console.error('[FCM] sendToToken failed:', code);
+    return { success: false, error: code };
   }
 }
 
@@ -206,7 +210,7 @@ async function sendToUser(pool, userId, payload) {
     );
     tokens = r.rows;
   } catch (err) {
-    console.error('[FCM] DB token fetch error:', err.message);
+    console.error('[FCM] DB token fetch failed');
     return { sent: 0, failed: 0, staleRevoked: 0 };
   }
 

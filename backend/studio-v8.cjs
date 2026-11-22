@@ -7,6 +7,7 @@
 //   Media:    GET|POST /studio/media (private upload) · GET /studio/media/{MED}/file (owner only) · POST /studio/media/{MED}/rights · POST /studio/media/{MED}/remove
 //             Rights are the owner's own DECLARATION and are never shown as verified. Undeclared files stay "rights unknown" and nothing is published or shared.
 //   Farm:     GET|POST /studio/farms · POST /studio/farms/{FRM}/edit · GET|POST /studio/farms/{FRM}/crops · POST /studio/crops/{CRP}/edit|remove
+//             GET /studio/crop-calendar?from=YYYY-MM-DD&to=YYYY-MM-DD lists saved crop dates. No forecasts or reminders.
 //             Location is state + district only (no GPS, no address).
 //   Schemes:  GET /studio/schemes — informational records that carry an official source link and a last-reviewed date. No write API exists: nobody owns updates yet.
 // Identity comes from the bearer session only; every query is scoped by user_id and another member's code answers 404. Each change is written to howdi_studio_events.
@@ -22,6 +23,9 @@ const MIME = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp',
 const FARM_TYPES = ['crop', 'horticulture', 'dairy', 'poultry', 'fishery', 'mixed', 'other'];
 const SEASONS = ['kharif', 'rabi', 'zaid', 'perennial'];
 const CROP_STATUS = ['planned', 'growing', 'harvested', 'abandoned'];
+const CROP_CALENDAR = '/api/v8/studio/crop-calendar';
+const CALENDAR_MAX_DAYS = 366;
+const CALENDAR_MAX_EVENTS = 1000;
 const DIR = path.join(__dirname, 'private_uploads', 'studio_media');
 class Bad extends Error { constructor(s, c, m) { super(m); this.s = s; this.c = c; } }
 const bad = (m, c = 'INVALID_INPUT', s = 400) => { throw new Bad(s, c, m); };
@@ -31,6 +35,22 @@ const must = (v, f, min, max) => { const t = line(v, max + 1); if (t.length < mi
 const iso = (v) => { if (!v) return null; const d = new Date(v); return Number.isFinite(d.getTime()) ? d.toISOString() : null; };
 const day = (v) => { if (v == null || v === '') return null; if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v)) || !Number.isFinite(Date.parse(v))) bad('Use a date like 2026-11-05.'); return String(v); };
 const num = (v, f, min, max, dp = 2) => { if (v == null || v === '') return null; const n = Number(v); if (!Number.isFinite(n) || n < min || n > max) bad(`Check ${f}.`); return Math.round(n * 10 ** dp) / 10 ** dp; };
+
+function calendarRange(params) {
+  function date(name) {
+    const values = params.getAll(name);
+    const value = values[0];
+    if (values.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return null;
+    const time = Date.parse(`${value}T00:00:00Z`);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== value) return null;
+    return { value, time };
+  }
+  const from = date('from'), to = date('to');
+  if (!from || !to || to.time < from.time || to.time - from.time >= CALENDAR_MAX_DAYS * 86_400_000) {
+    bad(`Choose valid calendar dates covering up to ${CALENDAR_MAX_DAYS} days.`, 'INVALID_CALENDAR_RANGE');
+  }
+  return [from.value, to.value];
+}
 
 function createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, notify }) {
   async function ensureSchema() {
@@ -96,6 +116,34 @@ function createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, noti
     set('area_acres', () => num(b.area_acres, 'the area in acres', 0.01, 100000)); set('sown_on', () => day(b.sown_on)); set('expected_harvest_on', () => day(b.expected_harvest_on));
     set('status', () => CROP_STATUS.includes(b.status) ? b.status : (partial ? bad('Choose the crop status.') : 'planned'));
     return out;
+  }
+
+  async function cropCalendar(req, res, url, userId) {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      bad('Use GET to read the crop calendar.', 'METHOD_NOT_ALLOWED', 405);
+    }
+    const [from, to] = calendarRange(url.searchParams);
+    try {
+      const { rows } = await pool.query(`
+        SELECT f.code AS farm_code, c.code AS crop_code, c.crop, c.status AS crop_status,
+               event.kind, to_char(event.event_date, 'YYYY-MM-DD') AS date
+        FROM howdi_studio_farms f
+        JOIN howdi_studio_crops c ON c.farm_id = f.id AND c.user_id = f.user_id
+        CROSS JOIN LATERAL (VALUES ('sowing', c.sown_on), ('expected_harvest', c.expected_harvest_on)) AS event(kind, event_date)
+        WHERE f.user_id = $1 AND f.status = 'active' AND NOT c.removed
+          AND event.event_date BETWEEN $2::date AND $3::date
+        ORDER BY event.event_date, f.code, c.code, event.kind
+        LIMIT $4
+      `, [userId, from, to, CALENDAR_MAX_EVENTS + 1]);
+      const events = rows.slice(0, CALENDAR_MAX_EVENTS)
+        .map(({ farm_code, crop_code, crop, crop_status, kind, date }) => ({ farm_code, crop_code, crop, crop_status, kind, date }));
+      sendJSON(res, 200, { status: 'success', visibility: 'private', from, to, events, truncated: rows.length > CALENDAR_MAX_EVENTS });
+      return true;
+    } catch (error) {
+      if (['42P01', '42703', '42501'].includes(error?.code)) bad('The crop calendar is temporarily unavailable.', 'CROP_CALENDAR_UNAVAILABLE', 503);
+      throw error;
+    }
   }
 
   async function route(req, res, p, uid) {
@@ -221,9 +269,11 @@ function createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, noti
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
     if (!p.startsWith('/api/v8/studio/')) return false;
+    if (p === CROP_CALENDAR) res.setHeader('Cache-Control', 'private, no-store');
     try {
       const user = await getSessionUserFromRequest(req);
       if (!user) { sendJSON(res, 401, { status: 'error', code: 'SIGN_IN_REQUIRED', message: 'Sign in to continue.' }); return true; }
+      if (p === CROP_CALENDAR) return await cropCalendar(req, res, url, user.id);
       const done = await route(req, res, p, Number(user.id));
       if (!done) sendJSON(res, 404, { status: 'error', code: 'NOT_FOUND', message: 'Not found.' });
       return true;

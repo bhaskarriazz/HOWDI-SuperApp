@@ -10,9 +10,9 @@ const session = { id: '3c78c1ab-d3eb-4bf0-94b3-d932251aafae', auth_method: 'staf
 const schemaReady = { relations_exist: true, columns_exist: true, queue_privileges: true, event_privileges: true,
   staff_read: true, audit_insert: true, queue_delete_denied: true, event_mutation_denied: true, audit_mutation_denied: true,
   event_sequence_usage: true, runtime_role_restricted: true, runtime_not_object_owner: true, schema_usage_without_create: true,
-  no_owner_role_membership: true, staff_audit_append_only: true, event_append_only: true };
+  no_owner_role_membership: true, staff_audit_append_only: true, event_append_only: true, event_action_contract: true };
 
-function harness({ schema = schemaReady, can = true, rows = {}, failAudit = false } = {}) {
+function harness({ schema = schemaReady, can = true, canAssign = true, rows = {}, failAudit = false } = {}) {
   const calls = [];
   const makeResult = async (sql, params = []) => {
     const q = String(sql).replace(/\s+/g, ' ').trim();
@@ -23,6 +23,7 @@ function harness({ schema = schemaReady, can = true, rows = {}, failAudit = fals
     if (q.includes('FROM howdi_admin_support_queue_v165c c LEFT JOIN howdi_staff') && q.includes('LIMIT $2 OFFSET $3')) return { rows: rows.list || [] };
     if (q.includes('FROM howdi_admin_support_queue_v165c c LEFT JOIN howdi_staff') && q.includes('WHERE c.id=$1')) return { rows: rows.detail || [] };
     if (q.includes('FROM howdi_admin_support_queue_v165c WHERE id=$1 FOR UPDATE')) return { rows: rows.locked || [] };
+    if (q.includes("FROM howdi_staff s WHERE s.staff_code=$1 AND s.status='active'")) return { rows: rows.assignee || [] };
     if (q.startsWith('INSERT INTO howdi_admin_support_queue_v165c')) return { rows: [{ id: '44' }] };
     if (q.startsWith('INSERT INTO howdi_admin_support_events_v165c')) return { rows: [{ id: '71' }] };
     if (q.startsWith('INSERT INTO howdi_staff_audit')) { if (failAudit) throw new Error('test audit failure'); return { rows: [] }; }
@@ -31,7 +32,7 @@ function harness({ schema = schemaReady, can = true, rows = {}, failAudit = fals
     throw new Error(`Unexpected test SQL: ${q}`);
   };
   const pool = { query: makeResult, connect: async () => ({ query: makeResult, release() {} }) };
-  const authz = { can: async (...args) => { calls.push({ authz: args }); return can ? { allowed: true } : { allowed: false, reason: 'NO_GRANT' }; } };
+  const authz = { can: async (...args) => { calls.push({ authz: args }); const allowed = args[1] === 'support.case.assign' ? canAssign : can; return allowed ? { allowed: true } : { allowed: false, reason: 'NO_GRANT' }; } };
   const responses = [];
   const sendJSON = (_res, status, body) => responses.push({ status, body });
   const api = createAdminCases({ pool, authz, sendJSON, getRequestIp: () => '127.0.0.1' });
@@ -131,6 +132,64 @@ test('claim uses a row lock and refuses a case owned by another staff member', a
   assert.match(h.calls.find((x) => x.sql?.includes('FOR UPDATE')).sql, /FOR UPDATE/);
   assert.equal(h.calls.some((x) => x.sql?.startsWith('UPDATE howdi_admin_support_queue_v165c')), false);
   assert.equal(h.calls.at(-1).sql, 'ROLLBACK');
+});
+
+test('priority and SLA changes are owner-scoped and atomically recorded in the case event history', async () => {
+  const locked = { id: '44', status: 'IN_PROGRESS', assigned_staff_id: '101', priority: 'NORMAL', sla_due_at: null, internal_notes: '' };
+  const priority = harness({ rows: { locked: [locked] } });
+  await priority.api.update(priority.req({ method: 'PATCH', params: { caseId: '44' }, body: { action: 'priority', priority: 'URGENT' } }), priority.res);
+  assert.equal(priority.responses[0].status, 200);
+  assert.equal(priority.responses[0].body.priority, 'URGENT');
+  assert.equal(priority.calls.find((x) => x.sql?.startsWith('UPDATE howdi_admin_support_queue_v165c')).params[3], 'URGENT');
+  const priorityEvent = priority.calls.find((x) => x.sql?.startsWith('INSERT INTO howdi_admin_support_events_v165c'));
+  assert.equal(priorityEvent.params[1], 'PRIORITY_CHANGED');
+  assert.equal(priorityEvent.params[8], 'NORMAL → URGENT');
+  assert.deepEqual(priority.calls.filter((x) => ['BEGIN', 'COMMIT', 'ROLLBACK'].includes(x.sql)).map((x) => x.sql), ['BEGIN', 'COMMIT']);
+
+  const due = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const sla = harness({ rows: { locked: [locked] } });
+  await sla.api.update(sla.req({ method: 'PATCH', params: { caseId: '44' }, body: { action: 'sla', sla_due_at: due } }), sla.res);
+  assert.equal(sla.responses[0].status, 200);
+  assert.equal(sla.responses[0].body.sla_due_at, due);
+  const slaEvent = sla.calls.find((x) => x.sql?.startsWith('INSERT INTO howdi_admin_support_events_v165c'));
+  assert.equal(slaEvent.params[1], 'SLA_CHANGED');
+  assert.match(slaEvent.params[8], /unset/);
+});
+
+test('SLA rejects timezone-free, past and excessive deadlines without queue updates', async () => {
+  for (const due of ['2026-11-22T10:00:00', '2026-02-31T00:00:00Z', new Date(Date.now() - 1000).toISOString(), new Date(Date.now() + 91 * 86400000).toISOString()]) {
+    const h = harness({ rows: { locked: [{ id: '44', status: 'IN_PROGRESS', assigned_staff_id: '101', priority: 'NORMAL', sla_due_at: null, internal_notes: '' }] } });
+    await h.api.update(h.req({ method: 'PATCH', params: { caseId: '44' }, body: { action: 'sla', sla_due_at: due } }), h.res);
+    assert.equal(h.responses[0].status, 400);
+    assert.equal(h.responses[0].body.code, 'INVALID_SLA');
+    assert.equal(h.calls.some((x) => x.sql?.startsWith('UPDATE howdi_admin_support_queue_v165c')), false);
+    assert.equal(h.calls.at(-1).sql, 'ROLLBACK');
+  }
+});
+
+test('reassignment needs the separate global permission and an active globally capable staff target', async () => {
+  const target = { id: '202', staff_code: 'STF-TARGET1' };
+  const h = harness({ rows: { locked: [{ id: '44', status: 'OPEN', assigned_staff_id: null, priority: 'NORMAL', sla_due_at: null, internal_notes: '' }], assignee: [target] } });
+  await h.api.update(h.req({ method: 'PATCH', params: { caseId: '44' }, body: { action: 'assign', staff_code: target.staff_code } }), h.res);
+  assert.equal(h.responses[0].status, 200);
+  assert.equal(h.responses[0].body.assigned_to_me, false);
+  assert.equal(h.calls.find((x) => x.sql?.startsWith('UPDATE howdi_admin_support_queue_v165c')).params[2], 202);
+  assert.equal(h.calls.find((x) => x.sql?.startsWith('INSERT INTO howdi_admin_support_events_v165c')).params[1], 'ASSIGNED');
+  assert.equal(h.calls.some((x) => x.sql?.includes("g.action='support.case.update' AND g.organization_id IS NULL")), true);
+
+  const denied = harness({ canAssign: false, rows: { locked: [{ id: '44', status: 'OPEN', assigned_staff_id: null, priority: 'NORMAL', sla_due_at: null, internal_notes: '' }] } });
+  await denied.api.update(denied.req({ method: 'PATCH', params: { caseId: '44' }, body: { action: 'assign', staff_code: target.staff_code } }), denied.res);
+  assert.equal(denied.responses[0].status, 403);
+  assert.equal(denied.calls.some((x) => x.sql?.includes('FROM howdi_staff s WHERE s.staff_code=$1')), false);
+  assert.equal(denied.calls.at(-1).sql, 'ROLLBACK');
+});
+
+test('support case routes fail closed until the append-only event constraint accepts the added actions', async () => {
+  const h = harness({ schema: { ...schemaReady, event_action_contract: false } });
+  await h.api.update(h.req({ method: 'PATCH', params: { caseId: '44' }, body: { action: 'priority', priority: 'HIGH' } }), h.res);
+  assert.equal(h.responses[0].status, 503);
+  assert.equal(h.responses[0].body.code, 'ADMIN_CASE_SCHEMA_NOT_READY');
+  assert.equal(h.calls.filter((x) => x.sql).length, 1);
 });
 
 test('safe text filter removes email, phone, UUID and long numeric identifiers', () => {

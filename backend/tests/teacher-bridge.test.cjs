@@ -1,20 +1,17 @@
 'use strict';
 // Founder direction 25 Oct 2026, item 6: V8 Teacher approval yields the profile the existing teaching runtime requires.
-// Runs in a rolled-back transaction (TEACHER_PG_URL, default the local legacy test DB).
+// Runs in a rolled-back transaction on a verified disposable TEACHER_PG_URL.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Client } = require('pg');
+const { withDisposableTransaction, insertFixtureUsers } = require('./r48-disposable-pg.cjs');
 const { ensureLegacyTeacherProfile } = require('../teacher-profile-bridge.cjs');
 const URL = process.env.TEACHER_PG_URL;
 const F = { skill: 'Pottery', experience_years: 4, languages: 'Hindi, English', bio: 'Teaches wheel throwing.' };
 const runtimeSees = (c, uid) => c.query(`SELECT id FROM learning_teacher_profiles WHERE user_id=$1 AND application_status='APPROVED' LIMIT 1`, [uid]).then((r) => !!r.rows[0]); // the exact learn-teach-v8 check
 
-test('TB1-TB6 teacher bridge', {skip: URL ? false : 'set TEACHER_PG_URL to a disposable PostgreSQL database to run (port 54330 unavailable)'}, async () => {
-  const c = new Client({ connectionString: URL }); await c.connect(); await c.query('BEGIN');
-  try {
-    const ids = (await c.query(`SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM learning_teacher_profiles) ORDER BY id LIMIT 6`)).rows.map((r) => r.id);
-    assert.ok(ids.length >= 6);
-    const [fresh, susp, inactive, draft, rej, again] = ids;
+test('TB1-TB6 teacher bridge', {skip: !URL && 'set TEACHER_PG_URL to a verified disposable loopback database'}, async () => {
+  await withDisposableTransaction(require('pg').Client, URL, async (c) => {
+    const [fresh, susp, inactive, draft, rej, again] = await insertFixtureUsers(c, 6, 'teacher-bridge');
     // TB1 approval of a user with no legacy profile: runtime check passes, code issued, least-access defaults
     assert.equal(await runtimeSees(c, fresh), false);
     assert.deepEqual(await ensureLegacyTeacherProfile(c, { userId: fresh, fields: F, adminName: 'admin1' }), { ok: true, created: true });
@@ -49,7 +46,7 @@ test('TB1-TB6 teacher bridge', {skip: URL ? false : 'set TEACHER_PG_URL to a dis
     assert.equal((await ensureLegacyTeacherProfile(c, { userId: again, fields: long })).created, true);
     const q = (await c.query(`SELECT headline, bio, languages, experience_years FROM learning_teacher_profiles WHERE user_id=$1`, [again])).rows[0];
     assert.ok(q.headline.length <= 255 && q.bio.length <= 2000 && q.languages.length <= 12); assert.equal(Number(q.experience_years), 0);
-  } finally { await c.query('ROLLBACK'); await c.end(); }
+  });
 });
 test('TB7 wiring: approval calls the bridge inside the decision transaction and refuses (rolls back) when the bridge refuses', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../learn-v8.cjs'), 'utf8');

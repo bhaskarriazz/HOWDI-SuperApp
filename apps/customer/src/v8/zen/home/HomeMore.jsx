@@ -2,7 +2,7 @@
 // X07 Blocked & muted · X08 Pause or delete account · X09 About · X10 Permission prompt · X11 Report — Zen V2.
 // ZEN V2 CONSISTENT — NEW PROPOSAL (visuals founder-approved 2026-10-15). Everything is device-local unless stated; where a backend
 // route does not exist the screen says so plainly and sends nothing (no invented contracts).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZRow, ZToggle, ZField, ZInput, ZSheet, ZLink, ZPreviewBanner, ZSeg } from "../ZenKit.jsx";
 import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
 import { AUTO_PRESETS, DEFAULTS, loadPrefs, setPref } from "../../../howdiNewPrefs.js";
@@ -10,6 +10,7 @@ import { Page, Head } from "./homeShared.jsx";
 import { Bar, BusyButton, SaveState, Spin } from "./WaitKit.jsx";
 import { fromAccount, toAccount } from "./notifSync.mjs";
 import { safetyApi, describeError, REPORT_REASONS, validHandle, cleanHandle } from "./safetyClient.mjs";
+import { sessionRequests } from "../sessionRequest.mjs";
 import pkg from "../../../../package.json";
 import ribbon from "../../../assets/howdi-ribbon.png";
 import "./home-more.css";
@@ -18,6 +19,27 @@ const Switch = ({ title, sub, on, onChange, disabled }) => <ZRow title={title} s
 const maskPhone = (p) => { const d = String(p || "").replace(/\D/g, ""); return d.length >= 4 ? `••••• ••${d.slice(-3)}` : ""; };
 const maskEmail = (e) => { const s = String(e || ""); const i = s.indexOf("@"); return i > 1 ? `${s.slice(0, 2)}••••${s.slice(i)}` : ""; };
 const mb = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : `${Math.max(0.1, n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`);
+const x07LocalKey = (scope) => `howdi.x07.local.v1:${encodeURIComponent(scope)}`;
+function normalizeX07Local(value) {
+  const clean = (items) => {
+    const seen = new Set();
+    return (Array.isArray(items) ? items : []).map(cleanHandle).filter((handle) => {
+      const key = handle.toLowerCase();
+      if (!validHandle(handle) || seen.has(key)) return false;
+      seen.add(key); return true;
+    }).slice(0, 200);
+  };
+  return { blocked: clean(value?.blocked), muted: clean(value?.muted) };
+}
+function readX07Local(scope) {
+  try { return normalizeX07Local(JSON.parse(window.localStorage.getItem(x07LocalKey(scope)) || "{}")); }
+  catch { return normalizeX07Local(null); }
+}
+function writeX07Local(scope, value) {
+  const normalized = normalizeX07Local(value);
+  try { window.localStorage.setItem(x07LocalKey(scope), JSON.stringify(normalized)); } catch { /* device storage may be unavailable */ }
+  return normalized;
+}
 
 // ---------------------------------------------------------------- XA01 Notifications
 export function XA01({ back, go, say, ctx }) {
@@ -26,48 +48,52 @@ export function XA01({ back, go, say, ctx }) {
   const signedIn = Boolean(ctx?.user && ctx?.api);
   // Notification preferences are account-scoped on the server. Re-load when the authenticated account changes,
   // and never let a late response from the previous account update this screen.
-  const accountScope = signedIn ? (ctx.user.id ?? ctx.user.public_username ?? ctx.user.username ?? ctx.user) : null;
+  const accountIdentity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "unidentified";
+  const accountScope = signedIn ? JSON.stringify([accountIdentity, ctx.sessionBoundary || "no-boundary", ctx.authEpoch ?? "unknown"]) : null;
   const currentScope = useRef(accountScope); currentScope.current = accountScope;
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
   const loadSequence = useRef(0);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [sync, setSync] = useState(signedIn ? "loading" : "local"); // loading | account | local | load-error
   const [resolvedScope, setResolvedScope] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const scopedSync = Object.is(resolvedScope, accountScope) ? sync : signedIn ? "loading" : "local";
+  const scopedSaveError = saveError && Object.is(saveError.scope, accountScope) ? saveError.patch : null;
   useEffect(() => {
     if (!signedIn) { setSync("local"); setResolvedScope(null); setSaving(false); setSaveError(null); return undefined; }
     let live = true; const scope = accountScope; const seq = ++loadSequence.current;
     setSync("loading"); setResolvedScope(null); setSaving(false); setSaveError(null);
-    ctx.api("/api/notifications/preferences/me")
+    accountCtx.api("/api/notifications/preferences/me")
       .then((d) => { if (!live || seq !== loadSequence.current || !Object.is(currentScope.current, scope)) return; setN(setPref("notif", fromAccount(d?.preferences)).notif); setResolvedScope(scope); setSync("account"); })
       .catch(() => { if (live && seq === loadSequence.current && Object.is(currentScope.current, scope)) { setResolvedScope(scope); setSync("load-error"); } });
     return () => { live = false; if (loadSequence.current === seq) loadSequence.current += 1; };
-  }, [signedIn, accountScope, ctx?.api, loadAttempt]);
-  const accountReady = signedIn && sync === "account" && Object.is(resolvedScope, accountScope);
+  }, [signedIn, accountScope, accountCtx, loadAttempt]);
+  const accountReady = signedIn && scopedSync === "account" && Object.is(resolvedScope, accountScope);
   const scopeLoading = signedIn && !Object.is(resolvedScope, accountScope);
   const shownN = signedIn && !accountReady ? { ...n, ...DEFAULTS.notif, mentions: n.mentions, followers: n.followers, likes: n.likes, rides: n.rides } : n;
   const save = async (patch) => {
-    const body = toAccount({ ...(saveError || {}), ...(patch || {}) });
+    const body = toAccount({ ...(scopedSaveError || {}), ...(patch || {}) });
     if (!body || !accountReady || saving) return;
     const scope = accountScope; setSaving(true); setSaveError(null);
     try {
-      await ctx.api("/api/notifications/preferences/me", { method: "PUT", body });
+      await accountCtx.api("/api/notifications/preferences/me", { method: "PUT", body });
       if (Object.is(currentScope.current, scope)) setSync("account");
     } catch {
-      if (Object.is(currentScope.current, scope)) { setSaveError({ ...(saveError || {}), ...(patch || {}) }); say?.("Couldn't save to your account. The change is kept on this device."); }
+      if (Object.is(currentScope.current, scope)) { setSaveError({ scope, patch: { ...(scopedSaveError || {}), ...(patch || {}) } }); say?.("Couldn't save to your account. The change is kept on this device."); }
     } finally { if (Object.is(currentScope.current, scope)) setSaving(false); }
   };
   const upd = (patch) => { setN(setPref("notif", patch).notif); if (accountReady) void save(patch); };
-  const accountBusy = signedIn && (scopeLoading || sync === "loading" || saving);
+  const accountBusy = signedIn && (scopeLoading || scopedSync === "loading" || saving);
   const retryLoad = () => setLoadAttempt((v) => v + 1);
   const turnPush = (on) => { if (on && perm === "default") { go("X10"); return; } upd({ push: on }); };
   const off = !shownN.push;
   return (
     <Page id="XA01" bare>
       <Head title="Notifications" onBack={back} />
-      {sync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings, so changes are saved on this device only. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
-        : saveError ? <ZNote kind="err">Couldn't save the last change to your account. It is kept on this device. <ZLink onClick={() => void save(saveError)} disabled={saving} aria-label="Retry saving account notification settings">Retry</ZLink></ZNote>
-          : <ZPreviewBanner>{saving ? "Saving your account settings…" : sync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : sync === "loading" ? "Loading your account settings…" : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>}
+      {scopedSync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings, so changes are saved on this device only. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
+        : scopedSaveError ? <ZNote kind="err">Couldn't save the last change to your account. It is kept on this device. <ZLink onClick={() => void save(scopedSaveError)} disabled={saving} aria-label="Retry saving account notification settings">Retry</ZLink></ZNote>
+          : <ZPreviewBanner>{saving ? "Saving your account settings…" : scopedSync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : scopedSync === "loading" ? "Loading your account settings…" : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>}
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there to receive any.</ZNote>}
       {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications. Your choices are still saved.</ZNote>}
       <ZList><Switch title="Push notifications" sub="Turn all off in one tap" on={shownN.push && perm !== "denied"} onChange={turnPush} disabled={perm === "denied" || accountBusy} /></ZList>
@@ -278,34 +304,76 @@ export function X06({ back }) {
   );
 }
 
-// ---------------------------------------------------------------- X07 Blocked & muted (device-local list until account-level routes exist)
+// ---------------------------------------------------------------- X07 Blocked & muted
 export function X07({ back, say, ctx }) {
-  const [tab, setTab] = useState("blocked"); const [pr, setPr] = useState(loadPrefs); const [h, setH] = useState("");
-  const signed = Boolean(ctx?.user && ctx?.api); const acct = signed && tab === "blocked"; // blocked = account list when signed in; muted stays on the device (nothing enforces a mute yet)
-  const [bl, setBl] = useState({ status: signed ? "loading" : "local", items: [] }); const [busy, setBusy] = useState(false);
-  const load = () => { if (!signed) return; ctx.api("/api/v8/safety/blocks").then((d) => setBl({ status: "ok", items: Array.isArray(d?.blocks) ? d.blocks : [] })).catch((e) => setBl({ status: describeError(e).kind === "signin" ? "signin" : "error", items: [] })); };
-  useEffect(() => { load(); }, [signed]); // eslint-disable-line react-hooks/exhaustive-deps
-  const local = pr[tab]; const clean = cleanHandle(h);
+  const [tab, setTab] = useState("blocked"); const [h, setH] = useState("");
+  const signed = Boolean(ctx?.user && ctx?.api); const acct = signed && tab === "blocked";
+  const accountScope = signed
+    ? `account:${ctx.user.id != null ? `id:${ctx.user.id}` : ctx.user.public_username ? `handle:${ctx.user.public_username}` : `boundary:${ctx.sessionBoundary || "unverified"}`}:${ctx.sessionBoundary || "no-boundary"}:${ctx.authEpoch ?? "unknown"}`
+    : null;
+  const localScope = signed
+    ? `account:${ctx.user.id != null ? `id:${ctx.user.id}` : ctx.user.public_username ? `handle:${ctx.user.public_username}` : `boundary:${ctx.sessionBoundary || "unverified"}`}`
+    : `guest:${ctx?.authEpoch ?? ctx?.sessionBoundary ?? "initial"}`;
+  const [localState, setLocalState] = useState(() => ({ scope: localScope, items: readX07Local(localScope) }));
+  const localLists = useMemo(() => localState.scope === localScope ? localState.items : readX07Local(localScope), [localState, localScope]);
+  const saveLocalLists = (items) => setLocalState({ scope: localScope, items: writeX07Local(localScope, items) });
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
+  const [blState, setBlState] = useState({ scope: accountScope, status: signed ? "loading" : "local", items: [] }); const [busy, setBusy] = useState(false);
+  const bl = blState.scope === accountScope ? blState : { scope: accountScope, status: signed ? "loading" : "local", items: [] };
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryLoad = () => setLoadAttempt((n) => n + 1);
+  useEffect(() => {
+    if (!signed) { setBlState({ scope: null, status: "local", items: [] }); return undefined; }
+    let live = true; setBlState({ scope: accountScope, status: "loading", items: [] });
+    accountCtx.api("/api/v8/safety/blocks")
+      .then((d) => { if (live) setBlState({ scope: accountScope, status: "ok", items: Array.isArray(d?.blocks) ? d.blocks : [] }); })
+      .catch((e) => { if (live) setBlState({ scope: accountScope, status: describeError(e).kind === "signin" ? "signin" : "error", items: [] }); });
+    return () => { live = false; };
+  }, [accountCtx, accountScope, signed, loadAttempt]);
+  const local = localLists[tab]; const clean = cleanHandle(h);
   const list = acct ? bl.items.map((b) => b.handle) : local;
   const nameOf = (x) => (acct ? (bl.items.find((b) => b.handle === x) || {}).name : null);
   const add = async () => { if (!clean) return;
-    if (acct && bl.status === "ok") { if (!validHandle(clean)) return say("Enter a username like @name"); if (list.some((x) => x.toLowerCase() === clean.toLowerCase())) return say("Already on the list");
-      setBusy(true); try { await safetyApi(ctx.api).block(clean); say(`Blocked @${clean}`); setH(""); load(); } catch (e) { say(describeError(e).message); } finally { setBusy(false); } return; }
-    if (local.includes(clean)) return say("Already on the list"); setPr(setPref(tab, [...local, clean])); setH(""); say(tab === "blocked" ? `Blocked @${clean} on this device` : `Muted @${clean} on this device`); };
-  const remove = async (x) => { if (acct && bl.status === "ok") { setBusy(true); try { await safetyApi(ctx.api).unblock(x); say(`@${x} unblocked`); load(); } catch (e) { say(describeError(e).message); } finally { setBusy(false); } return; }
-    setPr(setPref(tab, local.filter((y) => y !== x))); say(`@${x} removed`); };
+    if (!validHandle(clean)) return say("Enter a username like @name");
+    if (acct) {
+      if (bl.status !== "ok") return;
+      if (list.some((x) => x.toLowerCase() === clean.toLowerCase())) return say("Already on the list");
+      setBusy(true); try { await safetyApi(accountCtx.api).block(clean); say(`Blocked @${clean}`); setH(""); retryLoad(); } catch (e) { say(describeError(e).message); } finally { setBusy(false); } return;
+    }
+    if (local.some((x) => x.toLowerCase() === clean.toLowerCase())) return say("Already on the list");
+    saveLocalLists({ ...localLists, [tab]: [...local, clean] }); setH("");
+    say(tab === "blocked" ? `Saved @${clean} locally. Account blocking isn't active.` : `Saved @${clean} locally. Muting isn't active.`);
+  };
+  const remove = async (x) => {
+    if (acct) {
+      if (bl.status !== "ok") return;
+      setBusy(true); try { await safetyApi(accountCtx.api).unblock(x); say(`@${x} unblocked`); retryLoad(); } catch (e) { say(describeError(e).message); } finally { setBusy(false); } return;
+    }
+    saveLocalLists({ ...localLists, [tab]: local.filter((y) => y !== x) }); say(`@${x} removed from this device's list`);
+  };
+  const previewText = acct
+    ? bl.status === "ok" ? "Account blocks are saved across your devices. The person isn't notified." : bl.status === "loading" ? "Loading your account block list…" : bl.status === "signin" ? "Sign in again to manage account blocks. No device-only fallback is used." : "Your account block list couldn't load. Retry before making changes."
+    : tab === "blocked" ? "Preview — this device-only list doesn't block messages, follows or profile views. Sign in to use account blocking."
+      : "Preview — this device-only list doesn't filter feeds or notifications yet.";
+  const infoText = acct
+    ? "Blocked people can't message you, follow you or see your posts. They are not told."
+    : tab === "blocked" ? "This list is saved on this device only. It doesn't restrict messaging, follows or profile views."
+      : "This list is saved on this device only. Posts and notifications are not filtered yet.";
   return (
     <Page id="X07" bare>
       <Head title="Blocked and muted" onBack={back} />
       <ZSeg items={[["blocked", "Blocked"], ["muted", "Muted"]]} value={tab} onChange={setTab} />
-      <ZPreviewBanner>{acct && bl.status === "ok" ? "Blocked people are saved to your account, so this follows you to your other devices. They are not told." : acct && bl.status === "loading" ? "Loading your blocked list…" : tab === "muted" && signed ? "Muting is saved on this device only. HOWDI can't hide muted people across your account yet." : "Saved on this device only. Sign in to block people across your account."}</ZPreviewBanner>
-      <p className="zm-sub" style={{ fontSize: 14 }}>{tab === "blocked" ? "Blocked people can't message you, follow you or see your posts. They are not told." : "Muted people stay connected to you but their posts and notifications are hidden from you."}</p>
+      <ZPreviewBanner>{previewText}</ZPreviewBanner>
+      <p className="zm-sub" style={{ fontSize: 14 }}>{infoText}</p>
       <form onSubmit={(e) => { e.preventDefault(); add(); }} style={{ display: "flex", gap: 8 }}>
-        <ZInput aria-label="Username" placeholder="@username" value={h} onChange={(e) => setH(e.target.value)} style={{ flex: 1 }} />
-        <ZBtn full={false} type="submit" disabled={!clean || busy || (acct && bl.status === "loading")} style={{ width: "auto", padding: "0 18px" }}>{tab === "blocked" ? "Block" : "Mute"}</ZBtn>
+        <ZInput aria-label="Username" placeholder="@username" value={h} onChange={(e) => setH(e.target.value)} disabled={acct && bl.status !== "ok"} style={{ flex: 1 }} />
+        <ZBtn full={false} type="submit" disabled={!clean || busy || (acct && bl.status !== "ok")} style={{ width: "auto", padding: "0 18px" }}>{acct ? "Block" : "Save locally"}</ZBtn>
       </form>
-      {acct && bl.status === "error" ? <ZNote kind="err" icon={ZI.alert}>Couldn't load your blocked list. Try again in a moment.</ZNote> : list.length ? <ZList>{list.map((x) => <ZRow key={x} avatar={x[0].toUpperCase()} title={`@${x}`} sub={nameOf(x) || undefined} right={<button type="button" className="zk-btn sec" style={{ minHeight: 40, padding: "0 14px", width: "auto" }} onClick={() => remove(x)}>{tab === "blocked" ? "Unblock" : "Unmute"}</button>} />)}</ZList>
-        : <ZCard><b>{tab === "blocked" ? "You haven't blocked anyone." : "You haven't muted anyone."}</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>Add a username above, or use the menu on a profile or post.</small></ZCard>}
+      {acct && bl.status === "loading" && <ZNote>Loading your account block list…</ZNote>}
+      {acct && bl.status === "signin" && <ZNote kind="err" icon={ZI.alert}>Please sign in again to manage your account block list. <ZLink onClick={() => ctx.requireLogin?.()}>Sign in</ZLink></ZNote>}
+      {acct && bl.status === "error" && <ZNote kind="err" icon={ZI.alert}>Couldn't load your account block list. <ZLink onClick={retryLoad}>Try again</ZLink></ZNote>}
+      {(!acct || bl.status === "ok") && (list.length ? <ZList>{list.map((x) => <ZRow key={x} avatar={x[0].toUpperCase()} title={`@${x}`} sub={nameOf(x) || undefined} right={<button type="button" className="zk-btn sec" style={{ minHeight: 40, padding: "0 14px", width: "auto" }} onClick={() => remove(x)}>{acct ? "Unblock" : "Remove"}</button>} />)}</ZList>
+        : <ZCard><b>{acct ? "You haven't blocked anyone." : tab === "blocked" ? "No local block-list entries." : "No local mute-list entries."}</b><small className="zm-sub" style={{ display: "block", marginTop: 4 }}>{acct ? "Add a username above, or use the menu on a profile or post." : "This device-only list doesn't enforce account blocking or feed muting."}</small></ZCard>)}
     </Page>
   );
 }

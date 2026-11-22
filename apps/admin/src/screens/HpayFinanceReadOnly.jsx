@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { call, adminSessionBoundary } from "../live.js";
+import { call, callBlob, adminSessionBoundary } from "../live.js";
 import { EmptyState, IconLock, PageHead } from "../core.jsx";
 import { buildHpayReadModel } from "./hpay-read-model.mjs";
 
@@ -17,6 +17,31 @@ export default function HpayFinanceReadOnly() {
   const [sandboxError, setSandboxError] = useState("");
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const sandboxRequest = useRef(0);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  const exportAggregates = useCallback(async () => {
+    const boundary = adminSessionBoundary();
+    if (boundary == null) return;
+    setExportBusy(true);
+    setExportError("");
+    const result = await callBlob("/api/admin/hpay/oversight/export.csv");
+    if (boundary !== adminSessionBoundary()) return;
+    setExportBusy(false);
+    if (!result.ok) {
+      setExportError(result.message || "The audited aggregate export is unavailable.");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(result.blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = `howdi-finance-aggregates-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.hidden = true;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }, []);
 
   const load = useCallback(async () => {
     const boundary = adminSessionBoundary();
@@ -65,8 +90,12 @@ export default function HpayFinanceReadOnly() {
   return (
     <>
       <PageHead kicker="HPAY · FINANCE OVERSIGHT" title="Financial records">
-        <button className="btn" type="button" onClick={load} disabled={loading}>Refresh</button>
+        <div className="row">
+          <button className="btn" type="button" onClick={exportAggregates} disabled={exportBusy}>{exportBusy ? "Preparing export…" : "Export aggregates CSV"}</button>
+          <button className="btn" type="button" onClick={load} disabled={loading}>Refresh</button>
+        </div>
       </PageHead>
+      {exportError && <p role="alert" className="statebody">{exportError}</p>}
       <div className="card" data-testid="hpay-read-only" style={{ marginBottom: 14 }}>
         <div className="pad row" style={{ alignItems: "flex-start", gap: 12 }}>
           <IconLock width="17" height="17" />

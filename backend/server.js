@@ -21581,6 +21581,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),
     }).register(app);
+    require("./hpay-read-only-export.cjs").createHpayReadOnlyExport({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+      getOverview: (db) => require("./hpay-read-only-overview.cjs").getHpayReadOnlyOverview(db),
+    }).register(app);
 
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.

@@ -15,6 +15,8 @@ const RULES = [
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
   // Fixed-fixture reconciliation rehearsal only: no ledger/provider access or financial side effect.
   R(/^\/api\/admin\/hpay\/sandbox\/reconciliation$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
+  // Aggregate-only CSV export; a dedicated route audits the export and emits no transaction-level identifiers.
+  R(/^\/api\/admin\/hpay\/oversight\/export\.csv$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/commercial\/(platform-charges|billing|reconciliation)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/learn-earn\/(teacher-compensation|teacher-payouts|teacher-settlements|teacher-payout-reconciliation|teacher-dispute-adjustments|settlement-exceptions|hpay-economy|commerce|access-plans|dual-control)(\/|$)/, { kind: "money" }),

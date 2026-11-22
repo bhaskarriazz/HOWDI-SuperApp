@@ -56,7 +56,7 @@ function useSpace(ctx, params) {
   return { user, sp, space, code, setCode };
 }
 
-export function Frame({ id, title, ctx, params, back, children }) {
+export function Frame({ id, title, ctx, params, back, children, proposal = "Proposal", footer = "New Zen V2 proposal — awaiting final visual acceptance." }) {
   const S = useSpace(ctx, params);
   const picker = S.sp.spaces.length > 1 && (
     <div className="zh-chips" role="group" aria-label="Organisation">{S.sp.spaces.map((s) => <button key={s.code} type="button" className={`zh-chip${S.code === s.code ? " on" : ""}`} aria-pressed={S.code === s.code} onClick={() => S.setCode(s.code)}>{s.name}</button>)}</div>
@@ -68,8 +68,8 @@ export function Frame({ id, title, ctx, params, back, children }) {
   else if (S.sp.status === "none" || !S.sp.spaces.length) body = <ZCard><p>You don't belong to an organisation yet. Organisations you join or create appear here.</p></ZCard>;
   else if (!S.space) body = <ZNote kind="info"><span>Choose an organisation above.</span></ZNote>;
   else body = children(S.space);
-  return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} />{picker}{body}
-    <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>New Zen V2 proposal — awaiting final visual acceptance.</p></Page>;
+  return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>{proposal}</ZPill>} />{picker}{body}
+    <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>{footer}</p></Page>;
 }
 
 // Shows one read: loading, "your role can't see this", failure with retry, or the ready view.

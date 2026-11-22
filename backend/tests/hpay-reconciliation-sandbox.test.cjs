@@ -9,11 +9,11 @@ test("preset HPay reconciliation scenarios use synthetic fixtures and have no fi
   const scenarios = listHpaySandboxScenarios();
   assert.deepEqual(scenarios.map((x) => x.id), [
     "DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH",
-    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW",
+    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION",
   ]);
   for (const scenario of scenarios) {
     const result = runHpayReconciliationSandbox(scenario.id);
-    assert.equal(result.evidenceType, "FIXED_SYNTHETIC_FIXTURE");
+    assert.equal(result.evidenceType, scenario.id === "LEDGER_CONSERVATION" ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
     assert.equal(result.productionEvidence, false);
     assert.equal(result.persisted, false);
     assert.equal(result.providerCalls, 0);

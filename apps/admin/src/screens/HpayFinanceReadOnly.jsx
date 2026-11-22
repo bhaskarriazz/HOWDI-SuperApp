@@ -93,6 +93,7 @@ export default function HpayFinanceReadOnly() {
               <option value="SUBSCRIPTION_ORG_ISOLATION">Subscription and organisation access separation</option>
               <option value="BOOST_BUDGET_CAP">Boost budget limit</option>
               <option value="TIP_DISPUTE_REVIEW">Creator tip dispute</option>
+              <option value="LEDGER_CONSERVATION">Ledger conservation and replay controls</option>
             </select>
             <button className="btn" type="button" onClick={runSandbox} disabled={sandboxBusy}>
               {sandboxBusy ? "Running synthetic case…" : "Run dry rehearsal"}

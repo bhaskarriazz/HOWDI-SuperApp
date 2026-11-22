@@ -26,6 +26,8 @@ const RULES = [
   R(/^\/api\/shop\/v162d\/admin(\/|$)/, { kind: "money" }),   // disputes + risk queues
   // any other admin path that names a money verb is treated as money too (refunds, escrow, wallet, ledger …)
   R(/^\/api\/admin\/.*\/(refunds?|payouts?|settlements?|escrow|chargebacks?|wallet|ledger|reconcile-payments?)(\/|$)/, { kind: "money" }),
+  // Provider capability records are sensitive platform configuration. The registry view is read-only; every mutation remains fail-closed.
+  R(/^\/api\/admin\/logistics\/providers(?:\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   // ---- Batch 5 admin services (staff sessions only: the legacy shared session is never extended to new surfaces)
   R(/^\/api\/admin\/boosts\/BST-\d+\/state$/, { kind: "action", action: "boost.manage", readAction: "boost.read", staffOnly: true }),
   R(/^\/api\/admin\/boosts(\/|$)/, { kind: "action", action: "boost.review", readAction: "boost.read", staffOnly: true }),

@@ -4,6 +4,8 @@
 // Authorization is enforced centrally by admin-route-policy + routeGate BEFORE these handlers run (platform scope, staff sessions only).
 const crypto = require("node:crypto");
 const { listCanonicalMembershipPlans, CANONICAL_PLANS } = require("./q004-private-contracts.cjs");
+const { listLogisticsProviderCapabilities } = require("./admin-provider-capabilities.cjs");
+const { refusePlatformControlChange } = require("./admin-platform-control-write.cjs");
 
 const BOOST_TYPES = ["Post", "Profile", "Vibe", "Store"];
 const BOOST_FLAGS = ["Claims", "Minors", "Health", "Finance", "Adult"];
@@ -173,6 +175,16 @@ function createAdminServices({ pool, sendJSON, getBody, audit, actorOf, authz, e
   async function handle(req, res, pathname, session) {
     const p = pathname.replace(/\/+$/, "") || "/"; const m = String(req.method || "GET").toUpperCase();
     if (!session || session.auth_method !== "staff") return false;   // the gate has already refused anything else on these paths
+    if (p === "/api/admin/logistics/providers" && m === "GET") {
+      const result = await listLogisticsProviderCapabilities(pool);
+      res.setHeader("Cache-Control", "no-store");
+      if (!result.ok) return err(res, 503, "PROVIDER_REGISTRY_UNAVAILABLE", "Provider capability records are unavailable.");
+      await audit(req, session, "ADMIN_PROVIDER_CAPABILITIES_READ", { provider_count: result.providers.length });
+      return sendJSON(res, 200, { status: "success", runtime_verified: false, providers: result.providers });
+    }
+    if (/^\/api\/admin\/logistics\/providers(?:\/|$)/.test(p) && m !== "GET") {
+      return refusePlatformControlChange(res);
+    }
     if (/^\/api\/admin\/boosts(\/|$)/.test(p)) return (await boost(req, res, p, m, session)) !== false;
     if (/^\/api\/admin\/subscriptions(\/|$)/.test(p)) return (await subs(req, res, p, m, session)) !== false;
     if (/^\/api\/admin\/smartview(\/|$)/.test(p)) return (await smart(req, res, p, m, session)) !== false;

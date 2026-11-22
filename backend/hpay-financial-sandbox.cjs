@@ -247,16 +247,34 @@ function runHpayControlSuite() {
   check('provider-replay-ordering', authAccepted && captureAccepted && duplicateIgnored && lateFailureIgnored,
     'signed duplicate and stale events are ignored in isolated memory');
 
-  // A refund/settlement race is a review state, never an automated refund or adjustment.
-  const refundRace = { refund: 'REQUESTED', settlement: 'CLOSING', result: 'REVIEW_REQUIRED', refundsIssued: 0, adjustments: 0 };
-  check('refund-settlement-race', refundRace.result === 'REVIEW_REQUIRED' && refundRace.refundsIssued === 0 && refundRace.adjustments === 0,
-    'conflicting synthetic operations stop for review');
+  // Competing commands carry the same observed source version. The rehearsal arbitrates
+  // before either command mutates its process-local source and sends the conflict to review.
+  const raceSource = { ref: 'sandbox:source:shop:RACE01', version: 7, refundedMinor: 0, settlementState: 'OPEN' };
+  const raceCommands = [
+    { operation: 'refund', sourceRef: raceSource.ref, expectedVersion: 7, amountMinor: 2500 },
+    { operation: 'settlement-close', sourceRef: raceSource.ref, expectedVersion: 7 },
+  ];
+  const raceBound = raceCommands.every((command) => command.sourceRef === raceSource.ref && command.expectedVersion === raceSource.version);
+  const raceConflict = raceBound && raceCommands.some((command) => command.operation === 'refund') &&
+    raceCommands.some((command) => command.operation === 'settlement-close');
+  const raceResult = raceConflict ? 'REVIEW_REQUIRED' : 'NO_CONFLICT';
+  const appliedCommands = raceResult === 'REVIEW_REQUIRED' ? [] : raceCommands;
+  const automaticRefunds = appliedCommands.filter((command) => command.operation === 'refund').length;
+  const automaticSettlementCloses = appliedCommands.filter((command) => command.operation === 'settlement-close').length;
+  check('refund-settlement-race', raceBound && raceConflict && raceResult === 'REVIEW_REQUIRED' &&
+    automaticRefunds === 0 && automaticSettlementCloses === 0 && raceSource.refundedMinor === 0 && raceSource.settlementState === 'OPEN',
+    'same-version refund and close commands remain unchanged and stop for review');
 
-  const providerTotalMinor = 125000;
-  const ledgerTotalMinor = 120000;
+  const providerRows = [{ currency: 'INR', amountMinor: 70000 }, { currency: 'INR', amountMinor: 55000 }];
+  const ledgerRows = [{ currency: 'INR', amountMinor: 80000 }, { currency: 'INR', amountMinor: 40000 }];
+  const sumMinor = (rows) => rows.reduce((sum, row) => sum + BigInt(row.amountMinor), 0n);
+  const providerTotalMinor = sumMinor(providerRows);
+  const ledgerTotalMinor = sumMinor(ledgerRows);
   const differenceMinor = providerTotalMinor - ledgerTotalMinor;
-  check('reconciliation-mismatch', differenceMinor === 5000 && differenceMinor !== 0,
-    'mismatch is detected without posting an adjustment');
+  const reconciliationAdjustments = 0;
+  check('reconciliation-mismatch', providerTotalMinor === 125000n && ledgerTotalMinor === 120000n &&
+    differenceMinor === 5000n && reconciliationAdjustments === 0,
+    'integer minor-unit aggregation detects a mismatch without posting an adjustment');
 
   const payout = runQ011PayoutReviewRehearsal();
   check('payout-separation', payout.checks.every((item) => item.status === 'PASS') && payout.metrics.simulatedDisbursements === 0,
@@ -304,7 +322,10 @@ function runHpayControlSuite() {
     title: 'Synthetic finance control suite',
     summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic, source-scoped dispute/refund controls and ledger conservation. All values are synthetic and no production configuration is read.',
     checks,
-    metrics: { controls: checks.length, passed, failed: checks.length - passed, providerCalls: 0, persistedRecords: 0, financialMovement: false },
+    metrics: { controls: checks.length, passed, failed: checks.length - passed,
+      refundSettlementConflictsHeld: raceResult === 'REVIEW_REQUIRED' ? 1 : 0, automaticRefunds, automaticSettlementCloses,
+      reconciliationDifferenceMinor: Number(differenceMinor), reconciliationAdjustments,
+      providerCalls: 0, persistedRecords: 0, financialMovement: false },
     control: passed === checks.length ? 'PASS · all synthetic finance controls held' : 'FAIL · one or more synthetic finance controls failed',
     evidenceType: 'EPHEMERAL_SYNTHETIC_SANDBOX',
     productionEvidence: false,

@@ -52,7 +52,7 @@ test("sandbox responds only after a privacy-safe required audit succeeds", async
   assert.equal(h.calls.responses[0].body.simulation.providerCalls, 0);
   assert.equal(h.calls.audits.length, 1);
   assert.deepEqual(h.calls.audits[0][3], {
-    scenario_id: "DUPLICATE_WEBHOOK", evidence_type: "FIXED_SYNTHETIC_FIXTURE",
+    scenario_id: "DUPLICATE_WEBHOOK", evidence_type: "EPHEMERAL_SYNTHETIC_SANDBOX",
     financial_movement: false, provider_calls: 0, result: "PASS",
   });
   const auditFailure = harness({ audit: async () => { throw new Error("audit unavailable"); } });

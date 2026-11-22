@@ -1,0 +1,27 @@
+{
+  "source": "local build; synthetic organisation fixture",
+  "widths": [
+    390,
+    768,
+    1280,
+    1440
+  ],
+  "ids": [
+    "CFG001",
+    "CFG002",
+    "CFG003",
+    "CFG004",
+    "CFG005",
+    "CFG006",
+    "CFG007",
+    "CFG008",
+    "CFG009",
+    "CFG010"
+  ],
+  "darkScreens": [
+    "CFG003",
+    "CFG009"
+  ],
+  "tenantSwitch": "draft cleared after organisation switch",
+  "errors": []
+}

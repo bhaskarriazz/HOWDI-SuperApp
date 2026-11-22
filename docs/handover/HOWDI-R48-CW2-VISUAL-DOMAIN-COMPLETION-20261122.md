@@ -2,7 +2,7 @@
 
 **Date:** 22 November 2026
 **Branch:** `cw2/final-domain-completion-20261122`
-**Latest implementation source:** `ab99ede84cbe4b795672334525c0737517f5216b`
+**Latest implementation source:** `cw2/final-domain-completion-20261122` (PR #108 head; tenant-scope correction and evidence in this receipt)
 **PR:** [#108 — draft, open, not merged](https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/108)
 **Base:** `dc36f7d885674bd2484e49372ddf7d1baf0d890b` (`release/beta-integration-rev3`)
 
@@ -14,17 +14,34 @@
 | INS007 | `apps/customer/src/v8/zen/learn/SchoolMore.jsx` | Selected-school student detail | No guardian contacts or invitation codes | School suite | Existing `MORE` registry |
 | EDU020 | `apps/customer/src/v8/zen/learn/SchoolMore.jsx` | Bonafide/study and transfer/leaving request preview; document, approver, issued-copy and history states | No certificate endpoint; submit/approve/download disabled; no request or student data is fabricated | School suite now includes source-boundary test | Existing `MORE` registry; no new shared-shell edit |
 | INS006 | `apps/customer/src/v8/zen/learn/SchoolMore.jsx` | School-scoped transport request preview, roster/route empty state and safety/permission state | No transport endpoint; submit/dispatch/incident reporting disabled; no location or vehicle tracking | School suite includes source-boundary test | Existing `MORE` registry |
-| CFG001–CFG010 | `apps/customer/src/v8/zen/home/extra/orgConfig.jsx` | Local template/module/custom-field/form/stage/automation planner, summary and plan-code reference | Draft travels in screen-navigation state only; no storage/API; publish disabled; no entitlement or price claim | `org-config-preview.test.mjs` and org registry test | Existing organisation extra registry; preserve `CFGScreen` entries in `SCREENS` |
+| CFG001–CFG010 | `apps/customer/src/v8/zen/home/extra/orgConfig.jsx` + `orgConfigState.mjs` | Item-by-item details below | Draft is navigation-only and tenant-bound; no local/session storage or save API | `org-config-preview.test.mjs` and org registry test | Existing organisation extra registry; preserve `CFGScreen` entries in `SCREENS` |
 | EXT-0115–EXT-0121 | `apps/customer/src/v8/zen/help-company/HelpCompany.jsx` | Help, FAQ, local deterministic assistant, Privacy draft, About, Careers, Contact | Contact does not claim delivery; no shared route mount | Prior Q-012-E tests | Gemini mounts public Help/Company routes and validates guest access |
 
 Founder design authorization is recorded as **FOUNDER DESIGN AUTHORIZED / SOURCE BUILT**. It does not mean hosted, merged or visually accepted.
 
+### CFG item audit
+
+| ID | Behavior and route | Persistence and permissions | Source status and evidence | Blocker |
+|---|---|---|---|---|
+| CFG001 | Setup Studio hub | Requires signed-in organisation membership through existing `/api/v8/org/spaces`; no config write | Source-built hub and route entry | No configuration service |
+| CFG002 | Blank or guided template preview | Template choice is navigation draft only | Source-built; pure state transitions tested | No template catalog/save contract |
+| CFG003 | Ten-module preview catalogue | Selection is tenant-bound navigation draft; does not enable modules | Source-built; module list and transition tested | No module entitlement/provision API |
+| CFG004 | Custom-field preview | Labels stay in navigation draft only | Source-built; trimmed/duplicate/bounds logic tested | No field persistence contract |
+| CFG005 | Sample form-field picker | Form field selections stay in navigation draft only | Source-built; toggles tested | No form save/publish contract |
+| CFG006 | Pipeline-stage labels | Local preview only; minimum one stage enforced | Source-built; bounded removal tested | No workflow schema or record migration contract |
+| CFG007 | Reminder idea preview | Toggle is inert; no jobs, messages or reminders execute | Source-built; state transition tested | No automation execution contract |
+| CFG008 | Draft summary and preview | Reads only navigation draft; no backend write | Source-built; summary is visibly marked unsaved | No validation/simulation API |
+| CFG009 | Publish configuration | Publish control disabled; membership frame only; no write permission claimed | Source-built disabled state; no published success shown | No save/publish API or capability contract |
+| CFG010 | Canonical plan-code reference | Does not read or change tenant plan; displays no price/entitlement | Source-built read-only reference state | No organisation plan/entitlement readback |
+
+All ten routes currently register in the existing organisation extra-screen registry. No item is operationally persisted, published or entitlement-backed. A tenant-switch defect found during review was corrected: a draft resets when the selected organisation changes, and matching-tenant drafts are restored only for navigation carrying the same tenant code.
+
 ## Verification
 
-- `node --test apps/customer/tests/howdi-school-education-complete.test.mjs apps/customer/tests/org-config-preview.test.mjs apps/customer/tests/org-screen-registry.test.mjs`: **15 passed, 0 failed**.
-- `npm run build --workspace apps/customer`: **passed**, 414 modules. Existing advisory remains for bundles above 500 kB.
+- `node --test apps/customer/tests/howdi-school-education-complete.test.mjs apps/customer/tests/org-config-preview.test.mjs apps/customer/tests/org-screen-registry.test.mjs`: **16 passed, 0 failed** after the tenant-boundary correction.
+- `npm run build --workspace apps/customer`: **passed**, 415 modules. Existing advisory remains for bundles above 500 kB.
 - `git diff --check`: passed.
-- No responsive screenshots are attached. A prior browser bridge initialization failed and headless Chromium timed out. Screen capture at 390 / 768 / 1280 / 1440 remains pending hosted review.
+- Local Playwright/Chromium captured all CFG001–CFG010 screens in light mode at 390, 768, 1280 and 1440 px, plus CFG003 and CFG009 in dark mode at 390 and 1280 px. All 45 recorded checks passed: no horizontal overflow, no browser page errors, and the synthetic organisation-switch case cleared the previous tenant draft. Screenshots and `visual-results.jsonl` are in `docs/handover/HOWDI-R48-CW2-VISUAL-DOMAIN-COMPLETION-20261122/screenshots/`. This is source-build evidence with synthetic organisation data; it is not hosted, live API or user-acceptance evidence.
 
 ## Remaining assignment and dependencies
 
@@ -38,7 +55,7 @@ Missing service contracts that block writes include school certificate lifecycle
 - **Pushed:** yes, SHA above.
 - **Merged:** no.
 - **Hosted:** no; Gemini owns final integration and hosting.
-- **Accepted:** no hosted or responsive visual acceptance claimed.
+- **Accepted:** source-built responsive visual evidence is recorded for CFG001–CFG010; hosted visual acceptance has not occurred. The static app fixture cannot establish Learn’s live session boundary, so EDU020 and INS006 received focused source tests but no browser screenshots in this run.
 - No backend, migration, database, money, shared shell, Copilot editor, merge or deployment changes. `MONEY_DISABLED=true` remains in force.
 
 ## Gemini handoff

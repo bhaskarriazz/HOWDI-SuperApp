@@ -54,6 +54,8 @@ test("HPay screen reads aggregate data and posts only a fixed-fixture sandbox re
   assert.match(source, /call\("\/api\/admin\/hpay\/oversight"\)/);
   assert.match(source, /call\("\/api\/admin\/hpay\/sandbox\/reconciliation"/);
   assert.match(source, /scenario_id: sandboxScenario/);
+  assert.match(source, /FINANCIAL_CONTROL_SUITE/);
+  assert.match(source, /Synthetic finance control results/);
   assert.doesNotMatch(source, /\/api\/admin\/hpay\/(?:reconciliation|finance-statements|exceptions)/);
   assert.doesNotMatch(source, /method\s*:\s*["'](?:PUT|PATCH|DELETE)["']/i);
   assert.doesNotMatch(source, /reconciliation\/run|finance-close|payout-batches|adjustments\/|exceptions\/\$\{/i);

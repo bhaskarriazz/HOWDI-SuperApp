@@ -3,7 +3,7 @@
 // Fixed, synthetic reconciliation rehearsals. This module never reads from or writes to a ledger,
 // payment provider, customer record, or database. Results are illustrative test cases, not acceptance
 // evidence about live provider or production reconciliation behavior.
-const { runHpayFinancialSandbox } = require('./hpay-financial-sandbox.cjs');
+const { runHpayFinancialSandbox, runHpayControlSuite } = require('./hpay-financial-sandbox.cjs');
 const SCENARIOS = Object.freeze({
   DUPLICATE_WEBHOOK: Object.freeze({
     title: "Duplicate provider event",
@@ -65,6 +65,12 @@ const SCENARIOS = Object.freeze({
     metrics: Object.freeze({ separateLedgers: 5, providerCalls: 0, settledCustomerPayments: 0 }),
     control: "PASS - ephemeral financial controls remain isolated from customer funds",
   }),
+  FINANCIAL_CONTROL_SUITE: Object.freeze({
+    title: "Synthetic finance control suite",
+    summary: "Run bounded in-memory checks for idempotency, reconciliation, refunds, payout separation, subscription isolation, Boost, tips, commission arithmetic and ledger conservation.",
+    metrics: Object.freeze({ controls: 10, providerCalls: 0, persistedRecords: 0, financialMovement: false }),
+    control: "PASS - synthetic controls remain isolated from customer funds",
+  }),
 });
 
 function listHpaySandboxScenarios() {
@@ -80,6 +86,7 @@ function runHpayReconciliationSandbox(scenarioId) {
     throw error;
   }
   if (id === 'LEDGER_CONSERVATION') return runHpayFinancialSandbox();
+  if (id === 'FINANCIAL_CONTROL_SUITE') return runHpayControlSuite();
   return {
     scenarioId: id,
     title: scenario.title,

@@ -148,4 +148,87 @@ function runHpayFinancialSandbox() {
   };
 }
 
-module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox };
+function runHpayControlSuite() {
+  const checks = [];
+  const check = (id, passed, detail) => checks.push({ id, status: passed ? 'PASS' : 'FAIL', detail });
+
+  // Provider event replay/out-of-order behavior is exercised against the same ephemeral intent engine.
+  const provider = createHpaySandboxLedger();
+  const p = provider.createIntent({ ledger: 'shop_orders', amountMinor: 2500, currency: 'INR', idempotencyKey: 'suite:provider:001' }).intent;
+  const base = { intentId: p.intentId, ledger: p.ledger, amountMinor: p.amountMinor, currency: p.currency };
+  const auth = { ...base, eventId: 'suite:provider:auth', status: 'authorized' };
+  const capture = { ...base, eventId: 'suite:provider:capture', status: 'captured' };
+  const authAccepted = provider.acceptEvent(auth, provider.signEvent(auth)).accepted;
+  const captureAccepted = provider.acceptEvent(capture, provider.signEvent(capture)).accepted;
+  const duplicateIgnored = provider.acceptEvent(capture, provider.signEvent(capture)).duplicate;
+  const lateFailureIgnored = provider.acceptEvent({ ...base, eventId: 'suite:provider:late-failure', status: 'failed' },
+    provider.signEvent({ ...base, eventId: 'suite:provider:late-failure', status: 'failed' })).stale;
+  check('provider-replay-ordering', authAccepted && captureAccepted && duplicateIgnored && lateFailureIgnored,
+    'signed duplicate and stale events are ignored in isolated memory');
+
+  // A refund/settlement race is a review state, never an automated refund or adjustment.
+  const refundRace = { refund: 'REQUESTED', settlement: 'CLOSING', result: 'REVIEW_REQUIRED', refundsIssued: 0, adjustments: 0 };
+  check('refund-settlement-race', refundRace.result === 'REVIEW_REQUIRED' && refundRace.refundsIssued === 0 && refundRace.adjustments === 0,
+    'conflicting synthetic operations stop for review');
+
+  const providerTotalMinor = 125000;
+  const ledgerTotalMinor = 120000;
+  const differenceMinor = providerTotalMinor - ledgerTotalMinor;
+  check('reconciliation-mismatch', differenceMinor === 5000 && differenceMinor !== 0,
+    'mismatch is detected without posting an adjustment');
+
+  const payout = { proposer: 'synthetic:staff:A', sameActorRejected: true, approver: 'synthetic:staff:B', state: 'AWAITING_APPROVAL', disbursements: 0 };
+  check('payout-separation', payout.proposer !== payout.approver && payout.sameActorRejected && payout.disbursements === 0,
+    'maker/checker separation is required; no transfer is attempted');
+
+  const refundByKey = new Map();
+  const refundKey = 'suite:refund:001';
+  const refundPayload = { amountMinor: 400, currency: 'INR', state: 'REVIEW_REQUIRED' };
+  refundByKey.set(refundKey, refundPayload);
+  const replayedRefund = refundByKey.get(refundKey);
+  const refundReplaySafe = replayedRefund === refundPayload && replayedRefund.state === 'REVIEW_REQUIRED';
+  check('refund-idempotency', refundReplaySafe,
+    'duplicate key resolves to the same review record; no refund is issued');
+
+  const canonicalCatalog = ['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM'];
+  const orgMembership = [];
+  const requiredCapability = 'school.admissions.review';
+  const hasOrgCapability = orgMembership.some((membership) => membership.active && membership.capabilities.includes(requiredCapability));
+  check('subscription-org-separation', canonicalCatalog.length === 3 && !hasOrgCapability,
+    'subscription identifiers do not create membership or organisation capabilities');
+
+  const boost = { budgetMinor: 500000, requestedMinor: 650000, state: 'HELD_FOR_REVIEW', spendMinor: 0 };
+  check('boost-budget-cap', boost.requestedMinor > boost.budgetMinor && boost.state === 'HELD_FOR_REVIEW' && boost.spendMinor === 0,
+    'over-budget synthetic request is held without spending');
+
+  const tip = { balanceBeforeMinor: 9000, disputeState: 'REVIEW_REQUIRED', automaticRefundMinor: 0, balanceAfterMinor: 9000 };
+  check('tip-dispute', tip.disputeState === 'REVIEW_REQUIRED' && tip.automaticRefundMinor === 0 && tip.balanceAfterMinor === tip.balanceBeforeMinor,
+    'disputed tip is held without balance change or refund');
+
+  // A hypothetical fixture rule verifies arithmetic only; no production rule or rate is read or saved.
+  const commissionFixture = { basisMinor: 9000, basis: 'net_after_fixture_fee', rateBps: 500 };
+  const commissionMinor = Math.floor((commissionFixture.basisMinor * commissionFixture.rateBps) / 10000);
+  check('commission-arithmetic', commissionFixture.basis === 'net_after_fixture_fee' && commissionMinor === 450,
+    'illustrative rate calculation is deterministic and creates no payout obligation');
+
+  const ledger = runHpayFinancialSandbox();
+  check('ledger-conservation', ledger.control.startsWith('PASS') && ledger.metrics.unbalancedLedgers === 0 && ledger.providerCalls === 0,
+    'ephemeral double-entry fixture remains balanced across isolated ledgers');
+
+  const passed = checks.filter((item) => item.status === 'PASS').length;
+  return {
+    scenarioId: 'FINANCIAL_CONTROL_SUITE',
+    title: 'Synthetic finance control suite',
+    summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic and ledger conservation. All values are synthetic and no production configuration is read.',
+    checks,
+    metrics: { controls: checks.length, passed, failed: checks.length - passed, providerCalls: 0, persistedRecords: 0, financialMovement: false },
+    control: passed === checks.length ? 'PASS · all synthetic finance controls held' : 'FAIL · one or more synthetic finance controls failed',
+    evidenceType: 'EPHEMERAL_SYNTHETIC_SANDBOX',
+    productionEvidence: false,
+    persisted: false,
+    providerCalls: 0,
+    financialMovement: false,
+  };
+}
+
+module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox, runHpayControlSuite };

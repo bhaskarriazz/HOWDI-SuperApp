@@ -53,6 +53,25 @@ function CertificateDesk({ current }) {
   return <>{nav}<h2 style={{ fontSize: 18 }}>{CERT_TABS.find(([key]) => key === tab)?.[1]}</h2>{body}</>;
 }
 
+function TransportDesk({ current }) {
+  const [tab, setTab] = useState("request");
+  const [kind, setKind] = useState("pickup");
+  const [admission, setAdmission] = useState("");
+  const [preview, setPreview] = useState(false);
+  const sections = [["request", "Request"], ["roster", "Roster & routes"], ["safety", "Safety"]];
+  const nav = <div className="zh-chips" role="group" aria-label="School transport sections">{sections.map(([key, title]) => <button key={key} type="button" aria-pressed={tab === key} className={`zh-chip${tab === key ? " on" : ""}`} onClick={() => { setTab(key); setPreview(false); }}>{title}</button>)}</div>;
+  let body;
+  if (tab === "request") body = <><ZNote kind="shield" icon={ZI.info}>Transport is managed by the selected school. This screen does not request device location or contact a driver.</ZNote><ZCard><form onSubmit={(e) => { e.preventDefault(); setPreview(true); }} style={{ display: "grid", gap: 10 }}>
+    <b>Preview a transport request</b><ZField label="Request type"><select className="zk-input" value={kind} onChange={(e) => { setKind(e.target.value); setPreview(false); }}><option value="pickup">Request transport information</option><option value="change">Request a route change</option><option value="withdraw">Request to stop transport</option></select></ZField>
+    <ZField label="Student admission number"><ZInput value={admission} maxLength={32} autoComplete="off" onChange={(e) => { setAdmission(e.target.value); setPreview(false); }} /></ZField>
+    <ZNote kind="info">The request preview is temporary and is not stored or sent.</ZNote><ZBtn type="submit" kind="sec" disabled={!admission.trim()}>Preview request</ZBtn>
+    {preview && <div aria-live="polite"><ZCard><div className="zk-rt"><b>{kind === "pickup" ? "Transport information" : kind === "change" ? "Route change" : "Stop transport"}</b><small>{current?.name || "Selected school"} · admission {admission.trim()}</small></div></ZCard><ZNote kind="err" icon={ZI.lock}>Transport requests are unavailable. No request was submitted and no route or vehicle was changed.</ZNote><ZBtn type="button" disabled>Submit request</ZBtn></div>}
+  </form></ZCard></>;
+  else if (tab === "roster") body = <><ZSection title="School transport roster"><ZCard><b>No route or vehicle data loaded</b><p>Route assignments, pickup points, vehicle details and authorized transport staff will appear only after the school's transport service returns them.</p></ZCard></ZSection><ZNote kind="info">No student location, driver contact or vehicle position is available in this screen.</ZNote></>;
+  else body = <><ZSection title="Safety & permissions"><ZCard><b>School-managed transport</b><p>Guardian consent, approved pickup contacts, dispatch, trip status and incident reporting are not connected here. Confirm arrangements directly with the school.</p><ZBtn type="button" disabled>Report a transport incident</ZBtn></ZCard></ZSection><ZNote kind="shield">No live tracking, emergency dispatch or location sharing is performed.</ZNote></>;
+  return <>{nav}<h2 style={{ fontSize: 18 }}>{sections.find(([key]) => key === tab)?.[1]}</h2>{body}</>;
+}
+
 function Pending({ id, title, why, s, ctx, back, go, next }) {
   return <SchoolGate id={id} title={title} s={s} ctx={ctx} back={back} onBack={back} go={go} proposal>{({ current }) => <>
     <ZCard><div className="zk-rt"><b>{title}</b><small>{current?.name}</small></div></ZCard>
@@ -368,7 +387,8 @@ function InstituteHome({ api, go }) {
 }
 export const EDU001 = p => <Screen id="EDU001" title="Institute" ctx={p.ctx} back={p.back} go={p.go}>{api => <InstituteHome api={api} go={p.go} />}</Screen>;
 export const EDU020 = (p) => <Screen id="EDU020" title="School certificates & exit" ctx={p.ctx} back={p.back} go={p.go}>{(_api, space, current) => <CertificateDesk current={current} />}</Screen>;
-const REAL = { EDU001, EDU004, EDU006, EDU005, EDU016, INS007, EDU018, EDU020, STU002, INS008, INS003, STU007 };
+export const INS006 = (p) => <Screen id="INS006" title="Transport" ctx={p.ctx} back={p.back} go={p.go}>{(_api, space, current) => <TransportDesk current={current} />}</Screen>;
+const REAL = { EDU001, EDU004, EDU006, EDU005, EDU016, INS006, INS007, EDU018, EDU020, STU002, INS008, INS003, STU007 };
 export const SCREENS = {};
 for (const g of Object.values(GROUPS)) for (const [id, t] of g) SCREENS[id] = REAL[id] || pend(id, t);
 

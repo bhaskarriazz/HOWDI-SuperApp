@@ -165,6 +165,18 @@ test("School certificate desk separates school documents and blocks unsupported 
   assert.doesNotMatch(desk, /api\.[A-Za-z]+\(/);
 });
 
+test("School transport screen provides scoped previews without location or dispatch calls", () => {
+  const more = fs.readFileSync(path.join(SRC_DIR, "SchoolMore.jsx"), "utf8");
+  assert.match(more, /export const INS006 = .*title="Transport"/);
+  assert.match(more, /function TransportDesk\(/);
+  assert.match(more, /Request a route change/);
+  assert.match(more, /No route or vehicle data loaded/);
+  assert.match(more, /No live tracking, emergency dispatch or location sharing is performed/);
+  assert.match(more, /Transport requests are unavailable/);
+  const desk = more.slice(more.indexOf("function TransportDesk"), more.indexOf("function Pending"));
+  assert.doesNotMatch(desk, /api\.[A-Za-z]+\(|navigator\.geolocation/);
+});
+
 test("Phase 2 & 8 — Privacy Invariant: Zero Internal IDs Leaked", () => {
   const filesToCheck = [
     "SchoolScreens.jsx",

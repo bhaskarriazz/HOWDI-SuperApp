@@ -18,7 +18,7 @@ const CATALOG = {
   "staff.manage.founder": { risk: "sensitive", global_only: true }, "staff.grant": { risk: "sensitive" }, "staff.grant.global": { risk: "sensitive", global_only: true },
   "audit.read": { risk: "standard" },
   "users.read.masked": { risk: "standard" }, "users.read.pii": { risk: "sensitive" },
-  "support.case.read": { risk: "standard" }, "support.case.update": { risk: "standard" },
+  "support.case.read": { risk: "standard" }, "support.case.update": { risk: "standard" }, "support.case.assign": { risk: "sensitive", global_only: true },
   "support.access.read": { risk: "standard" }, "support.access.request": { risk: "sensitive" },
   "orders.read": { risk: "standard" }, "shop.moderate": { risk: "standard" }, "content.moderate": { risk: "standard" },
   "learn.teacher.review": { risk: "standard" }, "learn.teacher.kyc": { risk: "sensitive" },

@@ -20,6 +20,7 @@ const P = require('./school-people.cjs');
 const A = require('./school-academics.cjs');
 const AD = require('./school-admissions.cjs');
 const R = require('./school-reports.cjs');
+const { createSchoolCertificates } = require('./school-certificates.cjs');
 
 const BASE = '/api/v8/school';
 
@@ -27,6 +28,7 @@ function createSchoolV8(deps) {
   const { pool, viewer, resolveHandleToUserId } = deps;
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
+  const certificates = createSchoolCertificates({ pool, db, artifacts: deps.certificateArtifacts || null });
 
   // Routes are matched in order: [method, pattern, needsSpace, handler(ctxOrUser, body, url, params)]
   const ROUTES = [
@@ -95,6 +97,20 @@ function createSchoolV8(deps) {
     ['GET', '/reports/attendance', true, (ctx, b, url) => R.attendanceReport(db, ctx, { from: url.searchParams.get('from'), to: url.searchParams.get('to') })],
     ['GET', '/reports/marks', true, (ctx) => R.marksReport(db, ctx)],
     ['GET', '/reports/fees', true, (ctx) => R.feesReport(db, ctx)],
+
+    // School-issued certificate lifecycle is separate from Learn certificates. It remains 503 until its owner-reviewed schema
+    // proposal and private artifact adapter are installed; these endpoints never fall back to Learn tables.
+    ['GET', '/certificates', true, (ctx, b, url) => certificates.list(ctx, { state: url.searchParams.get('state'), cursor: url.searchParams.get('cursor') })],
+    ['GET', '/me/certificates', true, (ctx) => certificates.own(ctx)],
+    ['POST', '/certificates/requests', true, (ctx, b) => certificates.request(ctx, b)],
+    ['GET', '/certificates/:code/verify', true, (ctx, b, url, p) => certificates.verify(ctx, p.code)],
+    ['GET', '/certificates/:code/download', true, (ctx, b, url, p) => certificates.download(ctx, p.code)],
+    ['GET', '/certificates/:code', true, (ctx, b, url, p) => certificates.detail(ctx, p.code)],
+    ['POST', '/certificates/:code/review', true, (ctx, b, url, p) => certificates.review(ctx, p.code, b)],
+    ['POST', '/certificates/:code/decision', true, (ctx, b, url, p) => certificates.decide(ctx, p.code, b)],
+    ['POST', '/certificates/:code/issue', true, (ctx, b, url, p) => certificates.issue(ctx, p.code)],
+    ['POST', '/certificates/:code/revoke', true, (ctx, b, url, p) => certificates.revoke(ctx, p.code, b)],
+    ['POST', '/certificates/:code/reissue', true, (ctx, b, url, p) => certificates.reissue(ctx, p.code, b)],
     ['POST', '/notices', true, (ctx, b) => A.createNotice(db, ctx, b)],
     ['GET', '/notices', true, (ctx, b, url) => A.listNotices(db, ctx, { status: url.searchParams.get('status') })],
 
@@ -144,6 +160,7 @@ function createSchoolV8(deps) {
       if (!v || !v.id) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in first.'); return true; }
 
       const sub = p.slice(basePrefix.length) || '/';
+      if (sub === '/certificates' || sub.startsWith('/certificates/') || sub === '/me/certificates') res.setHeader('Cache-Control', 'no-store');
       const match = ROUTES.map((route) => ({ route, params: matchPath(route[0], route[1], req.method, sub) })).find((m) => m.params);
       if (!match) { fail(res, 404, 'NOT_FOUND', 'Not found.'); return true; }
       const [, , needsSpace, run] = match.route;

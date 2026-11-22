@@ -1,5 +1,6 @@
 "use strict";
 
+const crypto = require("node:crypto");
 const BASE = "/api/admin/runtime-incidents";
 const SEVERITIES = new Set(["LOW", "NORMAL", "MEDIUM", "HIGH", "CRITICAL"]);
 
@@ -47,10 +48,17 @@ function cleanEventType(value) {
   return type;
 }
 
+function incidentReference(value) {
+  const sourceId = String(value ?? "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sourceId)) return null;
+  return `RI-${crypto.createHash("sha256").update(sourceId.toLowerCase()).digest("hex").slice(0, 32)}`;
+}
+
 function projectIncident(row = {}) {
   const severity = String(row.severity ?? "").toUpperCase();
   const method = String(row.method ?? "").toUpperCase();
   return {
+    incident_ref: incidentReference(row.source_event_key),
     event_type: cleanEventType(row.event_type),
     severity: SEVERITIES.has(severity) ? severity : "OTHER",
     route: cleanRoute(row.route_path),
@@ -121,7 +129,7 @@ function createAdminRuntimeIncidents({ pool, authz, sendJSON, audit }) {
         FROM howdi_runtime_incidents_v166d
         WHERE created_at >= NOW() - make_interval(hours => $1)
           AND ($2::text IS NULL OR UPPER(severity)=$2)`, [hours, filter])).rows?.[0] || {};
-      const rows = (await pool.query(`SELECT event_type,severity,route_path,method,created_at
+      const rows = (await pool.query(`SELECT id::text AS source_event_key,event_type,severity,route_path,method,created_at
         FROM howdi_runtime_incidents_v166d
         WHERE created_at >= NOW() - make_interval(hours => $1)
           AND ($2::text IS NULL OR UPPER(severity)=$2)
@@ -145,4 +153,4 @@ function createAdminRuntimeIncidents({ pool, authz, sendJSON, audit }) {
   return { register, list, preflightSql: PREFLIGHT_SQL };
 }
 
-module.exports = { BASE, PREFLIGHT_SQL, cleanRoute, projectIncident, createAdminRuntimeIncidents };
+module.exports = { BASE, PREFLIGHT_SQL, cleanRoute, incidentReference, projectIncident, createAdminRuntimeIncidents };

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { EmptyState, PageHead, stateView, useLive, when } from "../core.jsx";
+import { EmptyState, href, PageHead, stateView, useLive, when } from "../core.jsx";
+import { holds } from "../live.js";
 
 const severities = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "NORMAL", "LOW"];
 const windows = [24, 72, 168, 720];
@@ -8,7 +9,7 @@ function labelSeverity(value) {
   return String(value || "OTHER").replaceAll("_", " ");
 }
 
-export default function RuntimeIncidents() {
+export default function RuntimeIncidents({ grants = [] }) {
   const [severity, setSeverity] = useState("ALL");
   const [hours, setHours] = useState(72);
   const params = new URLSearchParams({ severity, hours: String(hours), limit: "100" });
@@ -16,6 +17,7 @@ export default function RuntimeIncidents() {
   const blocked = stateView(result, { what: "runtime incidents", need: "audit.read" });
   const rows = result.kind === "ok" && Array.isArray(result.data?.incidents) ? result.data.incidents : [];
   const counts = result.data?.counts || { total: 0, high: 0, critical: 0 };
+  const canOpenResponseCase = holds(grants, "support.case.read") && holds(grants, "support.case.update");
 
   return <>
     <PageHead kicker="ADM-022 · PLATFORM OPERATIONS" title="Runtime incidents">
@@ -45,13 +47,14 @@ export default function RuntimeIncidents() {
       </div>
     </div></div>
     {blocked || (rows.length ? <div className="card"><div className="pad" style={{ overflowX: "auto" }}><table className="tbl stackm" aria-label="Runtime incident events">
-      <thead><tr><th>Event</th><th>Severity</th><th>Route</th><th>Method</th><th>Occurred</th></tr></thead>
-      <tbody>{rows.map((item, index) => <tr key={`${item.occurred_at || "event"}:${index}`}>
+      <thead><tr><th>Event</th><th>Severity</th><th>Route</th><th>Method</th><th>Occurred</th>{canOpenResponseCase && <th>Response</th>}</tr></thead>
+      <tbody>{rows.map((item, index) => <tr key={`${item.incident_ref || item.occurred_at || "event"}:${index}`}>
         <td data-l="Event"><b>{labelSeverity(item.event_type)}</b></td>
         <td data-l="Severity"><span className={item.severity === "CRITICAL" ? "chip danger" : item.severity === "HIGH" ? "chip hold" : "chip neutral"}>{labelSeverity(item.severity)}</span></td>
         <td data-l="Route"><code>{item.route || "—"}</code></td>
         <td data-l="Method">{item.method || "—"}</td>
         <td data-l="Occurred">{when(item.occurred_at)}</td>
+        {canOpenResponseCase && item.incident_ref && <td data-l="Response"><a className="btn sm" href={href("x/support-cases", { incident_ref: item.incident_ref, event_type: item.event_type })}>Open response case</a></td>}
       </tr>)}</tbody>
     </table></div></div> : result.kind === "ok" ? <EmptyState what="runtime incidents" hint="No matching events were recorded in this time window." /> : null)}
   </>;

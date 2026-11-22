@@ -31,7 +31,7 @@ export default function MoreAdmin({ route, grants, search = "" }) {
   if (m[0] === "feature-controls") return holds(grants, "platform.config.read") ? <PlatformControls grants={grants} /> : <><PageHead kicker="ADM-OPS" title={m[1]} /><Denied need="platform.config.read" /></>;
   if (m[0] === "lifecycle") return holds(grants, "users.read.masked") ? <AccountLifecycle search={search} /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="users.read.masked" /></>;
   if (m[0] === "provider-capabilities") return holds(grants, "platform.config.read") ? <ProviderCapabilities /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="platform.config.read" /></>;
-  if (m[0] === "runtime-incidents") return holds(grants, "audit.read") ? <RuntimeIncidents /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="audit.read" /></>;
+  if (m[0] === "runtime-incidents") return holds(grants, "audit.read") ? <RuntimeIncidents grants={grants} /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="audit.read" /></>;
   if (m[0] === "notification-activity") return holds(grants, "platform.config.read") ? <NotificationActivity /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="platform.config.read" /></>;
   return (
     <>

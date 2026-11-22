@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { BASE, PREFLIGHT_SQL, cleanRoute, projectIncident, createAdminRuntimeIncidents } = require("../admin-runtime-incidents.cjs");
+const { BASE, PREFLIGHT_SQL, cleanRoute, incidentReference, projectIncident, createAdminRuntimeIncidents } = require("../admin-runtime-incidents.cjs");
 const { classify } = require("../admin-route-policy.cjs");
 
 const staff = { auth_method: "staff", staff_id: 71, staff_code: "STF-TEST", mfa_verified_at: "2026-11-22T00:00:00Z" };
@@ -22,9 +22,13 @@ test("runtime incident route is a staff-only platform audit read", () => {
 
 test("incident DTO omits message, metadata, request ID and internal identifiers", () => {
   const row = projectIncident({ event_type: "DB_AUTH_FAILURE", severity: "HIGH", route_path: "/api/orders/123?email=a@b.test",
-    method: "POST", created_at: "2026-11-22T00:00:00Z", id: "internal-id", request_id: "private-request", message: "email a@b.test", metadata: { user_id: 42 } });
-  assert.deepEqual(row, { event_type: "DB_AUTH_FAILURE", severity: "HIGH", route: "/api/orders/:ref", method: "POST", occurred_at: "2026-11-22T00:00:00Z" });
-  for (const text of ["internal-id", "private-request", "a@b.test", "user_id", "metadata", "message"]) assert.ok(!JSON.stringify(row).includes(text));
+    method: "POST", created_at: "2026-11-22T00:00:00Z", source_event_key: "3f0fefba-b809-4dcc-8954-849e53727e3f",
+    request_id: "private-request", message: "email a@b.test", metadata: { user_id: 42 } });
+  assert.deepEqual(row, { incident_ref: incidentReference("3f0fefba-b809-4dcc-8954-849e53727e3f"), event_type: "DB_AUTH_FAILURE", severity: "HIGH",
+    route: "/api/orders/:ref", method: "POST", occurred_at: "2026-11-22T00:00:00Z" });
+  for (const text of ["3f0fefba-b809-4dcc-8954-849e53727e3f", "private-request", "a@b.test", "user_id", "metadata", "message"]) assert.ok(!JSON.stringify(row).includes(text));
+  assert.match(row.incident_ref, /^RI-[a-f0-9]{32}$/);
+  assert.equal(incidentReference("internal-id"), null);
   assert.equal(cleanRoute("/api/profile/3f0fefba-b809-4dcc-8954-849e53727e3f"), "/api/profile/:ref");
   assert.equal(projectIncident({ event_type: "user@example.com", severity: "SECRET" }).event_type, "OTHER");
 });
@@ -83,7 +87,7 @@ test("successful list is audited, bounded and selects no sensitive incident colu
     calls.push({ sql: String(sql), values });
     if (String(sql) === PREFLIGHT_SQL) return { rows: [gate()] };
     if (String(sql).includes("COUNT(*)")) return { rows: [{ total: 3, high: 1, critical: 1 }] };
-    return { rows: [{ event_type: "AUTH_REJECTED", severity: "HIGH", route_path: "/api/auth/login/123", method: "POST", created_at: "2026-11-22T00:00:00Z",
+    return { rows: [{ source_event_key: "3f0fefba-b809-4dcc-8954-849e53727e3f", event_type: "AUTH_REJECTED", severity: "HIGH", route_path: "/api/auth/login/123", method: "POST", created_at: "2026-11-22T00:00:00Z",
       request_id: "private", message: "private", metadata: { email: "private@example.test" } }] };
   } };
   const api = createAdminRuntimeIncidents({ pool, authz: { can: async (session, action, scope) => ({ allowed: session === staff && action === "audit.read" && scope.organizationId === null }) },
@@ -93,6 +97,7 @@ test("successful list is audited, bounded and selects no sensitive incident colu
   assert.equal(res.result.status, 200);
   assert.deepEqual(res.result.body.counts, { total: 3, high: 1, critical: 1 });
   assert.equal(res.result.body.incidents[0].route, "/api/auth/login/:ref");
+  assert.match(res.result.body.incidents[0].incident_ref, /^RI-[a-f0-9]{32}$/);
   assert.equal(res.result.body.lifecycle, "READ_ONLY_EVENT_FEED");
   assert.equal(audits.length, 1);
   assert.equal(audits[0][2], "ADMIN_RUNTIME_INCIDENTS_VIEW");

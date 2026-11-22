@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState } from "react";
 import { call, holds } from "../live.js";
 import { EmptyState, ErrorState, Loading, PageHead, stateView, useLive } from "../core.jsx";
+import { incidentCasePrefill } from "./incident-case-prefill.mjs";
 
 const human = (v) => String(v || "—").replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 const STATES = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"];
@@ -17,13 +18,14 @@ function EventLabel({ event }) {
   return <article className="card pad" data-testid="case-event"><b>{event.actor_staff_code || "Staff"}</b> {names[event.action] || human(event.action)}<div className="hint">{event.created_at ? new Date(event.created_at).toLocaleString() : "—"}</div>{event.note && <p>{event.note}</p>}</article>;
 }
 
-export default function Cases({ grants = [], me }) {
+export default function Cases({ grants = [], me, params = {} }) {
+  const incidentPrefill = incidentCasePrefill(params);
   const [status, setStatus] = useState("OPEN");
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState(null);
-  const [creating, setCreating] = useState(false);
-  const [newCase, setNewCase] = useState({ module: "PLATFORM", subject: "", referenceType: "", referenceId: "" });
+  const [creating, setCreating] = useState(Boolean(incidentPrefill));
+  const [newCase, setNewCase] = useState(incidentPrefill || { module: "PLATFORM", subject: "", referenceType: "", referenceId: "" });
   const writable = holds(grants, "support.case.update");
   const canAssign = holds(grants, "support.case.assign");
   const [assigneeCode, setAssigneeCode] = useState("");
@@ -62,10 +64,11 @@ export default function Cases({ grants = [], me }) {
   };
 
   return <><PageHead kicker="ADMIN · SUPPORT OPERATIONS" title="Cases & Support">{writable && <button className="btn primary sm" onClick={() => setCreating((value) => !value)}>{creating ? "Cancel new case" : "New case"}</button>}</PageHead>
-    {creating && <form className="card pad" onSubmit={createCase} data-testid="create-case-form" style={{ marginBottom: 14 }}>
-      <label className="fieldlbl" htmlFor="case-module">Module</label><select id="case-module" className="input" value={newCase.module} onChange={(e) => setNewCase({ ...newCase, module: e.target.value })}>{["PLATFORM", "CONNECT", "SHOP", "WORKS", "LEARN", "MOVE"].map((item) => <option key={item} value={item}>{human(item)}</option>)}</select>
+    {creating && writable && <form className="card pad" onSubmit={createCase} data-testid="create-case-form" style={{ marginBottom: 14 }}>
+      {incidentPrefill ? <><b>Platform runtime incident response</b><p className="hint">The case references a redacted runtime event. Event message, request metadata, account identifiers, and incident evidence are not copied into the support case.</p></>
+        : <><label className="fieldlbl" htmlFor="case-module">Module</label><select id="case-module" className="input" value={newCase.module} onChange={(e) => setNewCase({ ...newCase, module: e.target.value })}>{["PLATFORM", "CONNECT", "SHOP", "WORKS", "LEARN", "MOVE"].map((item) => <option key={item} value={item}>{human(item)}</option>)}</select></>}
       <label className="fieldlbl" htmlFor="case-subject">Subject</label><input id="case-subject" className="input" maxLength="220" required value={newCase.subject} onChange={(e) => setNewCase({ ...newCase, subject: e.target.value })} />
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div style={{ flex: "1 1 180px" }}><label className="fieldlbl" htmlFor="case-reference-type">Reference type (optional)</label><input id="case-reference-type" className="input" maxLength="50" value={newCase.referenceType} onChange={(e) => setNewCase({ ...newCase, referenceType: e.target.value })} /></div><div style={{ flex: "1 1 180px" }}><label className="fieldlbl" htmlFor="case-reference-id">Reference (optional)</label><input id="case-reference-id" className="input" maxLength="180" value={newCase.referenceId} onChange={(e) => setNewCase({ ...newCase, referenceId: e.target.value })} /></div></div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}><div style={{ flex: "1 1 180px" }}><label className="fieldlbl" htmlFor="case-reference-type">Reference type (optional)</label><input id="case-reference-type" className="input" maxLength="50" value={newCase.referenceType} readOnly={Boolean(incidentPrefill)} onChange={(e) => setNewCase({ ...newCase, referenceType: e.target.value })} /></div><div style={{ flex: "1 1 180px" }}><label className="fieldlbl" htmlFor="case-reference-id">Reference (optional)</label><input id="case-reference-id" className="input" maxLength="180" value={newCase.referenceId} readOnly={Boolean(incidentPrefill)} onChange={(e) => setNewCase({ ...newCase, referenceId: e.target.value })} /></div></div>
       <p className="hint">Do not enter a customer’s internal HOWDI identifier. Case creation is audited; the requester identity is not set from this form.</p><button className="btn primary sm" type="submit" disabled={!newCase.subject.trim()}>Create case</button>
     </form>}
     {message && !selected && <p role={message.ok ? "status" : "alert"} className={message.ok ? "hint" : "chip danger"}>{message.text}</p>}

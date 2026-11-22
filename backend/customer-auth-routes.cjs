@@ -20,6 +20,17 @@ const { createCustomerSmtpSender } = require("./customer-smtp-transport.cjs");
 
 const pendingGoogleStates = new Map();
 const inMemoryEmailStore = new CustomerEmailTokenStore();
+const GOOGLE_BROWSER_COOKIE = "__Host-howdi-oauth";
+const GOOGLE_STATE_MAX_AGE_SECONDS = 10 * 60;
+
+function googleBrowserBinding(req) {
+  const prefix = `${GOOGLE_BROWSER_COOKIE}=`;
+  const matches = String(req.headers.cookie || "").split(";")
+    .map((part) => part.trim()).filter((part) => part.startsWith(prefix));
+  if (matches.length !== 1) return null;
+  const value = matches[0].slice(prefix.length);
+  return /^[a-f0-9]{64}$/.test(value) ? value : null;
+}
 
 function scriptString(value) {
   return JSON.stringify(value)
@@ -383,11 +394,12 @@ function createCustomerAuthRoutes({
       const pkce = createPkce();
       const state = createGoogleState();
       const nonce = createGoogleNonce();
-      pendingGoogleStates.set(state, { pkce, nonce, createdAt: Date.now() });
+      const browserBinding = googleBrowserBinding(req) || crypto.randomBytes(32).toString("hex");
+      const now = Date.now();
+      pendingGoogleStates.set(state, { pkce, nonce, browserBinding, createdAt: now });
 
-      // Clean up states older than 15 minutes
       for (const [st, val] of pendingGoogleStates.entries()) {
-        if (Date.now() - val.createdAt > 15 * 60 * 1000) {
+        if (now - val.createdAt > GOOGLE_STATE_MAX_AGE_SECONDS * 1000) {
           pendingGoogleStates.delete(st);
         }
       }
@@ -405,6 +417,8 @@ function createCustomerAuthRoutes({
       res.writeHead(302, {
         Location: u.toString(),
         "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Set-Cookie": `${GOOGLE_BROWSER_COOKIE}=${browserBinding}; Max-Age=${GOOGLE_STATE_MAX_AGE_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax`,
       });
       res.end();
       return true;
@@ -418,23 +432,27 @@ function createCustomerAuthRoutes({
       const state = q.get("state");
       const code = q.get("code");
       const errParam = q.get("error");
+      const p = state && pendingGoogleStates.get(state);
+      const browserBinding = googleBrowserBinding(req);
+      const sameBrowser = Boolean(p && browserBinding && timingSafeMatch(browserBinding, p.browserBinding));
+      const expired = p && Date.now() - p.createdAt > GOOGLE_STATE_MAX_AGE_SECONDS * 1000;
 
       if (errParam) {
+        if (sameBrowser || expired) pendingGoogleStates.delete(state);
         if (req.headers.accept?.includes("application/json")) {
           return sendJSON(res, 400, {
             status: "error",
             code: "GOOGLE_OAUTH_ERROR",
-            message: `Google returned error: ${errParam}`,
+            message: "Google sign-in did not complete.",
           });
         }
-        res.writeHead(302, { Location: `/?auth_error=${encodeURIComponent(errParam)}` });
+        res.writeHead(302, { Location: "/?auth_error=google_oauth_failed", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
         res.end();
         return true;
       }
 
-      const p = state && pendingGoogleStates.get(state);
-      if (!p || Date.now() - p.createdAt > 10 * 60 * 1000 || !code) {
-        if (state) pendingGoogleStates.delete(state);
+      if (!sameBrowser || expired || !code) {
+        if (expired) pendingGoogleStates.delete(state);
         return sendJSON(res, 400, {
           status: "error",
           code: "GOOGLE_OAUTH_INVALID",

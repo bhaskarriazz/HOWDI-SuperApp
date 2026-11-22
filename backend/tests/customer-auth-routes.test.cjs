@@ -132,12 +132,15 @@ async function runTests() {
     const clientId = "client-id-12345.apps.googleusercontent.com";
     let stateToken = null;
     let expectedNonce = null;
+    let browserCookie;
 
     const mockRes = {
       writeHead: (status, headers) => {
         const loc = new URL(headers.Location);
         stateToken = loc.searchParams.get("state");
         expectedNonce = loc.searchParams.get("nonce");
+        assert.match(headers["Set-Cookie"], /Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+        browserCookie = headers["Set-Cookie"].split(";", 1)[0];
       },
       end: () => {},
     };
@@ -184,7 +187,7 @@ async function runTests() {
       {
         method: "GET",
         url: `/api/auth/google/callback?state=${stateToken}&code=valid-auth-code`,
-        headers: { accept: "application/json" },
+        headers: { accept: "application/json", cookie: browserCookie },
       },
       {},
       "/api/auth/google/callback"
@@ -203,12 +206,15 @@ async function runTests() {
     const clientId = "client-id-12345.apps.googleusercontent.com";
     let stateToken = null;
     let expectedNonce = null;
+    let browserCookie;
 
     const mockRes = {
       writeHead: (status, headers) => {
         const loc = new URL(headers.Location);
         stateToken = loc.searchParams.get("state");
         expectedNonce = loc.searchParams.get("nonce");
+        assert.match(headers["Set-Cookie"], /Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+        browserCookie = headers["Set-Cookie"].split(";", 1)[0];
       },
       end: () => {},
     };
@@ -249,7 +255,7 @@ async function runTests() {
       {
         method: "GET",
         url: `/api/auth/google/callback?state=${stateToken}&code=valid-auth-code`,
-        headers: { accept: "application/json" },
+        headers: { accept: "application/json", cookie: browserCookie },
       },
       {},
       "/api/auth/google/callback"

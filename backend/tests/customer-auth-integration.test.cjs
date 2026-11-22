@@ -185,11 +185,13 @@ async function runIntegrationTests(pool) {
   console.log("-> Test 6: Google OAuth start and callback...");
   let googleState = null;
   let googleNonce = null;
+  let browserCookie;
   const mockRes = {
     writeHead: (status, headers) => {
       const u = new URL(headers.Location);
       googleState = u.searchParams.get("state");
       googleNonce = u.searchParams.get("nonce");
+      browserCookie = headers["Set-Cookie"].split(";", 1)[0];
     },
     end: () => {},
   };
@@ -252,7 +254,7 @@ async function runIntegrationTests(pool) {
     {
       method: "GET",
       url: `/api/auth/google/callback?state=${googleState}&code=valid-google-code`,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", cookie: browserCookie },
     },
     {},
     "/api/auth/google/callback"

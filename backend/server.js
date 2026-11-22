@@ -9956,6 +9956,19 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),
     });
+    // Issue #73 Contact Us remains fail-closed until a reviewed durable queue,
+    // distributed limiter, retention policy, privacy notice and redacted audit adapter are configured.
+    const contactUsInst = require("./contact-us.cjs").createContactUsRoutes({
+      getBody: (...args) => getBody(...args),
+      sendJSON: (...args) => sendJSON(...args),
+      config: require("./contact-us.cjs").contactUsConfigFromEnv(process.env),
+      getIdentity: async (req) => {
+        const user = await getSessionUserFromRequest(req);
+        return user?.id == null ? null : { customerId: String(user.id) };
+      },
+      // Do not wire an ephemeral store or pretend an email send is a durable acknowledgement.
+      // A separately reviewed persistent ticket adapter and audit contract are still required.
+    });
     const hpayLegacyDetailInst = require("./hpay-legacy-detail-routes.cjs").createHpayLegacyDetailRoutes({
       sendJSON: (...args) => sendJSON(...args),
     });
@@ -22065,6 +22078,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
+          if (await contactUsInst.handle(req, res, url)) return;
           if (await hpaySandboxInst.handle(req, res, url)) return;
           if (await hpayLegacyDetailInst.handle(req, res, url)) return;
 

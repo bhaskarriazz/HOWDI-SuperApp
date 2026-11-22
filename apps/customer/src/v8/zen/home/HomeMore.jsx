@@ -304,6 +304,9 @@ export function X06({ back }) {
 export function X07({ back, say, ctx }) {
   const [tab, setTab] = useState("blocked"); const [h, setH] = useState("");
   const signed = Boolean(ctx?.user && ctx?.api); const acct = signed && tab === "blocked";
+  const accountScope = signed
+    ? `account:${ctx.user.id != null ? `id:${ctx.user.id}` : ctx.user.public_username ? `handle:${ctx.user.public_username}` : `boundary:${ctx.sessionBoundary || "unverified"}`}:${ctx.sessionBoundary || "no-boundary"}:${ctx.authEpoch ?? "unknown"}`
+    : null;
   const localScope = signed
     ? `account:${ctx.user.id != null ? `id:${ctx.user.id}` : ctx.user.public_username ? `handle:${ctx.user.public_username}` : `boundary:${ctx.sessionBoundary || "unverified"}`}`
     : `guest:${ctx?.authEpoch ?? ctx?.sessionBoundary ?? "initial"}`;
@@ -311,17 +314,18 @@ export function X07({ back, say, ctx }) {
   const localLists = useMemo(() => localState.scope === localScope ? localState.items : readX07Local(localScope), [localState, localScope]);
   const saveLocalLists = (items) => setLocalState({ scope: localScope, items: writeX07Local(localScope, items) });
   const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
-  const [bl, setBl] = useState({ status: signed ? "loading" : "local", items: [] }); const [busy, setBusy] = useState(false);
+  const [blState, setBlState] = useState({ scope: accountScope, status: signed ? "loading" : "local", items: [] }); const [busy, setBusy] = useState(false);
+  const bl = blState.scope === accountScope ? blState : { scope: accountScope, status: signed ? "loading" : "local", items: [] };
   const [loadAttempt, setLoadAttempt] = useState(0);
   const retryLoad = () => setLoadAttempt((n) => n + 1);
   useEffect(() => {
-    if (!signed) { setBl({ status: "local", items: [] }); return undefined; }
-    let live = true; setBl({ status: "loading", items: [] });
+    if (!signed) { setBlState({ scope: null, status: "local", items: [] }); return undefined; }
+    let live = true; setBlState({ scope: accountScope, status: "loading", items: [] });
     accountCtx.api("/api/v8/safety/blocks")
-      .then((d) => { if (live) setBl({ status: "ok", items: Array.isArray(d?.blocks) ? d.blocks : [] }); })
-      .catch((e) => { if (live) setBl({ status: describeError(e).kind === "signin" ? "signin" : "error", items: [] }); });
+      .then((d) => { if (live) setBlState({ scope: accountScope, status: "ok", items: Array.isArray(d?.blocks) ? d.blocks : [] }); })
+      .catch((e) => { if (live) setBlState({ scope: accountScope, status: describeError(e).kind === "signin" ? "signin" : "error", items: [] }); });
     return () => { live = false; };
-  }, [accountCtx, signed, loadAttempt]);
+  }, [accountCtx, accountScope, signed, loadAttempt]);
   const local = localLists[tab]; const clean = cleanHandle(h);
   const list = acct ? bl.items.map((b) => b.handle) : local;
   const nameOf = (x) => (acct ? (bl.items.find((b) => b.handle === x) || {}).name : null);

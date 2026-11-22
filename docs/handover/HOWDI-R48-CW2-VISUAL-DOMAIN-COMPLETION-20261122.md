@@ -2,9 +2,9 @@
 
 **Date:** 22 November 2026
 **Branch:** `cw2/final-domain-completion-20261122`
-**Latest implementation source:** `cw2/final-domain-completion-20261122` (PR #108 head; tenant-scope correction and evidence in this receipt)
-**PR:** [#108 — draft, open, not merged](https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/108)
-**Base:** `dc36f7d885674bd2484e49372ddf7d1baf0d890b` (`release/beta-integration-rev3`)
+**Latest implementation source:** `193110459eeb7418d633c268e54475dcf87df69f` on `cw2/final-domain-completion-20261122`
+**PR:** [#111 — draft, open, not merged](https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/111); previous delivery [#108 merged](https://github.com/bhaskarriazz/HOWDI-SuperApp/pull/108) at `e786072` with head `a5e28b3`
+**Base for follow-up PR #111:** `7092244db65554c2170fe118aef13f9da3810a6c` (`release/beta-integration-rev3`)
 
 ## Current delivery
 
@@ -52,15 +52,15 @@ Missing service contracts that block writes include school certificate lifecycle
 ## Integration and release state
 
 - **Source built:** yes, on the branch and PR #108.
-- **Pushed:** yes, SHA above.
-- **Merged:** no.
+- **Pushed:** yes, CW2 branch head `193110459eeb7418d633c268e54475dcf87df69f`.
+- **Merged:** the earlier PR #108 batch merged at `e786072` with head `a5e28b3`; follow-up PR #111 with the tenant-boundary correction and visual evidence is open as a draft and is not merged.
 - **Hosted:** no; Gemini owns final integration and hosting.
 - **Accepted:** source-built responsive visual evidence is recorded for CFG001–CFG010; hosted visual acceptance has not occurred. The static app fixture cannot establish Learn’s live session boundary, so EDU020 and INS006 received focused source tests but no browser screenshots in this run.
 - No backend, migration, database, money, shared shell, Copilot editor, merge or deployment changes. `MONEY_DISABLED=true` remains in force.
 
 ## Gemini handoff
 
-1. Integrate the current PR #108 head after source review; do not cherry-pick the earlier pre-rebase head.
+1. Review and integrate follow-up PR #111 after source review. PR #108 is already merged at `e786072`; its merge did not include the later tenant-boundary correction in `1931104`.
 2. Keep `CFG001–CFG010` from the organisation extra registry and `EDU020` / `INS006` from the Learn `MORE` registry.
 3. Mount the additive `EXT-0115–EXT-0121` exports in the public route table with guest-friendly access; do not edit `App.jsx` or shared shell from this CW2 branch.
 4. Capture the specified responsive widths, keyboard/focus states, light/dark appearance, and loading/error/empty/denied states during integration. Treat source-built preview states as unhosted until release evidence exists.

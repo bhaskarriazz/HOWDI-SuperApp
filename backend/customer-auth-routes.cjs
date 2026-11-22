@@ -21,6 +21,40 @@ const { createCustomerSmtpSender } = require("./customer-smtp-transport.cjs");
 const pendingGoogleStates = new Map();
 const inMemoryEmailStore = new CustomerEmailTokenStore();
 
+function scriptString(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function writeGoogleBrowserCallback(res, { token, user }) {
+  const nonce = crypto.randomBytes(24).toString("base64");
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Signing into HOWDI...</title></head>
+<body>
+<p>Signing in...</p>
+<script nonce="${nonce}">
+  try {
+    localStorage.setItem("howdiSessionToken", ${scriptString(token)});
+    localStorage.setItem("howdiUser", ${scriptString(JSON.stringify(user))});
+  } catch (e) {}
+  window.location.replace("/");
+</script>
+</body>
+</html>`;
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
+  });
+  res.end(html);
+  return true;
+}
+
 // Generates fallback customerId matching server.js format
 function defaultCustomerId() {
   const d = new Date();
@@ -462,36 +496,20 @@ function createCustomerAuthRoutes({
           });
         }
 
-        // Browser navigation: return auto-auth script to store in localStorage and redirect cleanly
-        const userJson = JSON.stringify(authResult.user);
-        const tokenStr = authResult.token;
-        const html = `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Signing into HOWDI...</title></head>
-<body>
-<p>Signing in...</p>
-<script>
-  try {
-    localStorage.setItem("howdiSessionToken", ${JSON.stringify(tokenStr)});
-    localStorage.setItem("howdiUser", ${JSON.stringify(userJson)});
-  } catch (e) {}
-  window.location.replace("/");
-</script>
-</body>
-</html>`;
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store",
-        });
-        res.end(html);
-        return true;
+        return writeGoogleBrowserCallback(res, authResult);
       } catch (err) {
-        console.error("❌ Google callback error:", err.message || err);
-        const statusCode = err.statusCode || 500;
-        return sendJSON(res, statusCode, {
+        if (err?.statusCode === 403 && err.code === "ACCOUNT_INACTIVE") {
+          return sendJSON(res, 403, {
+            status: "error",
+            code: "ACCOUNT_INACTIVE",
+            message: "This account is inactive or suspended.",
+          });
+        }
+        console.error("Google callback failed");
+        return sendJSON(res, 500, {
           status: "error",
-          code: err.code || "GOOGLE_AUTH_FAILED",
-          message: err.message || "Failed to complete Google sign-in.",
+          code: "GOOGLE_AUTH_FAILED",
+          message: "Failed to complete Google sign-in.",
         });
       }
     }
@@ -817,4 +835,4 @@ function createCustomerAuthRoutes({
   };
 }
 
-module.exports = { createCustomerAuthRoutes };
+module.exports = { createCustomerAuthRoutes, writeGoogleBrowserCallback };

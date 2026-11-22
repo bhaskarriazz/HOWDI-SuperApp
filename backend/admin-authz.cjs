@@ -29,6 +29,8 @@ const CATALOG = {
   "vendors.review": { risk: "sensitive" }, "works.read": { risk: "standard" }, "works.manage": { risk: "sensitive" }, "learn.read": { risk: "standard" }, "learn.manage": { risk: "sensitive" },
   "rides.read": { risk: "standard" }, "rides.manage": { risk: "sensitive" }, "roles.review": { risk: "standard" }, "verification.review": { risk: "sensitive" },
   "platform.config.read": { risk: "standard" },
+  // Push sends/pruning remain held until audited delivery, idempotency and dual-control support exists.
+  "notifications.manage": { risk: "sensitive", global_only: true },
   "platform.config.write": { risk: "sensitive", checker: "platform.config.approve", global_only: true },
   "platform.config.approve": { risk: "sensitive", global_only: true },
   "org.admin": { risk: "sensitive" },

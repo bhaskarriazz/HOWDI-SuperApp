@@ -9978,6 +9978,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     }
     function requiresAdminSessionForAppRouteR2(method,pathname){
       if(securityBatch1.isAdminApiPath(pathname)) return !securityBatch1.isAdminLoginRequest(method,pathname);
+      if(pathname.startsWith("/api/push/v1/admin/")) return true;
       if(method==="GET" && pathname==="/api/hpay/v164a/admin/review-queue") return true;
       if(pathname==="/api/shop/v162d/admin/queues") return true;
       if(method==="PATCH" && /^\/api\/hpay\/v164a\/escrow\/[^/]+\/status\/?$/.test(pathname)) return true;
@@ -21843,7 +21844,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const gatedNotify = require("./notify-gate.cjs").createNotifyGate({ pool, notify: v8CustomerSupport.notify });
     // FCM Push Notifications — free tier, zero external SDK deps (HTTP v1 API via built-in https + RS256 JWT).
     // Credentials are optional at boot; routes degrade gracefully when HOWDI_FCM_* env vars are absent.
-    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequireRoleV166C, sendJSON });
+    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, sendJSON });
     require("./org/org-notify.cjs").setNotifier(gatedNotify);
     const sportsV8 = require("./sports-v8.cjs").createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
     const studioV8 = require("./studio-v8.cjs").createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });

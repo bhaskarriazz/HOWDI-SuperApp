@@ -77,6 +77,11 @@ const RULES = [
   R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/runtime-incidents\/?$/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/notifications\/summary\/?$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
+  // FCM status is aggregate-only; mutation routes require a global explicit grant and remain disabled by their handlers.
+  R(/^\/api\/push\/v1\/admin\/status$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read", staffOnly: true, platformOnly: true, methods: ["GET"] }),
+  R(/^\/api\/push\/v1\/admin\/send$/, { kind: "action", action: "notifications.manage", readAction: "notifications.manage", staffOnly: true, platformOnly: true, methods: ["POST"] }),
+  R(/^\/api\/push\/v1\/admin\/broadcast$/, { kind: "action", action: "notifications.manage", readAction: "notifications.manage", staffOnly: true, platformOnly: true, methods: ["POST"] }),
+  R(/^\/api\/push\/v1\/admin\/tokens\/prune$/, { kind: "action", action: "notifications.manage", readAction: "notifications.manage", staffOnly: true, platformOnly: true, methods: ["DELETE"] }),
   // Feature-flag changes use a separate independent maker/checker API. Legacy PUT writes remain refused.
   R(/^\/api\/admin\/v165c\/feature-flags\/change-requests\/?$/, { kind: "action", action: "platform.config.approve", readAction: "platform.config.approve", staffOnly: true, platformOnly: true, methods: ["GET"] }),
   R(/^\/api\/admin\/v165c\/feature-flags\/change-requests\/\d+\/decision$/, { kind: "action", action: "platform.config.approve", readAction: "platform.config.approve", staffOnly: true, platformOnly: true, methods: ["POST"] }),

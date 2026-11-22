@@ -9,11 +9,9 @@
  *   DELETE /api/push/v1/tokens               — revoke current session's token
  *   POST   /api/push/v1/tokens/ping          — test push to current user (dev only)
  *
- * Admin-facing (requires ADMIN or SUPER_ADMIN role):
- *   POST   /api/push/v1/admin/send           — send push to a user by @public_username
- *   POST   /api/push/v1/admin/broadcast      — batch push to multiple usernames
- *   DELETE /api/push/v1/admin/tokens/prune   — prune stale tokens (90-day cutoff)
- *   GET    /api/push/v1/admin/status         — config status & token table summary
+ * Admin-facing routes require a native staff session and explicit platform grant.
+ * Sending, broadcasting and pruning fail closed until audited dual-control delivery exists.
+ *   GET    /api/push/v1/admin/status         — aggregate config status & token table summary
  *
  * Security model:
  *   • User IDs are never echoed in API responses; only public @username is shown.
@@ -51,7 +49,7 @@ async function ensureSchema(pool) {
     await pool.query('SELECT 1 FROM howdi_device_tokens LIMIT 0');
     return true;
   } catch (e) {
-    console.warn('[FCM] howdi_device_tokens table not yet present or unreadable:', e.message);
+    console.warn('[FCM] howdi_device_tokens table not yet present or unreadable');
     return false;
   }
 }
@@ -63,18 +61,28 @@ async function ensureSchema(pool) {
  *   app: import('express').Express,
  *   pool: import('pg').Pool,
  *   getSessionUserFromRequest: Function,
- *   howdiRequireRoleV166C: Function,
  *   sendJSON: Function,
  * }} ctx
  */
-function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequireRoleV166C, sendJSON }) {
+function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, sendJSON }) {
+
+  // Admin routes are reached only after server.js verifies a native staff session and
+  // adminStaffInst.routeGate checks the explicit action grant. Role labels are not authority.
+  function requireVerifiedStaff(req, res) {
+    if (req.adminSession?.auth_method === 'staff') return true;
+    res.status(401).json({ ok: false, error: 'ADMIN_SESSION_REQUIRED' });
+    return false;
+  }
+  function privateResponse(res) {
+    res.setHeader?.('Cache-Control', 'no-store, private');
+  }
 
   // ── Schema readiness check (non-blocking, zero runtime DDL) ─────────────
   ensureSchema(pool)
     .then((ready) => {
       if (ready) console.log('✅ HOWDI FCM — howdi_device_tokens table verified');
     })
-    .catch((e) => console.error('[FCM] Schema check error:', e.message));
+    .catch(() => console.error('[FCM] Schema check failed'));
 
   // ── POST /api/push/v1/tokens ─────────────────────────────────────────────
   // Register or refresh a FCM device token for the authenticated user.
@@ -114,7 +122,7 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
 
       res.json({ ok: true, registered: true, platform });
     } catch (e) {
-      console.error('[FCM] register error:', e.message);
+      console.error('[FCM] register failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
@@ -138,7 +146,7 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
       );
       res.json({ ok: true, revoked: true });
     } catch (e) {
-      console.error('[FCM] revoke error:', e.message);
+      console.error('[FCM] revoke failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
@@ -167,7 +175,7 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
 
       res.json({ ok: true, ...result });
     } catch (e) {
-      console.error('[FCM] ping error:', e.message);
+      console.error('[FCM] ping failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
@@ -176,36 +184,11 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
   // Send a push notification to a user identified by @public_username.
   app.post('/api/push/v1/admin/send', async (req, res) => {
     try {
-      const auth = await howdiRequireRoleV166C(req, res, ['ADMIN', 'SUPER_ADMIN']);
-      if (!auth) return;
-
-      const { username, title, body: bodyText, data: extraData, imageUrl } = req.body || {};
-      if (!username || !title || !bodyText) {
-        return res.status(400).json({ ok: false, error: 'MISSING_FIELDS', required: ['username', 'title', 'body'] });
-      }
-
-      // Resolve @public_username → internal user_id (join; never expose the ID)
-      const userR = await pool.query(
-        `SELECT u.id FROM users u
-         JOIN howdi_connect_profiles p ON p.user_id = u.id
-         WHERE LOWER(p.public_username) = LOWER($1)
-         LIMIT 1`,
-        [String(username).replace(/^@/, '').trim()],
-      );
-      if (!userR.rows[0]) {
-        return res.status(404).json({ ok: false, error: 'USER_NOT_FOUND' });
-      }
-
-      const result = await fcm.sendToUser(pool, userR.rows[0].id, {
-        title   : String(title).slice(0, 100),
-        body    : String(bodyText).slice(0, 500),
-        data    : extraData || {},
-        imageUrl: imageUrl || undefined,
-      });
-
-      res.json({ ok: true, username, ...result });
+      if (!requireVerifiedStaff(req, res)) return;
+      privateResponse(res);
+      return res.status(503).json({ ok: false, error: 'PUSH_ADMIN_ACTIONS_DISABLED' });
     } catch (e) {
-      console.error('[FCM] admin/send error:', e.message);
+      console.error('[FCM] admin/send failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
@@ -214,35 +197,11 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
   // Batch push to up to 100 users by @public_username array.
   app.post('/api/push/v1/admin/broadcast', async (req, res) => {
     try {
-      const auth = await howdiRequireRoleV166C(req, res, ['ADMIN', 'SUPER_ADMIN']);
-      if (!auth) return;
-
-      const { usernames, title, body: bodyText, data: extraData } = req.body || {};
-      if (!Array.isArray(usernames) || !usernames.length || !title || !bodyText) {
-        return res.status(400).json({ ok: false, error: 'MISSING_FIELDS', required: ['usernames[]', 'title', 'body'] });
-      }
-      if (usernames.length > 100) {
-        return res.status(400).json({ ok: false, error: 'TOO_MANY_TARGETS', max: 100 });
-      }
-
-      const sanitised = usernames.map((u) => String(u).replace(/^@/, '').trim().toLowerCase()).filter(Boolean);
-      const userR = await pool.query(
-        `SELECT u.id FROM users u
-         JOIN howdi_connect_profiles p ON p.user_id = u.id
-         WHERE LOWER(p.public_username) = ANY($1::text[])`,
-        [sanitised],
-      );
-      const userIds = userR.rows.map((r) => r.id);
-
-      const result = await fcm.broadcast(pool, userIds, {
-        title: String(title).slice(0, 100),
-        body : String(bodyText).slice(0, 500),
-        data : extraData || {},
-      });
-
-      res.json({ ok: true, resolved: userIds.length, ...result });
+      if (!requireVerifiedStaff(req, res)) return;
+      privateResponse(res);
+      return res.status(503).json({ ok: false, error: 'PUSH_ADMIN_ACTIONS_DISABLED' });
     } catch (e) {
-      console.error('[FCM] admin/broadcast error:', e.message);
+      console.error('[FCM] admin/broadcast failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
@@ -251,18 +210,11 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
   // Soft-revoke tokens idle for 90+ days.
   app.delete('/api/push/v1/admin/tokens/prune', async (req, res) => {
     try {
-      const auth = await howdiRequireRoleV166C(req, res, ['ADMIN', 'SUPER_ADMIN']);
-      if (!auth) return;
-
-      const r = await pool.query(
-        `UPDATE howdi_device_tokens SET revoked_at = NOW()
-         WHERE revoked_at IS NULL
-           AND last_seen_at < NOW() - INTERVAL '90 days'
-         RETURNING id`,
-      );
-      res.json({ ok: true, pruned: r.rowCount });
+      if (!requireVerifiedStaff(req, res)) return;
+      privateResponse(res);
+      return res.status(503).json({ ok: false, error: 'PUSH_ADMIN_ACTIONS_DISABLED' });
     } catch (e) {
-      console.error('[FCM] prune error:', e.message);
+      console.error('[FCM] admin/prune failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
@@ -270,8 +222,8 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
   // ── GET /api/push/v1/admin/status ────────────────────────────────────────
   app.get('/api/push/v1/admin/status', async (req, res) => {
     try {
-      const auth = await howdiRequireRoleV166C(req, res, ['ADMIN', 'SUPER_ADMIN']);
-      if (!auth) return;
+      if (!requireVerifiedStaff(req, res)) return;
+      privateResponse(res);
 
       const configured = fcm.isConfigured();
       let stats = { active: 0, stale: 0, revoked: 0 };
@@ -289,18 +241,17 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
       res.json({
         ok        : true,
         configured,
-        projectId : configured ? process.env.HOWDI_FCM_PROJECT_ID : null,
         tier      : 'free',
         apiVersion: 'v1',
         tokens    : stats,
       });
     } catch (e) {
-      console.error('[FCM] status error:', e.message);
+      console.error('[FCM] status failed');
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });
 
-  console.log('✅ HOWDI FCM Push Routes active: /api/push/v1/*');
+  console.log('✅ HOWDI FCM token routes active; Admin delivery remains disabled');
 }
 
 module.exports = { createFcmPushRoutes };

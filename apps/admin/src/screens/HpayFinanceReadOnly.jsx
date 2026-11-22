@@ -93,6 +93,8 @@ export default function HpayFinanceReadOnly() {
               <option value="SUBSCRIPTION_ORG_ISOLATION">Subscription and organisation access separation</option>
               <option value="BOOST_BUDGET_CAP">Boost budget limit</option>
               <option value="TIP_DISPUTE_REVIEW">Creator tip dispute</option>
+              <option value="LEDGER_CONSERVATION">Ledger conservation and replay controls</option>
+              <option value="FINANCIAL_CONTROL_SUITE">Run all synthetic finance controls</option>
             </select>
             <button className="btn" type="button" onClick={runSandbox} disabled={sandboxBusy}>
               {sandboxBusy ? "Running synthetic case…" : "Run dry rehearsal"}
@@ -107,6 +109,9 @@ export default function HpayFinanceReadOnly() {
               <ul aria-label="Synthetic scenario metrics">
                 {Object.entries(sandboxResult.metrics || {}).map(([key, value]) => <li key={key}>{key.replace(/([A-Z])/g, " $1")}: <b>{String(value)}</b></li>)}
               </ul>
+              {Array.isArray(sandboxResult.checks) && <ul aria-label="Synthetic finance control results">
+                {sandboxResult.checks.map((item) => <li key={item.id}><b>{item.status}</b> · {item.id.replace(/-/g, " ")} — {item.detail}</li>)}
+              </ul>}
               <p className="hint" style={{ marginBottom: 0 }}>Illustrative preset only. It is not live reconciliation evidence; no provider was called and no financial records were written.</p>
             </div>
           </div>}

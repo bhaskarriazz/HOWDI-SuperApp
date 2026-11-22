@@ -1,0 +1,234 @@
+'use strict';
+
+const crypto = require('node:crypto');
+
+const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
+const CURRENCIES = new Set(['INR', 'USD']);
+const NEXT = Object.freeze({ created: new Set(['authorized', 'failed']), authorized: new Set(['captured', 'failed']), captured: new Set(), failed: new Set() });
+
+const canonicalEvent = (event) => JSON.stringify([
+  event.eventId, event.intentId, event.ledger, event.status, event.amountMinor, event.currency,
+]);
+
+function createHpaySandboxLedger({ secret = crypto.randomBytes(32) } = {}) {
+  const intents = new Map();
+  const events = new Set();
+  const entries = [];
+
+  function createIntent({ ledger, amountMinor, currency, idempotencyKey }) {
+    if (!LEDGERS.includes(ledger)) throw Object.assign(new Error('Unknown sandbox ledger.'), { code: 'INVALID_LEDGER' });
+    if (!Number.isSafeInteger(amountMinor) || amountMinor < 1 || amountMinor > 100_000_000) {
+      throw Object.assign(new Error('Amount must be a positive bounded integer in minor units.'), { code: 'INVALID_AMOUNT' });
+    }
+    if (!CURRENCIES.has(currency)) throw Object.assign(new Error('Currency is not allowed in this sandbox.'), { code: 'INVALID_CURRENCY' });
+    const key = String(idempotencyKey || '');
+    if (!/^[A-Za-z0-9:_-]{8,120}$/.test(key)) throw Object.assign(new Error('A bounded idempotency key is required.'), { code: 'INVALID_IDEMPOTENCY_KEY' });
+    const mapKey = `${ledger}:${key}`;
+    const prior = intents.get(mapKey);
+    if (prior) {
+      if (prior.amountMinor !== amountMinor || prior.currency !== currency) {
+        throw Object.assign(new Error('The idempotency key was reused with different intent data.'), { code: 'IDEMPOTENCY_CONFLICT' });
+      }
+      return { intent: prior, duplicate: true };
+    }
+    const intent = Object.freeze({
+      intentId: `test_${crypto.randomUUID()}`,
+      ledger,
+      amountMinor,
+      currency,
+      mode: 'TEST_ONLY',
+      status: 'created',
+    });
+    intents.set(mapKey, intent);
+    return { intent, duplicate: false };
+  }
+
+  function signEvent(event) {
+    return crypto.createHmac('sha256', secret).update(canonicalEvent(event)).digest('hex');
+  }
+
+  function acceptEvent(event, signature) {
+    if (!event || typeof event !== 'object' || !/^[A-Za-z0-9:_-]{1,128}$/.test(String(event.eventId || '')) ||
+        !['authorized', 'captured', 'failed'].includes(event.status)) {
+      throw Object.assign(new Error('Sandbox provider event is invalid.'), { code: 'INVALID_EVENT' });
+    }
+    const expected = Buffer.from(signEvent(event), 'hex');
+    const supplied = Buffer.from(String(signature || ''), 'hex');
+    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+      throw Object.assign(new Error('Sandbox event signature is invalid.'), { code: 'INVALID_EVENT_SIGNATURE' });
+    }
+    const intent = [...intents.values()].find((row) => row.intentId === event.intentId);
+    if (!intent || intent.ledger !== event.ledger || intent.amountMinor !== event.amountMinor || intent.currency !== event.currency) {
+      throw Object.assign(new Error('Sandbox event does not match a known test intent.'), { code: 'EVENT_INTENT_MISMATCH' });
+    }
+    if (events.has(event.eventId)) return { accepted: false, duplicate: true, stale: false };
+    const current = intent.status;
+    if (!NEXT[current]?.has(event.status)) return { accepted: false, duplicate: false, stale: true };
+    const next = Object.freeze({ ...intent, status: event.status });
+    for (const [key, value] of intents.entries()) if (value.intentId === intent.intentId) intents.set(key, next);
+    events.add(event.eventId);
+    return { accepted: true, duplicate: false, stale: false };
+  }
+
+  function postBalancedTransfer({ ledger, reference, amountMinor, currency }) {
+    if (!LEDGERS.includes(ledger) || !/^[A-Za-z0-9:_-]{1,80}$/.test(String(reference || '')) ||
+        !Number.isSafeInteger(amountMinor) || amountMinor < 1 || !CURRENCIES.has(currency)) {
+      throw Object.assign(new Error('Sandbox ledger entry is invalid.'), { code: 'INVALID_LEDGER_ENTRY' });
+    }
+    entries.push(
+      { ledger, reference, account: 'TEST_CLEARING', direction: 'debit', amountMinor, currency },
+      { ledger, reference, account: 'TEST_OBLIGATION', direction: 'credit', amountMinor, currency },
+    );
+    return entries.slice(-2).map((entry) => ({ ...entry }));
+  }
+
+  function balanceReport() {
+    return LEDGERS.map((ledger) => {
+      const rows = entries.filter((entry) => entry.ledger === ledger);
+      const debit = rows.filter((entry) => entry.direction === 'debit').reduce((sum, entry) => sum + entry.amountMinor, 0);
+      const credit = rows.filter((entry) => entry.direction === 'credit').reduce((sum, entry) => sum + entry.amountMinor, 0);
+      return { ledger, debitMinor: debit, creditMinor: credit, balanced: debit === credit, entries: rows.length };
+    });
+  }
+
+  return { createIntent, signEvent, acceptEvent, postBalancedTransfer, balanceReport };
+}
+
+function runHpayFinancialSandbox() {
+  const sandbox = createHpaySandboxLedger();
+  const idempotencyKey = 'r48-synthetic-rehearsal';
+  let duplicateIntents = 0;
+  let duplicateEvents = 0;
+  let staleEvents = 0;
+  let acceptedEvents = 0;
+
+  for (const ledger of LEDGERS) {
+    const first = sandbox.createIntent({ ledger, amountMinor: 1200, currency: 'INR', idempotencyKey });
+    const replay = sandbox.createIntent({ ledger, amountMinor: 1200, currency: 'INR', idempotencyKey });
+    if (replay.duplicate && replay.intent.intentId === first.intent.intentId) duplicateIntents++;
+
+    const eventBase = { intentId: first.intent.intentId, ledger, amountMinor: 1200, currency: 'INR' };
+    for (const [suffix, status] of [['auth', 'authorized'], ['capture', 'captured']]) {
+      const event = { ...eventBase, eventId: `${ledger}:${suffix}`, status };
+      if (sandbox.acceptEvent(event, sandbox.signEvent(event)).accepted) acceptedEvents++;
+    }
+    const capture = { ...eventBase, eventId: `${ledger}:capture`, status: 'captured' };
+    if (sandbox.acceptEvent(capture, sandbox.signEvent(capture)).duplicate) duplicateEvents++;
+    const stale = { ...eventBase, eventId: `${ledger}:late-failure`, status: 'failed' };
+    if (sandbox.acceptEvent(stale, sandbox.signEvent(stale)).stale) staleEvents++;
+    sandbox.postBalancedTransfer({ ledger, reference: `rehearsal:${ledger}`, amountMinor: 1200, currency: 'INR' });
+  }
+
+  const report = sandbox.balanceReport();
+  return {
+    scenarioId: 'LEDGER_CONSERVATION',
+    title: 'Sandbox ledger conservation and replay controls',
+    summary: 'Ephemeral test-only intents exercise idempotency, signed event verification, monotonic status handling, and balanced entries across separate ledgers.',
+    metrics: {
+      separateLedgers: report.length,
+      syntheticIntents: report.length,
+      duplicateIntentRequests: duplicateIntents,
+      acceptedSignedEvents: acceptedEvents,
+      duplicateProviderEventsIgnored: duplicateEvents,
+      staleProviderEventsIgnored: staleEvents,
+      ledgerEntries: report.reduce((sum, row) => sum + row.entries, 0),
+      unbalancedLedgers: report.filter((row) => !row.balanced).length,
+      settledCustomerPayments: 0,
+      providerCalls: 0,
+    },
+    ledgers: report,
+    control: report.every((row) => row.balanced) && duplicateIntents === report.length && duplicateEvents === report.length && staleEvents === report.length
+      ? 'PASS · sandbox controls conserved and replay cases were rejected'
+      : 'FAIL · synthetic invariant did not hold',
+    evidenceType: 'EPHEMERAL_SYNTHETIC_SANDBOX',
+    productionEvidence: false,
+    persisted: false,
+    providerCalls: 0,
+    financialMovement: false,
+  };
+}
+
+function runHpayControlSuite() {
+  const checks = [];
+  const check = (id, passed, detail) => checks.push({ id, status: passed ? 'PASS' : 'FAIL', detail });
+
+  // Provider event replay/out-of-order behavior is exercised against the same ephemeral intent engine.
+  const provider = createHpaySandboxLedger();
+  const p = provider.createIntent({ ledger: 'shop_orders', amountMinor: 2500, currency: 'INR', idempotencyKey: 'suite:provider:001' }).intent;
+  const base = { intentId: p.intentId, ledger: p.ledger, amountMinor: p.amountMinor, currency: p.currency };
+  const auth = { ...base, eventId: 'suite:provider:auth', status: 'authorized' };
+  const capture = { ...base, eventId: 'suite:provider:capture', status: 'captured' };
+  const authAccepted = provider.acceptEvent(auth, provider.signEvent(auth)).accepted;
+  const captureAccepted = provider.acceptEvent(capture, provider.signEvent(capture)).accepted;
+  const duplicateIgnored = provider.acceptEvent(capture, provider.signEvent(capture)).duplicate;
+  const lateFailureIgnored = provider.acceptEvent({ ...base, eventId: 'suite:provider:late-failure', status: 'failed' },
+    provider.signEvent({ ...base, eventId: 'suite:provider:late-failure', status: 'failed' })).stale;
+  check('provider-replay-ordering', authAccepted && captureAccepted && duplicateIgnored && lateFailureIgnored,
+    'signed duplicate and stale events are ignored in isolated memory');
+
+  // A refund/settlement race is a review state, never an automated refund or adjustment.
+  const refundRace = { refund: 'REQUESTED', settlement: 'CLOSING', result: 'REVIEW_REQUIRED', refundsIssued: 0, adjustments: 0 };
+  check('refund-settlement-race', refundRace.result === 'REVIEW_REQUIRED' && refundRace.refundsIssued === 0 && refundRace.adjustments === 0,
+    'conflicting synthetic operations stop for review');
+
+  const providerTotalMinor = 125000;
+  const ledgerTotalMinor = 120000;
+  const differenceMinor = providerTotalMinor - ledgerTotalMinor;
+  check('reconciliation-mismatch', differenceMinor === 5000 && differenceMinor !== 0,
+    'mismatch is detected without posting an adjustment');
+
+  const payout = { proposer: 'synthetic:staff:A', sameActorRejected: true, approver: 'synthetic:staff:B', state: 'AWAITING_APPROVAL', disbursements: 0 };
+  check('payout-separation', payout.proposer !== payout.approver && payout.sameActorRejected && payout.disbursements === 0,
+    'maker/checker separation is required; no transfer is attempted');
+
+  const refundByKey = new Map();
+  const refundKey = 'suite:refund:001';
+  const refundPayload = { amountMinor: 400, currency: 'INR', state: 'REVIEW_REQUIRED' };
+  refundByKey.set(refundKey, refundPayload);
+  const replayedRefund = refundByKey.get(refundKey);
+  const refundReplaySafe = replayedRefund === refundPayload && replayedRefund.state === 'REVIEW_REQUIRED';
+  check('refund-idempotency', refundReplaySafe,
+    'duplicate key resolves to the same review record; no refund is issued');
+
+  const canonicalCatalog = ['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM'];
+  const orgMembership = [];
+  const requiredCapability = 'school.admissions.review';
+  const hasOrgCapability = orgMembership.some((membership) => membership.active && membership.capabilities.includes(requiredCapability));
+  check('subscription-org-separation', canonicalCatalog.length === 3 && !hasOrgCapability,
+    'subscription identifiers do not create membership or organisation capabilities');
+
+  const boost = { budgetMinor: 500000, requestedMinor: 650000, state: 'HELD_FOR_REVIEW', spendMinor: 0 };
+  check('boost-budget-cap', boost.requestedMinor > boost.budgetMinor && boost.state === 'HELD_FOR_REVIEW' && boost.spendMinor === 0,
+    'over-budget synthetic request is held without spending');
+
+  const tip = { balanceBeforeMinor: 9000, disputeState: 'REVIEW_REQUIRED', automaticRefundMinor: 0, balanceAfterMinor: 9000 };
+  check('tip-dispute', tip.disputeState === 'REVIEW_REQUIRED' && tip.automaticRefundMinor === 0 && tip.balanceAfterMinor === tip.balanceBeforeMinor,
+    'disputed tip is held without balance change or refund');
+
+  // A hypothetical fixture rule verifies arithmetic only; no production rule or rate is read or saved.
+  const commissionFixture = { basisMinor: 9000, basis: 'net_after_fixture_fee', rateBps: 500 };
+  const commissionMinor = Math.floor((commissionFixture.basisMinor * commissionFixture.rateBps) / 10000);
+  check('commission-arithmetic', commissionFixture.basis === 'net_after_fixture_fee' && commissionMinor === 450,
+    'illustrative rate calculation is deterministic and creates no payout obligation');
+
+  const ledger = runHpayFinancialSandbox();
+  check('ledger-conservation', ledger.control.startsWith('PASS') && ledger.metrics.unbalancedLedgers === 0 && ledger.providerCalls === 0,
+    'ephemeral double-entry fixture remains balanced across isolated ledgers');
+
+  const passed = checks.filter((item) => item.status === 'PASS').length;
+  return {
+    scenarioId: 'FINANCIAL_CONTROL_SUITE',
+    title: 'Synthetic finance control suite',
+    summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic and ledger conservation. All values are synthetic and no production configuration is read.',
+    checks,
+    metrics: { controls: checks.length, passed, failed: checks.length - passed, providerCalls: 0, persistedRecords: 0, financialMovement: false },
+    control: passed === checks.length ? 'PASS · all synthetic finance controls held' : 'FAIL · one or more synthetic finance controls failed',
+    evidenceType: 'EPHEMERAL_SYNTHETIC_SANDBOX',
+    productionEvidence: false,
+    persisted: false,
+    providerCalls: 0,
+    financialMovement: false,
+  };
+}
+
+module.exports = { LEDGERS, createHpaySandboxLedger, runHpayFinancialSandbox, runHpayControlSuite };

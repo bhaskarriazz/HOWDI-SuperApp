@@ -9,17 +9,32 @@ test("preset HPay reconciliation scenarios use synthetic fixtures and have no fi
   const scenarios = listHpaySandboxScenarios();
   assert.deepEqual(scenarios.map((x) => x.id), [
     "DUPLICATE_WEBHOOK", "OUT_OF_ORDER_CALLBACK", "REFUND_SETTLEMENT_RACE", "LEDGER_TOTAL_MISMATCH",
-    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW",
+    "PAYOUT_DUAL_CONTROL", "REFUND_REPLAY", "SUBSCRIPTION_ORG_ISOLATION", "BOOST_BUDGET_CAP", "TIP_DISPUTE_REVIEW", "LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE",
   ]);
   for (const scenario of scenarios) {
     const result = runHpayReconciliationSandbox(scenario.id);
-    assert.equal(result.evidenceType, "FIXED_SYNTHETIC_FIXTURE");
+    assert.equal(result.evidenceType, ["LEDGER_CONSERVATION", "FINANCIAL_CONTROL_SUITE"].includes(scenario.id) ? "EPHEMERAL_SYNTHETIC_SANDBOX" : "FIXED_SYNTHETIC_FIXTURE");
     assert.equal(result.productionEvidence, false);
     assert.equal(result.persisted, false);
     assert.equal(result.providerCalls, 0);
     assert.equal(result.financialMovement, false);
     assert.ok(result.metrics && Object.values(result.metrics).length > 0);
   }
+});
+
+test("finance control suite executes every bounded control and reports only synthetic non-persistent evidence", () => {
+  const result = runHpayReconciliationSandbox("FINANCIAL_CONTROL_SUITE");
+  assert.equal(result.metrics.controls, 10);
+  assert.equal(result.metrics.passed, 10);
+  assert.equal(result.metrics.failed, 0);
+  assert.equal(result.checks.length, 10);
+  assert.ok(result.checks.every((item) => item.status === "PASS"));
+  assert.ok(result.checks.some((item) => item.id === "commission-arithmetic"));
+  assert.ok(result.checks.some((item) => item.id === "subscription-org-separation"));
+  assert.equal(result.providerCalls, 0);
+  assert.equal(result.persisted, false);
+  assert.equal(result.financialMovement, false);
+  assert.equal(result.productionEvidence, false);
 });
 
 test("preset cases expose duplicate, ordering, refund-race and mismatch controls", () => {

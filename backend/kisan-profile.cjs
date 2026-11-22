@@ -66,18 +66,31 @@ async function handle(req, res, pathname, deps) {
   }
   if (!sets.length) return send(400, { status: 'error', code: 'NOTHING_TO_SAVE', message: 'Nothing to save.' });
 
-  await pool.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
-  // Step only moves forward: LANGUAGE -> LOCATION -> DONE. A language change after onboarding keeps the step.
-  await pool.query(
-    `UPDATE kisan_profiles SET ${sets.join(', ')},
-       onboarding_step = CASE
-         WHEN $${params.length + 1}::text = 'DONE' THEN 'DONE'
-         WHEN $${params.length + 1}::text = 'LOCATION' AND onboarding_step = 'LANGUAGE' THEN 'LOCATION'
-         ELSE onboarding_step END,
-       updated_at = NOW()
-     WHERE user_id = $1`,
-    [...params, step || '']);
-  const row = (await pool.query(`SELECT language_code, location_text, onboarding_step FROM kisan_profiles WHERE user_id = $1`, [userId])).rows[0];
+  const client = await pool.connect();
+  let row;
+  let connectionError;
+  try {
+    await client.query('BEGIN');
+    await client.query(`INSERT INTO kisan_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
+    // UPDATE returns this request's row while it is still locked. A later save cannot change this response.
+    ({ rows: [row] } = await client.query(
+      `UPDATE kisan_profiles SET ${sets.join(', ')},
+         onboarding_step = CASE
+           WHEN $${params.length + 1}::text = 'DONE' THEN 'DONE'
+           WHEN $${params.length + 1}::text = 'LOCATION' AND onboarding_step = 'LANGUAGE' THEN 'LOCATION'
+           ELSE onboarding_step END,
+         updated_at = NOW()
+       WHERE user_id = $1
+       RETURNING language_code, location_text, onboarding_step`,
+      [...params, step]));
+    if (!row) throw new Error('Kisan profile save did not update the account row.');
+    await client.query('COMMIT');
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch (rollbackError) { connectionError = rollbackError; }
+    throw error;
+  } finally {
+    client.release(connectionError);
+  }
   return send(200, { status: 'success', profile: view(row) });
 }
 

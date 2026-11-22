@@ -143,6 +143,7 @@ export default function HpayFinanceReadOnly() {
               <option value="PAYOUT_DUAL_CONTROL">Payout approval separation</option>
               <option value="COMMISSION_RULE_REVIEW">Commission rule review (test only)</option>
               <option value="REFUND_REPLAY">Duplicate refund request</option>
+              <option value="DISPUTE_REFUND_REVIEW">Q-011 dispute and refund review (test only)</option>
               <option value="SUBSCRIPTION_ORG_ISOLATION">Subscription and organisation access separation</option>
               <option value="SUBSCRIPTION_LIFECYCLE">Q-011 subscription lifecycle (test only)</option>
               <option value="BOOST_BUDGET_CAP">Boost creative lifecycle (test only)</option>

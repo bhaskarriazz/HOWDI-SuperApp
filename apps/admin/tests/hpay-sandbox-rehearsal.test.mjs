@@ -9,6 +9,7 @@ test("finance console offers only fixed synthetic scenarios and calls the guarde
   assert.match(source, /OUT_OF_ORDER_CALLBACK/);
   assert.match(source, /REFUND_SETTLEMENT_RACE/);
   assert.match(source, /LEDGER_TOTAL_MISMATCH/);
+  assert.match(source, /DISPUTE_REFUND_REVIEW/);
   assert.match(source, /call\("\/api\/admin\/hpay\/sandbox\/reconciliation"/);
   assert.match(source, /scenario_id: sandboxScenario/);
   assert.doesNotMatch(source, /paymentMethod|providerSecret|refundAmount|payoutAmount/i);

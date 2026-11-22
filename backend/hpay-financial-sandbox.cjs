@@ -5,6 +5,7 @@ const { runQ011SubscriptionLifecycleSandbox } = require('./q011-subscription-lif
 const { runQ011PayoutReviewRehearsal } = require('./q011-payout-review-sandbox.cjs');
 const { runQ011CommissionRuleRehearsal } = require('./q011-commission-rule-sandbox.cjs');
 const { runQ011BoostSandbox, runQ011TipSandbox } = require('./q011-creator-monetization-sandbox.cjs');
+const { runQ011DisputeRefundRehearsal } = require('./q011-dispute-refund-sandbox.cjs');
 
 const LEDGERS = Object.freeze(['wallet', 'membership', 'shop_orders', 'boost', 'tips']);
 const CURRENCIES = new Set(['INR', 'USD']);
@@ -282,6 +283,11 @@ function runHpayControlSuite() {
   check('commission-arithmetic', commission.checks.every((item) => item.status === 'PASS') && commission.metrics.financialPostings === 0,
     'synthetic commission rule review, idempotency, bounds and integer arithmetic pass without a financial posting');
 
+  const disputeRefund = runQ011DisputeRefundRehearsal();
+  check('dispute-refund-source-controls', disputeRefund.checks.every((item) => item.status === 'PASS') &&
+    disputeRefund.metrics.actualRefunds === 0 && disputeRefund.metrics.ledgerPostings === 0,
+    'synthetic source ownership, tenant, dispute hold, refund cap, idempotency and dual-control checks pass without effect');
+
   const ledger = runHpayFinancialSandbox();
   check('ledger-conservation', ledger.control.startsWith('PASS') && ledger.metrics.unbalancedLedgers === 0 && ledger.providerCalls === 0,
     'ephemeral double-entry fixture remains balanced across isolated ledgers');
@@ -290,7 +296,7 @@ function runHpayControlSuite() {
   return {
     scenarioId: 'FINANCIAL_CONTROL_SUITE',
     title: 'Synthetic finance control suite',
-    summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic and ledger conservation. All values are synthetic and no production configuration is read.',
+    summary: 'Executes bounded in-memory checks for provider replay, reconciliation, refunds, payout separation, subscriptions, Boost, tips, commission arithmetic, source-scoped dispute/refund controls and ledger conservation. All values are synthetic and no production configuration is read.',
     checks,
     metrics: { controls: checks.length, passed, failed: checks.length - passed, providerCalls: 0, persistedRecords: 0, financialMovement: false },
     control: passed === checks.length ? 'PASS · all synthetic finance controls held' : 'FAIL · one or more synthetic finance controls failed',

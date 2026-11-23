@@ -172,6 +172,33 @@ body {
   border-radius: 10px;
 }
 
+/* 2B. Compact Laptop 1024px */
+.frame-laptop-1024 {
+  width: 1024px;
+  min-height: 768px;
+  border-radius: 8px;
+}
+.frame-laptop-1024 .main-desktop-grid {
+  grid-template-columns: 200px minmax(0, 490px) 280px;
+  gap: 16px;
+  max-width: 1000px;
+  padding: 14px;
+}
+.frame-laptop-1024 .howdi-top-header {
+  padding: 0 16px;
+}
+.frame-laptop-1024 .search-container {
+  margin: 0 14px;
+  max-width: 280px;
+}
+.frame-laptop-1024 .post-text-content {
+  font-size: 13px;
+}
+.frame-laptop-1024 .rail-link {
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
 /* 3. Television / Large-Screen 1920px (Full HD / 4K UI Mode) */
 .frame-television-1920 {
   width: 1920px;
@@ -1182,13 +1209,16 @@ body {
   <div class="viewport-group">
     <button class="vp-btn active" onclick="switchFrame('desktop-1440')">Desktop (1440px)</button>
     <button class="vp-btn" onclick="switchFrame('laptop-1280')">Laptop (1280px)</button>
+    <button class="vp-btn" onclick="switchFrame('laptop-1024')">Compact (1024px)</button>
     <button class="vp-btn" onclick="switchFrame('television-1920')">Television (1920px)</button>
+    <button class="vp-btn" style="border-color:#f59e0b;color:#f59e0b;" onclick="switchFrame('comparison')">Visual Comparisons (Before vs After)</button>
   </div>
 </header>
 
 <!-- Screen Selector Ribbon -->
 <nav class="screen-ribbon">
-  <button class="sc-pill active" onclick="switchScreen('c01')">C01: Connect Home</button>
+  <button class="sc-pill" style="border-color:#1f5af6;color:#1f5af6;font-weight:800;" onclick="switchScreen('home')">HOME: Global Home (Today for you)</button>
+  <button class="sc-pill active" style="font-weight:700;" onclick="switchScreen('feed')">CONNECT: Connect Feed</button>
   <button class="sc-pill" onclick="switchScreen('c02')">C02: Post Detail & Comments</button>
   <button class="sc-pill" onclick="switchScreen('c03')">C03: Story Viewer</button>
   <button class="sc-pill" onclick="switchScreen('c04')">C04: Story Composer</button>
@@ -1209,6 +1239,13 @@ body {
   <button class="sc-pill" onclick="switchScreen('c19')">C19: Public Profile</button>
   <button class="sc-pill" onclick="switchScreen('jv')">JV: Join the Vibe Prompts</button>
   <button class="sc-pill" onclick="switchScreen('pod')">POD: Podcasts Directory</button>
+  <button class="sc-pill" style="border-color:#10b981;color:#10b981;" onclick="switchScreen('eng_chall')">ENG-01: Challenges & Streaks</button>
+  <button class="sc-pill" style="border-color:#f43f5e;color:#f43f5e;" onclick="switchScreen('eng_celeb')">ENG-02: Celebrate Today</button>
+  <button class="sc-pill" style="border-color:#38bdf8;color:#38bdf8;" onclick="switchScreen('eng_time')">ENG-03: My Time & Wellbeing</button>
+  <button class="sc-pill" style="border-color:#7c3aed;color:#7c3aed;" onclick="switchScreen('eng_sched')">ENG-04: Scheduled Publishing</button>
+  <button class="sc-pill" style="border-color:#f59e0b;color:#f59e0b;" onclick="switchScreen('eng_date')">ENG-05: Date Search</button>
+  <button class="sc-pill" style="border-color:#8b5cf6;color:#8b5cf6;" onclick="switchScreen('eng_act')">ENG-06: Private Social Activity</button>
+  <button class="sc-pill" style="border-color:#06b6d4;color:#06b6d4;" onclick="switchScreen('eng_event')">ENG-07: Community Events</button>
 </nav>
 
 <!-- Main Stage Canvas -->
@@ -1227,7 +1264,7 @@ const dailyQuotes = {
   inspire: { text: "Small steps every day lead to giant leaps for Bharat.", author: "Daily Inspiration" },
   calm: { text: "In quiet moments of focus, our most enduring creations take root.", author: "Mindful Focus" },
   energy: { text: "Creativity thrives when artisan communities build together.", author: "Community Spirit" },
-  diwali: { text: "May light and prosperity brighten every workshop and digital space across Bharat.", author: "Festival Celebration" }
+  kisan: { text: "Honoring the hands that nourish Bharat as winter rabi sowing begins across our fields.", author: "Kisan Winter Season · 23 Nov 2026" }
 };
 
 /* Vector Icon Dictionary (Zero Emojis in Controls) */
@@ -1262,7 +1299,636 @@ function switchFrame(res) {
   activeResolution = res;
   document.querySelectorAll('.vp-btn').forEach(b => b.classList.remove('active'));
   event.currentTarget.classList.add('active');
-  renderCanvas();
+  
+/* ========================================================================
+   NEW FOUNDER ENGAGEMENT SCREENS (23 NOV 2026 V6 FOUNDER HANDOFF)
+   ======================================================================== */
+
+function renderENG01Challenges() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(16,185,129,0.12), rgba(31,90,246,0.08));border:1px solid rgba(16,185,129,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#065f46;color:#a7f3d0;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Engagement Feature</span>
+          <span style="font-size:11px;color:#10b981;font-weight:700;">Rest Days Respected · Non-Financial</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">Daily Challenges &amp; Health Streaks</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Opt-in personal habits, mindful movement, and micro-learning challenges across Bharat.</p>
+      </div>
+
+      <!-- Active Walking Goal -->
+      <div class="rail-content-card">
+        <div class="card-header-line">
+          <div>
+            <b style="font-size:16px;">Daily Walking Goal</b>
+            <p style="font-size:12px;color:var(--z-muted);margin-top:2px;">Target: 6,000 steps per day</p>
+          </div>
+          <span style="font-size:14px;font-weight:800;color:var(--v8-primary);">4,250 / 6,000 Steps</span>
+        </div>
+        <div style="width:100%;height:10px;background:#e2e8f0;border-radius:999px;margin:12px 0;overflow:hidden;">
+          <div style="width:71%;height:100%;background:linear-gradient(90deg, #10b981, #1f5af6);border-radius:999px;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--z-muted);">
+          <span>71% completed today</span>
+          <span>1,750 steps remaining</span>
+        </div>
+      </div>
+
+      <!-- Streak & Habit Cadence -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div class="rail-content-card">
+          <span style="font-size:11px;color:var(--z-muted);font-weight:700;">CURRENT STREAK</span>
+          <b style="font-size:28px;color:#f59e0b;margin-top:6px;display:block;">4 Days 🔥</b>
+          <p style="font-size:12px;color:var(--z-muted);margin-top:4px;">Consistency without anxiety. Rest day scheduled for Wednesday.</p>
+        </div>
+        <div class="rail-content-card">
+          <span style="font-size:11px;color:var(--z-muted);font-weight:700;">LEARNING MICRO-CHALLENGE</span>
+          <b style="font-size:16px;margin-top:8px;display:block;">Solar Inverter Maintenance</b>
+          <p style="font-size:12px;color:var(--z-muted);margin-top:4px;">Complete 3-min quiz in Learn pillar (+50 XP Knowledge Badge).</p>
+          <button style="margin-top:10px;padding:6px 14px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer;">Start Quiz</button>
+        </div>
+      </div>
+
+      <!-- Native Health & Sandbox Notice -->
+      <div style="padding:14px 18px;background:rgba(15,23,42,0.04);border:1px dashed var(--z-line2);border-radius:12px;font-size:12px;color:var(--z-muted);line-height:1.5;">
+        <b style="color:var(--z-ink);display:block;margin-bottom:4px;">Technical &amp; Privacy Boundary</b>
+        Manual step tracking enabled. Integration with Apple HealthKit or Android Health Connect requires native OS bridges, app entitlement approvals, and explicit user consent. Web browsers and PWAs do not access native health hardware without authorization.
+      </div>
+    </div>
+  `;
+}
+
+function renderENG02Celebrate() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(244,63,94,0.12), rgba(124,58,237,0.08));border:1px solid rgba(244,63,94,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#881337;color:#fecdd3;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Engagement Feature</span>
+          <span style="font-size:11px;color:#f43f5e;font-weight:700;">Privacy-First · Opt-In Only</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">Celebrate Today &amp; Special Moments</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Birthdays, artisan milestones, maker anniversaries, and community accomplishments.</p>
+      </div>
+
+      <!-- Today's Milestones in Network -->
+      <div class="rail-content-card">
+        <b style="font-size:16px;">Today's Moments in Your Circle</b>
+        <div style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">
+          <!-- Item 1 -->
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#f8fafd;border:1px solid var(--z-line);border-radius:12px;">
+            <div style="display:flex;gap:12px;align-items:center;">
+              <div class="author-avatar-sq" style="background:#fef3c7;color:#b45309;">RK</div>
+              <div>
+                <b style="font-size:14px;display:block;">Rajesh Kumar · 3rd Maker Anniversary</b>
+                <small style="font-size:12px;color:var(--z-muted);">Verified Terracotta Sculptor · Mutual Follower</small>
+              </div>
+            </div>
+            <button style="padding:7px 16px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:12.5px;font-weight:700;cursor:pointer;">Send Greeting</button>
+          </div>
+          <!-- Item 2 -->
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#f8fafd;border:1px solid var(--z-line);border-radius:12px;">
+            <div style="display:flex;gap:12px;align-items:center;">
+              <div class="author-avatar-sq" style="background:#e0f2fe;color:#0369a1;">KP</div>
+              <div>
+                <b style="font-size:14px;display:block;">Kavita Patel · Organic Certification Milestone</b>
+                <small style="font-size:12px;color:var(--z-muted);">Karnataka Agro-Guild · Close Friend</small>
+              </div>
+            </div>
+            <button style="padding:7px 16px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:12.5px;font-weight:700;cursor:pointer;">Send Greeting</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Privacy & Audience Fencing Controls -->
+      <div class="rail-content-card">
+        <b style="font-size:15px;">Your Milestone Privacy Preferences</b>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+            <span>Share My Important Dates With:</span>
+            <div style="display:flex;gap:6px;">
+              <button class="sc-pill active" style="font-size:11px;padding:4px 10px;">Mutual Followers</button>
+              <button class="sc-pill" style="font-size:11px;padding:4px 10px;">Close Friends</button>
+              <button class="sc-pill" style="font-size:11px;padding:4px 10px;">Only Me</button>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-top:1px solid var(--z-line);padding-top:10px;">
+            <span>Hide Birth Year (Show day and month only):</span>
+            <span style="color:#10b981;font-weight:700;font-size:12px;">Enabled (Default)</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;border-top:1px solid var(--z-line);padding-top:10px;">
+            <span>Quiet Hours (10:00 PM – 07:00 AM IST):</span>
+            <span style="color:#10b981;font-weight:700;font-size:12px;">Muted</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderENG03MyTime() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(56,189,248,0.12), rgba(31,90,246,0.08));border:1px solid rgba(56,189,248,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#0c4a6e;color:#bae6fd;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Engagement Feature</span>
+          <span style="font-size:11px;color:#38bdf8;font-weight:700;">Foreground Active Usage Only</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">My Time &amp; Digital Wellbeing</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Mindful screen-time awareness, active foreground timers, and voluntary digital pledges.</p>
+      </div>
+
+      <!-- Today's Active Time -->
+      <div class="rail-content-card">
+        <div class="card-header-line">
+          <div>
+            <b style="font-size:16px;">Active HOWDI Usage Today</b>
+            <p style="font-size:12px;color:var(--z-muted);margin-top:2px;">Idle tabs and background window time excluded</p>
+          </div>
+          <span style="font-size:24px;font-weight:800;color:var(--v8-primary);">42 mins</span>
+        </div>
+        <div style="width:100%;height:10px;background:#e2e8f0;border-radius:999px;margin:14px 0;overflow:hidden;">
+          <div style="width:70%;height:100%;background:linear-gradient(90deg, #38bdf8, #1f5af6);border-radius:999px;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--z-muted);">
+          <span>Voluntary Daily Target: 60 mins</span>
+          <span>18 mins remaining before reminder</span>
+        </div>
+      </div>
+
+      <!-- Weekly Trend & Focus Routine -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div class="rail-content-card">
+          <b style="font-size:14.5px;">Weekly Foreground Trend</b>
+          <div style="display:flex;align-items:flex-end;gap:10px;height:90px;margin-top:12px;padding-bottom:6px;border-bottom:1px solid var(--z-line);">
+            <div style="flex:1;text-align:center;"><div style="height:38px;background:#93c5fd;border-radius:4px;"></div><small style="font-size:10px;color:var(--z-muted);">Mon</small></div>
+            <div style="flex:1;text-align:center;"><div style="height:45px;background:#93c5fd;border-radius:4px;"></div><small style="font-size:10px;color:var(--z-muted);">Tue</small></div>
+            <div style="flex:1;text-align:center;"><div style="height:40px;background:#93c5fd;border-radius:4px;"></div><small style="font-size:10px;color:var(--z-muted);">Wed</small></div>
+            <div style="flex:1;text-align:center;"><div style="height:52px;background:#93c5fd;border-radius:4px;"></div><small style="font-size:10px;color:var(--z-muted);">Thu</small></div>
+            <div style="flex:1;text-align:center;"><div style="height:42px;background:var(--v8-primary);border-radius:4px;"></div><small style="font-size:10px;color:var(--v8-primary);font-weight:700;">Fri</small></div>
+          </div>
+          <span style="font-size:11.5px;color:var(--z-muted);margin-top:8px;display:block;">Daily average: 43 mins · 12% lower than last week</span>
+        </div>
+        <div class="rail-content-card">
+          <b style="font-size:14.5px;">Mindful Focus Routine</b>
+          <p style="font-size:12px;color:var(--z-muted);margin-top:4px;">Schedule a 15-minute quiet routine for reading articles or artisan practice.</p>
+          <button style="margin-top:14px;padding:8px 16px;border-radius:999px;background:#10b981;color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer;">Start 15-Min Focus Timer</button>
+        </div>
+      </div>
+
+      <!-- Browser Sandbox Limitation Disclaimer -->
+      <div style="padding:14px 18px;background:rgba(15,23,42,0.04);border:1px dashed var(--z-line2);border-radius:12px;font-size:12px;color:var(--z-muted);line-height:1.5;">
+        <b style="color:var(--z-ink);display:block;margin-bottom:4px;">Browser PWA Sandbox Notice</b>
+        HOWDI tracks foreground interaction time within the HOWDI application exclusively. It does not monitor external websites, other open tabs, or native applications on your device. Web applications cannot enforce system-wide OS application locks.
+      </div>
+    </div>
+  `;
+}
+
+function renderENG04Scheduled() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(124,58,237,0.12), rgba(31,90,246,0.08));border:1px solid rgba(124,58,237,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#581c87;color:#e9d5ff;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Creator Feature</span>
+          <span style="font-size:11px;color:#7c3aed;font-weight:700;">Once-Only Publish · Exact SLA</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">Scheduled Publishing Studio</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Draft now and schedule posts, articles, and Vibe clips for automated release on a future date.</p>
+      </div>
+
+      <!-- Scheduling Form -->
+      <div class="rail-content-card">
+        <b style="font-size:16px;">Schedule New Broadcast</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;">
+          <div>
+            <label style="font-size:12px;font-weight:700;color:var(--z-ink);display:block;margin-bottom:6px;">Release Date</label>
+            <input type="date" value="2026-12-23" style="width:100%;padding:10px 14px;border:1px solid var(--z-line);border-radius:8px;font-size:13px;background:#f8fafd;color:var(--z-ink);" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;color:var(--z-ink);display:block;margin-bottom:6px;">Release Time (IST)</label>
+            <input type="time" value="10:00" style="width:100%;padding:10px 14px;border:1px solid var(--z-line);border-radius:8px;font-size:13px;background:#f8fafd;color:var(--z-ink);" />
+          </div>
+        </div>
+        <div style="margin-top:14px;">
+          <label style="font-size:12px;font-weight:700;color:var(--z-ink);display:block;margin-bottom:6px;">Post Caption &amp; Media Draft</label>
+          <textarea style="width:100%;height:80px;padding:12px;border:1px solid var(--z-line);border-radius:8px;font-size:13px;background:#f8fafd;color:var(--z-ink);font-family:inherit;resize:none;">Announcing our Pongal Terracotta Collection 2027! Handcrafted by 45 master artisans in Mysore. Exclusive preview for our Bharat community.</textarea>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;border-top:1px solid var(--z-line);padding-top:14px;">
+          <span style="font-size:12px;color:var(--z-muted);">Target Audience: Public · All Regions</span>
+          <button style="padding:8px 20px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:13px;font-weight:700;cursor:pointer;">Schedule for 23 Dec 2026</button>
+        </div>
+      </div>
+
+      <!-- Active Scheduled Queue -->
+      <div class="rail-content-card">
+        <b style="font-size:15px;">Upcoming Scheduled Queue (2 Items)</b>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#f8fafd;border:1px solid var(--z-line);border-radius:10px;">
+            <div>
+              <b style="font-size:13.5px;display:block;">Winter Solar Farming Tips · Part 2</b>
+              <small style="font-size:11.5px;color:var(--z-muted);">Scheduled: 24 Nov 2026, 09:00 AM IST · Video Post</small>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="sc-pill" style="font-size:11px;padding:4px 8px;">Edit</button>
+              <button class="sc-pill" style="font-size:11px;padding:4px 8px;color:#ef4444;">Cancel</button>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;background:#f8fafd;border:1px solid var(--z-line);border-radius:10px;">
+            <div>
+              <b style="font-size:13.5px;display:block;">Pongal Terracotta Collection Preview</b>
+              <small style="font-size:11.5px;color:var(--z-muted);">Scheduled: 23 Dec 2026, 10:00 AM IST · Photo Series</small>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="sc-pill" style="font-size:11px;padding:4px 8px;">Edit</button>
+              <button class="sc-pill" style="font-size:11px;padding:4px 8px;color:#ef4444;">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderENG05DateSearch() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(245,158,11,0.12), rgba(31,90,246,0.08));border:1px solid rgba(245,158,11,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#78350f;color:#fde68a;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Discovery Feature</span>
+          <span style="font-size:11px;color:#f59e0b;font-weight:700;">Real-Time ACL · Zero Leakage</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">Search Content by Date &amp; Archive</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Filter historical posts, educational articles, and Vibe media across past time intervals.</p>
+      </div>
+
+      <!-- Date Filter Bar -->
+      <div class="rail-content-card">
+        <b style="font-size:15px;">Date Range Selection</b>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <button class="sc-pill" style="padding:7px 14px;font-size:12px;">Yesterday</button>
+          <button class="sc-pill active" style="padding:7px 14px;font-size:12px;">Past 7 Days</button>
+          <button class="sc-pill" style="padding:7px 14px;font-size:12px;">Past 30 Days</button>
+          <button class="sc-pill" style="padding:7px 14px;font-size:12px;">Custom Calendar Window</button>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:14px;border-top:1px solid var(--z-line);padding-top:12px;">
+          <input type="text" placeholder="Filter by creator @handle (e.g. @dr_anita)..." style="flex:1;padding:8px 12px;border:1px solid var(--z-line);border-radius:6px;font-size:12.5px;background:#f8fafd;" />
+          <select style="padding:8px 12px;border:1px solid var(--z-line);border-radius:6px;font-size:12.5px;background:#f8fafd;">
+            <option>All Types</option>
+            <option>Posts</option>
+            <option>Vibe Videos</option>
+            <option>Articles</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Archive Results -->
+      <div class="rail-content-card">
+        <div class="card-header-line">
+          <b style="font-size:15px;">Archive Results (Past 7 Days)</b>
+          <span style="font-size:12px;color:var(--z-muted);">3 Posts Found</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+          <div style="padding:12px;background:#f8fafd;border:1px solid var(--z-line);border-radius:10px;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--z-muted);">
+              <span>@dr_anita · Agronomy Update</span>
+              <span>18 Nov 2026 (5 days ago)</span>
+            </div>
+            <b style="font-size:14px;margin-top:4px;display:block;">Soil Moisture Sensor Telemetry Analysis for Mandya District</b>
+            <p style="font-size:12.5px;color:var(--z-muted);margin-top:2px;">Comparing drip irrigation efficiency across red soil and clay loam plots...</p>
+          </div>
+          <div style="padding:12px;background:#f8fafd;border:1px solid var(--z-line);border-radius:10px;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--z-muted);">
+              <span>@kavita · Mysore Crafts</span>
+              <span>20 Nov 2026 (3 days ago)</span>
+            </div>
+            <b style="font-size:14px;margin-top:4px;display:block;">High-Fire Glaze Formulations using Regional Feldspar</b>
+            <p style="font-size:12.5px;color:var(--z-muted);margin-top:2px;">Complete recipe notes for chemical-free leadless glazes for tableware...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderENG06SocialActivity() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(139,92,246,0.12), rgba(31,90,246,0.08));border:1px solid rgba(139,92,246,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#4c1d95;color:#ddd6fe;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Identity Feature</span>
+          <span style="font-size:11px;color:#8b5cf6;font-weight:700;">Owner-Only · Private Ledger</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">My Private Social Activity History</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Personal history of your likes, replies, comments, reposts, quotes, and saved moments.</p>
+      </div>
+
+      <!-- Activity Filter Tabs -->
+      <div class="rail-content-card">
+        <div style="display:flex;gap:8px;border-bottom:1px solid var(--z-line);padding-bottom:12px;">
+          <button class="sc-pill active" style="font-size:12px;">All Activity</button>
+          <button class="sc-pill" style="font-size:12px;">Likes (142)</button>
+          <button class="sc-pill" style="font-size:12px;">Comments (38)</button>
+          <button class="sc-pill" style="font-size:12px;">Reposts (12)</button>
+          <button class="sc-pill" style="font-size:12px;">Quotes (9)</button>
+          <button class="sc-pill" style="font-size:12px;">Saved (24)</button>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:14px;">
+          <div style="display:flex;gap:12px;align-items:center;padding:10px;background:#f8fafd;border-radius:8px;">
+            <div style="width:32px;height:32px;border-radius:50%;background:#fee2e2;color:#ef4444;display:grid;place-items:center;font-size:14px;">♥</div>
+            <div style="flex:1;">
+              <span style="font-size:12px;color:var(--z-muted);">You liked Priya Sharma's post · 2 hours ago</span>
+              <b style="font-size:13px;display:block;">"First morning light over our artisan microgrid installation in Nandi Hills..."</b>
+            </div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;padding:10px;background:#f8fafd;border-radius:8px;">
+            <div style="width:32px;height:32px;border-radius:50%;background:#e0e7ff;color:#4f46e5;display:grid;place-items:center;font-size:14px;">💬</div>
+            <div style="flex:1;">
+              <span style="font-size:12px;color:var(--z-muted);">You commented on Kavita Crafts' video · 4 hours ago</span>
+              <b style="font-size:13px;display:block;">"Incredible precision on the lip contour! Will definitely try this technique."</b>
+            </div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;padding:10px;background:#f8fafd;border-radius:8px;">
+            <div style="width:32px;height:32px;border-radius:50%;background:#dcfce7;color:#16a34a;display:grid;place-items:center;font-size:14px;">🔄</div>
+            <div style="flex:1;">
+              <span style="font-size:12px;color:var(--z-muted);">You reposted Dr. Anita Rao's research · Yesterday</span>
+              <b style="font-size:13px;display:block;">"Drip irrigation telemetry and ground sensor calibration guidelines..."</b>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Privacy Boundary Clarification -->
+      <div style="padding:14px 18px;background:rgba(15,23,42,0.04);border:1px dashed var(--z-line2);border-radius:12px;font-size:12px;color:var(--z-muted);line-height:1.5;">
+        <b style="color:var(--z-ink);display:block;margin-bottom:4px;">Ledger Security &amp; Data Privacy</b>
+        This social activity ledger is strictly owner-only. Other users or profile visitors cannot inspect your likes, saves, or browsing history. Deep links automatically verify recipient blocklists and object-level permissions in real time.
+      </div>
+    </div>
+  `;
+}
+
+function renderENG07CommunityEvents() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(6,182,212,0.12), rgba(31,90,246,0.08));border:1px solid rgba(6,182,212,0.3);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:#164e63;color:#a5f3fc;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Proposed Community Feature</span>
+          <span style="font-size:11px;color:#06b6d4;font-weight:700;">RSVP &amp; Shared Moments</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;color:var(--z-ink);">Community Events &amp; Moments</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Local workshops, farmer gatherings, collaborative albums, and regional calendar events.</p>
+      </div>
+
+      <!-- Upcoming Event 1 -->
+      <div class="rail-content-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+          <div>
+            <span style="font-size:10px;background:#ecfeff;color:#0891b2;padding:3px 8px;border-radius:4px;font-weight:800;">UPCOMING WORKSHOP</span>
+            <b style="font-size:16px;display:block;margin-top:6px;">South Bharat Kisan Solar Summit 2026</b>
+            <p style="font-size:12.5px;color:var(--z-muted);margin-top:2px;">Saturday, 28 Nov 2026 · Nandi Hills Field Station · 38 Attending</p>
+          </div>
+          <button style="padding:7px 16px;border-radius:999px;background:#10b981;color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer;">RSVP: Going</button>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:14px;border-top:1px solid var(--z-line);padding-top:12px;">
+          <button class="sc-pill" style="font-size:11.5px;">Add to Calendar</button>
+          <button class="sc-pill" style="font-size:11.5px;">Share with Guild</button>
+          <button class="sc-pill" style="font-size:11.5px;">Event Location Details</button>
+        </div>
+      </div>
+
+      <!-- Collaborative Moments Album -->
+      <div class="rail-content-card">
+        <div class="card-header-line">
+          <b style="font-size:15px;">Shared Event Moments (Collaborative Album)</b>
+          <span style="font-size:11.5px;color:var(--v8-primary);font-weight:700;cursor:pointer;">+ Upload Photo</span>
+        </div>
+        <p style="font-size:12px;color:var(--z-muted);margin-top:4px;">Attendee-only collaborative photo pool for verified summit participants. Photos expire after 30 days.</p>
+        <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:10px;margin-top:12px;">
+          <div style="height:90px;background:#e2e8f0;border-radius:8px;display:grid;place-items:center;font-size:11px;color:var(--z-muted);">Microgrid Inverter</div>
+          <div style="height:90px;background:#e2e8f0;border-radius:8px;display:grid;place-items:center;font-size:11px;color:var(--z-muted);">Soil Probe Demo</div>
+          <div style="height:90px;background:#e2e8f0;border-radius:8px;display:grid;place-items:center;font-size:11px;color:var(--z-muted);">Artisan Kilns</div>
+          <div style="height:90px;background:#f1f5f9;border:2px dashed var(--z-line2);border-radius:8px;display:grid;place-items:center;font-size:11px;color:var(--v8-primary);cursor:pointer;">+ Add Photo</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+
+/* ========================================================================
+   GLOBAL HOME (TODAY FOR YOU) & VISUAL COMPARISON SUITE
+   ======================================================================== */
+
+function renderGlobalHome() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <!-- GLOBAL HOME BANNER / WELCOME -->
+      <div style="padding:10px 16px;background:#f8fafd;border:1px solid var(--z-line);border-radius:12px;font-size:12px;color:var(--z-muted);display:flex;justify-content:space-between;align-items:center;">
+        <span><b>Data Classification:</b> Operational features reflect source contracts; names, quotes, and metrics are illustrative sample content.</span>
+        <span style="font-weight:700;color:var(--v8-primary);">Sample Data Reference</span>
+      </div>
+      <div style="background:linear-gradient(135deg, rgba(31,90,246,0.1), rgba(124,58,237,0.06));border:1px solid rgba(31,90,246,0.25);border-radius:18px;padding:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="background:var(--ribbon-gradient);color:#fff;font-size:10.5px;font-weight:800;padding:3px 10px;border-radius:999px;text-transform:uppercase;">Global HOWDI Home</span>
+          <span style="font-size:12px;color:var(--v8-primary);font-weight:700;">Zen Home · Unified Experience</span>
+        </div>
+        <h2 style="font-size:24px;font-weight:800;margin-top:10px;color:var(--z-ink);">Welcome back, Bhaskar</h2>
+        <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Your unified superapp dashboard across Connect, Shop, Spark AI, Move, Work, and Learn.</p>
+      </div>
+
+      <!-- PRESERVED TODAY FOR YOU SECTION (ACTIVE JOURNEYS) -->
+      <section class="today-preserved-module">
+        <div class="today-top-bar">
+          <span class="today-heading">${SVGS.compass} Today for you</span>
+          <span style="font-size:12px;color:var(--v8-primary);font-weight:700;cursor:pointer;">Active Journeys</span>
+        </div>
+        <div class="today-cards-trio">
+          <div class="today-card-block">
+            <span class="today-badge-pill t-learn">Learn &amp; Earn</span>
+            <b class="today-card-title">Python for Agri-Tech</b>
+            <span class="today-card-sub">Module 3 · 80% complete</span>
+            <button style="margin-top:8px;padding:5px 12px;border-radius:6px;background:var(--v8-primary);color:#fff;border:none;font-size:11.5px;font-weight:700;cursor:pointer;">Continue Learning</button>
+          </div>
+          <div class="today-card-block">
+            <span class="today-badge-pill t-shop">Shop Discovery</span>
+            <b class="today-card-title">Mysore Clay Ceramics</b>
+            <span class="today-card-sub">15% festival discount</span>
+            <button style="margin-top:8px;padding:5px 12px;border-radius:6px;background:#f8fafd;color:var(--z-ink);border:1px solid var(--z-line);font-size:11.5px;font-weight:700;cursor:pointer;">Explore Products</button>
+          </div>
+          <div class="today-card-block">
+            <span class="today-badge-pill t-works">Works Service</span>
+            <b class="today-card-title">Tractor Service Diagnostic</b>
+            <span class="today-card-sub">Confirmed: Tomorrow 9 AM</span>
+            <button style="margin-top:8px;padding:5px 12px;border-radius:6px;background:#f8fafd;color:var(--z-ink);border:1px solid var(--z-line);font-size:11.5px;font-weight:700;cursor:pointer;">Booking Details</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROPOSED ENGAGEMENT CARDS ON GLOBAL HOME -->
+      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:12px;">
+        <!-- Card 1: Celebrate Today -->
+        <div style="padding:14px;background:linear-gradient(135deg, rgba(244,63,94,0.08), rgba(255,255,255,0.9));border:1px solid rgba(244,63,94,0.25);border-radius:14px;cursor:pointer;" onclick="switchScreen('eng_celeb')">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:10px;background:#ffe4e6;color:#e11d48;padding:2px 7px;border-radius:999px;font-weight:800;">CELEBRATE TODAY</span>
+            <span style="font-size:11px;color:#e11d48;font-weight:700;">2 Moments</span>
+          </div>
+          <b style="font-size:13px;display:block;color:var(--z-ink);">Rajesh Kumar (3rd Yr Maker)</b>
+          <span style="font-size:11.5px;color:var(--z-muted);display:block;margin-top:2px;">Send festive greetings</span>
+        </div>
+
+        <!-- Card 2: Daily Challenges & Streaks -->
+        <div style="padding:14px;background:linear-gradient(135deg, rgba(16,185,129,0.08), rgba(255,255,255,0.9));border:1px solid rgba(16,185,129,0.25);border-radius:14px;cursor:pointer;" onclick="switchScreen('eng_chall')">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:10px;background:#d1fae5;color:#059669;padding:2px 7px;border-radius:999px;font-weight:800;">DAILY CHALLENGE</span>
+            <span style="font-size:11px;color:#059669;font-weight:700;">4-Day Streak 🔥</span>
+          </div>
+          <b style="font-size:13px;display:block;color:var(--z-ink);">4,250 / 6,000 Steps (71%)</b>
+          <span style="font-size:11.5px;color:var(--z-muted);display:block;margin-top:2px;">Rest day scheduled Wed</span>
+        </div>
+
+        <!-- Card 3: My Time & Wellbeing -->
+        <div style="padding:14px;background:linear-gradient(135deg, rgba(56,189,248,0.08), rgba(255,255,255,0.9));border:1px solid rgba(56,189,248,0.25);border-radius:14px;cursor:pointer;" onclick="switchScreen('eng_time')">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:10px;background:#e0f2fe;color:#0284c7;padding:2px 7px;border-radius:999px;font-weight:800;">MY TIME TODAY</span>
+            <span style="font-size:11px;color:#0284c7;font-weight:700;">42m Active</span>
+          </div>
+          <b style="font-size:13px;display:block;color:var(--z-ink);">Pledge: 60m Voluntary Target</b>
+          <span style="font-size:11.5px;color:var(--z-muted);display:block;margin-top:2px;">Foreground usage only</span>
+        </div>
+      </div>
+
+      <!-- RECENT UPDATES FROM YOUR CIRCLE -->
+      <div class="rail-content-card">
+        <div class="card-header-line">
+          <b style="font-size:15px;">Recent Updates from Your Circle</b>
+          <span class="card-action-link" onclick="switchScreen('feed')">Open Connect Feed →</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+          <div style="display:flex;gap:12px;align-items:center;padding:10px;background:#f8fafd;border-radius:8px;cursor:pointer;" onclick="switchScreen('feed')">
+            <div class="author-avatar-sq" style="width:36px;height:36px;">PS</div>
+            <div style="flex:1;">
+              <span style="font-size:12px;color:var(--z-muted);">Priya Sharma shared a photo post · 2h ago</span>
+              <b style="font-size:13px;display:block;">Nandi Hills Artisan Microgrid: 120 Studios Connected</b>
+            </div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;padding:10px;background:#f8fafd;border-radius:8px;cursor:pointer;" onclick="switchScreen('feed')">
+            <div class="author-avatar-sq" style="width:36px;height:36px;background:#fef3c7;color:#b45309;">KC</div>
+            <div style="flex:1;">
+              <span style="font-size:12px;color:var(--z-muted);">Kavita Crafts shared a Vibe video · 4h ago</span>
+              <b style="font-size:13px;display:block;">Terracotta Hand-Centering Technique (0:45)</b>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderComparisonView() {
+  return `
+    <div style="background:var(--v8-surface);padding:32px;border-radius:12px;min-height:960px;">
+      <div style="border-bottom:1px solid var(--z-line);padding-bottom:18px;margin-bottom:24px;">
+        <span style="background:var(--v8-primary);color:#fff;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;">Visual Comparison Evidence</span>
+        <h1 style="font-size:26px;font-weight:800;margin-top:10px;color:var(--z-ink);">HOWDI V6: Before vs After Resolution Matrix</h1>
+        <p style="font-size:14px;color:var(--z-muted);margin-top:4px;">Direct screen-by-screen comparative evidence resolving founder beta defects via Desktop Option A and Television 10-foot mode.</p>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:24px;">
+        <!-- Panel 1: Shell & Navigation -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;background:#f8fafd;border:1px solid var(--z-line);border-radius:14px;">
+          <div style="border-right:1px solid var(--z-line);padding-right:20px;">
+            <span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">BEFORE: BETA DEFECTS (SS01 / SS02)</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Oversized Header &amp; Navigation Overflow</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>Mobile header consumed 140px+ viewport height.</li>
+              <li>Washed text contrast and faint icon borders.</li>
+              <li>Duplicated account menus and floating bottom dock collision.</li>
+              <li>Logo click state had ambiguous destination.</li>
+            </ul>
+          </div>
+          <div>
+            <span style="background:#dcfce7;color:#15803d;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">AFTER: DESKTOP OPTION A RESOLUTION</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Compact 68px Header &amp; Governed 6-Pillar Rail</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>HOWDI logo opens <b>Global Home (Today for you)</b> exclusively.</li>
+              <li>Left rail: strictly Connect, Shop, Spark, Move, Work, Learn + <b>Daily Quote only below Learn</b>.</li>
+              <li>Top-right: strictly <b>Notifications, HPay (Beta Disabled), My HOWDI</b>.</li>
+              <li>Zero floating bottom desktop dock; zero horizontal truncation.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Panel 2: Feed Whitespace & Card Ergonomics -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;background:#f8fafd;border:1px solid var(--z-line);border-radius:14px;">
+          <div style="border-right:1px solid var(--z-line);padding-right:20px;">
+            <span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">BEFORE: BETA DEFECTS (SS03 / SS04)</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Excessive Whitespace &amp; Card Cramping</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>Disconnected single-column feed floating on large displays.</li>
+              <li>Awkward category filter pills obscuring journey content.</li>
+              <li>Lack of supporting contextual right rail.</li>
+            </ul>
+          </div>
+          <div>
+            <span style="background:#dcfce7;color:#15803d;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">AFTER: DESKTOP OPTION A RESOLUTION</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Balanced 3-Column Grid &amp; Preserved Journeys</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>260px Left Rail / 720px Feed / 380px Right Rail with 32px gutters.</li>
+              <li><b>Preserved Today for you</b> (Learn, Shop, Works) with <b>All/Connect/Learn/Shop/Work filter pills removed</b>.</li>
+              <li>Sticky right rail: Trending in Bharat, Who to follow, and Live Audio Spaces.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Panel 3: Vibe Video Blank Player -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;background:#f8fafd;border:1px solid var(--z-line);border-radius:14px;">
+          <div style="border-right:1px solid var(--z-line);padding-right:20px;">
+            <span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">BEFORE: P0 BLANK MEDIA DEFECT</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Vibe Player Showing Dark / Blank Surface</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>Cloudflare Access intercepted native &lt;video&gt; byte-range requests with an HTML login page.</li>
+              <li>No fallback loading, buffering, or error recovery state.</li>
+              <li>Video aspect ratio distortion on non-9:16 uploads.</li>
+            </ul>
+          </div>
+          <div>
+            <span style="background:#dcfce7;color:#15803d;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">AFTER: SECURE MAC STREAMING &amp; 4 RATIOS</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Authenticated Reverse Proxy &amp; 4 Aspect Ratios</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>Same-origin reverse proxy (/api/media/stream/:id) passing session cookies.</li>
+              <li>Media Access Credential (MAC) short-lived HMAC tokens for HTTP 206 byte-range seeking.</li>
+              <li>Full desktop support for <b>9:16, 4:5, 1:1, and 16:9</b> without letterboxing.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Panel 4: Television 10-Foot UI Mode -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px;background:#f8fafd;border:1px solid var(--z-line);border-radius:14px;">
+          <div style="border-right:1px solid var(--z-line);padding-right:20px;">
+            <span style="background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">BEFORE: STRETCHED LAYOUT DEFECT</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">Desktop Screen Stretched to 1920px+</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>Small 14px text unreadable from 10 feet.</li>
+              <li>Mouse hover dependencies impossible with TV remote control.</li>
+              <li>No visual D-pad focus ring or selection states.</li>
+            </ul>
+          </div>
+          <div>
+            <span style="background:#dcfce7;color:#15803d;font-size:11px;font-weight:800;padding:3px 8px;border-radius:4px;">AFTER: TELEVISION 10-FOOT ERGONOMICS</span>
+            <h3 style="font-size:16px;margin-top:8px;color:var(--z-ink);">17px Body, 4px Remote Focus Ring &amp; Theater Mode</h3>
+            <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.6;margin-top:8px;padding-left:18px;">
+              <li>High-contrast 17px body font and 26px header wordmark.</li>
+              <li>Explicit 4px outline focus states (<code>--focus-ring</code>) for D-pad navigation.</li>
+              <li>320px / 980px / 480px widescreen grid optimized for television displays.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+renderCanvas();
 }
 
 function switchScreen(sc) {
@@ -1279,8 +1945,13 @@ function selectMood(m) {
 
 function renderCanvas() {
   const vp = document.getElementById('deviceViewport');
-  vp.className = 'device-frame frame-' + activeResolution;
-  vp.innerHTML = renderDesktopShell();
+  if (activeResolution === 'comparison') {
+    vp.className = 'device-frame frame-desktop-1440';
+    vp.innerHTML = renderComparisonView();
+  } else {
+    vp.className = 'device-frame frame-' + activeResolution;
+    vp.innerHTML = renderDesktopShell();
+  }
 }
 
 /* DESKTOP OPTION A SHELL */
@@ -1290,7 +1961,7 @@ function renderDesktopShell() {
   return `
     <!-- TOP-RIGHT HEADER ONLY: Notifications, HPay, My HOWDI -->
     <header class="howdi-top-header">
-      <button class="brand-logo-btn" onclick="switchScreen('c01')">
+      <button class="brand-logo-btn" onclick="switchScreen('home')" title="HOWDI Global Home">
         <div class="ribbon-icon-stage">${SVGS.ribbon}</div>
         <span>HOWDI</span>
       </button>
@@ -1323,7 +1994,7 @@ function renderDesktopShell() {
       <!-- LEFT NAVIGATION RAIL: STRICTLY 6 PILLARS + SIMPLE DAILY QUOTE CARD -->
       <aside class="left-nav-rail">
         <div class="dock-nav-card">
-          <button class="rail-link ${activeScreen === 'c01' ? 'active' : ''}" onclick="switchScreen('c01')">
+          <button class="rail-link ${activeScreen === 'feed' || activeScreen === 'c01' ? 'active' : ''}" onclick="switchScreen('feed')">
             <span class="rail-icon-box">${SVGS.connect}</span>
             <span>Connect</span>
           </button>
@@ -1363,7 +2034,7 @@ function renderDesktopShell() {
             <button class="q-mood-btn ${activeMood === 'inspire' ? 'active' : ''}" onclick="selectMood('inspire')">Inspire</button>
             <button class="q-mood-btn ${activeMood === 'calm' ? 'active' : ''}" onclick="selectMood('calm')">Calm</button>
             <button class="q-mood-btn ${activeMood === 'energy' ? 'active' : ''}" onclick="selectMood('energy')">Energy</button>
-            <button class="q-mood-btn ${activeMood === 'diwali' ? 'active' : ''}" onclick="selectMood('diwali')">Diwali</button>
+            <button class="q-mood-btn ${activeMood === 'kisan' ? 'active' : ''}" onclick="selectMood('kisan')">Kisan Season</button>
           </div>
           <div class="quote-governance-notice">
             Voluntarily selected mood · No emotional tracking
@@ -1439,6 +2110,8 @@ function renderDesktopShell() {
 
 function renderCenterWorkspace() {
   switch (activeScreen) {
+    case 'home': return renderGlobalHome();
+    case 'feed': return renderC01ConnectHome();
     case 'c02': return renderC02PostDetail();
     case 'c03': return renderC03StoryViewer();
     case 'c04': return renderC04StoryComposer();
@@ -1459,6 +2132,13 @@ function renderCenterWorkspace() {
     case 'c19': return renderC19Profile();
     case 'jv':  return renderJV01JoinVibe();
     case 'pod': return renderPODPodcasts();
+    case 'eng_chall': return renderENG01Challenges();
+    case 'eng_celeb': return renderENG02Celebrate();
+    case 'eng_time':  return renderENG03MyTime();
+    case 'eng_sched': return renderENG04Scheduled();
+    case 'eng_date':  return renderENG05DateSearch();
+    case 'eng_act':   return renderENG06SocialActivity();
+    case 'eng_event': return renderENG07CommunityEvents();
     default:    return renderC01ConnectHome();
   }
 }
@@ -1527,6 +2207,39 @@ function renderC01ConnectHome() {
         </div>
       </div>
     </section>
+
+    <!-- 2B. NEW PROPOSED ENGAGEMENT CARDS (FOUNDER HANDOFF V6) -->
+    <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:12px;margin-bottom:16px;">
+      <!-- Card 1: Celebrate Today -->
+      <div style="padding:14px;background:linear-gradient(135deg, rgba(244,63,94,0.08), rgba(255,255,255,0.9));border:1px solid rgba(244,63,94,0.25);border-radius:14px;cursor:pointer;" onclick="switchScreen('eng_celeb')">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span style="font-size:10px;background:#ffe4e6;color:#e11d48;padding:2px 7px;border-radius:999px;font-weight:800;">CELEBRATE TODAY</span>
+          <span style="font-size:11px;color:#e11d48;font-weight:700;">2 Moments</span>
+        </div>
+        <b style="font-size:13px;display:block;color:var(--z-ink);">Rajesh Kumar (3rd Yr Maker)</b>
+        <span style="font-size:11.5px;color:var(--z-muted);display:block;margin-top:2px;">Send festive greetings</span>
+      </div>
+
+      <!-- Card 2: Daily Challenges & Streaks -->
+      <div style="padding:14px;background:linear-gradient(135deg, rgba(16,185,129,0.08), rgba(255,255,255,0.9));border:1px solid rgba(16,185,129,0.25);border-radius:14px;cursor:pointer;" onclick="switchScreen('eng_chall')">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span style="font-size:10px;background:#d1fae5;color:#059669;padding:2px 7px;border-radius:999px;font-weight:800;">DAILY CHALLENGE</span>
+          <span style="font-size:11px;color:#059669;font-weight:700;">4-Day Streak 🔥</span>
+        </div>
+        <b style="font-size:13px;display:block;color:var(--z-ink);">4,250 / 6,000 Steps (71%)</b>
+        <span style="font-size:11.5px;color:var(--z-muted);display:block;margin-top:2px;">Rest day scheduled Wed</span>
+      </div>
+
+      <!-- Card 3: My Time & Wellbeing -->
+      <div style="padding:14px;background:linear-gradient(135deg, rgba(56,189,248,0.08), rgba(255,255,255,0.9));border:1px solid rgba(56,189,248,0.25);border-radius:14px;cursor:pointer;" onclick="switchScreen('eng_time')">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span style="font-size:10px;background:#e0f2fe;color:#0284c7;padding:2px 7px;border-radius:999px;font-weight:800;">MY TIME TODAY</span>
+          <span style="font-size:11px;color:#0284c7;font-weight:700;">42m Active</span>
+        </div>
+        <b style="font-size:13px;display:block;color:var(--z-ink);">Pledge: 60m Voluntary Target</b>
+        <span style="font-size:11.5px;color:var(--z-muted);display:block;margin-top:2px;">Foreground usage only</span>
+      </div>
+    </div>
 
     <!-- 3. FEED CATEGORY FILTER BAR (ALL, CONNECT, LEARN, SHOP, WORK REMOVED) -->
     <div class="feed-filter-chips-row">

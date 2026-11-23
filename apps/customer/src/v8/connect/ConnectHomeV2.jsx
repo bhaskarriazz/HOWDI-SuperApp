@@ -25,6 +25,7 @@ import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 import { scopeOf, useScopedState } from "./connect-scoped-state.mjs";
+import { mediaAspectRatio, mediaAspectRatioFromPost } from "./connect-media-layout.mjs";
 
 const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
 const I = {
@@ -58,15 +59,24 @@ const NO_ROWS = []; const FY0 = { next: null, more: false, busy: false }; const 
 const ownedBy = (x, b) => (x && b && x.__scope === b ? x : null);
 const stamp = (v, ref) => (v ? { ...(typeof v === "object" ? v : {}), __scope: ref.current } : null);
 
-function Media({ post, compact }) { // image or video from the post's own media (data URL / URL); video shows the C01 play + duration badge
+export function ConnectPostMedia({ post, compact }) { // preserve each photo/video's intrinsic proportions; never crop mixed-aspect feed media
   const [dur, setDur] = useState(0);
-  const m = post.media_data; if (!m) return null;
+  const m = post.media_data;
+  const knownRatio = mediaAspectRatioFromPost(post);
+  const [ratio, setRatio] = useState(knownRatio);
+  useEffect(() => { setRatio(knownRatio); setDur(0); }, [post.id, m, knownRatio]);
+  const measure = (element) => {
+    const measured = mediaAspectRatio(element?.naturalWidth || element?.videoWidth, element?.naturalHeight || element?.videoHeight);
+    if (measured) setRatio(measured);
+  };
+  const frameStyle = { aspectRatio: String(ratio || 1) };
+  if (!m) return null;
   if (String(post.media_type || "").startsWith("video/")) return (
-    <span className={`ch-media${compact ? " sm" : ""}`}>
-      <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => Number.isFinite(e.target.duration) && setDur(e.target.duration)} />
+    <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"}>
+      <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => { measure(e.currentTarget); if (Number.isFinite(e.currentTarget.duration)) setDur(e.currentTarget.duration); }} />
       {dur > 0 && <span className="ch-dur">{I.play}{mmss(dur)}</span>}
     </span>);
-  return isImg(m) ? <span className={`ch-media${compact ? " sm" : ""}`}><img src={m} alt="" loading="lazy" /></span> : null;
+  return isImg(m) ? <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"}><img src={m} alt="" loading="lazy" onLoad={(e) => measure(e.currentTarget)} /></span> : null;
 }
 
 // Quote / Repost rows (Codex contract 16 Oct 2026): post_type QUOTE|REPOST + parent_post_id; `source_post` is present only while the original is still visible.
@@ -76,7 +86,7 @@ function SourcePost({ post, onOpen }) {
   return (<div className="ch-src" role="group" aria-label={t === "QUOTE" ? "Quoted post" : "Reposted post"}>
     <span className="ch-src-k">{t === "QUOTE" ? "Quoted post" : "Reposted"}</span>
     {sp ? (<div className="ch-src-b"><b>{sp.full_name || "HOWDI member"}</b>{sp.public_username ? <small> @{sp.public_username}</small> : null}
-      {sp.content ? <p className="ch-text">{sp.content}</p> : null}<Media post={sp} compact /></div>)
+      {sp.content ? <p className="ch-text">{sp.content}</p> : null}<ConnectPostMedia post={sp} compact /></div>)
       : <div className="ch-src-b"><small>The original post isn't available.</small></div>}
   </div>);
 }
@@ -396,7 +406,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         : shown.map((p) => <article key={p.id} className="ch-card ch-post">
           <div className="ch-body" onClick={() => setView({ kind: "post", post: p })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p })}>
             <Author p={p} onOpen={onOpenProfile} api={api} />
-            <Media post={p} compact />
+            <ConnectPostMedia post={p} compact />
             {p.content && <p className="ch-text">{p.content}</p>}
             <SourcePost post={p} />
           </div>
@@ -560,7 +570,7 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
         <article className="ch-card ch-post">
           <div className="ch-row"><Author p={post} onOpen={onOpenProfile} api={api} />
             {!post.is_mine && <button type="button" className={`ch-follow${post.author_followed_by_viewer ? " on" : ""}`} onClick={() => onFollow?.(post)}>{post.author_followed_by_viewer ? "Following" : "Follow"}</button>}</div>
-          <Media post={post} />
+          <ConnectPostMedia post={post} />
           {post.content && <p className="ch-text">{post.content}</p>}
           <SourcePost post={post} />
           <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} onPublished={loadC} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />

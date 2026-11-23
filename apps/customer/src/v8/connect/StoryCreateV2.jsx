@@ -44,7 +44,7 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); // {kind:"info"|"err", t}
   const [prompt, setPrompt] = useState(promptProp); const [failed, setFailed] = useState(false); const [restored, setRestored] = useState(null);
   const [picker, setPicker] = useState(Boolean(openPicker)); const [stk, setStk] = useState({ status: "idle", items: [] });
-  const fileRef = useRef(null); const textRef = useRef(null); const createdRef = useRef(null); const doneRef = useRef(false); const restoredRef = useRef(false);
+  const fileRef = useRef(null); const cameraPhotoRef = useRef(null); const cameraVideoRef = useRef(null); const textRef = useRef(null); const createdRef = useRef(null); const doneRef = useRef(false); const restoredRef = useRef(false);
   // restore this person's saved draft (own plain story, a new prompt, or the same prompt they were joining)
   useEffect(() => { const d = sessionScope.isCurrent() ? loadDraft(owner) : null; if (!d) return;
     if (promptProp && !promptProp.draft && String(d.prompt?.id) !== String(promptProp.id)) return;
@@ -131,11 +131,17 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
         <div className="sc2-prev">
           {media ? (media.type.startsWith("video/") ? <video src={media.data} muted playsInline loop autoPlay aria-label="Story video preview" /> : <img src={media.data} alt="Story preview" />)
             : <button className="sc2-add" onClick={() => fileRef.current?.click()}>{I.image}<span>Add a photo or video</span></button>}
+          {!media && <div className="sc2-camera-actions" role="group" aria-label="Capture a story">
+            <button type="button" className="sc2-camera" onClick={() => cameraPhotoRef.current?.click()}>Take photo</button>
+            <button type="button" className="sc2-camera" onClick={() => cameraVideoRef.current?.click()}>Record video</button>
+          </div>}
           {media && <button className="sc2-change" onClick={() => fileRef.current?.click()}>Change</button>}
           {text.trim() && <p className="sc2-overlay">{text.trim()}</p>}
           {track && <span className="sc2-mchip">{I.musicChip}{chip(track)}</span>}
           {prompt && <PromptSticker prompt={prompt} onRemove={() => { setPrompt(null); createdRef.current = null; }} />}
           <input ref={fileRef} type="file" accept="image/*,video/*" hidden data-testid="story-file" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={cameraPhotoRef} type="file" accept="image/*" capture="environment" hidden data-testid="story-camera-photo" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={cameraVideoRef} type="file" accept="video/*" capture="environment" hidden data-testid="story-camera-video" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
         <div role="toolbar" aria-label="Story tools" className="sc2-tools">
           <button aria-pressed={tool === "text"} onClick={() => setTool(tool === "text" ? "" : "text")}>{I.text}Text</button>
@@ -185,4 +191,5 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
   );
 }
 
+export { StoryCreateV2 };
 export default withCustomerScope(StoryCreateV2);

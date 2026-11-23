@@ -61,6 +61,7 @@ import { useLifecycle } from "./v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
+import { canAutoplayVibe, shouldPlayVibe } from "./v8/connect/vibe-playback-policy.mjs";
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
 import { accountKey, isSameAccountIdentity, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, isCurrentBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
@@ -464,6 +465,16 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   const [activeIndex,setActiveIndex]=useState(0);
   const [muted,setMuted]=useState(true);
   const [paused,setPaused]=useState(false);
+  const [playbackPreferences,setPlaybackPreferences]=useState(()=>({
+    reducedMotion:typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    saveData:typeof navigator!=='undefined'&&navigator.connection?.saveData===true
+  }));
+  const [pageVisible,setPageVisible]=useState(()=>typeof document==='undefined'||!document.hidden);
+  const [manualPlayFor,setManualPlayFor]=useState('');
+  const currentPlaybackId=String(items[activeIndex]?.id??'');
+  const activePlaybackIdRef=useRef(currentPlaybackId); activePlaybackIdRef.current=currentPlaybackId;
+  const autoplayAllowed=canAutoplayVibe({...playbackPreferences,hidden:!pageVisible});
+  const currentVibeShouldPlay=shouldPlayVibe({active:Boolean(items[activeIndex]),paused,autoplayAllowed,manuallyStarted:Boolean(currentPlaybackId&&manualPlayFor===currentPlaybackId)});
   const [progress,setProgress]=useState({});
   const [showControls,setShowControls]=useState(false);
   const [commentsOpen,setCommentsOpen]=useState(false);
@@ -675,6 +686,16 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   useEffect(()=>{load(feed)},[feed]);
 
   useEffect(()=>{
+    if(typeof window==='undefined')return undefined;
+    const motion=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
+    const connection=typeof navigator!=='undefined'?(navigator.connection||navigator.mozConnection||navigator.webkitConnection):null;
+    const sync=()=>setPlaybackPreferences({reducedMotion:Boolean(motion?.matches),saveData:connection?.saveData===true});
+    sync();
+    motion?.addEventListener?.('change',sync); connection?.addEventListener?.('change',sync);
+    return()=>{motion?.removeEventListener?.('change',sync);connection?.removeEventListener?.('change',sync);};
+  },[]);
+
+  useEffect(()=>{
     fetch(`${API}/api/v1/vibes/categories`,{cache:'no-store'})
       .then(r=>r.json())
       .then(d=>setCategories(Array.isArray(d.categories)?d.categories:[]))
@@ -703,7 +724,8 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
     videoRefs.current.forEach((video,index)=>{
       if(!video)return;
       video.muted=muted;
-      if(index===activeIndex&&!paused){
+      const manuallyStarted=String(items[index]?.id??'')===manualPlayFor&&Boolean(items[index]?.id);
+      if(shouldPlayVibe({active:index===activeIndex,paused,autoplayAllowed,manuallyStarted})){
         const promise=video.play();
         if(promise?.catch)promise.catch(()=>{});
       }else video.pause();
@@ -726,13 +748,18 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
         {vibeId:current.id,eventType:'play',sourceFeed:feed,metadata:{position:activeIndex+1}}
       ]);
     }
-  },[activeIndex,muted,paused,items,feed]);
+  },[activeIndex,muted,paused,items,feed,autoplayAllowed,manualPlayFor]);
 
   const togglePlay=()=>{
     const v=videoRefs.current[activeIndex];
     if(!v)return;
-    if(v.paused){v.play().catch(()=>{});setPaused(false);sendEvents([{vibeId:items[activeIndex]?.id,eventType:'resume',sourceFeed:feed}]);}
-    else{v.pause();setPaused(true);sendEvents([{vibeId:items[activeIndex]?.id,eventType:'pause',sourceFeed:feed,positionMs:Math.round(v.currentTime*1000)}]);}
+    if(v.paused){
+      const requestedId=String(items[activeIndex]?.id??'');
+      const promise=v.play(); setPaused(false); setManualPlayFor(requestedId);
+      promise?.catch?.(()=>{if(activePlaybackIdRef.current===requestedId){setPaused(true);setManualPlayFor('');}});
+      sendEvents([{vibeId:items[activeIndex]?.id,eventType:'resume',sourceFeed:feed}]);
+    }
+    else{v.pause();setPaused(true);setManualPlayFor('');sendEvents([{vibeId:items[activeIndex]?.id,eventType:'pause',sourceFeed:feed,positionMs:Math.round(v.currentTime*1000)}]);}
     setShowControls(true);window.setTimeout(()=>setShowControls(false),1200);
   };
 
@@ -765,10 +792,16 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   useEffect(()=>{
     const onVisibility=()=>{
       const vibe=items[activeIndex]; if(!vibe)return;
-      if(document.hidden){visibilityHiddenAtRef.current=Date.now();sendEvents([{vibeId:vibe.id,eventType:'background',sourceFeed:feed,positionMs:Number(lastPositionMsRef.current[vibe.id]||0)}]);}
-      else if(visibilityHiddenAtRef.current){sendEvents([{vibeId:vibe.id,eventType:'foreground',sourceFeed:feed,metadata:{hiddenMs:Date.now()-visibilityHiddenAtRef.current}}]);visibilityHiddenAtRef.current=0;}
+      if(document.hidden){
+        visibilityHiddenAtRef.current=Date.now(); setPageVisible(false); videoRefs.current[activeIndex]?.pause(); setPaused(true); setManualPlayFor('');
+        sendEvents([{vibeId:vibe.id,eventType:'background',sourceFeed:feed,positionMs:Number(lastPositionMsRef.current[vibe.id]||0)}]);
+      }
+      else{
+        setPageVisible(true);
+        if(visibilityHiddenAtRef.current){sendEvents([{vibeId:vibe.id,eventType:'foreground',sourceFeed:feed,metadata:{hiddenMs:Date.now()-visibilityHiddenAtRef.current}}]);visibilityHiddenAtRef.current=0;}
+      }
     };
-    const endSession=()=>{fetch(`${API}/api/v1/vibes/intelligence/session/end`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({sessionId:sessionIdRef.current}),keepalive:true}).catch(()=>{});};
+    const endSession=()=>{videoRefs.current.forEach(video=>video?.pause());fetch(`${API}/api/v1/vibes/intelligence/session/end`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({sessionId:sessionIdRef.current}),keepalive:true}).catch(()=>{});};
     document.addEventListener('visibilitychange',onVisibility); window.addEventListener('pagehide',endSession);
     return ()=>{document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',endSession);};
   },[items,activeIndex,feed]);
@@ -1576,7 +1609,7 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
 
   return <section className="hv14b-core">
     <VibeFeedV2 items={items} feed={feed} onFeed={(k)=>{setDiscoveryLabel('');setFeed(k);}} loading={loading} error={error} onDismissError={()=>setError('')}
-      activeIndex={activeIndex} viewerRef={viewerRef} slideRefs={slideRefs} videoRefs={videoRefs} muted={muted} paused={paused} onTimeUpdate={onTimeUpdate} togglePlay={togglePlay} onUnmute={()=>setMuted(false)}
+      activeIndex={activeIndex} viewerRef={viewerRef} slideRefs={slideRefs} videoRefs={videoRefs} muted={muted} paused={paused||!currentVibeShouldPlay} onTimeUpdate={onTimeUpdate} togglePlay={togglePlay} onUnmute={()=>setMuted(false)}
       onAction={socialAction} onFollow={(v)=>toggleCreatorFollow({...v.creator,viewerState:{followingCreator:Boolean(v.viewerState?.followingCreator)}})}
       onCreator={(v)=>openCreator(v.creator?.username||v.creator?.userId)} onMore={(v)=>setMoreVibe(v)} onCreate={openStudio} onBack={()=>onBack?.()}
       onBridge={(v,k)=>{const b=v.bridges||{};if(k==='product')openVibeCommerce(v);else if(k==='course')openCrossBridge('course',b.courseId,'Course');else if(k==='service')openCrossBridge('service',b.serviceId,'Service');else openCrossBridge('community',b.communityId,'Community');}} />

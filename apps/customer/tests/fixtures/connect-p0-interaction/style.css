@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--z-page, #f7f9fc); color: var(--z-ink, #0d1a3a); font-family: Inter, system-ui, sans-serif; }
+.fixture-app { min-height: 100vh; }
+.fixture-header { position: fixed; inset: 0 0 auto; z-index: 100; height: 54px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; background: var(--z-card, #fff); border-bottom: 1px solid var(--z-line, #e2e8f0); }
+.fixture-header b { font-weight: 800; color: var(--z-ink, #0d1a3a); }
+.fixture-mark { font-size: 10px; color: var(--z-muted, #64748b); text-align: right; }
+.fixture-toolbar { position: fixed; inset: 54px 0 auto; z-index: 12000; display: flex; gap: 6px; justify-content: center; padding: 8px; background: var(--z-card, #fff); border-bottom: 1px solid var(--z-line, #e2e8f0); }
+.fixture-toolbar button,.fixture-comment { min-height: 36px; padding: 0 12px; border: 1px solid var(--z-line2, #cbd5e1); border-radius: 999px; background: var(--z-card, #fff); color: var(--z-ink, #0d1a3a); font: 600 12px Inter, sans-serif; }
+.fixture-toolbar button[aria-pressed="true"] { background: var(--z-soft, #eaf0ff); color: var(--z-cobalt, #1f5af6); }
+.fixture-feed { height: 100dvh; max-width: 520px; margin: 0 auto; padding: 108px 16px 112px; overflow-y: auto; scroll-behavior: auto; }
+.fixture-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--z-soft, #eaf0ff); color: var(--z-ink, #0d1a3a); font-size: 12px; line-height: 1.4; }
+.fixture-feed .ch-post { margin-bottom: 14px; }
+.fixture-author { font-size: 13px; font-weight: 700; }
+.fixture-comment { align-self: flex-start; }
+.fixture-live-log { position: fixed; right: 8px; bottom: 106px; z-index: 6; max-width: 180px; padding: 8px 10px; border-radius: 10px; background: var(--z-card, #fff); border: 1px solid var(--z-line, #e2e8f0); color: var(--z-muted, #64748b); font-size: 10px; }
+@media (max-width: 420px) { .fixture-header { padding-inline: 10px; } .fixture-mark { max-width: 164px; } .fixture-toolbar { gap: 4px; } .fixture-toolbar button { padding-inline: 9px; } .fixture-feed { padding-inline: 12px; } }

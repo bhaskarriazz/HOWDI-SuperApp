@@ -1,0 +1,6 @@
+37124cb5dc245cef17a57ae048760239db8c3e07d7126218c4f2fa7e0c0079a6  apps/customer/src/main.jsx
+354338ee7d4a645400fe40e9f7a8a13f8cfb0ab99351e852e88fd91dca385154  apps/customer/src/v8/founder-flow/FounderOnboardingHome.css
+ddc9dc8b3d55812c3d80a03a94e712a74f04ef760050e77d6df8848df095fbcb  apps/customer/src/v8/founder-flow/FounderOnboardingHome.jsx
+4e31595e144974976a181e6b613fa3860ee02399f1cd672ee2b7176bdf7320cb  apps/customer/src/v8/founder-flow/founderAuthApi.mjs
+6c696fe5d8dfe6f576209fdd3c2e9f1ab22ab40e4a8814fb06e5d16ff046a7e7  apps/customer/tests/founder-auth-api.test.mjs
+0ee0b090f2734c75bf4e298b4e86eb9cd1e1bfccd39770a25ab7b1a0609bbf5f  apps/customer/tests/founder-auth-flow-source.test.mjs

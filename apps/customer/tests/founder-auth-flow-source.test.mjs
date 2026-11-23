@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const root = new URL('../src/', import.meta.url);
+const jsx = readFileSync(new URL('v8/founder-flow/FounderOnboardingHome.jsx',root),'utf8');
+const css = readFileSync(new URL('v8/founder-flow/FounderOnboardingHome.css',root),'utf8');
+const entry = readFileSync(new URL('main.jsx',root),'utf8');
+test('all 8 screens are defined; no developer stepper reaches production route',()=>{
+  for(const route of ['/start','/welcome','/auth/signup','/auth/login','/onboarding/pillars','/onboarding/companion','/onboarding/pass','/home'])assert.ok(jsx.includes(route),route);
+  assert.doesNotMatch(jsx,/HOWDI Flow: 1\.|1\. Splash|8\. Home|nav-pill/);
+});
+test('exact eight utility items, in order, and only six global dock pillars',()=>{
+  const header=jsx.slice(jsx.indexOf('<header className="hfv-top-utilities"'),jsx.indexOf('</header>',jsx.indexOf('<header className="hfv-top-utilities"')));
+  const expected=['hfv-brand','title="Search"','title="Ask HOWDI"','title="Pilot location: Khammam"','title="Notifications"','title="Cart"','title="HPay — financial operations disabled"','title="Profile"'];
+  let previous=-1;
+  for(const text of expected){const at=header.indexOf(text);assert.ok(at>previous,text);previous=at;}
+  assert.match(jsx,/\{PILLARS\.map\(x => <button key=\{x\} type="button" className=\{`hfv-dock-item/);
+  assert.match(css,/\.hfv-dock\{position:fixed/);
+  assert.doesNotMatch(css,/\.hfv-rail|left-sidebar|desktop-pillar-bar/);
+});
+test('cash wallet, verified badge, drug sales and cryptocurrency are not mocked active',()=>{
+  assert.doesNotMatch(jsx,/Escrow Active|All Unlocked|IDENTITY VERIFIED|Crypto Wallet|\\bBitcoin\\b/);
+  assert.match(jsx,/HPay payments disabled in beta/);
+  assert.match(jsx,/Women Special requires verified female-driver eligibility; no fallback/);
+  assert.match(jsx,/no pharmacy products/);
+  assert.match(jsx,/HOTS animated lessons for ages 2–14/);
+});
+test('new route is behind explicit activation flag and native App still reachable',()=>{
+  assert.match(entry,/VITE_FOUNDER_AUTH_V3 === '1'/);
+  assert.match(entry,/<FounderOnboardingHome onOpenNative=/);
+  assert.match(entry,/<App \/>/);
+});

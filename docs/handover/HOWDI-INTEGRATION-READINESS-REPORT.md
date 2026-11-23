@@ -11,18 +11,20 @@
 
 | Role / Owner | Branch Name | Full Commit SHA (HEAD) | Parent SHA & Base Point | Primary Changes |
 |---|---|---|---|---|
-| **CW2 Desktop UI** | `cw2/founder-auth-v3-desktop-20261124` | `d858e08c92d6672af7401f27a0fcd7b48e0f70d7` | Branched from `6ad5a7cf8598c9da6602a4473eecb9888df4ee0d` (pre-PR #135) | 3 unmounted components (`FounderOnboardingHome.jsx`, `FounderVibeCommentsLayout.jsx`, `FounderStoryWorkflow.jsx`), standalone Playwright fixture harness, 36 fixture screenshots, 1 WebM recording. |
+| **CW2 Desktop UI** | `cw2/founder-auth-v3-desktop-20261124` | `a9d6d3fdbdf6daa4bfcc0a840e1b395e5170296f` | Branched from `6ad5a7cf8598c9da6602a4473eecb9888df4ee0d` (pre-PR #135) | 3 unmounted components (`FounderOnboardingHome.jsx`, `FounderVibeCommentsLayout.jsx`, `FounderStoryWorkflow.jsx`), named audience picker & contract gates, standalone fixture harness with 62 screenshots & 18 MB WebM recording. |
 | **Codex Auth / Security** | `codex/founder-auth-v3-backend-security-20261124` | `88bcdabe4e829818567b43ef3eea2e3bfe28c850` | Branched from `d14daf795748e7ddc791a7f34705338aec1d5579` (Draft PR #135) | Backend auth routes, Google OAuth JWKS verification, session boundary security tests, home preferences persistence (`backend/founder-home-preferences.cjs`, proposal SQL `founder-auth-home-v3.sql`). |
 | **Codex Story Audiences** | `codex/story-audience-lists-20261124` | `2f92987e5ee4795ed365931cde17d4c6ad4b5b43` | Branched from `6ad5a7cf8598c9da6602a4473eecb9888df4ee0d` (pre-PR #135) | `StoryAudienceManager.jsx`, `StoryCreateV2.jsx` audience additions, backend audience service `backend/connect-story-audiences.cjs`, proposal SQL `connect-story-audiences.sql`. |
-| **Gemini Visual Baseline** | `gemini/founder-auth-home-v3-pr135` | `e33404992d778b834d45d98a047bbca3a1c76e23` | Branched from `d14daf795748e7ddc791a7f34705338aec1d5579` (Draft PR #135) | Exact prototype visual parity (glossy ribbon logo, animated mascot, privacy hands, holographic pass, dynamic pillar hero cards), 35 side-by-side screenshots, 11/11 automated tests passing, Google Drive evidence package. |
+| **Gemini Visual Baseline** | `gemini/founder-auth-home-v3-pr135` | `0aa66e75a8bfdbdf976e4844373e5aa7011ec5fe` | Branched from `d14daf795748e7ddc791a7f34705338aec1d5579` (Draft PR #135) | Exact prototype visual parity across 8 screens, 35 side-by-side screenshots, 11/11 automated tests passing, comprehensive integration audit report updated with all 7 founder review corrections. |
 
 ### Topology & Ancestry Analysis
 ```text
-* e334049 (origin/gemini/founder-auth-home-v3-pr135) docs(audit): publish comprehensive HOWDI integration readiness report
+* 0aa66e7 (origin/gemini/founder-auth-home-v3-pr135) docs(audit): incorporate founder review corrections for Issue #136
+* e334049 docs(audit): publish comprehensive HOWDI integration readiness report
 * 4a7716b docs(handoff): add CW2 handoff note for Auth V3 and Home under Issue #136
 * c20beca docs: add Founder Auth V3 and Home implementation report with evidence manifest
 * 741fcb8 feat(v8): polish Founder Auth V3 & Home visual parity with reference prototype
-| * d858e08 (origin/cw2/founder-auth-v3-desktop-20261124) docs(cw2): prepare Gemini handoff
+| * a9d6d3f (origin/cw2/founder-auth-v3-desktop-20261124) feat(cw2): add private audience and finish vibe comments
+| * d858e08 docs(cw2): prepare Gemini handoff
 | * 7650db3 feat(cw2): add desktop auth, vibe comments, and story flows
 |/
 | * 2f92987 (origin/codex/story-audience-lists-20261124) feat(connect): add private story audience lists
@@ -47,9 +49,9 @@
 ```mermaid
 flowchart TD
     subgraph Divergent Branches
-        B1["Gemini (e334049)<br/>Visual Parity, Animated Mascot,<br/>Ribbon Logo, Frosted Glass, 11 Tests"]
+        B1["Gemini (0aa66e7)<br/>Visual Parity, Animated Mascot,<br/>Ribbon Logo, Frosted Glass, 11 Tests"]
         B2["Codex Auth (88bcdab)<br/>Real Preferences API, Session Security,<br/>Auth Change Events, Fail-Closed Gates"]
-        B3["CW2 Desktop (d858e08)<br/>Prop Container, Custom Header/Dock,<br/>Invented SVG Logo, Generic Icons"]
+        B3["CW2 Desktop (a9d6d3f)<br/>Prop Container, Named Audience Slot,<br/>Invented SVG Logo, Generic Icons"]
     end
     
     subgraph Target File
@@ -64,7 +66,7 @@ flowchart TD
 ### Direct File Collisions Identified via Three-Way `git merge-tree`
 
 1. **`apps/customer/src/v8/founder-flow/FounderOnboardingHome.jsx`**:
-   - **Conflict Type**: `CONFLICT (content)` between Gemini (`e334049`) and Codex Auth (`88bcdab`); `CONFLICT (add/add)` between Gemini/Codex and CW2 (`d858e08`).
+   - **Conflict Type**: `CONFLICT (content)` between Gemini (`0aa66e7`) and Codex Auth (`88bcdab`); `CONFLICT (add/add)` between Gemini/Codex and CW2 (`a9d6d3f`).
    - **Root Cause**:
      - **Gemini** implemented visual parity with the approved prototype (full SVG mascot with float/blink/wave/privacy-hands, ribbon logo SVG, holographic shimmer card, dynamic pillar hero cards, 11 automated test assertions).
      - **Codex Auth** implemented real backend preferences (`api.getHomePreferences`, `api.saveHomePreferences`) and event listener `howdi:auth-change`.
@@ -133,8 +135,8 @@ The 29 cross-device workstreams (from Master Tracker, Issues #131/#133/#136, and
   - Dynamic pillar cards for Connect, Shop, Spark, Move, Work, Learn.
 - **Evidence Files**: 35 full-resolution screenshots uploaded to Google Drive ([Evidence ZIP](https://drive.google.com/file/d/1wEBiZv_nrj6rRNjb0i2kmvtBI6Mw9kpw/view?usp=sharing)) and published on [GitHub](https://github.com/bhaskarriazz/HOWDI-SuperApp/tree/gemini/founder-auth-home-v3-pr135/docs/evidence/founder-auth-v3/screenshots).
 
-### B. CW2 Review Suite Audit & Discrepancies (`cw2/founder-auth-v3-desktop-20261124`)
-CW2 executed a thorough Playwright review with 36 screenshots and an 11 MB WebM recording. However, our independent audit reveals the following critical discrepancies:
+### B. CW2 Review Suite Audit & Discrepancies (`cw2/founder-auth-v3-desktop-20261124`, commit `a9d6d3f`)
+CW2 executed an expanded Playwright review with 62 screenshots and an 18 MB WebM recording (commit `a9d6d3fdbdf6daa4bfcc0a840e1b395e5170296f`). However, our independent audit confirms the following critical boundaries and discrepancies:
 
 ```text
 DISCREPANCY 1: UNMOUNTED COMPONENTS

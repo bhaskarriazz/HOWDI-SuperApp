@@ -410,7 +410,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
             {p.content && <p className="ch-text">{p.content}</p>}
             <SourcePost post={p} />
           </div>
-          <PostBar p={p} user={user} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={(x) => setView({ kind: "post", post: x })} onSave={save} onShare={share} onRequireLogin={onRequireLogin} />
+          <PostBar p={p} user={user} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={(x) => setView({ kind: "post", post: x, commentsOnly: typeof window !== "undefined" && window.matchMedia("(max-width: 820px)").matches })} onSave={save} onShare={share} onRequireLogin={onRequireLogin} />
           {productOf(p) && <div className="ch-buyrow"><button type="button" className="ch-buy" onClick={() => onOpenProduct?.(productOf(p))}>{I.bag}Buy this piece</button></div>}
         </article>)}
       {tab !== "nearby" && (tab === "following" ? fol : fy).more && <div className="ch-older"><button type="button" className="ch-follow" disabled={(tab === "following" ? fol : fy).busy} onClick={loadOlder}>{(tab === "following" ? fol : fy).busy ? "Loading…" : "Show older posts"}</button></div>}
@@ -441,25 +441,27 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         onBlocked={() => load()} />, document.body)}
       {creating && createPortal(<PromptCreate communities={groups} onClose={() => setCreating(false)} onNext={(d) => { setCreating(false); setView({ kind: "story-create", prompt: d }); }} />, document.body)}
       {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { if (boundary) setMutedList(setMuted(boundary, m.handle, m.name, false)); if (user && boundary) syncMute(api, m.handle, false, boundary); }} onClose={() => setMutedOpen(false)} />}
-      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
+      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} commentsOnly={Boolean(view.commentsOnly)} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
     </div>
   );
 }
 
 // C02 — Post (project/C02-Connect-Post.dc.html): the card with Following, media, caption, Cheer / Comment / Share / Save, Buy this piece;
 // Comments; "Add a kind comment". Comment role badges ("Teacher") are not drawn — the comments route carries no role (F-C1).
-export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
+export function PostV2({ sessionScope, post, commentsOnly = false, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
   const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [commentsLoadError, setCommentsLoadError] = useState(""); const [viewport, setViewport] = useState({ height: 0, offsetTop: 0 });
   const [replyTo, setReplyTo] = useState(null);
   const [page, setPage] = useState({ total: 0, more: false, cursor: null, loading: false });
   const [replies, setReplies] = useState({}); const [expanded, setExpanded] = useState({});
   const [editingComment, setEditingComment] = useState(null); const [commentBusy, setCommentBusy] = useState("");
-  const commentCursor = useRef(null);
+  const commentCursor = useRef(null); const closeButtonRef = useRef(null);
   const [top, setTop] = useState(0);
   useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
   const loadC = useCallback(async ({ append = false } = {}) => {
     if (sessionScope && !sessionScope.isCurrent()) return;
     const cursor = append ? commentCursor.current : null;
+    setCommentsLoadError("");
     setPage((x) => ({ ...x, loading: true }));
     try {
       const suffix = append && cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
@@ -471,11 +473,24 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
       setErr("");
     } catch (e) {
       if (sessionScope && !sessionScope.isCurrent()) return;
-      if (!append) setComments([]);
-      setPage((x) => ({ ...x, loading: false })); setErr(e.message || "Comments could not load.");
+      setCommentsLoadError(e.message || "Comments could not load.");
+      setPage((x) => ({ ...x, loading: false }));
     }
   }, [api, post.id, sessionScope]);
   useEffect(() => { loadC(); }, [loadC]);
+  useEffect(() => {
+    if (!commentsOnly || typeof window === "undefined") return undefined;
+    const vv = window.visualViewport;
+    const update = () => setViewport({ height: Math.round(vv?.height || window.innerHeight), offsetTop: Math.round(vv?.offsetTop || 0) });
+    update(); window.addEventListener("resize", update); vv?.addEventListener("resize", update); vv?.addEventListener("scroll", update);
+    return () => { window.removeEventListener("resize", update); vv?.removeEventListener("resize", update); vv?.removeEventListener("scroll", update); };
+  }, [commentsOnly]);
+  useEffect(() => {
+    if (!commentsOnly || typeof document === "undefined") return undefined;
+    const opener = document.activeElement;
+    closeButtonRef.current?.focus({ preventScroll: true });
+    return () => { if (opener?.isConnected) { try { opener.focus({ preventScroll: true }); } catch { opener.focus(); } } };
+  }, [commentsOnly]);
   useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose?.(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   const send = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } const c = text.trim(); if (!c) return; setBusy(true); setErr("");
     try {
@@ -533,7 +548,7 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
         {editingComment && String(editingComment.id) === String(c.id) ? <form onSubmit={saveCommentEdit} style={{ display: "grid", gap: 6, marginTop: 6 }}><textarea aria-label="Edit comment" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /><span style={{ display: "flex", gap: 8 }}><button type="submit" disabled={!text.trim() || commentBusy === `edit:${c.id}`}>{commentBusy === `edit:${c.id}` ? "Saving…" : "Save"}</button><button type="button" onClick={() => { setEditingComment(null); setText(""); }}>Cancel</button></span></form>
           : <span>{deleted ? <i>This comment was deleted.</i> : renderMentionContent(c.content)}</span>}
         {!deleted && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12 }}>
-          {(!rootId || !c.is_deleted) && <button type="button" disabled={deleted} onClick={() => beginReply(c)}>Reply</button>}
+          {!rootId && <button type="button" aria-label={`Reply to ${handle}`} disabled={deleted} onClick={() => beginReply(c)}>Reply</button>}
           <button type="button" aria-pressed={Boolean(c.liked_by_viewer)} disabled={commentBusy === `like:${c.id}`} onClick={() => reactComment(c, rootId)}>{c.liked_by_viewer ? "Liked" : "Like"}{Number(c.like_count) > 0 ? ` · ${c.like_count}` : ""}</button>
           {c.is_mine && <><button type="button" onClick={() => { setEditingComment(c); setReplyTo(null); setText(c.content || ""); commentRef.current?.focus(); }}>Edit</button><button type="button" disabled={commentBusy === `delete:${c.id}`} onClick={() => removeComment(c, rootId)}>Delete</button></>}
         </div>}
@@ -564,10 +579,11 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
     });
   };
   return createPortal(
-    <div className="ch page" role="dialog" aria-label="Post" style={{ top }}>
+    <div className={`ch page${commentsOnly ? " ch-comments-sheet" : ""}`} data-connect-comments-sheet={commentsOnly ? "true" : undefined} role="dialog" aria-modal="true" aria-label={commentsOnly ? "Comments" : "Post"} style={commentsOnly ? { top: 0, "--ch-vv-height": viewport.height ? `${viewport.height}px` : "100dvh", "--ch-vv-offset": `${viewport.offsetTop}px` } : { top }} onMouseDown={commentsOnly ? (e) => { if (e.target === e.currentTarget) onClose?.(); } : undefined}>
       <div className="ch-in post">
-        <div className="ch-head"><button type="button" className="ch-ib" aria-label="Back" onClick={onClose}>{I.back}</button><h1>Post</h1></div>
-        <article className="ch-card ch-post">
+        <div className="ch-head"><button ref={commentsOnly ? closeButtonRef : undefined} type="button" className="ch-ib" aria-label={commentsOnly ? "Close comments" : "Back"} onClick={onClose}>{I.back}</button><h1>{commentsOnly ? `Comments${page.total > 0 ? ` · ${page.total}` : ""}` : "Post"}</h1></div>
+        {commentsOnly && <div className="ch-comment-context"><b>Commenting on {post.public_username ? `@${post.public_username}` : post.full_name || "this post"}</b>{post.content && <span>{post.content}</span>}</div>}
+        {!commentsOnly && <article className="ch-card ch-post">
           <div className="ch-row"><Author p={post} onOpen={onOpenProfile} api={api} />
             {!post.is_mine && <button type="button" className={`ch-follow${post.author_followed_by_viewer ? " on" : ""}`} onClick={() => onFollow?.(post)}>{post.author_followed_by_viewer ? "Following" : "Follow"}</button>}</div>
           <ConnectPostMedia post={post} />
@@ -575,14 +591,17 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
           <SourcePost post={post} />
           <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} onPublished={loadC} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />
           {pid && <div className="ch-buyrow"><button type="button" className="ch-buy pill" onClick={() => onOpenProduct?.(pid)}>{I.bag}Buy this piece</button></div>}
-        </article>
-        <section className="ch-sec">
-          <h2>Comments {page.total > 0 ? `· ${page.total}` : ""}</h2>
-          <div className="ch-card ch-comments">
-            {comments === null ? <div className="ch-c"><span className="g"><small>Loading…</small></span></div>
+        </article>}
+        <section className="ch-sec" aria-label="Comments thread">
+          {!commentsOnly && <h2>Comments {page.total > 0 ? `· ${page.total}` : ""}</h2>}
+          <div className="ch-card ch-comments" aria-live="polite" aria-busy={page.loading}>
+            {comments === null ? commentsLoadError
+              ? <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC()}>{page.loading ? "Retrying…" : "Retry"}</button></div>
+              : <div className="ch-c"><span className="g"><small>{page.loading ? "Loading comments…" : "Preparing comments…"}</small></span></div>
               : !comments.length ? <div className="ch-c"><span className="g"><small>No comments yet. Be the first to say something kind.</small></span></div>
               : comments.map((c) => <div key={c.id}>{renderComment(c)}{expanded[c.id] && <div className="ch-reply-thread">{replies[c.id]?.loading && <small>Loading replies…</small>}{replies[c.id]?.error && <div role="alert">{replies[c.id].error}<button type="button" onClick={() => loadReplies(c.id)}>Retry</button></div>}{(replies[c.id]?.items || []).map((reply) => renderComment(reply, c.id))}{replies[c.id]?.more && <button type="button" disabled={replies[c.id].loading} onClick={() => loadReplies(c.id, { append: true })}>Show more replies</button>}</div>}</div>)}
-            {page.more && <button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Loading…" : "Show older comments"}</button>}
+            {commentsLoadError && comments !== null && <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Retrying…" : "Retry"}</button></div>}
+            {page.more && !commentsLoadError && <button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Loading…" : "Show older comments"}</button>}
           </div>
         </section>
         {err && <div className="ch-note" role="alert">{err}</div>}

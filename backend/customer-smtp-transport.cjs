@@ -6,18 +6,20 @@ const crypto = require("node:crypto");
 /**
  * Pure Node.js TLS SMTP sender for HOWDI Customer Email Authentication.
  * Connects to GoDaddy Professional Email (smtpout.secureserver.net:465, implicit TLS 1.2+).
- * Falls back safely to mock/dev delivery for synthetic test environments.
+ * Only the isolated Node test environment may use the mock transport. Development
+ * and production both require a real, configured TLS credential.
  */
 function createCustomerSmtpSender(opts = {}) {
-  const host = opts.host || process.env.HOWDI_SMTP_HOST || "smtpout.secureserver.net";
-  const port = Number(opts.port || process.env.HOWDI_SMTP_PORT || 465);
-  const user = opts.user || process.env.HOWDI_SMTP_USER || "support@howdi.in";
-  const pass = opts.pass || process.env.HOWDI_SMTP_PASS || "";
-  const from = opts.from || process.env.HOWDI_SMTP_FROM || user || "support@howdi.in";
+  const env = opts.env || process.env;
+  const host = opts.host || env.HOWDI_SMTP_HOST || "smtpout.secureserver.net";
+  const port = Number(opts.port || env.HOWDI_SMTP_PORT || 465);
+  const user = opts.user || env.HOWDI_SMTP_USER || "support@howdi.in";
+  const pass = opts.pass || env.HOWDI_SMTP_PASS || "";
+  const from = opts.from || env.HOWDI_SMTP_FROM || user || "support@howdi.in";
 
   return async function sendVerificationEmail({ to, code, token, dev = false }) {
     // In production mode, mock delivery is strictly forbidden and SMTP must fail closed if unconfigured
-    if (process.env.NODE_ENV === "production") {
+    if (env.NODE_ENV === "production") {
       if (!pass) {
         return {
           accepted: false,
@@ -34,14 +36,24 @@ function createCustomerSmtpSender(opts = {}) {
       }
     }
 
-    // In non-production test/dev mode or unconfigured dev environments, allow mock delivery:
-    if (dev || !pass || process.env.NODE_ENV === "test") {
+    // Never turn an unconfigured local development sender into a successful
+    // delivery. Tests may opt into this mock, but their route response is marked
+    // test-only and must never be used as runtime acceptance evidence.
+    if (env.NODE_ENV === "test") {
       return {
         accepted: true,
         mock: true,
         messageId: `<mock-${Date.now()}@howdi.in>`,
         code,
         recipient: to,
+      };
+    }
+
+    if (dev || !pass) {
+      return {
+        accepted: false,
+        error: "SMTP_UNAVAILABLE",
+        message: "Customer email delivery is not configured. No email was sent.",
       };
     }
 

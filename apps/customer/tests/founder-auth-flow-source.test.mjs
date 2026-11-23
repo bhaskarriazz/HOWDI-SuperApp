@@ -21,9 +21,21 @@ test('exact eight utility items, in order, and only six global dock pillars',()=
 test('cash wallet, verified badge, drug sales and cryptocurrency are not mocked active',()=>{
   assert.doesNotMatch(jsx,/Escrow Active|All Unlocked|IDENTITY VERIFIED|Crypto Wallet|\\bBitcoin\\b/);
   assert.match(jsx,/HPay payments disabled in beta/);
-  assert.match(jsx,/Women Special requires verified female-driver eligibility; no fallback/);
+  assert.match(jsx,/Women Special is unavailable until the backend can verify eligible female drivers; no fallback is offered/);
   assert.match(jsx,/no pharmacy products/);
   assert.match(jsx,/HOTS animated lessons for ages 2–14/);
+});
+test('account preferences use the authenticated server and fail closed while storage is unavailable',()=>{
+  assert.match(jsx,/api\.getHomePreferences\(requestToken/);
+  assert.match(jsx,/api\.saveHomePreferences\(token/);
+  assert.match(jsx,/preferencesOwner !== token/);
+  assert.match(jsx,/Account preference storage is loading or unavailable/);
+  assert.doesNotMatch(jsx,/howdiFounderPrefsV3|synced:\s*false/);
+});
+test('logout clears the local account boundary before waiting on the server',()=>{
+  const logout=jsx.slice(jsx.indexOf('const clearAccount ='),jsx.indexOf('const changeDigit ='));
+  assert.ok(logout.indexOf("localStorage.removeItem('howdiSessionToken')") < logout.indexOf('await api.logout(closingToken)'));
+  assert.ok(logout.indexOf("setUser(null); setToken('')") < logout.indexOf('await api.logout(closingToken)'));
 });
 test('new route is behind explicit activation flag and native App still reachable',()=>{
   assert.match(entry,/VITE_FOUNDER_AUTH_V3 === '1'/);

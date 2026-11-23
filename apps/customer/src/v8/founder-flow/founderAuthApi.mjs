@@ -6,7 +6,7 @@ const AUTH_TIMEOUT_MS = 20000;
 export function authApiBase(location = globalThis.location, envBase = '') {
   if (envBase) return String(envBase).replace(/\/$/, '');
   const host = location?.hostname || '';
-  if (host === 'localhost' || host === '127.0.0.1') return 'http://127.0.0.1:5050';
+  if (host === 'localhost' || host === '127.0.0.1') return 'http://127.0.0.1:5000';
   // On HTTPS, use same-origin API reverse proxy. Configure VITE_API_BASE_URL
   // to https://api-preview.howdi.in only when CORS, cookies and OAuth redirect are verified.
   return location?.origin || '';
@@ -102,12 +102,12 @@ export function normalizeIdentifier(input) {
 export function createFounderAuthClient({ baseUrl, fetchImpl = globalThis.fetch } = {}) {
   const base = (baseUrl ?? authApiBase()).replace(/\/$/, '');
   if (typeof fetchImpl !== 'function') throw new AuthApiError('Network API unavailable.');
-  async function request(path, { method = 'POST', body, token, headers = {} } = {}) {
+  async function request(path, { method = 'POST', body, token, headers = {}, signal: externalSignal } = {}) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), AUTH_TIMEOUT_MS);
     try {
       const response = await fetchImpl(base + path, {
-        method, cache: 'no-store', credentials: 'same-origin', signal: controller.signal,
+        method, cache: 'no-store', credentials: 'same-origin', signal: externalSignal || controller.signal,
         headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
@@ -131,6 +131,7 @@ export function createFounderAuthClient({ baseUrl, fetchImpl = globalThis.fetch 
     base,
     login: (identifier, password) => request('/api/auth/login', { body: { ...normalizeIdentifier(identifier).loginBody, password } }),
     phoneCode: phone => request('/api/auth/otp/request', { body: { phone: normalizeIdentifier(phone).value, channel: 'sms' } }).then(ensureFour),
+    phoneCapabilities: () => request('/api/auth/phone-otp/capabilities', { method: 'GET' }),
     verifyPhone: (phone, code) => request('/api/auth/otp/verify', { body: { phone: normalizeIdentifier(phone).value, code } }),
     startSignup: phone => request('/api/auth/signup/start', { body: { phone: normalizeIdentifier(phone).value } }).then(ensureFour),
     resendSignup: signupToken => request('/api/auth/signup/resend', { body: { signup_token: signupToken } }).then(ensureFour),
@@ -142,6 +143,14 @@ export function createFounderAuthClient({ baseUrl, fetchImpl = globalThis.fetch 
     googleUrl: () => base + '/api/auth/google/start',
     signupStatus: signupToken => request('/api/auth/signup/status', { method: 'GET', headers: { 'x-signup-token': signupToken } }),
     logout: token => request('/api/auth/logout', { body: {}, token }),
+    getHomePreferences: (token, options = {}) => request('/api/customer/home-preferences', { method: 'GET', token, signal: options.signal }),
+    saveHomePreferences: (token, preferences) => request('/api/customer/home-preferences', {
+      method: 'PUT', token, body: {
+        selectedPillars: preferences.selectedPillars,
+        aura: preferences.aura,
+        nickname: preferences.nickname,
+      },
+    }),
     passkeyCapabilities: () => request('/api/auth/passkeys/capabilities', { method: 'GET' }),
     async registerPasskey(token, { credentials = globalThis.navigator?.credentials, parseOptions = globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON } = {}) {
       if (!globalThis.isSecureContext || typeof credentials?.create !== 'function') {
@@ -177,11 +186,6 @@ export function sanitizePublicUser(user) {
     public_username: String(user.public_username || user.username || '').replace(/^@/, '').slice(0, 30),
     email: String(user.email || '').slice(0, 254), phone: String(user.phone || '').slice(0, 18),
   };
-}
-export function preferencesKey(user) {
-  const id = String(user?.email || user?.phone || user?.public_username || '').trim().toLowerCase();
-  if (!id) throw new AuthApiError('An authenticated identity is required to save preferences.', 401);
-  return `howdiFounderPrefsV3:${encodeURIComponent(id)}`;
 }
 export function orderPillars(selected = []) {
   const valid = new Set(selected.filter(x => PILLARS.includes(x)));

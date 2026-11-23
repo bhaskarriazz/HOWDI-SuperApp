@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFounderAuthClient, normalizeIdentifier, authApiBase, OTP_LENGTH, orderPillars, sanitizePublicUser, preferencesKey, publicKeyRequestOptions, credentialForBackend } from '../src/v8/founder-flow/founderAuthApi.mjs';
+import { createFounderAuthClient, normalizeIdentifier, authApiBase, OTP_LENGTH, orderPillars, sanitizePublicUser, publicKeyRequestOptions, credentialForBackend } from '../src/v8/founder-flow/founderAuthApi.mjs';
 
 function response(json, ok = true, status = 200) { return { ok, status, json: async () => json }; }
 test('unified identifier normalization, with separate username/password and OTP paths', () => {
@@ -11,7 +11,7 @@ test('unified identifier normalization, with separate username/password and OTP 
   assert.equal(OTP_LENGTH, 4);
 });
 test('API base never hardcodes insecure production URL', () => {
-  assert.equal(authApiBase({ hostname:'localhost',origin:'http://localhost:5173'}), 'http://127.0.0.1:5050');
+  assert.equal(authApiBase({ hostname:'localhost',origin:'http://localhost:5173'}), 'http://127.0.0.1:5000');
   assert.equal(authApiBase({hostname:'beta.howdi.in',origin:'https://beta.howdi.in'}),'https://beta.howdi.in');
   assert.equal(authApiBase({hostname:'beta.howdi.in',origin:'https://beta.howdi.in'},'https://api-preview.howdi.in'), 'https://api-preview.howdi.in');
 });
@@ -55,11 +55,29 @@ test('passkey capabilities and ceremony use real supported paths',async()=>{
     assert.deepEqual(credentialForBackend(cred).id,'c');
   }finally{if(previous===undefined)delete globalThis.isSecureContext;else Object.defineProperty(globalThis,'isSecureContext',{value:previous,configurable:true});}
 });
-test('no IDs exposed in sanitized public account view, preferences scoped by public identity',()=>{
+test('no internal IDs exposed in sanitized public account view and pillar order remains stable',()=>{
   const user=sanitizePublicUser({id:123,identity_uuid:'secret',howdi_id:'HWD-M-0000001',full_name:'Demo',public_username:'demo',email:'demo@example.com'});
   assert.equal(user.id,undefined);assert.equal(user.identity_uuid,undefined);assert.equal(user.howdi_id,undefined);
-  assert.match(preferencesKey(user),/demo%40example.com$/);
   assert.deepEqual(orderPillars(['Work','Connect']),['Connect','Work','Shop','Spark','Move','Learn']);
+});
+test('phone capabilities and account preferences use authenticated existing HOWDI contracts',async()=>{
+  const calls=[];
+  const client=createFounderAuthClient({baseUrl:'https://beta.howdi.in',fetchImpl:async(url,opt)=>{
+    calls.push([url,opt]);
+    if(url.endsWith('/phone-otp/capabilities'))return response({status:'success',available:false,delivery:'not_connected',code_length:4});
+    if(opt.method==='GET')return response({status:'success',configured:true,preferences:{selected_pillars:['Connect'],aura:'blue',nickname:'Ask HOWDI'}});
+    return response({status:'success',configured:true,preferences:{selected_pillars:['Connect','Spark'],aura:'violet',nickname:'Companion'}});
+  }});
+  const caps=await client.phoneCapabilities();assert.equal(caps.available,false);assert.equal(caps.delivery,'not_connected');
+  const read=await client.getHomePreferences('session-A');assert.equal(read.preferences.nickname,'Ask HOWDI');
+  const write=await client.saveHomePreferences('session-A',{selectedPillars:['Connect','Spark'],aura:'violet',nickname:'Companion'});
+  assert.equal(write.preferences.aura,'violet');
+  assert.deepEqual(calls.map(([url,opt])=>[url.split('https://beta.howdi.in')[1],opt.method,opt.headers.Authorization]),[
+    ['/api/auth/phone-otp/capabilities','GET',undefined],
+    ['/api/customer/home-preferences','GET','Bearer session-A'],
+    ['/api/customer/home-preferences','PUT','Bearer session-A'],
+  ]);
+  assert.deepEqual(JSON.parse(calls[2][1].body),{selectedPillars:['Connect','Spark'],aura:'violet',nickname:'Companion'});
 });
 test('server API errors are preserved, without fake success',async()=>{
   const client=createFounderAuthClient({baseUrl:'https://api-preview.howdi.in',fetchImpl:async()=>response({status:'error',code:'INVALID_CODE',message:'Incorrect code'},false,400)});

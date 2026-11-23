@@ -105,6 +105,8 @@
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const { createCustomerAuthRoutes } = require("./customer-auth-routes.cjs"); // Customer Beta: Google OAuth & Email verification
     let customerAuthHandler = null;
+    const { createFounderHomePreferences } = require("./founder-home-preferences.cjs");
+    let founderHomePreferencesHandler = null;
     let customerPasskeyHandler = null;
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
@@ -33696,7 +33698,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     if(vendorProductId && (req.method==="PUT" || req.method==="PATCH")){
       try{
         const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
-        const existing=(await pool.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 LIMIT 1`,[vendorProductId,vendor.id])).rows[0];if(!existing)return sendJSON(res,404,{status:"error",message:"Product not found"});const body=await getBody(req);const invalid=require("./shop-product-input.cjs").validateProductMutation(body);if(invalid)return sendJSON(res,400,{status:"error",message:invalid});
+        const existing=(await pool.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 LIMIT 1`,[vendorProductId,vendor.id])).rows[0];if(!existing)return sendJSON(res,404,{status:"error",message:"Product not found"});const body=await getBody(req);const invalid=require("./shop-product-input.cjs").validateProductMutation(body,existing);if(invalid)return sendJSON(res,400,{status:"error",message:invalid});
         const name=clean(body.name??existing.name).slice(0,220);const sku=clean(body.sku??existing.sku).toUpperCase().replace(/\s+/g,"-").slice(0,80);const category=clean(body.category??existing.category)||"Crochet & Handmade";const subcategory=clean(body.subcategory??existing.subcategory).slice(0,120);const description=clean(body.description??existing.description).slice(0,5000);const mrp=Number(body.mrp??existing.mrp);const price=Number(body.price??existing.price);const stock=Math.max(0,Math.floor(Number(body.stock??existing.stock)));const lowStock=Math.max(0,Math.floor(Number(body.lowStockThreshold??existing.low_stock_threshold)));const status=["draft","published"].includes(clean(body.status??existing.status).toLowerCase())?clean(body.status??existing.status).toLowerCase():"draft";const colors=body.variantOptions?normalizeStringArray(body.variantOptions.colors):(existing.variant_options?.colors||[]);const sizes=body.variantOptions?normalizeStringArray(body.variantOptions.sizes):(existing.variant_options?.sizes||[]);const imageUrls=Array.isArray(body.imageUrls)?require("./shop-product-input.cjs").normalizeProductImageUrls(body.imageUrls):(existing.image_urls||[]);const videoUrl=clean(body.videoUrl??existing.video_url).slice(0,1000);
         if(!name||!sku)return sendJSON(res,400,{status:"error",message:"Product name and SKU are required"});if(mrp>0&&price>mrp)return sendJSON(res,400,{status:"error",message:"Selling price cannot be higher than MRP"});
         let updated;
@@ -33725,6 +33727,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // Customer Beta Auth: Google OAuth, Email Verification & Public Handle Setup
     // ===========================================================================
+    if (pathname === "/api/customer/home-preferences") {
+      if (!founderHomePreferencesHandler) {
+        founderHomePreferencesHandler = createFounderHomePreferences({
+          pool, getSessionUserFromRequest, sendJSON, getBody,
+        });
+      }
+      if (await founderHomePreferencesHandler(req, res)) return;
+    }
+
     if (pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/auth/email/") || pathname === "/api/auth/username") {
       if (!customerAuthHandler) {
         customerAuthHandler = createCustomerAuthRoutes({

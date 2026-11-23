@@ -20,7 +20,11 @@ function validateQuote(body, now=Date.now()) {
   need(mode!=='scheduled'||Number.isFinite(at)&&at>=now+30*60000&&at<=now+7*86400000,400,'SCHEDULE_INVALID','Schedule between 30 minutes and 7 days ahead.');
   need(!body.payment||['cash','hpay_test'].includes(body.payment),400,'PAYMENT_DISABLED','Live payment methods are unavailable.');
   const out={category,pickup,destination,mode,scheduled_at:mode==='scheduled'?new Date(at).toISOString():null,...SAFE};
-  if(category==='ride') {out.vehicle_class=text(body.vehicle_class||'Auto',30);need(['Auto','Cab','Bike','Women Special'].includes(out.vehicle_class),400,'VEHICLE_INVALID','Choose a supported ride preview class.');}
+  if(category==='ride') {
+    out.vehicle_class=text(body.vehicle_class||'Auto',30);
+    need(out.vehicle_class!=='Women Special',409,'WOMEN_SPECIAL_UNAVAILABLE','Women Special matching is unavailable until a verified female-driver-only matcher is active. No fallback or request was created.');
+    need(['Auto','Cab','Bike'].includes(out.vehicle_class),400,'VEHICLE_INVALID','Choose a supported ride preview class.');
+  }
   if(category==='parcel') {out.package_kind=text(body.package_kind||body.packageKind||'parcel',20);need(['docs','documents','food','parcel'].includes(out.package_kind),400,'PACKAGE_INVALID','Choose documents, food or parcel.');out.weight_kg=Number(body.weight_kg??1);need(Number.isFinite(out.weight_kg)&&out.weight_kg>0&&out.weight_kg<=10,400,'WEIGHT_INVALID','Parcel preview supports up to 10 kg.');}
   if(category==='goods') {out.vehicle_type=text(body.vehicle_type||body.vehicle_class||'mini',40);need(['mini','pickup','canter','Mini Truck','Pickup Van','Canter'].includes(out.vehicle_type),400,'VEHICLE_INVALID','Choose mini truck, pickup or canter.');out.helper_count=Number(body.helper_count??0);need([0,1,2].includes(out.helper_count),400,'HELPERS_INVALID','Choose zero, one or two helpers.');}
   if(category==='crops') {out.crop=text(body.crop||'Synthetic produce',80);out.quantity=Number(body.quantity??1);out.unit=text(body.unit||'quintal',20).toLowerCase();need(Number.isFinite(out.quantity)&&out.quantity>0&&out.quantity<=10000&&['quintal','quintals','bags','tonnes','tonne','kg'].includes(out.unit),400,'QUANTITY_INVALID','Enter a positive produce quantity and supported unit.');need(!body.cold_chain,409,'COLD_CHAIN_UNAVAILABLE','Cold-chain transport is not available.');}

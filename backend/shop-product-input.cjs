@@ -1,7 +1,14 @@
 'use strict';
 // Called before any product mutation. Keep the existing price/identity/visibility gates.
-function validateProductMutation(body) {
+function validateProductMutation(body, existing = {}) {
  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'Invalid product details';
+ const classification = [body.name ?? existing.name, body.category ?? existing.category,
+  body.subcategory ?? existing.subcategory, body.productType ?? body.product_type ?? existing.product_type]
+  .filter(value => typeof value === 'string').join(' ').normalize('NFKC').toLowerCase();
+ if (/\b(pharmacy|pharmaceuticals?|medicines?|medications?|prescriptions?|otc|drugstore)\b/.test(classification) ||
+     /\b(paracetamol|acetaminophen|ibuprofen|aspirin|amoxicillin|azithromycin|metformin|insulin|omeprazole|cetirizine|diclofenac|antibiotic|cough syrup|inhaler)\b/.test(classification)) {
+  return 'Pharmacy and medicine listings are not allowed in HOWDI Shop.';
+ }
  const int = n => (typeof n === 'number' || (typeof n === 'string' && n.trim() !== '')) && Number.isInteger(Number(n)) && Number(n)>=0 && Number(n)<=2147483647;
  const price = n => (typeof n === 'number' || (typeof n === 'string' && n.trim() !== '')) && Number.isFinite(Number(n)) && Number(n)>=0;
  for (const k of ['stock','lowStockThreshold']) if(body[k] !== undefined && !int(body[k])) return 'Stock and alert quantities must be whole, non-negative numbers';

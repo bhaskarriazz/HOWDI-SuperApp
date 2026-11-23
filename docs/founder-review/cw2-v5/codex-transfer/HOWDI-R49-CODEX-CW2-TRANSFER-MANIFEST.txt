@@ -1,0 +1,54 @@
+HOWDI R4.9 CODEX -> CW2 SOURCE TRANSFER
+Generated: 2026-11-23
+
+PATCH 1 — MAIN CONNECT CANDIDATE
+Base:   6ad5a7cf8598c9da6602a4473eecb9888df4ee0d
+Target: 5d26a5c122dccd75289350b417b35a0bcd8b3a17
+Branch: codex/connect-social-interactions-r49-20261123
+Commits in range: 1
+Artifact: HOWDI-R49-connect-base-6ad5a7c-to-5d26a5c.patch
+SHA-256: 4C57F9E137ACD83271863359237C33A8319D2A8E55E1A44DDEF0BD893AFC2ECC
+Validation: applied with git apply in a clean detached worktree at the exact base; staged result tree matched target 5d26a5c exactly.
+Diff check: PASS
+Changed files (13):
+M apps/customer/src/App.jsx
+M apps/customer/src/v8/connect/ConnectHomeV2.jsx
+M apps/customer/src/v8/connect/StoryCreateV2.jsx
+M apps/customer/src/v8/connect/connect-home-v2.css
+A apps/customer/src/v8/connect/connect-media-layout.mjs
+M apps/customer/src/v8/connect/story-create-v2.css
+M apps/customer/src/v8/connect/vibe-feed-v2.css
+A apps/customer/src/v8/connect/vibe-playback-policy.mjs
+A apps/customer/tests/connect-mixed-media-p0.test.mjs
+A apps/customer/tests/evidence/connect-p0-feed-vibe-story-comments-390.webm (binary, 552670 bytes)
+A apps/customer/tests/fixtures/connect-p0-interaction/index.html
+A apps/customer/tests/fixtures/connect-p0-interaction/main.jsx
+A apps/customer/tests/fixtures/connect-p0-interaction/style.css
+
+PATCH 2 — LATER COMMENTS CANDIDATE, SEPARATE
+Base:   5d26a5c122dccd75289350b417b35a0bcd8b3a17
+Target: d669512bb2c9d98a34038a4ada88cd1239497dec
+Branch: codex/r49-connect-interactions-followup
+Artifact: HOWDI-R49-comments-5d26a5c-to-d669512b.patch
+SHA-256: 515146FA97B494A0254204E6E58DECA4FDC9D5DF2FEB13164316AD424446EB86
+Validation: applied after Patch 1 in the same clean verification worktree; staged result tree matched target d669512 exactly.
+Diff check: PASS
+Changed files (3):
+M apps/customer/src/v8/connect/ConnectHomeV2.jsx
+M apps/customer/src/v8/connect/connect-home-v2.css
+A apps/customer/tests/connect-comments-sheet.test.mjs
+
+TEST/BUILD EVIDENCE
+- At d669512: focused Connect suite 31/31 passed, 0 failed, 0 skipped (Node test runner).
+- Customer Vite production build previously passed at the unchanged d669512 tree: 417 modules; existing large-chunk warning only.
+- These are source/build checks only; not authenticated browser or backend acceptance.
+
+APPLICATION
+1. Start from a clean worktree at the exact base for Patch 1.
+2. Run: git apply --check HOWDI-R49-connect-base-6ad5a7c-to-5d26a5c.patch
+3. Run: git apply HOWDI-R49-connect-base-6ad5a7c-to-5d26a5c.patch
+4. Review all 13 paths, especially the App.jsx Vibe playback guards and included test recording.
+5. If applying Patch 2, first confirm the resulting tree matches 5d26a5c, then run git apply --check HOWDI-R49-comments-5d26a5c-to-d669512b.patch and git apply that patch.
+6. Review the comments sheet against founder-approved V5 inline interaction design; Patch 2 is review material and must not be applied wholesale without CW2's design reconciliation.
+
+No branch was pushed, merged, or deployed by this transfer. Both original commits remain preserved locally.

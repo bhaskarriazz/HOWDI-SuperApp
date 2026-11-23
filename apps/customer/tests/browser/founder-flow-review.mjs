@@ -107,6 +107,17 @@ try {
   const syntheticLike = page.locator('.fvc-comment[data-comment-id="synthetic-1"]').getByRole("button", { name: /Like · 4/ });
   await syntheticLike.click();
   assert.equal(await page.locator('.fvc-comment[data-comment-id="synthetic-1"]').getByRole("button", { name: /Liked · 5/ }).getAttribute("aria-pressed"), "true");
+  const firstComment = page.locator('.fvc-comment[data-comment-id="synthetic-1"]');
+  await firstComment.getByRole("button", { name: "Translate to Telugu" }).click();
+  await page.getByText(/Fixture translation for synthetic-1/).waitFor();
+  assert.match(await firstComment.locator(".fvc-comment-body > p").innerText(), /synthetic only/);
+  await firstComment.getByRole("button", { name: "Show original" }).click();
+  assert.equal((await firstComment.locator(".fvc-comment-body > p").innerText()).startsWith("The video remains visible"), true);
+  await firstComment.getByRole("button", { name: "More actions for @asha_sample" }).click();
+  await page.getByRole("button", { name: "Report comment" }).click();
+  await firstComment.getByRole("button", { name: "More actions for @asha_sample" }).click();
+  await page.getByRole("button", { name: "Block @asha_sample" }).click();
+  assert.deepEqual(await page.evaluate(() => window.__syntheticSafetyActions), ["report:synthetic-1", "block:asha_sample"]);
   await page.getByRole("button", { name: "View 3 replies" }).click();
   await page.getByText("Sample reply in an expandable thread.").waitFor();
   const composer = page.getByRole("textbox", { name: "Add a comment" });
@@ -174,22 +185,62 @@ try {
   await page.waitForFunction(() => document.activeElement.classList.contains("fvc-open"));
   assert.equal(await page.evaluate(() => document.activeElement.classList.contains("fvc-open")), true, "TV back restores focus to the comments opener");
 
+  for (const width of [1024, 1280, 1440, 1920]) {
+    for (const theme of ["light", "dark"]) {
+      await goto("vibe-wide", width, 1000, theme);
+      await page.getByRole("button", { name: /Open 8 comments/ }).click();
+      await page.locator(".fvc-panel").waitFor();
+      const playerBounds = await dimensions("#fixture-video");
+      assert.ok(playerBounds.width > 0 && playerBounds.height > 0, `Vibe player should remain visible at ${width}px (${theme})`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Vibe horizontal overflow at ${width}px (${theme})`);
+      await screenshot(`vibe-desktop-${width}-${theme}.png`);
+    }
+  }
+
   await goto("story-quick", 1440, 1000);
   await page.getByRole("heading", { name: "Quick Send" }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "Send to", exact: true }).isDisabled(), true, "Quick Send must remain disabled without auth and share contract");
+  assert.equal(await page.getByRole("button", { name: "Send to", exact: true }).isDisabled(), false, "Synthetic fixture supplies a session and share controller");
   const storyBox = await dimensions(".fsw-stage");
   assert.ok(Math.abs(storyBox.ratio - 9/16) < .04, `Story stage should be 9:16, got ${storyBox.ratio}`);
-  await page.locator("#fsw-audience").selectOption("Close friends");
-  assert.equal(await page.locator("#fsw-audience").inputValue(), "Close friends");
-  await screenshot("story-quick-send-close-friends-1440.png");
+  await page.locator("#fsw-audience").selectOption("Named list");
+  assert.equal(await page.locator("#fsw-audience").inputValue(), "Named list");
+  assert.equal(await page.getByRole("button", { name: "Send to", exact: true }).isDisabled(), true, "Named audience must fail closed until a saved list is selected");
+  await page.getByRole("alert").filter({ hasText: "Synthetic saved-audience load failure" }).waitFor();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("alert").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Choose private list" }).click();
+  await page.getByRole("dialog", { name: "Synthetic audience selector" }).waitFor();
+  await screenshot("story-named-audience-picker-1440-light.png");
+  await page.getByRole("button", { name: /Use 💚 Close Circle/ }).click();
+  await page.getByText("3 saved accounts are selected. HOWDI checks the list version when sharing.").waitFor();
+  const audienceCallback = await page.evaluate(() => window.__storyAudienceSelection);
+  assert.equal(audienceCallback.audience, "Named list", "The legacy audience callback keeps its string first argument");
+  assert.deepEqual(audienceCallback.list, { code: `aud_${"a".repeat(32)}`, name: "Close Circle", emoji: "💚", version: 3, memberCount: 3 });
+  assert.match(await page.locator(".fsw-audience-summary").innerText(), /Close Circle/);
+  await screenshot("story-named-audience-selected-1440-light.png");
+  await page.getByRole("button", { name: "Send to", exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: "Synthetic publish interruption" }).waitFor();
+  const failedAttempt = await page.evaluate(() => window.__storyPublishPayloads[0]);
+  assert.equal(failedAttempt.audience, "Named list");
+  assert.match(failedAttempt.audience_list_code, /^aud_[A-Za-z0-9_-]{32}$/);
+  assert.equal(failedAttempt.audience_list_version, 3);
+  assert.match(failedAttempt.client_request_key, /^[0-9a-f-]{36}$/i);
+  await page.getByRole("button", { name: "Send to", exact: true }).click();
+  await page.getByText("Shared to 💚 Close Circle · 3 included").waitFor();
+  const attempts = await page.evaluate(() => window.__storyPublishPayloads);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].client_request_key, attempts[1].client_request_key, "Retry must retain the private publish idempotency key");
+  await screenshot("story-named-audience-published-fixture-only-1440-light.png");
   await page.getByRole("button", { name: "Post", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "Post", exact: true }).getAttribute("aria-pressed"), "true");
   await screenshot("story-quick-send-post-choice-1440.png");
   await page.getByRole("button", { name: "Person", exact: true }).click();
-  await page.getByLabel("Choose a person").selectOption("person:0");
+  await page.getByLabel("Choose a person").selectOption("person:fixture-person-1");
   const recipientConfirmation = page.getByLabel("Confirm sending to @fixture_friend");
   await recipientConfirmation.check();
-  assert.equal(await page.getByRole("button", { name: "Send to", exact: true }).isDisabled(), true, "Recipient confirmation must not bypass absent auth/share services");
+  assert.equal(await page.getByRole("button", { name: "Send to", exact: true }).isDisabled(), false, "A stable recipient id and explicit confirmation enable the host callback");
+  await page.getByRole("button", { name: "Send to", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "HOWDI confirmed the share" }).waitFor();
   await goto("story-edit", 1440, 1000);
   await page.getByRole("heading", { name: "Optional editing" }).waitFor();
   assert.equal(await page.locator(".fsw-toolrail button").last().isDisabled(), true);
@@ -202,6 +253,19 @@ try {
   await goto("story-edit", 1440, 1000, "dark");
   await page.getByRole("heading", { name: "Optional editing" }).waitFor();
   await screenshot("story-editor-contract-gates-1440-dark.png");
+
+  for (const width of [1024, 1280, 1440, 1920]) {
+    for (const theme of ["light", "dark"]) {
+      for (const view of ["story-quick", "story-edit"]) {
+        await goto(view, width, 1000, theme);
+        await page.locator(".fsw-workspace").waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${view} horizontal overflow at ${width}px (${theme})`);
+        const stageBounds = await dimensions(".fsw-stage");
+        assert.ok(stageBounds.width > 0 && stageBounds.height > 0, `${view} preview should be visible at ${width}px (${theme})`);
+        await screenshot(`${view}-${width}-${theme}.png`);
+      }
+    }
+  }
 
   await goto("home", 1440, 900);
   await page.getByRole("button", { name: "Open Connect" }).click();
@@ -216,7 +280,7 @@ try {
     if (file.startsWith("page@") && file.endsWith(".webm")) await fs.rm(path.join(evidenceDir, file), { force: true });
   }
   const screenshotCount = (await fs.readdir(screenshotsDir)).filter(file => file.endsWith(".png")).length;
-  console.log(JSON.stringify({ status: "PASS", screens: screenshotCount, widths: [390, 768, 820, 1024, 1280, 1440, 1920, 3840], interactionChecks: ["splash to welcome", "sign up fails closed", "sign in fails closed", "pillar selection", "preference save fails closed", "welcome pass home review states", "six-pillar order", "HPay inert", "Vibe playback position", "Top/Newest ordering", "comment like/delete/count refresh", "expanded replies", "Ctrl+Enter comment", "pointer+keyboard comments-sheet resize", "keyboard-shrunken viewport composer", "Escape close/focus restore", "portrait ratio", "TV comment panel initial focus", "TV directional focus", "TV Backspace closes and restores focus", "Story audience selection", "recipient confirmation", "Quick Send contract gate", "Story editor unsupported tools disabled", "host route callback"], screenshotsDir, recording: outputVideo, consoleErrors }));
+  console.log(JSON.stringify({ status: "PASS", screens: screenshotCount, widths: [390, 768, 820, 1024, 1280, 1440, 1920, 3840], interactionChecks: ["splash to welcome", "sign up fails closed", "sign in fails closed", "pillar selection", "preference save fails closed", "welcome pass home review states", "six-pillar order", "HPay inert", "Vibe playback position", "Top/Newest ordering", "service-returned translation toggle", "controller-gated report/block", "comment like/delete/count refresh", "expanded replies", "Ctrl+Enter comment", "pointer+keyboard comments-sheet resize", "keyboard-shrunken viewport composer", "Escape close/focus restore", "portrait ratio", "TV comment panel initial focus", "TV directional focus", "TV Backspace closes and restores focus", "named audience loading failure/retry", "named audience private no-fallback gate", "audience list summary/name/emoji/count/version", "private publish contract + idempotent retry", "recipient stable-ID confirmation", "Story editor unsupported tools disabled", "desktop Vibe and Story 1024/1280/1440/1920 light/dark", "host route callback"], screenshotsDir, recording: outputVideo, consoleErrors }));
 } catch (error) {
   await context.close().catch(() => {});
   await browser.close().catch(() => {});

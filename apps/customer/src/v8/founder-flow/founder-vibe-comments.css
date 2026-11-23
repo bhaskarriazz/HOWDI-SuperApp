@@ -44,3 +44,4 @@
 .fvc-root.is-dark .fvc-drag-handle{background:#101d2c}
 .fvc-root.is-dark .fvc-drag-handle span{background:#667a90}
 .fvc-root.is-tv button:focus-visible,.fvc-root.is-tv textarea:focus-visible{outline:4px solid #ffce50;outline-offset:4px}
+.fvc-translation-result{display:block;margin-top:2px;color:#5a7289;font-size:10px}.fvc-text-action:disabled{opacity:.65;cursor:wait}.fvc-root.is-tv .fvc-translation-result{font-size:13px}.fvc-root.is-dark .fvc-translation-result{color:#9eb5ca}

@@ -174,7 +174,14 @@ test('K5E app 3: Connect posting, reactions and comments carry the session and n
     assert.match(win,/customerSessionHeaders\(\)/,'missing session headers near '+m[0]);
     assert.ok(!/user_id:\s*currentUser\.id/.test(win),'no client user_id in body near '+m[0]);
   }
-  assert.match(app,/\/api\/connect\/posts`,\{method:"POST",headers:\{"Content-Type":"application\/json",\.\.\.customerSessionHeaders\(\)\},body:JSON\.stringify\(\{content:content\|\|"HOWDI Vibe"/,'Vibe publish');
+  const vibeAt=app.indexOf('const oldCategory=connectCategory;setConnectCategory("VIBE")');
+  assert.notEqual(vibeAt,-1,'Vibe publish handler exists');
+  const vibePublish=app.slice(vibeAt,vibeAt+1100);
+  assert.match(vibePublish,/fetch\(`\$\{SHOP_API_BASE\}\/api\/connect\/posts`/,'Vibe uses the authenticated Connect post endpoint');
+  assert.match(vibePublish,/method:"POST"/,'Vibe publish uses POST');
+  assert.match(vibePublish,/customerSessionHeaders\(\)/,'Vibe publish carries the active session');
+  assert.match(vibePublish,/body:JSON\.stringify\(\{client_operation_id:opKey,content:content\|\|"HOWDI Vibe",category:"VIBE"/,'Vibe uses an idempotent body without client actor identity');
+  assert.doesNotMatch(vibePublish,/user_id\s*:/,'Vibe body does not supply an actor user id');
 });
 
 test('K5E app 4: no Connect screen asks the member to type a numeric user id — collaborators, partners and endorsements use @username',()=>{

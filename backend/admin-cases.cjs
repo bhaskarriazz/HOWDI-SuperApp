@@ -58,7 +58,19 @@ SELECT o.db_role, o.db_name,
   NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid IN (o.q,o.e,o.audit)
     AND pg_has_role(o.db_role,c.relowner,'MEMBER')) AS no_owner_role_membership,
   EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=o.audit AND t.tgname='howdi_staff_audit_ro_trg' AND t.tgenabled <> 'D') AS staff_audit_append_only,
-  EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=o.e AND t.tgname='howdi_admin_support_events_append_only' AND t.tgenabled <> 'D') AS event_append_only
+  EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid=o.e AND t.tgname='howdi_admin_support_events_append_only' AND t.tgenabled <> 'D') AS event_append_only,
+  COALESCE(
+    EXISTS (SELECT 1 FROM pg_constraint ck WHERE ck.conrelid=o.e AND ck.contype='c'
+      AND pg_get_constraintdef(ck.oid) ILIKE '%action%'
+      AND pg_get_constraintdef(ck.oid) LIKE '%ASSIGNED%'
+      AND pg_get_constraintdef(ck.oid) LIKE '%PRIORITY_CHANGED%'
+      AND pg_get_constraintdef(ck.oid) LIKE '%SLA_CHANGED%')
+    AND NOT EXISTS (SELECT 1 FROM pg_constraint ck WHERE ck.conrelid=o.e AND ck.contype='c'
+      AND pg_get_constraintdef(ck.oid) ILIKE '%action%'
+      AND (pg_get_constraintdef(ck.oid) NOT LIKE '%ASSIGNED%'
+        OR pg_get_constraintdef(ck.oid) NOT LIKE '%PRIORITY_CHANGED%'
+        OR pg_get_constraintdef(ck.oid) NOT LIKE '%SLA_CHANGED%')),
+    FALSE) AS event_action_contract
 FROM o CROSS JOIN columns_ok c`;
 
 const safeText = (value, max = 1000) => String(value ?? '').slice(0, max)
@@ -71,12 +83,13 @@ function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.s
   if (!pool || !authz || typeof sendJSON !== 'function') throw new TypeError('Admin cases require pool, authz and sendJSON.');
   const reply = (res, status, code, message, extra = {}) => sendJSON(res, status, { status: status >= 200 && status < 300 ? 'success' : 'error', ...(code ? { code } : {}), ...(message ? { message } : {}), ...extra });
 
-  async function ready() {
+  async function ready({ requireExtendedEvents = false } = {}) {
     try {
       const row = (await pool.query(SCHEMA_PREFLIGHT_SQL)).rows?.[0];
-      return Boolean(row && row.relations_exist && row.columns_exist && row.queue_privileges && row.event_privileges && row.staff_read && row.audit_insert &&
+      const baseReady = Boolean(row && row.relations_exist && row.columns_exist && row.queue_privileges && row.event_privileges && row.staff_read && row.audit_insert &&
         row.queue_delete_denied && row.event_mutation_denied && row.audit_mutation_denied && row.event_sequence_usage && row.runtime_role_restricted && row.runtime_not_object_owner &&
         row.schema_usage_without_create && row.no_owner_role_membership && row.staff_audit_append_only && row.event_append_only);
+      return baseReady && (!requireExtendedEvents || row.event_action_contract === true);
     } catch {
       return false;
     }
@@ -247,23 +260,30 @@ function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.s
 
   async function update(req, res) {
     if (!(await permitted(req, res, 'support.case.update'))) return;
-    if (!(await ready())) return unavailable(res);
     const caseId = req.params?.caseId;
     if (!/^\d{1,18}$/.test(String(caseId || ''))) return reply(res, 400, 'INVALID_CASE_ID', 'The support case reference is invalid.');
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     const op = String(body.action || '');
+    if (!(await ready({ requireExtendedEvents: ['assign', 'priority', 'sla'].includes(op) }))) return unavailable(res);
     const note = typeof body.note === 'string' ? body.note.trim() : '';
     const staffId = Number(req.adminSession.staff_id);
     try {
       const result = await withTransaction(async (client) => {
-        const locked = (await client.query(`SELECT id,status,assigned_staff_id,priority,internal_notes
+        const locked = (await client.query(`SELECT id,status,assigned_staff_id,priority,sla_due_at,internal_notes
           FROM howdi_admin_support_queue_v165c WHERE id=$1 FOR UPDATE`, [caseId])).rows[0];
         if (!locked) throw rejectCaseOperation(404, 'NOT_FOUND', 'Support case not found.');
         const fromStatus = String(locked.status || '').toUpperCase();
         if (!STATES.has(fromStatus)) throw rejectCaseOperation(409, 'INVALID_STATE', 'This case status is unsupported and read-only.');
         const currentOwner = locked.assigned_staff_id == null ? null : Number(locked.assigned_staff_id);
-        let action, toStatus = fromStatus, toOwner = currentOwner;
-        if (['status', 'note', 'escalate'].includes(op) && currentOwner !== staffId) throw rejectCaseOperation(409, 'NOT_CASE_OWNER', 'Claim this case before updating it.');
+        let action, toStatus = fromStatus, toOwner = currentOwner, toPriority = String(locked.priority || 'NORMAL').toUpperCase();
+        let toSlaDueAt = locked.sla_due_at || null;
+        let eventNote = note || null;
+        const assignPermission = async () => {
+          try { return (await authz.can(req.adminSession, 'support.case.assign', { organizationId: null }))?.allowed === true; }
+          catch { return false; }
+        };
+        if (['status', 'note', 'escalate', 'priority', 'sla'].includes(op) && currentOwner !== staffId && !(await assignPermission()))
+          throw rejectCaseOperation(409, 'NOT_CASE_OWNER', 'Claim this case or hold the global case-assignment permission before updating it.');
         if (op === 'claim') {
           if (fromStatus === 'CLOSED') throw rejectCaseOperation(409, 'CASE_CLOSED', 'Closed cases cannot be claimed.');
           if (currentOwner != null && currentOwner !== staffId) throw rejectCaseOperation(409, 'CASE_OWNED', 'This case is assigned to another staff member.');
@@ -272,6 +292,16 @@ function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.s
         } else if (op === 'release') {
           if (currentOwner !== staffId) throw rejectCaseOperation(409, 'NOT_CASE_OWNER', 'Only the assigned staff member can release this case.');
           toOwner = null; action = 'RELEASED';
+        } else if (op === 'assign') {
+          if (!(await assignPermission())) throw rejectCaseOperation(403, 'FORBIDDEN', 'Global support-case assignment permission is required.');
+          if (fromStatus === 'CLOSED') throw rejectCaseOperation(409, 'CASE_CLOSED', 'Closed cases cannot be reassigned.');
+          const staffCode = typeof body.staff_code === 'string' ? body.staff_code.trim().toUpperCase() : '';
+          if (!/^STF-[A-Z0-9]{6,20}$/.test(staffCode)) throw rejectCaseOperation(400, 'INVALID_ASSIGNEE', 'Provide an active staff code with the case-update permission.');
+          const target = (await client.query(`SELECT s.id,s.staff_code FROM howdi_staff s WHERE s.staff_code=$1 AND s.status='active'
+            AND EXISTS (SELECT 1 FROM howdi_staff_grants g WHERE g.staff_id=s.id AND g.action='support.case.update' AND g.organization_id IS NULL AND g.revoked_at IS NULL)`, [staffCode])).rows[0];
+          if (!target) throw rejectCaseOperation(409, 'INVALID_ASSIGNEE', 'The selected staff member is inactive or lacks global case-update permission.');
+          if (Number(target.id) === currentOwner) throw rejectCaseOperation(409, 'ALREADY_ASSIGNED', 'This case is already assigned to that staff member.');
+          toOwner = Number(target.id); action = 'ASSIGNED'; eventNote = `Assigned to ${target.staff_code}${note ? `: ${safeText(note, 500)}` : ''}`;
         } else if (op === 'status') {
           const wanted = String(body.status || '').toUpperCase();
           if (!STATES.has(wanted) || !TRANSITIONS[fromStatus].has(wanted)) throw rejectCaseOperation(409, 'INVALID_TRANSITION', 'That case status transition is not allowed.');
@@ -282,13 +312,38 @@ function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.s
         } else if (op === 'escalate') {
           if (note.length < 5 || note.length > 1000) throw rejectCaseOperation(400, 'REASON_REQUIRED', 'Enter an escalation reason of 5–1000 characters.');
           action = 'ESCALATION_RECORDED';
+        } else if (op === 'priority') {
+          if (fromStatus === 'CLOSED') throw rejectCaseOperation(409, 'CASE_CLOSED', 'Closed cases cannot be reprioritised.');
+          const wanted = String(body.priority || '').trim().toUpperCase();
+          if (!PRIORITIES.has(wanted)) throw rejectCaseOperation(400, 'INVALID_PRIORITY', 'Choose a valid case priority.');
+          if (wanted === toPriority) throw rejectCaseOperation(409, 'NO_CHANGE', 'Choose a different urgency before saving.');
+          toPriority = wanted; action = 'PRIORITY_CHANGED'; eventNote = `${String(locked.priority || 'NORMAL').toUpperCase()} → ${wanted}`;
+        } else if (op === 'sla') {
+          if (fromStatus === 'CLOSED') throw rejectCaseOperation(409, 'CASE_CLOSED', 'Closed cases cannot change their SLA.');
+          const rawDue = body.sla_due_at;
+          if (rawDue !== null && rawDue !== '' && (typeof rawDue !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(rawDue)))
+            throw rejectCaseOperation(400, 'INVALID_SLA', 'Use a full ISO timestamp with a timezone, or null to clear the deadline.');
+          if (rawDue === null || rawDue === '') toSlaDueAt = null;
+          else {
+            const due = new Date(rawDue); const now = Date.now();
+            const [year, month, day] = rawDue.slice(0, 10).split('-').map(Number);
+            const calendar = new Date(Date.UTC(year, month - 1, day));
+            const validDate = calendar.getUTCFullYear() === year && calendar.getUTCMonth() === month - 1 && calendar.getUTCDate() === day;
+            if (!validDate || !Number.isFinite(due.getTime()) || due.getTime() <= now || due.getTime() > now + 90 * 24 * 60 * 60 * 1000)
+              throw rejectCaseOperation(400, 'INVALID_SLA', 'SLA deadline must be in the future and within 90 days.');
+            toSlaDueAt = due.toISOString();
+          }
+          const previous = locked.sla_due_at ? new Date(locked.sla_due_at).toISOString() : 'unset';
+          if ((toSlaDueAt ? new Date(toSlaDueAt).toISOString() : null) === (locked.sla_due_at ? new Date(locked.sla_due_at).toISOString() : null))
+            throw rejectCaseOperation(409, 'NO_CHANGE', 'The SLA deadline already has that value.');
+          eventNote = `${previous} → ${toSlaDueAt || 'unset'}`; action = 'SLA_CHANGED';
         } else throw rejectCaseOperation(400, 'INVALID_ACTION', 'Choose a supported case action.');
 
-        await client.query(`UPDATE howdi_admin_support_queue_v165c SET status=$2,assigned_staff_id=$3,
-          internal_notes=CASE WHEN $4::boolean THEN CONCAT_WS(E'\\n',NULLIF(internal_notes,''),$5::text) ELSE internal_notes END,
-          updated_at=NOW() WHERE id=$1`, [caseId, toStatus, toOwner, action === 'NOTE_ADDED', action === 'NOTE_ADDED' ? note : null]);
-        await appendEvent(client, req, caseId, { action, fromStatus, toStatus, fromAssignee: currentOwner, toAssignee: toOwner, note: note || null });
-        return { case_id: String(caseId), action, case_status: toStatus, assigned_to_me: toOwner === staffId };
+        await client.query(`UPDATE howdi_admin_support_queue_v165c SET status=$2,assigned_staff_id=$3,priority=$4,sla_due_at=$5,
+          internal_notes=CASE WHEN $6::boolean THEN CONCAT_WS(E'\\n',NULLIF(internal_notes,''),$7::text) ELSE internal_notes END,
+          updated_at=NOW() WHERE id=$1`, [caseId, toStatus, toOwner, toPriority, toSlaDueAt, action === 'NOTE_ADDED', action === 'NOTE_ADDED' ? note : null]);
+        await appendEvent(client, req, caseId, { action, fromStatus, toStatus, fromAssignee: currentOwner, toAssignee: toOwner, note: eventNote });
+        return { case_id: String(caseId), action, case_status: toStatus, priority: toPriority, sla_due_at: toSlaDueAt, assigned_to_me: toOwner === staffId };
       });
       reply(res, 200, null, null, result);
     } catch (error) {

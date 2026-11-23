@@ -50,13 +50,16 @@ test("HPay view model projects only masked reconciliation and finance summaries"
 
 test("HPay screen reads aggregate data and posts only a fixed-fixture sandbox rehearsal", () => {
   const source = fs.readFileSync(path.join(root, "src/screens/HpayFinanceReadOnly.jsx"), "utf8");
-  assert.equal((source.match(/call\(/g) || []).length, 2);
+  assert.equal((source.match(/call\(/g) || []).length, 3);
   assert.match(source, /call\("\/api\/admin\/hpay\/oversight"\)/);
+  assert.match(source, /call\("\/api\/admin\/hpay\/reconciliation\/exceptions\?days=30&limit=50"\)/);
   assert.match(source, /call\("\/api\/admin\/hpay\/sandbox\/reconciliation"/);
   assert.match(source, /scenario_id: sandboxScenario/);
   assert.match(source, /FINANCIAL_CONTROL_SUITE/);
+  assert.match(source, /DISPUTE_REFUND_REVIEW/);
+  assert.match(source, /RESERVATION_REVERSAL_REVIEW/);
   assert.match(source, /Synthetic finance control results/);
-  assert.doesNotMatch(source, /\/api\/admin\/hpay\/(?:reconciliation|finance-statements|exceptions)/);
+  assert.doesNotMatch(source, /\/api\/admin\/hpay\/(?:finance-statements|exceptions)/);
   assert.doesNotMatch(source, /method\s*:\s*["'](?:PUT|PATCH|DELETE)["']/i);
   assert.doesNotMatch(source, /reconciliation\/run|finance-close|payout-batches|adjustments\/|exceptions\/\$\{/i);
   assert.match(source, /data-testid="hpay-read-only"/);

@@ -9956,6 +9956,19 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),
     });
+    // Issue #73 Contact Us remains fail-closed until a reviewed durable queue,
+    // distributed limiter, retention policy, privacy notice and redacted audit adapter are configured.
+    const contactUsInst = require("./contact-us.cjs").createContactUsRoutes({
+      getBody: (...args) => getBody(...args),
+      sendJSON: (...args) => sendJSON(...args),
+      config: require("./contact-us.cjs").contactUsConfigFromEnv(process.env),
+      getIdentity: async (req) => {
+        const user = await getSessionUserFromRequest(req);
+        return user?.id == null ? null : { customerId: String(user.id) };
+      },
+      // Do not wire an ephemeral store or pretend an email send is a durable acknowledgement.
+      // A separately reviewed persistent ticket adapter and audit contract are still required.
+    });
     const hpayLegacyDetailInst = require("./hpay-legacy-detail-routes.cjs").createHpayLegacyDetailRoutes({
       sendJSON: (...args) => sendJSON(...args),
     });
@@ -9978,6 +9991,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     }
     function requiresAdminSessionForAppRouteR2(method,pathname){
       if(securityBatch1.isAdminApiPath(pathname)) return !securityBatch1.isAdminLoginRequest(method,pathname);
+      if(pathname.startsWith("/api/push/v1/admin/")) return true;
       if(method==="GET" && pathname==="/api/hpay/v164a/admin/review-queue") return true;
       if(pathname==="/api/shop/v162d/admin/queues") return true;
       if(method==="PATCH" && /^\/api\/hpay\/v164a\/escrow\/[^/]+\/status\/?$/.test(pathname)) return true;
@@ -21577,6 +21591,27 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     require("./admin-cases.cjs").createAdminCases({
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args), getRequestIp,
     }).register(app);
+    require("./admin-runtime-incidents.cjs").createAdminRuntimeIncidents({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    }).register(app);
+    require("./admin-notification-summary.cjs").createAdminNotificationSummary({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    }).register(app);
+    require("./admin-feature-flag-approval.cjs").createAdminFeatureFlagApproval({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      getBody: (...args) => getBody(...args), getRequestIp,
+    }).register(app);
+    require("./admin-finance-exceptions-read.cjs").createAdminFinanceExceptionsRead({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args), env: process.env,
+    }).register(app);
+    require("./hpay-read-only-export.cjs").createHpayReadOnlyExport({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+      getOverview: (db) => require("./hpay-read-only-overview.cjs").getHpayReadOnlyOverview(db),
+    }).register(app);
 
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.
@@ -21822,7 +21857,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const gatedNotify = require("./notify-gate.cjs").createNotifyGate({ pool, notify: v8CustomerSupport.notify });
     // FCM Push Notifications — free tier, zero external SDK deps (HTTP v1 API via built-in https + RS256 JWT).
     // Credentials are optional at boot; routes degrade gracefully when HOWDI_FCM_* env vars are absent.
-    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequireRoleV166C, sendJSON });
+    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, sendJSON });
     require("./org/org-notify.cjs").setNotifier(gatedNotify);
     const sportsV8 = require("./sports-v8.cjs").createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
     const studioV8 = require("./studio-v8.cjs").createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
@@ -22043,6 +22078,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
+          if (await contactUsInst.handle(req, res, url)) return;
           if (await hpaySandboxInst.handle(req, res, url)) return;
           if (await hpayLegacyDetailInst.handle(req, res, url)) return;
 
@@ -33737,6 +33773,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           masterIdentityIdFromUserId,
           clean,
           config: process.env,
+          getSessionUserFromRequest,
         });
       }
       if (await customerAuthHandler(req, res, pathname)) return;

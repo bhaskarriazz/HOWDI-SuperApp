@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { call, adminSessionBoundary } from "../live.js";
+import { call, callBlob, adminSessionBoundary } from "../live.js";
 import { EmptyState, IconLock, PageHead } from "../core.jsx";
 import { buildHpayReadModel } from "./hpay-read-model.mjs";
 
@@ -12,11 +12,40 @@ export default function HpayFinanceReadOnly() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(0);
+  const [exceptions, setExceptions] = useState([]);
+  const [exceptionsLoading, setExceptionsLoading] = useState(true);
+  const [exceptionsError, setExceptionsError] = useState("");
+  const exceptionsRequest = useRef(0);
   const [sandboxScenario, setSandboxScenario] = useState("DUPLICATE_WEBHOOK");
   const [sandboxResult, setSandboxResult] = useState(null);
   const [sandboxError, setSandboxError] = useState("");
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const sandboxRequest = useRef(0);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  const exportAggregates = useCallback(async () => {
+    const boundary = adminSessionBoundary();
+    if (boundary == null) return;
+    setExportBusy(true);
+    setExportError("");
+    const result = await callBlob("/api/admin/hpay/oversight/export.csv");
+    if (boundary !== adminSessionBoundary()) return;
+    setExportBusy(false);
+    if (!result.ok) {
+      setExportError(result.message || "The audited aggregate export is unavailable.");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(result.blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = `howdi-finance-aggregates-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.hidden = true;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }, []);
 
   const load = useCallback(async () => {
     const boundary = adminSessionBoundary();
@@ -36,10 +65,29 @@ export default function HpayFinanceReadOnly() {
     setLoading(false);
   }, []);
 
+  const loadExceptions = useCallback(async () => {
+    const boundary = adminSessionBoundary();
+    if (boundary == null) return;
+    const requestId = ++exceptionsRequest.current;
+    setExceptionsLoading(true);
+    setExceptionsError("");
+    const result = await call("/api/admin/hpay/reconciliation/exceptions?days=30&limit=50");
+    if (requestId !== exceptionsRequest.current || boundary !== adminSessionBoundary()) return;
+    if (!result.ok) {
+      setExceptionsError(result.message || "The read-only exception review is unavailable.");
+      setExceptions([]);
+      setExceptionsLoading(false);
+      return;
+    }
+    setExceptions(Array.isArray(result.data?.exceptions) ? result.data.exceptions : []);
+    setExceptionsLoading(false);
+  }, []);
+
   useEffect(() => {
     load();
-    return () => { request.current++; sandboxRequest.current++; };
-  }, [load]);
+    loadExceptions();
+    return () => { request.current++; exceptionsRequest.current++; sandboxRequest.current++; };
+  }, [load, loadExceptions]);
 
   const runSandbox = useCallback(async () => {
     const boundary = adminSessionBoundary();
@@ -65,8 +113,12 @@ export default function HpayFinanceReadOnly() {
   return (
     <>
       <PageHead kicker="HPAY · FINANCE OVERSIGHT" title="Financial records">
-        <button className="btn" type="button" onClick={load} disabled={loading}>Refresh</button>
+        <div className="row">
+          <button className="btn" type="button" onClick={exportAggregates} disabled={exportBusy}>{exportBusy ? "Preparing export…" : "Export aggregates CSV"}</button>
+          <button className="btn" type="button" onClick={() => { load(); loadExceptions(); }} disabled={loading || exceptionsLoading}>Refresh</button>
+        </div>
       </PageHead>
+      {exportError && <p role="alert" className="statebody">{exportError}</p>}
       <div className="card" data-testid="hpay-read-only" style={{ marginBottom: 14 }}>
         <div className="pad row" style={{ alignItems: "flex-start", gap: 12 }}>
           <IconLock width="17" height="17" />
@@ -89,10 +141,14 @@ export default function HpayFinanceReadOnly() {
               <option value="REFUND_SETTLEMENT_RACE">Refund and settlement race</option>
               <option value="LEDGER_TOTAL_MISMATCH">Provider/ledger total mismatch</option>
               <option value="PAYOUT_DUAL_CONTROL">Payout approval separation</option>
+              <option value="COMMISSION_RULE_REVIEW">Commission rule review (test only)</option>
               <option value="REFUND_REPLAY">Duplicate refund request</option>
+              <option value="DISPUTE_REFUND_REVIEW">Q-011 dispute and refund review (test only)</option>
+              <option value="RESERVATION_REVERSAL_REVIEW">Q-011 reservation and reversal review (test only)</option>
               <option value="SUBSCRIPTION_ORG_ISOLATION">Subscription and organisation access separation</option>
-              <option value="BOOST_BUDGET_CAP">Boost budget limit</option>
-              <option value="TIP_DISPUTE_REVIEW">Creator tip dispute</option>
+              <option value="SUBSCRIPTION_LIFECYCLE">Q-011 subscription lifecycle (test only)</option>
+              <option value="BOOST_BUDGET_CAP">Boost creative lifecycle (test only)</option>
+              <option value="TIP_DISPUTE_REVIEW">Creator tip dispute lifecycle (test only)</option>
               <option value="LEDGER_CONSERVATION">Ledger conservation and replay controls</option>
               <option value="FINANCIAL_CONTROL_SUITE">Run all synthetic finance controls</option>
             </select>
@@ -259,6 +315,20 @@ export default function HpayFinanceReadOnly() {
                   <p className="hint" style={{ marginBottom: 0 }}>Entity references, account identifiers, resolution notes, and payment details are omitted from this summary.</p>
                 </div></section>
               </div>
+              <section className="card" style={{ marginTop: 14 }} aria-label="Read-only reconciliation exception review" data-testid="hpay-exception-review">
+                <div className="pad">
+                  <div className="sectionlbl">EXCEPTION REVIEW · READ ONLY</div>
+                  <p className="hint">Status and category only. Account, payment, entity-reference, amount and resolution-note fields are not exposed. This screen cannot change exception state.</p>
+                  {exceptionsError ? <p className="statebody" role="alert">{exceptionsError}</p>
+                    : exceptionsLoading ? <p className="hint" role="status">Loading exception review…</p>
+                      : exceptions.length ? <div style={{ overflowX: "auto" }}><table className="tbl" aria-label="Read-only HPay reconciliation exceptions">
+                        <thead><tr><th>Run</th><th>Program</th><th>Issue type</th><th>Severity</th><th>Status</th><th>Recorded</th></tr></thead>
+                        <tbody>{exceptions.map((item, index) => <tr key={`${item.run}:${item.issue_type}:${index}`}>
+                          <td>{item.run}</td><td>{item.program}</td><td>{item.issue_type}</td><td>{chip(item.severity)}</td><td>{chip(item.status)}</td><td>{date(item.created_at)}</td>
+                        </tr>)}</tbody>
+                      </table></div> : <p className="hint">No reconciliation exceptions are available in the last 30 days.</p>}
+                </div>
+              </section>
             </>
           )}
     </>

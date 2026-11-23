@@ -10,7 +10,7 @@
 .sc2 button:disabled { cursor: default; }
 .sc2 .sc2-in { max-width: 600px; margin: 0 auto; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 14px; }
 .sc2 .sc2-head { display: flex; align-items: center; gap: 4px; margin-left: -10px; }
-.sc2 .sc2-head h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; line-height: 1.2; }
+.sc2 .sc2-head :is(h1, h2) { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; line-height: 1.2; }
 .sc2 .sc2-ib { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--z-ink2); display: flex; align-items: center; justify-content: center; padding: 0; }
 /* preview */
 .sc2 .sc2-prev { position: relative; height: 256px; border-radius: 18px; background: var(--z-tile); color: var(--z-cobalt); overflow: hidden; display: flex; align-items: center; justify-content: center; }
@@ -57,3 +57,40 @@
 .sc2 .sc2-note.err { background: #fdecec; color: #b42318; }
 .sc2 .sc2-cta { height: 50px; border: 0; border-radius: 14px; background: var(--z-cobalt); color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .sc2 .sc2-cta:disabled { opacity: .5; }
+.sc2 .sc2-publish-actions { display: grid; gap: 8px; }
+.sc2.sc2-inline {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  overflow: visible;
+  overscroll-behavior: auto;
+  border: 1px solid var(--z-line);
+  border-radius: 16px;
+  min-width: 0;
+  margin-block: 8px;
+}
+.sc2-inline .sc2-in { max-width: none; padding: 12px 16px 16px; }
+.sc2-inline .sc2-prev { height: clamp(180px, 55vw, 350px); }
+.sc2-inline .sc2-prev :is(img, video) { object-fit: contain; }
+.sc2-inline .sc2-prev:has(.sc2-mchip) .sc2-camera-actions { bottom: 52px; }
+.sc2-inline .sc2-camera-actions { flex-wrap: wrap; }
+.sc2-inline .sc2-tools button { font-size: clamp(10px, 2.8vw, 12px); }
+.sc2-inline .sc2-music-picker, .sc2-inline .his-inline {
+  border: 1px solid var(--z-line);
+  border-radius: 14px;
+  padding: 12px;
+  min-width: 0;
+}
+.sc2-inline .sc2-save-draft, .sc2-inline .sc2-music-picker .sc2-mh button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--z-line2);
+  border-radius: 12px;
+  background: var(--z-card);
+  color: var(--z-ink);
+  font-weight: 700;
+}
+.sc2-inline .sc2-save-draft:disabled { opacity: .5; }
+@media (min-width: 540px) {
+  .sc2-inline .sc2-publish-actions { grid-template-columns: auto minmax(0, 1fr); }
+}

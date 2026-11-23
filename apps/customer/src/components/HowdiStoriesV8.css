@@ -1,5 +1,5 @@
 /* Connect Stories — tracker V8-CONNECT slide 5 composition on V8 tokens. */
-html body .hsv { font-family: var(--v8-font); color: var(--v8-ink); background: var(--v8-surface); border: 1px solid var(--v8-line); border-radius: 18px; padding: 18px 20px 20px; box-shadow: var(--v8-shadow); display: grid; gap: 14px; min-width: 0; }
+html body .hsv { box-sizing: border-box; font-family: var(--v8-font); color: var(--v8-ink); background: var(--v8-surface); border: 1px solid var(--v8-line); border-radius: 18px; padding: 18px 20px 20px; box-shadow: var(--v8-shadow); display: grid; gap: 14px; min-width: 0; }
 html body .hsv * { box-sizing: border-box; }
 html body .hsv button { font-family: inherit; cursor: pointer; }
 .hsv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -20,15 +20,19 @@ html body .hsv-rail-item small { font: 400 12px var(--v8-font); color: var(--v8-
 .hsv-avatar-initial { display: grid; place-items: center; background: var(--v8-primary-soft); color: var(--v8-primary); font-weight: 800; }
 
 .hsv-stage { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.hsv-viewer { position: relative; border-radius: 16px; overflow: hidden; background: #0e1b3d; aspect-ratio: 4 / 3; min-height: 300px; }
-.hsv-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: #0e1b3d; }
+.hsv-viewer { position: relative; width: 100%; max-width: 100%; min-width: 0; border-radius: 16px; overflow: hidden; background: #0e1b3d; aspect-ratio: 4 / 3; min-height: 300px; }
+.hsv-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #0e1b3d; }
 .hsv-media-text { display: grid; place-items: center; padding: 40px; background: linear-gradient(135deg, #1f5bff, #a855f7); }
 .hsv-media-text p { margin: 0; color: #fff; font: 700 22px/1.35 var(--v8-font); text-align: center; white-space: pre-wrap; }
+.hsv-media-error { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; color: #fff; text-align: center; }
+.hsv-media-error p { margin: 0; }
 .hsv-progress { position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; display: flex; gap: 4px; }
 .hsv-progress i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .4); }
 .hsv-progress i.done, .hsv-progress i.now { background: #fff; }
-.hsv-viewer-top { position: absolute; z-index: 3; top: 22px; left: 12px; right: 12px; display: flex; align-items: center; gap: 10px; color: #fff; }
+.hsv-viewer-top { position: absolute; z-index: 3; top: 22px; left: 12px; right: 60px; display: flex; align-items: center; gap: 10px; color: #fff; pointer-events: none; }
 .hsv-viewer-top > span:last-child { display: flex; gap: 8px; align-items: baseline; }
+.hsv-viewer-byline { min-width: 0; flex-wrap: wrap; }
+.hsv-viewer-byline b { overflow-wrap: anywhere; }
 html body .hsv-viewer-top b { font: 700 14px var(--v8-font); text-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
 html body .hsv-viewer-top small { font: 400 12px var(--v8-font); opacity: .85; }
 .hsv-sticker { position: absolute; z-index: 3; left: 50%; bottom: 76px; transform: translateX(-50%) rotate(-4deg); max-width: 80%; padding: 6px 14px; border-radius: 8px; background: rgba(255, 255, 255, .92); color: #2d3fbf; font: 700 16px/1.3 var(--v8-font); text-align: center; }
@@ -36,12 +40,14 @@ html body .hsv-nav { position: absolute; z-index: 3; top: 50%; width: 38px; heig
 .hsv-nav.prev { left: 12px; } .hsv-nav.prev svg { transform: rotate(90deg); }
 .hsv-nav.next { right: 12px; } .hsv-nav.next svg { transform: rotate(-90deg); }
 .hsv-nav:disabled { opacity: .35; cursor: default; }
-.hsv-viewer-bottom { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 12px; }
+.hsv-viewer-content { min-width: 0; display: grid; gap: 10px; }
+.hsv-viewer-bottom { min-width: 0; }
 .hsv-reply { position: relative; display: flex; gap: 8px; align-items: center; }
-html body .hsv-reply input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .7); background: rgba(14, 27, 61, .35); color: #fff; font: 400 14px var(--v8-font); }
-.hsv-reply input::placeholder { color: rgba(255, 255, 255, .85); }
-html body .hsv-round { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); background: rgba(14, 27, 61, .35); color: #fff; display: grid; place-items: center; font-size: 18px; }
-.hsv-round.on { background: #e5484d; border-color: #e5484d; }
+html body .hsv-reply input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--v8-line); background: var(--v8-surface); color: var(--v8-ink); font: 400 14px var(--v8-font); }
+.hsv-reply input::placeholder { color: var(--v8-muted); }
+html body .hsv-round, html body .hsv-close { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; border: 1px solid var(--v8-line); background: var(--v8-surface); color: var(--v8-primary); display: grid; place-items: center; font-size: 18px; }
+html body .hsv-close { position: absolute; right: 12px; top: 20px; z-index: 4; }
+html body .hsv-round.on { background: var(--v8-primary); color: #fff; border-color: var(--v8-primary); }
 .hsv-round:disabled { opacity: .5; cursor: default; }
 .hsv-picker { position: absolute; right: 48px; bottom: 48px; display: flex; gap: 6px; padding: 6px; border-radius: 999px; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .2); }
 html body .hsv-picker button { width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; font-size: 20px; }
@@ -70,10 +76,6 @@ html body .hsv-create button { display: inline-flex; align-items: center; justif
 .hsv-empty p { margin: 0; color: var(--v8-muted); }
 
 @media (max-width: 1099px) { .hsv-stage { grid-template-columns: minmax(0, 1fr); } .hsv-viewer { aspect-ratio: 16 / 10; } }
-@media (max-width: 899px) {
-  /* phone / tablet: the viewer opens full screen (existing story viewer); keep rail + side panel */
-  .hsv-viewer { display: none; }
-}
 @media (max-width: 600px) {
   html body .hsv { padding: 14px; border-radius: 14px; }
   html body .hsv-head h2 { font-size: 22px; }
@@ -82,6 +84,8 @@ html body .hsv-create button { display: inline-flex; align-items: center; justif
   .hsv-ring, .hsv-create-ring { width: 62px; height: 62px; }
   .hsv-ring .hsv-avatar { width: 54px !important; height: 54px !important; }
   .hsv-seg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hsv-viewer { min-height: 220px; }
+  .hsv-reply { gap: 4px; }
 }
 
 html body .hsv-rail > div:first-child .hsv-rail-item b { white-space: normal; line-height: 1.15; }

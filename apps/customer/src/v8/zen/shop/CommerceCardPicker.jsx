@@ -6,8 +6,8 @@ import { shopOrderCard, shopProductCard } from "./commerceCards.mjs";
 
 // Inline picker for the canonical Connect + tray. Gemini owns the tray, thread,
 // confirmation and server card renderer; this module only selects CW2 records.
-export default function CommerceCardPicker({ ctx, onSelect, onCancel }) {
-  const [kind, setKind] = useState("product");
+export default function CommerceCardPicker({ ctx, onSelect, onCancel, initialKind = "product", allowedKinds = ["product", "order"] }) {
+  const [kind, setKind] = useState(() => allowedKinds.includes(initialKind) ? initialKind : allowedKinds[0]);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -35,7 +35,7 @@ export default function CommerceCardPicker({ ctx, onSelect, onCancel }) {
   };
   const searching = kind === "product" ? productData : orderData;
   return <div aria-label="Share a Shop record" style={{ display: "grid", gap: 12 }}>
-    <ZTabs items={[["product", "Product"], ["order", "Order"]]} value={kind} onChange={(value) => { setKind(value); setError(""); }} />
+    {allowedKinds.length > 1 && <ZTabs items={[["product", "Product"], ["order", "Order"]].filter(([key]) => allowedKinds.includes(key))} value={kind} onChange={(value) => { setKind(value); setError(""); }} />}
     {kind === "product" && <form style={{ display: "grid", gap: 10 }} onSubmit={(e) => { e.preventDefault(); setQuery(draft.trim()); }}>
       <ZField label="Find a published product"><ZInput value={draft} maxLength={80} onChange={(e) => setDraft(e.target.value)} placeholder="Search the Shop catalogue" /></ZField>
       <ZBtn type="submit" kind="sec">Search products</ZBtn>

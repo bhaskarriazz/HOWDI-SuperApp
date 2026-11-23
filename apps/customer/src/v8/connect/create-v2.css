@@ -8,6 +8,10 @@
 .cr2 button { font: inherit; color: inherit; cursor: pointer; }
 .cr2 button:disabled { cursor: default; }
 .cr2 .cr2-in { max-width: 600px; margin: 0 auto; padding: 4px 20px 140px; display: flex; flex-direction: column; gap: 18px; }
+.cr2.cr2-inline { position: static; overflow: visible; background: transparent; }
+.cr2.cr2-inline > .cr2-in { max-width: none; margin: 0; padding: 0; gap: 12px; }
+.cr2.cr2-inline .cr2-head { justify-content: flex-end; }
+.cr2.cr2-inline :is(button, textarea, input):focus-visible { outline: 2px solid var(--z-cobalt); outline-offset: 2px; }
 .cr2 .cr2-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cr2 .cr2-head .l { display: flex; align-items: center; gap: 4px; margin-left: -10px; min-width: 0; }
 .cr2 .cr2-head h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.4px; }

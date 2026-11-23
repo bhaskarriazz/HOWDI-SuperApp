@@ -166,8 +166,10 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
     </div>
   );
 
-  // C03 is full-screen over the header and dock: portal to <body> so no ancestor stacking context can sit under the dock
-  if (view === "journey" && journey.length) return createPortal(shell(<Journey sessionScope={sessionScope} items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
+  if (view === "journey" && journey.length) {
+    const viewer = shell(<Journey sessionScope={sessionScope} inline={inline} items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, inline ? " pv2-dark pv2-story-inline" : " pv2-dark");
+    return inline ? viewer : createPortal(viewer, document.body);
+  }
   if (view === "store" && shop) return shell(
     <Storefront shop={shop} p={p} name={name} premium={premium} followLabel={followLabel} busy={busy} isSelf={isSelf} canMsg={canMsg} onBack={() => setView("profile")} onFollow={follow} onMessage={message} onOpenProduct={onOpenProduct} />);
 
@@ -297,7 +299,7 @@ function Storefront({ shop, p, name, followLabel, busy, isSelf, canMsg, onBack, 
 // Report (POST /api/connect/trust-moderation/report {entityType:"STORY"}), Report this prompt (entityType "STORY_PROMPT", only when the story carries a prompt),
 // Block <name> (POST /api/connect/profile/username/:handle/block). A story with a prompt shows the prompt sticker with Join.
 // Video stories play (muted by default, sound toggle); progress follows the video. Shared by Connect Home, prompts and the profile highlight viewer.
-export function Journey({ sessionScope, items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
+export function Journey({ sessionScope, items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories, inline = false, onShare }) {
   const [i, setI] = useState(Math.min(Math.max(0, start), Math.max(0, items.length - 1))); const [pct, setPct] = useState(0); const [text, setText] = useState(""); const [liked, setLiked] = useState({});
   const s = items[i] || items[0];
   const who = clean(s.full_name || name); const handle = clean(s.public_username || "").replace(/^@/, "");
@@ -305,13 +307,32 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
   const asVideo = isVid && !vidErr;
   useEffect(() => { setPct(0); setVidErr(false); if (s && !s.highlight) api(`/api/connect/stories/${s.id}/view`, { method: "POST", body: JSON.stringify({ viewerKey: "profile-journey" }) }).catch(() => {}); }, [s, api]);
   const [hold, setHold] = useState(false); const [end, setEnd] = useState(false); const [musicOpen,setMusicOpen]=useState(false);
+  const [paused, setPaused] = useState(false);
+  const [replyBusy, setReplyBusy] = useState(false);
+  const sendingReply = useRef(false);
+  const closeRef = useRef(null);
+  useEffect(() => {
+    if (!inline) return;
+    const opener = document.activeElement;
+    closeRef.current?.focus();
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+  }, [inline]);
   const next = useCallback(() => { if (i < items.length - 1) setI(i + 1); else onClose(); }, [i, items.length, onClose]);
   const own = isSelf || s.mine;
   const finish = useCallback(() => { if (own && !s.highlight && onAddStory) setEnd(true); else next(); }, [own, s.highlight, onAddStory, next]); // own last story → "Add another Story 🎵" (existing end-state flow)
-  useEffect(() => { if (hold || musicOpen || asVideo || end) return undefined; const t = setInterval(() => setPct((v) => { if (v >= 100) { if (i < items.length - 1) setI(i + 1); else finish(); return 0; } return v + 2; }), 100); return () => clearInterval(t); }, [i, items.length, finish, hold, musicOpen, asVideo, end]);
-  useEffect(() => { const v = vref.current; if (!v) return; if (hold || end || musicOpen) v.pause?.(); else v.play?.().catch?.(() => {}); }, [hold, end, musicOpen, i, asVideo]);
-  const reply = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } if (!text.trim()) return;
-    try { await api(`/api/connect/stories/${s.id}/reply`, { method: "POST", body: JSON.stringify({ reply: text.trim() }) }); setText(""); setToast(`Reply sent to ${who.split(" ")[0]}`); } catch (er) { setToast(er.message); } };
+  useEffect(() => { if (paused || hold || musicOpen || asVideo || end || replyBusy || text.trim()) return undefined; const t = setInterval(() => setPct((v) => { if (v >= 100) { if (i < items.length - 1) setI(i + 1); else finish(); return 0; } return v + 2; }), 100); return () => clearInterval(t); }, [i, items.length, finish, paused, hold, musicOpen, asVideo, end, replyBusy, text]);
+  useEffect(() => { const v = vref.current; if (!v) return; if (paused || hold || end || musicOpen || replyBusy || text.trim()) v.pause?.(); else v.play?.().catch?.(() => {}); }, [hold, paused, end, musicOpen, i, asVideo, replyBusy, text]);
+  const reply = async (e) => {
+    e.preventDefault();
+    if (!user) { onRequireLogin?.(); return; }
+    if (!text.trim() || sendingReply.current) return;
+    sendingReply.current = true; setReplyBusy(true);
+    try {
+      await api(`/api/connect/stories/${s.id}/reply`, { method: "POST", body: JSON.stringify({ reply: text.trim() }) });
+      setText(""); setToast(`Reply sent to ${who.split(" ")[0]}`);
+    } catch (er) { setToast(er.status ? er.message : "Couldn't confirm this reply. Check before sending it again."); }
+    finally { sendingReply.current = false; setReplyBusy(false); }
+  };
   const react = async () => { if (!user) { onRequireLogin?.(); return; }
     try { const d = await api(`/api/connect/stories/${s.id}/react`, { method: "POST", body: JSON.stringify({ reaction: "❤️" }) }); setLiked((m) => ({ ...m, [s.id]: Boolean(d.reaction) })); } catch (er) { setToast(er.message); } };
   const [menu, setMenu] = useState(""); // "" | "menu" | "reasons" | "reasons-prompt" | "block"
@@ -327,8 +348,15 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
   useEffect(() => { setHold(Boolean(menu) || end); }, [menu, end]);
   useOverlayBack(() => { if (menu) setMenu(""); else if (end) setEnd(false); else onClose(); });
   const first = who.split(" ")[0];
+  const shareable = s.audience === "Everyone" && !s.highlight && typeof onShare === "function";
+  const nextStory = () => { if (replyBusy) return; setText(""); if (i < items.length - 1) setI(i + 1); else finish(); };
+  const previousStory = () => { if (replyBusy) return; setText(""); setI(Math.max(0, i - 1)); };
+  const endCard = end && <div className={inline ? "jy-end-inline" : "hsm-end-sheet"}>
+    <button type="button" className="hsm-close hsm-end-close" aria-label="Close story suggestions" onClick={() => setEnd(false)}>×</button>
+    <HowdiStoryMusicPrompt variant="end" onUse={(t) => { setEnd(false); onAddStory?.({ track: t }); }} onFindMore={() => { setEnd(false); onAddStory?.({ picker: true }); }} onCreatePlain={() => { setEnd(false); onAddStory?.({}); }} onNext={onNextStories ? () => { setEnd(false); onNextStories(); } : null} />
+  </div>;
   return (
-    <div className="jy">
+    <div className={inline ? "jy jy-inline" : "jy"}>
       <div className="jy-bars" aria-label={`Story ${i + 1} of ${items.length}`}>{items.map((x, k) => <span key={x.id || k}><span style={{ width: `${k < i ? 100 : k === i ? pct : 0}%` }} /></span>)}</div>
       <div className={`jy-head${own || s.highlight ? "" : " m"}`}>
         <span className="jy-ava">{who[0]?.toUpperCase()}</span>
@@ -342,7 +370,7 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
           }
         }} style={{ color: "#fff", fontSize: 13, fontWeight: 700 }}>✦</button>}
         {!own && !s.highlight && <button className="jy-more" aria-label="More options" aria-haspopup="menu" aria-expanded={Boolean(menu)} onClick={() => setMenu(menu ? "" : "menu")}>{Ico.dots}</button>}
-        <button className="jy-x" aria-label="Close" onClick={onClose}>{Ico.close}</button>
+        <button ref={closeRef} className="jy-x" aria-label={inline ? "Close story viewer" : "Close"} onClick={onClose}>{Ico.close}</button>
         {menu === "menu" && <div className="jy-menu" role="menu">
           {handle && <button role="menuitem" onClick={mute}>{PI.mute}<span>Mute {first}'s stories</span></button>}
           <button role="menuitem" onClick={() => setMenu("reasons")}>{Ico.flag}Report</button>
@@ -355,21 +383,28 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
       </div>
       <div className="jy-media" onPointerDown={() => setHold(true)} onPointerUp={() => setHold(false)} onPointerLeave={() => setHold(false)}>
         {asVideo && <video ref={vref} className="jy-vid" src={safeVideo(s.media_data)} muted={muted} autoPlay playsInline aria-label={`${first}'s story video`}
-            onTimeUpdate={(e) => { const d = e.currentTarget.duration; if (d > 0) setPct(Math.min(100, (e.currentTarget.currentTime / d) * 100)); }} onEnded={() => (i < items.length - 1 ? setI(i + 1) : finish())} onError={() => setVidErr(true)} />}
+            onTimeUpdate={(e) => { const d = e.currentTarget.duration; if (d > 0) setPct(Math.min(100, (e.currentTarget.currentTime / d) * 100)); }} onEnded={nextStory} onError={() => { setPaused(true); setVidErr(true); }} />}
         {!asVideo && isImg(s.media_data) && String(s.media_type || "").startsWith("image") && <img src={s.media_data} alt="" />}
         {clean(s.content) && <span className={`cap${(asVideo || (isImg(s.media_data) && String(s.media_type || "").startsWith("image"))) ? " jy-overlay-cap" : ""}`}>{clean(s.content)}</span>}
-        <button className="jy-nav prev" aria-label="Previous story" onClick={() => setI(Math.max(0, i - 1))} />
-        <button className="jy-nav next" aria-label="Next story" onClick={() => (i < items.length - 1 ? setI(i + 1) : finish())} />
+        {!inline && <button className="jy-nav prev" aria-label="Previous story" onClick={previousStory} />}
+        {!inline && <button className="jy-nav next" aria-label="Next story" onClick={nextStory} />}
         {s.music_track && <LicensedJourneyMusic scope={sessionScope} value={s.music_track} onActive={setMusicOpen}/>}
         {asVideo && <button type="button" className="jy-snd" aria-label={muted ? "Turn sound on" : "Turn sound off"} aria-pressed={!muted} onClick={() => setMutedSnd(!muted)}>{muted ? "Sound off" : "Sound on"}</button>}
         {pr && <PromptSticker prompt={pr} onJoin={!own && onJoinPrompt ? () => onJoinPrompt(pr) : undefined} onOpen={onOpenPrompt ? () => onOpenPrompt(pr) : undefined} />}
       </div>
+      {vidErr && <div className="jy-recovery" role="status">Story video couldn't play. <button type="button" onClick={() => { setVidErr(false); setPaused(false); }}>Retry</button></div>}
+      {inline && <div className="jy-inline-actions" aria-label="Story actions">
+        <button type="button" disabled={replyBusy || i === 0} onClick={previousStory}>Previous</button>
+        <button type="button" aria-pressed={paused} onClick={() => setPaused((value) => !value)}>{paused ? "Play" : "Pause"}</button>
+        <button type="button" disabled={replyBusy} onClick={nextStory}>Next</button>
+        {shareable && <button type="button" onClick={() => onShare(s)}>Share</button>}
+      </div>}
       {!own && !s.highlight && <form className="jy-foot" onSubmit={reply}>
-        <label><input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setHold(true)} onBlur={() => setHold(false)} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} /></label>
+        <label><input value={text} maxLength={500} readOnly={replyBusy} onChange={(e) => setText(e.target.value)} onFocus={() => setHold(true)} onBlur={() => setHold(false)} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} /></label>
         <button type="button" className={`jy-react${liked[s.id] ? " on" : ""}`} aria-label="React" aria-pressed={Boolean(liked[s.id])} onClick={react}>{Ico.heart}</button>
+        {inline && <button type="submit" className="jy-send" disabled={!text.trim() || replyBusy}>{replyBusy ? "Sending…" : "Send"}</button>}
       </form>}
-      {end && createPortal(<div className="hsm-end-overlay" data-story-end-sheet onMouseDown={(e) => { if (e.target === e.currentTarget) setEnd(false); }}><div className="hsm-end-sheet"><button type="button" className="hsm-close hsm-end-close" aria-label="Close" onClick={() => setEnd(false)}>×</button>
-        <HowdiStoryMusicPrompt variant="end" onUse={(t) => { setEnd(false); onAddStory?.({ track: t }); }} onFindMore={() => { setEnd(false); onAddStory?.({ picker: true }); }} onCreatePlain={() => { setEnd(false); onAddStory?.({}); }} onNext={onNextStories ? () => { setEnd(false); onNextStories(); } : null} /></div></div>, document.body)}
+      {end && (inline ? <div data-story-end-sheet>{endCard}</div> : createPortal(<div className="hsm-end-overlay" data-story-end-sheet onMouseDown={(e) => { if (e.target === e.currentTarget) setEnd(false); }}>{endCard}</div>, document.body))}
     </div>
   );
 }

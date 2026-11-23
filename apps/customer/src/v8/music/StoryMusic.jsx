@@ -7,7 +7,7 @@ export const LICENSED_STORY_TRACKS=musicCatalogue.search({usage:'storySync'}).tr
 const EMPTY=Object.freeze({status:'idle',track:null,error:null}),noop=()=>()=>{};
 export function displayStoryMusicLabel(value){try{return musicCatalogue.parseSelection(value)?.track.title || value || '';}catch{return 'Music unavailable';}}
 export function storyTrackLabel(track){if(track?.music_ref){musicCatalogue.parseSelection(track.music_ref);return track.music_ref;}return String(track?.title || '').slice(0,120);}
-export function LicensedStoryMusicPicker({ctx,selected,onUse,onClose}) {
+export function LicensedStoryMusicPicker({ctx,selected,onUse,onClose,inline=false}) {
  const [q,setQ]=useState(''),[trackId,setTrackId]=useState(''),[start,setStart]=useState(0),[duration,setDuration]=useState(15),[error,setError]=useState(''),[player,setPlayer]=useState(null);const audio=useRef(null);
  useEffect(()=>{const p=createMusicPlayer({audio:audio.current,catalogue:musicCatalogue,isCurrent:()=>moduleSessionReady(ctx)});setPlayer(p);return()=>p.dispose();},[moduleSessionKey(ctx)]);
  const s=useSyncExternalStore(player?.subscribe || noop,player?.getSnapshot || (()=>EMPTY));
@@ -16,7 +16,7 @@ export function LicensedStoryMusicPicker({ctx,selected,onUse,onClose}) {
  const selection=()=>musicCatalogue.selection(trackId,Number(start),Number(duration));
  const preview=async()=>{setError('');try{const clip=selection();await player.play(trackId,{selection:clip});}catch(e){setError(e.message)}};
  const use=()=>{setError('');try{if(!ctx.user||!moduleSessionReady(ctx))throw Error('Sign in again before adding Story music.');const clip=selection();onUse?.({...clip.track,music_ref:clip.music_ref});onClose?.();}catch(e){setError(e.message)}};
- return <ZSheet title="Find more songs" sub="Licensed recordings for your Story" onClose={onClose}>
+ const picker = (
  <div className="howdi-music" data-testid="licensed-story-picker"><ZNote>Credit stays with your Story. Only the selected excerpt plays; no unlicensed recording is uploaded.</ZNote>
  <ZInput aria-label="Search Story music" value={q} onChange={e=>setQ(e.target.value)} placeholder="Song or artist"/>
  {!tracks.length&&<p>No cleared Story music matches.</p>}{tracks.map(t=><ZCard key={t.id}><button type="button" aria-pressed={trackId===t.id} onClick={()=>{player?.pause();setTrackId(t.id);setStart(0);setDuration(15);}}>{t.title} · {t.artist}</button><p className="hm-credit">{t.attribution}<a href={t.sourceUrl} target="_blank" rel="noreferrer"> Artist source</a></p></ZCard>)}
@@ -24,7 +24,13 @@ export function LicensedStoryMusicPicker({ctx,selected,onUse,onClose}) {
  <ZField label="Clip length (seconds)"><ZInput aria-label="Clip length (seconds)" type="number" min="1" max="30" value={duration} onChange={e=>{player?.pause();setDuration(e.target.value)}}/></ZField>
  <div className="hm-actions"><ZBtn onClick={preview}>Preview clip</ZBtn><ZBtn kind="sec" onClick={()=>player?.pause()}>Pause preview</ZBtn><ZBtn onClick={use}>Use in Story</ZBtn></div></>}
  {(error||s.error)&&<p role="alert">{error || s.error}</p>}<audio ref={audio} preload="none" data-testid="story-preview-audio"/>
- </div></ZSheet>;
+ </div>);
+ return inline
+  ? <section className="zk sc2-music-picker" aria-label="Find more songs">
+    <div className="sc2-mh"><h2>Find more songs</h2><button type="button" onClick={onClose}>Close song picker</button></div>
+    {picker}
+  </section>
+  : <ZSheet title="Find more songs" sub="Licensed recordings for your Story" onClose={onClose}>{picker}</ZSheet>;
 }
 export function StoryMusicPlayback({ctx,value,compact=false}) {
  const audio=useRef(null),[player,setPlayer]=useState(null),[details,setDetails]=useState(false);let clip=null;try{clip=musicCatalogue.parseSelection(value);}catch{}

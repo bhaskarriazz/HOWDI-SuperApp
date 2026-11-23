@@ -45,11 +45,12 @@ test("C05 loading takes precedence during a new feed request", () => {
   assert.equal(vibeFeedViewState({ loading: true, error: "Previous error", hasItems: true }), "loading");
 });
 
-test("C05 rendered failed first load exposes only the error, never the empty CTA", async (t) => {
+test("C05 rendered failed first load exposes an error and retry, never the empty prompt", async (t) => {
   t.after(async () => { await viteServer?.close(); viteServer = null; VibeFeed = null; });
   const html = await renderFeed({ error: "Vibe feed unavailable" });
-  assert.match(html, /role="alert"[^>]*>Vibe feed unavailable<\/div>/);
-  assert.doesNotMatch(html, /No Vibes to show yet|vf2-cta/);
+  assert.match(html, /<p role="alert">Vibe feed unavailable<\/p>/);
+  assert.doesNotMatch(html, /No Vibes to show yet/);
+  assert.match(html, /class="vf2-cta">Retry Vibes<\/button>/);
 });
 
 test("C05 rendered successful empty response retains the approved create prompt", async (t) => {

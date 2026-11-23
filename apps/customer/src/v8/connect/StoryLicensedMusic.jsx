@@ -12,7 +12,10 @@ function MusicLayer({children}){
  return <div onKeyDownCapture={e=>{const sheet=e.target.closest?.('.zk-sheet-bg');if(e.key==='Escape'&&sheet?.querySelector('.howdi-music')){e.preventDefault();e.stopPropagation();sheet.querySelector('button[aria-label="Close"]')?.click()}}}>{children}</div>;
 }
 function context(scope){return {user:scope.phase==='signed_in'?{public_username:scope.handle}:null,sessionBoundary:scope.boundary,authPhase:scope.phase,isLiveInstance:scope.isCurrent,isCurrentBoundary:b=>b===scope.boundary&&scope.isCurrent()};}
-export function LicensedPicker({scope,selected,onUse,onClose}){return <MusicLayer><LicensedStoryMusicPicker ctx={context(scope)} selected={selected} onClose={onClose} onUse={track=>{if(scope.isCurrent())onUse(track)}}/></MusicLayer>}
+export function LicensedPicker({scope,selected,onUse,onClose,inline=false}){
+ const picker=<LicensedStoryMusicPicker ctx={context(scope)} selected={selected} onClose={onClose} onUse={track=>{if(scope.isCurrent())onUse(track)}} inline={inline}/>;
+ return inline ? picker : <MusicLayer>{picker}</MusicLayer>;
+}
 export function useLicensedStoryPreview(scope){
  const[player,setPlayer]=useState(null);const current=useRef(null);
  useEffect(()=>{const audio=document.createElement('audio'),p=createMusicPlayer({audio,catalogue:musicCatalogue,isCurrent:scope.isCurrent});current.current=p;setPlayer(p);return()=>{p.dispose();current.current=null}},[scope]);

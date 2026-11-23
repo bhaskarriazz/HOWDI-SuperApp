@@ -50,7 +50,7 @@ export function dockActiveKey(active, keys) {
   return '';
 }
 
-export default function HowdiDockV2() {
+export default function HowdiDockV2({ fixedPillars = false }) {
   const [items, setItems] = useState(readDock);
   const [isMinor, setIsMinor] = useState(readUserIsMinor);
   const [editing, setEditing] = useState(false);
@@ -118,7 +118,7 @@ export default function HowdiDockV2() {
     if (holdTimer.current) window.clearTimeout(holdTimer.current);
   }, []);
 
-  const visibleItems = useMemo(() => filterDockItemsForMinor(items, isMinor), [items, isMinor]);
+  const visibleItems = useMemo(() => filterDockItemsForMinor(fixedPillars ? DEFAULT_DOCK_ITEMS : items, isMinor), [fixedPillars, items, isMinor]);
   const usedKeys = useMemo(() => new Set(visibleItems.map((item) => item.key)), [visibleItems]);
 
   const beginHold = () => {
@@ -191,7 +191,7 @@ export default function HowdiDockV2() {
       <nav
         className="howdi-dock-v2"
         aria-label="HOWDI quick access"
-        onPointerDown={beginHold}
+        onPointerDown={fixedPillars ? undefined : beginHold}
         onPointerUp={cancelHold}
         onPointerCancel={cancelHold}
         onPointerLeave={cancelHold}
@@ -233,7 +233,7 @@ export default function HowdiDockV2() {
   );
 
   return (
-    <div className="howdi-dock-v2-root" data-howdi-dock-v2>
+    <div className={fixedPillars ? "howdi-dock-v2-root howdi-v5-dock" : "howdi-dock-v2-root"} data-howdi-dock-v2>
       {notice && <div className="howdi-dock-v2-notice" role="status">{notice}</div>}
 
       {dockNav}

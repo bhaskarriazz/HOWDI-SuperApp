@@ -16,7 +16,7 @@ function useDockInset() {
   const [ins, setIns] = useState({ bottom: 0, left: 0 });
   useEffect(() => { const m = () => { const d = document.querySelector(".howdi-dock-v2"); if (!d) { setIns({ bottom: 0, left: 0 }); return; }
       const r = d.getBoundingClientRect(); if (!r.width || !r.height) { setIns({ bottom: 0, left: 0 }); return; }
-      if (r.height > innerHeight / 2) setIns({ bottom: 0, left: Math.round(r.right) }); else setIns({ bottom: Math.max(0, Math.round(innerHeight - r.top)), left: 0 }); };
+      if (r.height > r.width && r.left === 0) setIns({ bottom: 0, left: Math.round(r.right) }); else setIns({ bottom: Math.max(0, Math.round(innerHeight - r.top)), left: 0 }); };
     m(); const t = setTimeout(m, 400); addEventListener("resize", m); return () => { clearTimeout(t); removeEventListener("resize", m); }; }, []);
   return ins;
 }
@@ -40,7 +40,7 @@ const n = (x) => { const v = Number(x || 0); return v >= 1000 ? `${(v / 1000).to
 const first = (s) => String(s || "").replace(/\s*\(.*\)\s*$/, "").split(/\s+/)[0] || "";
 const EMPTY = { "for-you": "No Vibes to show yet.", following: "Vibes from people you follow appear here.", learn: "No Learn Vibes yet." };
 
-export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, onDismissError, activeIndex = 0, viewerRef, slideRefs, videoRefs, muted, paused,
+export default function VibeFeedV2({ contextPanel, items = [], feed, onFeed, loading, error, onRetry, onDismissError, activeIndex = 0, viewerRef, slideRefs, videoRefs, muted, paused,
   onTimeUpdate, togglePlay, onUnmute, onAction, onFollow, onCreator, onMore, onCreate, onBack, onBridge, selfUsername }) {
   const current = items[activeIndex] || null;
   const viewState = vibeFeedViewState({ loading, error, hasItems: items.length > 0 });
@@ -49,7 +49,8 @@ export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, o
   const [expandedCaptions, setExpandedCaptions] = useState({});
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 3200); return () => clearTimeout(t); }, [note]);
   return (
-    <div className="vf2" role="region" aria-label="Vibe" style={{ top, bottom: 0, left: ins.left, "--vf2-dock": `${ins.bottom}px` }}>
+    <div className={contextPanel ? "vf2 vf2-with-context" : "vf2"} role="region" aria-label="Vibe" style={{ top, bottom: 0, left: ins.left, "--vf2-dock": `${ins.bottom}px` }}>
+      {contextPanel && <aside className="vf2-context" aria-label="Vibe interaction">{contextPanel}</aside>}
       <div className="vf2-top">
         <button className="vf2-ib" aria-label="Back to Connect" onClick={onBack}>{I.back}</button>
         <nav role="tablist" aria-label="Vibe feeds" className="vf2-tabs">
@@ -60,7 +61,10 @@ export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, o
       {viewState === "content" && error && <button className="vf2-note" role="alert" onClick={onDismissError}>{error}</button>}
       {!error && note && <p className="vf2-note" role="status">{note}</p>}
       {viewState === "loading" ? <div className="vf2-state" role="status">Loading Vibes…</div>
-        : viewState === "error" ? <div className="vf2-state" role="alert">{error}</div>
+        : viewState === "error" ? <div className="vf2-state">
+          <p role="alert">{error}</p>
+          <button type="button" className="vf2-cta" onClick={onRetry}>Retry Vibes</button>
+        </div>
         : viewState === "empty" ? <div className="vf2-state"><p>{EMPTY[feed] || EMPTY["for-you"]}</p><button className="vf2-cta" onClick={onCreate}>Create a Vibe</button></div>
         : <div className="vf2-viewer" ref={viewerRef}>
           {items.map((v, i) => { const m = (v.media || [])[0] || {}; const cr = v.creator || {}; const self = selfUsername && cr.username === selfUsername;

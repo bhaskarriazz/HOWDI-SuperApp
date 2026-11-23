@@ -12,7 +12,7 @@ import './HowdiImageStudio.css';
  * backed by their live host; it is checked BEFORE load/export/callback, including async completion.
  * Pure local/guest editing is supported without identity; no credentials/storage/network are used.
  */
-export default function HowdiImageStudio({ source, aspectRatio = 'free', maxDimension = 1280, format = 'image/webp', quality = .85, watermark, onConfirm, onCancel, isCurrent }) {
+export default function HowdiImageStudio({ source, aspectRatio = 'free', maxDimension = 1280, format = 'image/webp', quality = .85, watermark, onConfirm, onCancel, isCurrent, inline = false }) {
   const initial = () => imageSettings({ aspect: aspectRatio, maxDimension, format, quality, watermark: watermark?.enabled !== false, handle: watermark?.handle });
   const [localSource, setLocalSource] = useState(null), [loaded, setLoaded] = useState(null);
   const [settings, setSettings] = useState(initial), [originalFormat, setOriginalFormat] = useState(false);
@@ -78,7 +78,7 @@ export default function HowdiImageStudio({ source, aspectRatio = 'free', maxDime
   const slider = (name, label, min, max, step = 1, suffix = '') => <ZField label={`${label}: ${settings[name]}${suffix}`}>
     <input type="range" aria-label={label} min={min} max={max} step={step} value={settings[name]} onChange={e => change(name, Number(e.target.value))} />
   </ZField>;
-  return <ZSheet title="Edit image" sub="Crop, adjust and export on this device" onClose={cancel}>
+  const editor = (
     <div className="howdi-image-studio" aria-busy={loading || saving}>
       <p className="his-help">Your original stays unchanged. Nothing is uploaded by this editor.</p>
       {source == null && <ZField label="Choose image" hint="Still JPEG, PNG or WebP · up to 15 MB / 24 MP. Large images are safely resized before editing.">
@@ -112,5 +112,8 @@ export default function HowdiImageStudio({ source, aspectRatio = 'free', maxDime
       <div className="his-actions"><ZBtn kind="sec" full={false} onClick={cancel}>Cancel</ZBtn><ZBtn kind="ghost" full={false} disabled={!loaded || saving} onClick={reset}>Reset</ZBtn><ZBtn full={false} disabled={!loaded || saving || loading || typeof onConfirm !== 'function'} onClick={confirm}>{saving ? 'Exporting…' : 'Use image'}</ZBtn></div>
       <span role="status" className="his-sr">{saving ? 'Exporting image' : loaded && size ? `Preview ready. ${size.width} by ${size.height} pixels.` : ''}</span>
     </div>
-  </ZSheet>;
+  );
+  return inline
+    ? <section className="zk his-inline" aria-label="Edit image"><h3>Edit image</h3>{editor}</section>
+    : <ZSheet title="Edit image" sub="Crop, adjust and export on this device" onClose={cancel}>{editor}</ZSheet>;
 }

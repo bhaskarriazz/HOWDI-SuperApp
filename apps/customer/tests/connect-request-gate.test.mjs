@@ -100,7 +100,7 @@ test("ConnectHomeV2: consumes the host sessionBoundary and gates every network c
   assert.ok(src.includes("sessionBoundary, user, me,"), "accepts sessionBoundary in the component props");
   assert.ok(src.includes("const boundary = boundaryOf(sessionBoundary);"), "boundary is read from the host prop");
   assert.equal((src.match(/\bfetch\(/g) || []).length, 1, "only the gated api helper may call fetch");
-  assert.ok(src.includes("settleIfCurrent(scope, () => boundaryRef.current"), "responses are checked against the boundary at arrival time");
+  assert.match(src, /settleIfCurrent\(scope, \(\) => origin && !origin\.isCurrent\(\) \? undefined : boundaryRef\.current/, "responses are checked against the live host scope and boundary at arrival time");
 });
 
 test("ConnectHomeV2: resets loaded data and reloads when the boundary changes", () => {

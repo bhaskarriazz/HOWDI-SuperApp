@@ -13,16 +13,16 @@
 //   POST /api/connect/conversations/username/:u/start   new message
 //   GET  /api/connect/groups-channels?type=GROUP + GET/POST …/:id/messages   group chats (joined groups only)
 //   GET  /api/shop/catalogue/products(/:id)            product picker + product cards for shared /shop/product/:id links
-// Not shown because no backend exists yet (recorded as gaps, never faked): HPay chat payments (HOLD), group unread counts,
+// Contract gaps: HPay settlement (HOLD), group unread counts,
 // message requests, reply/quote, "delivered" receipts (M-D2: never show Delivered unconfirmed),
-// "delete for me", "after viewing" / 7-day disappearing, presence ("Online").
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useZenPageTop } from "./zenPage.js";
+// "delete for me", "after viewing" and 7-day disappearing.
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { previewOf } from "./messagePreview.js";
 import "./messages-v2.css";
 import { conversationListView, peopleSearchView, listErrorText, peopleSearchErrorText, isCurrentRequest, sameAuthScope, visibleForSession, canSearchPeople } from "./message-list-state.mjs";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 import CommerceCardPicker from "../zen/shop/CommerceCardPicker.jsx";
+import { attachmentError, shopAttachment } from "./message-attachment.mjs";
 
 const Ico = {
   back: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m14 6-6 6 6 6"/></svg>,
@@ -87,6 +87,58 @@ const highlight = (text, q) => {
 };
 
 const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
+const FILE_PICKERS = [
+  ["photo", "IMAGE", "image/*"],
+  ["camera", "IMAGE", "image/*", "environment"],
+  ["video", "VIDEO", "video/*"],
+  ["document", "DOCUMENT", ".pdf,.doc,.docx,.xls,.xlsx,.txt"],
+];
+
+function readAttachmentFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = reader.onabort = () => reject(new Error("This file could not be read. Choose it again."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function AttachmentPreview({ attachment }) {
+  const [preview, setPreview] = useState(null);
+  const { file, kind } = attachment;
+  useEffect(() => {
+    if (!file || !["IMAGE", "VIDEO"].includes(kind)) return undefined;
+    const url = URL.createObjectURL(file);
+    setPreview({ file, url });
+    return () => URL.revokeObjectURL(url);
+  }, [file, kind]);
+  const src = preview?.file === file ? preview?.url : undefined;
+  return <div className="mv2-order">
+    <b>{attachment.label}</b>
+    {src && (kind === "VIDEO"
+      ? <video controls playsInline preload="metadata" className="mv2-att-img" src={src} />
+      : <img className="mv2-att-img" src={src} alt="Selected attachment" />)}
+  </div>;
+}
+
+function MessageTool({ label, detail, icon, action, busy }) {
+  return <button type="button" className="mv2-tool" aria-label={label} disabled={!action || busy} onClick={action}>
+    {icon}<span>{label}</span><small>{detail}</small>
+  </button>;
+}
+
+function InlineChatAction({ title, children, onClose }) {
+  const heading = useRef(null);
+  useEffect(() => { heading.current?.focus(); }, [title]);
+
+  return <section className="mv2-inline-action" aria-label={title}>
+    <div className="mv2-inline-head">
+      <h3 ref={heading} tabIndex={-1}>{title}</h3>
+      {onClose && <button type="button" className="mv2-btn sm" onClick={onClose} aria-label={`Close ${title}`}>Close</button>}
+    </div>
+    {children}
+  </section>;
+}
 // Presence line for the C12 chat header (MSG-E01 / MSG-A05). Only what the server exposes for THIS viewer is shown:
 // the profile DTO returns presence_status 'HIDDEN' and last_seen_at null when the member turned activity visibility off,
 // a minimal DTO for private profiles and 404 when blocked — so a hidden member shows no presence or last-seen at all.
@@ -123,9 +175,42 @@ function ProductCard({ id, api, onOpen }) {
   return (
     <span className="mv2-pcard" onClick={(e) => e.stopPropagation()}>
       <span className="ph">{p.image ? <img src={p.image} alt="" /> : null}</span>
-      <span className="g"><b>{p.name}</b><span className="r"><em>{inr(p.price?.current)}</em><button type="button" className="add" onClick={() => onOpen?.(p.id)}>Add to bag</button></span></span>
+      <span className="g"><b>{p.name}</b><span className="r"><em>{inr(p.price?.current)}</em><button type="button" className="add" onClick={() => onOpen?.(p.id)}>View product</button></span></span>
     </span>
   );
+}
+
+function ShopOrderMessage({ message, api }) {
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const view = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await api(`/api/connect/messages/${encodeURIComponent(message.id)}/commerce-projection`);
+      setResult(data.order);
+    } catch (e) {
+      setError(e.message || "Current order details could not load.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="mv2-order" onClick={(event) => event.stopPropagation()}>
+    <b>Shop order reference</b>
+    {message.commerce_projection_available === true && <>
+      <button type="button" className="mv2-btn sm" onClick={result ? () => setResult(null) : view} disabled={busy}>
+        {result ? "Hide order" : busy ? "Loading order…" : error ? "Try again" : "View shared order"}
+      </button>
+      {error && <span role="alert">{error}</span>}
+      {result && <div className="mv2-order">
+        <span>{result.order_number}{result.status ? ` · ${result.status}` : ""}</span>
+        {(result.items || []).length > 0 && <ul>{result.items.map(({ name }, index) => <li key={index}>{name}</li>)}</ul>}
+      </div>}
+    </>}
+  </div>;
 }
 
 function HPayRequestCard({ m, api, onActionComplete }) {
@@ -138,8 +223,7 @@ function HPayRequestCard({ m, api, onActionComplete }) {
   const status = liveReq?.state || m.attachment_meta?.state || "PENDING";
   const amount = liveReq ? (liveReq.amount_minor / 100).toFixed(2) : initialAmount;
   const note = liveReq?.note || m.attachment_meta?.note;
-  const isMine = m.is_mine;
-  const allowed = liveReq?.allowed_actions || (status === "PENDING" ? (isMine ? ["cancel"] : ["decline"]) : []);
+  const allowed = liveReq?.money_movement === false && Array.isArray(liveReq.allowed_actions) ? liveReq.allowed_actions : [];
 
   const refresh = useCallback(() => {
     if (!reqId) return;
@@ -151,7 +235,7 @@ function HPayRequestCard({ m, api, onActionComplete }) {
   useEffect(() => { refresh(); }, [refresh]);
 
   const doAction = async (action) => {
-    if (loading || !reqId) return;
+    if (loading || !reqId || !["cancel", "decline"].includes(action) || !allowed.includes(action)) return;
     setLoading(true);
     setErr("");
     try {
@@ -168,14 +252,14 @@ function HPayRequestCard({ m, api, onActionComplete }) {
   const statusColor = status === "PENDING" ? "#d97706" : status === "PAID" ? "#16a34a" : "#64748b";
 
   return (
-    <div className="mv2-hpay-card" style={{ background: "var(--z-card, #fff)", border: "1px solid var(--z-line2, #e2e8f0)", borderRadius: 12, padding: "12px 14px", margin: "6px 0", minWidth: 220 }} onClick={(e) => e.stopPropagation()}>
+    <div className="mv2-hpay-card" style={{ background: "var(--z-card, #fff)", border: "1px solid var(--z-line2, #e2e8f0)", borderRadius: 12, padding: "12px 14px", margin: "6px 0" }} onClick={(e) => e.stopPropagation()}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
         <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--z-muted, #64748b)" }}>HPay Request</span>
         <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: status === "PENDING" ? "#fef3c7" : "#f1f5f9", color: statusColor }}>{status}</span>
       </div>
       <div style={{ fontSize: 20, fontWeight: 800, color: "var(--z-ink, #0f172a)", marginBottom: 4 }}>₹{amount}</div>
       {note && <div style={{ fontSize: 13, color: "var(--z-ink2, #334155)", marginBottom: 8 }}>{note}</div>}
-      <div style={{ fontSize: 11, color: "var(--z-muted, #94a3b8)", marginBottom: 8 }}>Non-commercial record · Safe preview</div>
+      <div style={{ fontSize: 11, color: "var(--z-muted, #94a3b8)", marginBottom: 8 }}>Request record only. Money does not move in beta.</div>
       {err && <div style={{ fontSize: 12, color: "#dc2626", marginBottom: 6 }}>{err}</div>}
       {status === "PENDING" && (
         <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
@@ -191,29 +275,38 @@ function HPayRequestCard({ m, api, onActionComplete }) {
   );
 }
 
-function HPayRequestSheet({ active, api, onClose, onSent }) {
+function HPayRequestForm({ active, api, onClose, onSent }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const operation = useRef(null);
+  const submitting = useRef(false);
 
   const submit = async (e) => {
     e.preventDefault();
-    const parsed = parseFloat(amount);
+    if (submitting.current) return;
+    const parsed = Number(amount);
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setErr("Enter a valid amount");
       return;
     }
     const amountMinor = Math.round(parsed * 100);
+    const fingerprint = JSON.stringify([amountMinor, note.trim()]);
+    if (operation.current && operation.current.fingerprint !== fingerprint) {
+      setErr("Retry the same request or reopen the conversation to check whether it was recorded.");
+      return;
+    }
+    operation.current ||= { fingerprint, id: `op_hpreq_${globalThis.crypto.randomUUID()}` };
+    submitting.current = true;
     setBusy(true);
     setErr("");
-    const opId = `op_hpreq_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     try {
       await api("/api/hpay/requests", {
         method: "POST",
         body: JSON.stringify({
           conversation_id: String(active.id),
-          client_operation_id: opId,
+          client_operation_id: operation.current.id,
           amount_minor: amountMinor,
           currency: "INR",
           note: note.trim() || undefined
@@ -222,37 +315,25 @@ function HPayRequestSheet({ active, api, onClose, onSent }) {
       onSent?.();
       onClose();
     } catch (e) {
-      setErr(e.message || "Couldn't send payment request");
+      if (e.status >= 400 && e.status < 500 && e.status !== 409) operation.current = null;
+      setErr(e.message || "The request could not be confirmed. Check the conversation before retrying.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <div className="mv2-modal-bg" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div style={{ background: "var(--z-bg, #fff)", borderRadius: 16, width: "100%", maxWidth: 360, padding: 20, boxShadow: "0 8px 30px rgba(0,0,0,0.18)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Request money via HPay</h3>
-          <button type="button" className="mv2-iconbtn plain" onClick={onClose}>×</button>
-        </div>
-        <form onSubmit={submit} style={{ display: "grid", gap: 14 }}>
-          <div>
-            <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--z-muted, #64748b)", marginBottom: 4 }}>Amount (₹)</label>
-            <input type="number" step="0.01" min="1" max="100000" className="mv2-input" placeholder="e.g. 250" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} required />
-          </div>
-          <div>
-            <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--z-muted, #64748b)", marginBottom: 4 }}>Note (optional)</label>
-            <input type="text" maxLength={120} className="mv2-input" placeholder="What's this request for?" value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          {err && <div style={{ fontSize: 13, color: "#dc2626" }}>{err}</div>}
-          <div style={{ fontSize: 11, color: "var(--z-muted, #94a3b8)" }}>HPay peer requests are conversational non-commercial records. No financial settlement occurs in beta.</div>
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-            <button type="button" className="mv2-btn" onClick={onClose} disabled={busy}>Cancel</button>
-            <button type="submit" className="mv2-btn pri" disabled={busy || !amount}>{busy ? "Requesting…" : `Request ₹${amount || 0}`}</button>
-          </div>
-        </form>
+    <form className="mv2-inline-form" onSubmit={submit}>
+      <label>Amount (₹)<input type="number" step="0.01" min="1" max="100000" className="mv2-input" placeholder="e.g. 250" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={busy} required /></label>
+      <label>Note (optional)<input type="text" maxLength={120} className="mv2-input" value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} /></label>
+      {err && <div className="mv2-note err" role="alert">{err}</div>}
+      <small>HPay records the request in this conversation. Money does not move in beta.</small>
+      <div className="mv2-row">
+        <button type="button" className="mv2-btn" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="submit" className="mv2-btn pri" disabled={busy || !amount}>{busy ? "Requesting…" : `Request ₹${amount}`}</button>
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -276,10 +357,15 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [active, setActive] = useState(null);
   const [activeScope, setActiveScope] = useState(null);
   const activeRef = useRef(null);
+  const threadDenied = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const threadRequestId = useRef(0);
   const peopleRequestId = useRef(0);
   const [threadUnavailable, setThreadUnavailable] = useState(false);
   const [threadAccessStatus, setThreadAccessStatus] = useState(0);
+  const [threadReady, setThreadReady] = useState(false);
+  const [threadError, setThreadError] = useState("");
   const [msgs, setMsgs] = useState([]);
   const [pending, setPending] = useState([]); // optimistic sends: {key,text,state:'sending'|'failed'}
   const [draft, setDraft] = useState("");
@@ -293,12 +379,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [activityScope, setActivityScope] = useState(null);
   const endRef = useRef(null);
   const rootRef = useRef(null);
-  // keep the chat header clear of the sticky HOWDI header / Connect tabs when a chat opens or closes
-  const reveal = () => requestAnimationFrame(() => { const el = rootRef.current; if (!el) return;
-    const hdr = [...document.querySelectorAll("header")].reduce((m, h) => { const r = h.getBoundingClientRect(); return getComputedStyle(h).position.match(/sticky|fixed/) ? Math.max(m, r.bottom) : m; }, 0);
-    el.style.scrollMarginTop = `${Math.round(hdr + 8)}px`; el.scrollIntoView({ block: "start" }); });
 
-  const top = useZenPageTop();
   // Public usernames and bearer credentials are not UI scope keys. Create an
   // opaque random boundary when the authenticated public account changes.
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
@@ -313,7 +394,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const userRef = useRef(user); userRef.current = user;
   const api = useCallback((path, opts = {}) => {
     const scope = authScopeRef.current;
-    if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
+    if (!userRef.current || !mayStartRequest({ signedIn: true, boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
     return settleIfCurrent(scope, () => authScopeRef.current, (async () => {
       const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
       const d = await r.json().catch(() => ({}));
@@ -322,15 +403,36 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     })());
   }, [apiBase]); // stable: the parent passes a new header function every render
 
+  const chatIsCurrent = useCallback(() => Boolean(mounted.current && active && authScope && activeScope === authScope &&
+    sameAuthScope(authScope, authScopeRef.current) && activeRef.current === active), [active, activeScope, authScope]);
+  const chatApi = useCallback(async (path, opts) => {
+    if (!chatIsCurrent() || threadDenied.current) throw gateError(REQUEST_GATE.STALE);
+    const data = await api(path, opts);
+    if (!chatIsCurrent() || threadDenied.current) throw gateError(REQUEST_GATE.STALE);
+    return data;
+  }, [api, chatIsCurrent]);
+
   const [groups, setGroups] = useState([]);
   const [groupsScope, setGroupsScope] = useState(null);
   const groupsRequestId = useRef(0);
-  const [me, setMe] = useState(user?.public_username || "");
-  useEffect(() => { if (!user || me) return; api("/api/v8/me/profile").then((d) => setMe(d.profile?.me?.public_username || "")).catch(() => {}); }, [user, me, api]);
+  const [myProfile, setMyProfile] = useState(null);
+  const me = user?.public_username || visibleForSession(myProfile?.username, myProfile?.scope, authScope, "");
+  useEffect(() => {
+    if (!user || user.public_username || !authScope) return undefined;
+    let live = true;
+    api("/api/v8/me/profile").then((d) => {
+      if (live && sameAuthScope(authScope, authScopeRef.current)) {
+        setMyProfile({ username: d.profile?.me?.public_username || "", scope: authScope });
+      }
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [user, authScope, api]);
   const loadGroups = useCallback(async (requestScope = authScope) => {
     const requestId = ++groupsRequestId.current;
     try {
-      const d = await api("/api/connect/groups-channels?type=GROUP"); const joined = (d.spaces || []).filter((g) => g.joined);
+      const d = await api("/api/connect/groups-channels?type=GROUP");
+      if (!isCurrentRequest(requestId, groupsRequestId.current, requestScope, authScopeRef.current)) return;
+      const joined = (d.spaces || []).filter((g) => g.joined);
       const rows = await Promise.all(joined.slice(0, 30).map(async (g) => { let last = null;
         try { const m = (await api(`/api/connect/groups-channels/${g.id}/messages`)).messages || []; last = m[m.length - 1] || null; } catch { /* hidden */ }
         return { id: `g${g.id}`, gid: g.id, kind: "group", full_name: g.name, member_count: g.member_count,
@@ -395,22 +497,26 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
         setMsgs((d.messages || []).map((m) => ({ id: m.id, group: true, message_text: m.body, created_at: m.created_at, edited_at: m.edited_at, full_name: m.full_name, public_username: m.public_username,
           is_mine: Boolean(me) && m.public_username === me, attachment_type: ["IMAGE", "VIDEO", "DOCUMENT", "LINK"].includes(m.message_type) ? m.message_type : null, attachment_data: m.media_data, attachment_meta: m.attachment_meta || {} })));
-        setThreadUnavailable(false); setThreadAccessStatus(0);
+        threadDenied.current = false;
+        setThreadUnavailable(false); setThreadAccessStatus(0); setThreadReady(true); setThreadError("");
         return;
       }
       const d = await api(`/api/connect/conversations/${c.id}/messages`);
       if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
       setMsgs(d.messages || []);
-      setThreadUnavailable(false); setThreadAccessStatus(0);
+      threadDenied.current = false;
+      setThreadUnavailable(false); setThreadAccessStatus(0); setThreadReady(true); setThreadError("");
       if ("peer_activity" in d) { activityApi.current = true; const a = d.peer_activity; setActivity(a && (!a.until || new Date(a.until).getTime() > Date.now()) ? a : null); setActivityScope(requestScope); } }
     catch (e) {
       if (!isCurrentRequest(requestId, threadRequestId.current, requestScope, authScopeRef.current) || activeRef.current !== c) return;
       const status = Number(e.status) || 0;
       if ([401, 403, 404].includes(status)) {
+        threadDenied.current = true;
+        resetTools();
         setMsgs([]); setPending([]); setDraft(""); setEditing(null); setMenuFor(null);
         setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setShowSettings(false); setThreadUnavailable(true); setThreadAccessStatus(status);
         setNotice(status === 401 ? "Sign in to view this conversation." : "This conversation is no longer available.");
-      } else setNotice(e.message);
+      } else setThreadError(e.message || "This conversation could not load.");
     }
   }, [api, me, authScope, activeScope]);
 
@@ -426,7 +532,8 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
     threadRequestId.current += 1;
     setActive(null); setActiveScope(null); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setThreadUnavailable(false); setThreadAccessStatus(0);
     setMenuFor(null); setNotice(""); setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setShowSettings(false);
-    setAttachOpen(false); setPickOpen(false); setInfo("");
+    setThreadReady(false); setThreadError(""); resetTools();
+    openedGroup.current = null; openedConv.current = null;
     activityApi.current = false;
   }, [authScope]);
   const threadRef = useRef(null);
@@ -483,68 +590,176 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const [activity, setActivity] = useState(null);
   const activityApi = useRef(false); const lastTyping = useRef(0);
   const signal = (state) => { if (!activityApi.current || !active || active.kind === "group") return;
-    api(`/api/connect/conversations/${active.id}/activity`, { method: "POST", body: JSON.stringify({ state }) }).catch(() => {}); };
+    chatApi(`/api/connect/conversations/${active.id}/activity`, { method: "POST", body: JSON.stringify({ state }) }).catch(() => {}); };
   const onTyping = () => { const now = Date.now(); if (now - lastTyping.current > 3000) { lastTyping.current = now; signal("TYPING"); } };
   useEffect(() => { if (!draft) return undefined; const t = setTimeout(() => { lastTyping.current = 0; signal("IDLE"); }, 2500); return () => clearTimeout(t); /* eslint-disable-next-line */ }, [draft]);
   const visiblePeer = visibleForSession(peer, peerScope, authScope, null);
   const visibleActivity = visibleForSession(activity, activityScope, authScope, null);
   const visibleNotice = visibleForSession(notice, noticeScope, authScope, "");
   const presence = presenceOf(visiblePeer, visibleActivity);
-  // C12 composer: "+" attachments (IMAGE / VIDEO / DOCUMENT / LINK — the server's validateHowdiAttachment rules) and quick actions
   const [attachOpen, setAttachOpen] = useState(false);
-  const [hpayRequestOpen, setHpayRequestOpen] = useState(false);
-  const [commercePickerOpen, setCommercePickerOpen] = useState(false);
-  const commerceCtx = useMemo(() => ({
-    user,
-    api,
-    requireLogin: onRequireLogin
-  }), [user, api, onRequireLogin]);
-  const handleCommerceSelect = (card) => {
-    setCommercePickerOpen(false);
-    if (!card) return;
-    if (card.kind === "shop_product") {
-      const url = `${window.location.origin}/shop/product/${card.product_id}`;
-      sendAttachment({ attachmentType: "LINK", linkUrl: url, messageText: draft.trim() || undefined }, card.title || "Shop product");
-      setDraft("");
-    } else if (card.kind === "shop_order") {
-      setNotice("Order references require recipient-authorized server projection before sharing.");
-    }
-  };
-  const fileRef = useRef(null); const [fileKind, setFileKind] = useState("IMAGE");
-  const sendAttachment = async (payload, label) => {
-    if (!active || threadUnavailable || activeScope !== authScope || !authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
-    const requestScope = authScope; const conversation = active; const key = `a${Date.now()}`;
-    setPending((p) => [...p, { key, text: label, state: "sending" }]); setAttachOpen(false);
-    try {
-      if (conversation.kind === "group") await api(`/api/connect/groups-channels/${conversation.gid}/messages`, { method: "POST", body: JSON.stringify({ body: payload.messageText || "", attachmentType: payload.attachmentType, attachmentMime: payload.attachmentMime, mediaData: payload.attachmentData, attachmentName: payload.attachmentName, linkUrl: payload.linkUrl }) });
-      else await api(`/api/connect/conversations/${conversation.id}/messages`, { method: "POST", body: JSON.stringify({ expireMode: mode, ...payload }) });
-      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
-      await loadThread(conversation);
-      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
-      setPending((p) => p.filter((x) => x.key !== key)); loadList(); }
-    catch (e) {
-      if (!sameAuthScope(requestScope, authScopeRef.current) || activeRef.current !== conversation) return;
-      setPending((p) => p.filter((x) => x.key !== key)); setNotice(e.message);
-    }
-  };
-  const pickFile = (kind) => { setFileKind(kind); setTimeout(() => fileRef.current?.click(), 0); };
-  const onFile = (f) => { if (!f) return; const r = new FileReader();
-    r.onload = () => sendAttachment({ attachmentType: fileKind, attachmentMime: f.type, attachmentData: String(r.result || ""), attachmentName: f.name, messageText: draft.trim() || undefined }, f.name);
-    r.readAsDataURL(f); setDraft(""); };
-  const [capture, setCapture] = useState(false);
-  const shareLocation = () => {
-    if (!navigator.geolocation) { setNotice("Location isn't available on this device."); return; }
-    navigator.geolocation.getCurrentPosition((pos) => { const { latitude: la, longitude: lo } = pos.coords;
-      sendAttachment({ attachmentType: "LINK", linkUrl: `https://www.openstreetmap.org/?mlat=${la.toFixed(5)}&mlon=${lo.toFixed(5)}#map=17/${la.toFixed(5)}/${lo.toFixed(5)}`, messageText: "📍 My location" }, "📍 My location"); },
-    () => setNotice("Location permission was not given."), { enableHighAccuracy: false, timeout: 10000 });
-  };
+  const [tool, setTool] = useState(null);
+  const [attachment, setAttachment] = useState(null);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
   const [info, setInfo] = useState("");
-  useEffect(() => { if (!info) return undefined; const t = setTimeout(() => setInfo(""), 3200); return () => clearTimeout(t); }, [info]);
-  const unavailable = (what) => setInfo(what);
-  const [pickOpen, setPickOpen] = useState(false); const [pq, setPq] = useState(""); const [picks, setPicks] = useState([]);
-  useEffect(() => { if (!pickOpen) return undefined; const t = setTimeout(() => api(`/api/shop/catalogue/products?limit=6${pq.trim() ? `&q=${encodeURIComponent(pq.trim())}` : ""}`).then((d) => setPicks(d.products || [])).catch(() => setPicks([])), 250); return () => clearTimeout(t); }, [pickOpen, pq, api]);
-  const shareProduct = (p) => { setPickOpen(false); setPq(""); sendAttachment({ attachmentType: "LINK", linkUrl: `${window.location.origin}/shop/product/${p.id}`, messageText: draft.trim() || undefined }, p.name); setDraft(""); };
-  const openChat = (c) => { if (!authScope || !sameAuthScope(authScope, authScopeRef.current)) return; activeRef.current = c; setActive(c); setActiveScope(authScope); setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice(""); setThreadUnavailable(false); setThreadAccessStatus(0); setShowSettings(false); setConvs((cs) => (convsScope === authScope ? cs.map((x) => (x.id === c.id ? { ...x, unread_count: 0 } : x)) : cs)); };
+  const attachmentWork = useRef(null);
+  const toolRevision = useRef(0);
+  const pickerTicket = useRef(null);
+  const fileRefs = useRef({});
+  const toolsButton = useRef(null);
+  const optionsButton = useRef(null);
+  const toolsId = useId();
+  const optionsId = useId();
+  const commerceCtx = useMemo(() => ({
+    user, api: chatApi, requireLogin: onRequireLogin, sessionBoundary: authScope,
+    isLiveInstance: chatIsCurrent,
+    isCurrentBoundary: (boundary) => boundary === authScopeRef.current,
+  }), [user, chatApi, onRequireLogin, authScope, chatIsCurrent]);
+
+  const resetTools = () => {
+    toolRevision.current += 1;
+    pickerTicket.current = null;
+    attachmentWork.current = null;
+    setAttachOpen(false); setTool(null); setAttachment(null); setAttachmentBusy(false); setInfo("");
+  };
+  const closeTool = () => {
+    if (attachmentWork.current) return;
+    resetTools();
+    toolsButton.current?.focus();
+  };
+  const onChatKeyDown = (event) => {
+    if (event.key !== "Escape") return;
+    if (tool || attachOpen) {
+      if (tool === "request") return; // The request form owns its busy and cancellation state.
+      closeTool();
+    } else if (showSettings) {
+      setShowSettings(false);
+      optionsButton.current?.focus();
+    } else if (menuFor) {
+      const menuTrigger = event.target.closest(".mv2-msgwrap")?.querySelector(".mv2-more");
+      setMenuFor(null);
+      menuTrigger?.focus();
+    } else return;
+    event.stopPropagation();
+  };
+  const openTool = (next) => {
+    toolRevision.current += 1;
+    setAttachment(null); setInfo(""); setTool(next);
+  };
+  const handleCommerceSelect = (card) => {
+    if (!chatIsCurrent()) return;
+    const payload = shopAttachment(card, window.location.origin, active.kind !== "group");
+    if (!payload) {
+      setInfo(card?.record_type === "order_reference"
+        ? "Shop order references can be shared in a direct conversation."
+        : "This catalogue record cannot be shared.");
+      return;
+    }
+    setInfo("");
+    setAttachment({ payload, label: card.label });
+    setTool("confirm");
+  };
+  const pickFile = (picker) => {
+    openTool(null);
+    pickerTicket.current = { picker, revision: toolRevision.current, conversation: active };
+    fileRefs.current[picker]?.click();
+  };
+  const onFile = (picker, kind, file) => {
+    const ticket = pickerTicket.current;
+    if (!ticket || ticket.picker !== picker) return;
+    pickerTicket.current = null;
+    if (!file || !chatIsCurrent() || threadDenied.current || ticket.revision !== toolRevision.current || ticket.conversation !== active) return;
+    const error = attachmentError(kind, file);
+    if (error) { setInfo(error); return; }
+    setAttachment({ file, kind, label: file.name });
+    setTool("confirm");
+  };
+  const shareLocation = () => {
+    if (!chatIsCurrent()) return;
+    if (!navigator.geolocation) { setInfo("Location is unavailable on this device."); return; }
+    const revision = ++toolRevision.current;
+    setInfo("Waiting for location permission…");
+    const stillOpen = () => chatIsCurrent() && !threadDenied.current && toolRevision.current === revision;
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (!stillOpen()) return;
+      const latitude = coords.latitude.toFixed(5);
+      const longitude = coords.longitude.toFixed(5);
+      setAttachment({
+        payload: { attachmentType: "LINK", linkUrl: `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}` },
+        label: "My location",
+        caption: "My location",
+      });
+      setInfo("");
+      setTool("confirm");
+    }, (error) => {
+      if (stillOpen()) setInfo(error.code === 1 ? "Location permission was denied." : "Location could not be determined.");
+    }, { enableHighAccuracy: false, timeout: 10000 });
+  };
+  const sendAttachment = async () => {
+    if (!attachment || attachmentWork.current || threadUnavailable || !chatIsCurrent()) return;
+    const attempt = {};
+    attachmentWork.current = attempt;
+    setAttachmentBusy(true); setInfo("");
+    const caption = draft.trim();
+    const currentAttempt = () => attachmentWork.current === attempt && chatIsCurrent();
+    let dispatched = false;
+    try {
+      const payload = attachment.file ? {
+        attachmentType: attachment.kind,
+        attachmentMime: attachment.file.type,
+        attachmentData: await readAttachmentFile(attachment.file),
+        attachmentName: attachment.file.name,
+      } : attachment.payload;
+      if (!currentAttempt()) return;
+      dispatched = true;
+      const messageText = caption || attachment.caption;
+      if (active.kind === "group") {
+        await chatApi(`/api/connect/groups-channels/${active.gid}/messages`, { method: "POST", body: JSON.stringify({
+          body: messageText || "", attachmentType: payload.attachmentType, attachmentMime: payload.attachmentMime,
+          mediaData: payload.attachmentData, attachmentName: payload.attachmentName, linkUrl: payload.linkUrl,
+        }) });
+      } else {
+        await chatApi(`/api/connect/conversations/${active.id}/messages`, { method: "POST", body: JSON.stringify({ expireMode: mode, messageText, ...payload }) });
+      }
+      if (!currentAttempt()) return;
+      setDraft((text) => text.trim() === caption ? "" : text);
+      resetTools();
+      toolsButton.current?.focus();
+      loadThread(active); loadList();
+    } catch (e) {
+      if (!currentAttempt()) return;
+      if (dispatched && (!e.status || e.status >= 500)) {
+        setAttachment(null); setTool(null);
+        setInfo("Delivery could not be confirmed. Check the conversation before sending this attachment again.");
+        loadThread(active);
+      } else {
+        setInfo(e.message || "The attachment could not be sent.");
+      }
+    } finally {
+      if (currentAttempt()) { attachmentWork.current = null; setAttachmentBusy(false); }
+    }
+  };
+  const openChat = (conversation) => {
+    if (!authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current?.id === conversation.id) return;
+    activeRef.current = conversation;
+    threadDenied.current = false;
+    setActive(conversation); setActiveScope(authScope);
+    setMsgs([]); setPending([]); setDraft(""); setEditing(null); setNotice("");
+    setThreadUnavailable(false); setThreadAccessStatus(0); setThreadReady(false); setThreadError("");
+    setShowSettings(false); setPeer(null); setPeerScope(null); setActivity(null); setActivityScope(null); setMenuFor(null);
+    setMode("Keep"); activityApi.current = false; lastTyping.current = 0;
+    resetTools();
+    setConvs((rows) => convsScope === authScope ? rows.map((row) => row.id === conversation.id ? { ...row, unread_count: 0 } : row) : rows);
+  };
+  const closeChat = () => {
+    activeRef.current = null; threadRequestId.current += 1;
+    resetTools();
+    setActive(null); setActiveScope(null);
+    loadList();
+    requestAnimationFrame(() => {
+      if (!activeRef.current && sameAuthScope(authScope, authScopeRef.current)) rootRef.current?.querySelector(".mv2-search input")?.focus();
+    });
+  };
   const startWith = async (handle) => {
     const requestScope = authScope;
     if (!user || !requestScope || !sameAuthScope(requestScope, authScopeRef.current)) { onRequireLogin?.(); return; }
@@ -565,13 +780,13 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   };
   useEffect(() => { if (initialHandle && user) startWith(initialHandle); /* eslint-disable-next-line */ }, [initialHandle, user]);
   const openedGroup = useRef(null);
-  useEffect(() => { if (!initialGroupId || openedGroup.current === initialGroupId) return; const g = groups.find((x) => x.gid === initialGroupId); if (g) { openedGroup.current = initialGroupId; openChat(g); } /* eslint-disable-next-line */ }, [initialGroupId, groups]);
+  useEffect(() => { if (groupsScope !== authScope || !initialGroupId || openedGroup.current === initialGroupId) return; const g = groups.find((x) => x.gid === initialGroupId); if (g) { openedGroup.current = initialGroupId; openChat(g); } /* eslint-disable-next-line */ }, [initialGroupId, groups, groupsScope, authScope]);
   const openedConv = useRef(null);
   useEffect(() => {
-    if (!initialConversationId || openedConv.current === initialConversationId) return;
+    if (convsScope !== authScope || !initialConversationId || openedConv.current === initialConversationId) return;
     const c = convs.find((x) => String(x.id) === String(initialConversationId));
     if (c) { openedConv.current = initialConversationId; openChat(c); }
-  }, [initialConversationId, convs]);
+  }, [initialConversationId, convs, convsScope, authScope]);
 
   const send = async (text, retryKey) => {
     const body = String(text || "").trim(); if (!body || threadUnavailable || !active || !authScope || activeScope !== authScope || !sameAuthScope(authScope, authScopeRef.current) || activeRef.current !== active) return;
@@ -622,7 +837,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
 
   if (!user) {
     return (
-      <div className="mv2 page" ref={rootRef} style={{ top }}><div className="mv2-in">
+      <div className="mv2 page" ref={rootRef}><div className="mv2-in">
         <div className="mv2-head"><h1 className="mv2-title">Messages</h1></div>
         <div className="mv2-card"><div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Sign in to see your messages</b><span>Your chats stay private to your HOWDI account.</span><button className="mv2-btn sm pri" onClick={() => onRequireLogin?.()}>Sign in</button></div></div>
       </div></div>
@@ -631,25 +846,43 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
 
   // ------------------------------------------------------------------ chat (MSG-A05…A10)
   const visibleActive = visibleForSession(active, activeScope, authScope, null);
-  if (visibleActive) {
+  const renderChat = () => {
+    if (visibleActive) return renderActiveChat(visibleActive);
+    return <section className="mv2-select" aria-label="Chat"><div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Select a conversation</b><span>Your messages appear here.</span></div></section>;
+  };
+  const renderActiveChat = (active) => {
+    const revision = toolRevision.current;
     const name = active.full_name || (active.public_username ? `@${active.public_username}` : "HOWDI member");
     const items = [...visibleMsgs.map((m) => ({ kind: "m", m, at: m.created_at })), ...visiblePending.map((p) => ({ kind: "p", p, at: new Date().toISOString() }))];
     let lastDay = "";
     return (
-      <div className="mv2 page chat" ref={rootRef} style={{ top }}><div className="mv2-in">
+      <section className="mv2-v5-chat" key={active.id} aria-label={`Chat with ${name}`} onKeyDown={onChatKeyDown}>
         <div className="mv2-chathead">
-          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={() => { activeRef.current = null; threadRequestId.current += 1; setActive(null); setActiveScope(null); loadList(); }}>{Ico.back}</button>
-          {active.kind === "group" ? <span className="mv2-ava sq" aria-hidden="true">{Ico.group}</span> : <button className="mv2-ava" aria-label={`Open ${name}'s profile`} onClick={() => active.public_username && onOpenProfile?.(active.public_username)}>{initials(active.full_name, active.public_username)[0]}{presence.online && <i className="mv2-online" aria-label="Online" />}</button>}
-          <button className="g mv2-peer" onClick={() => active.public_username && onOpenProfile?.(active.public_username)}><b>{name}</b><small className={presence.live ? "live" : presence.online ? "on" : ""} aria-live="polite">{active.kind === "group" ? `Group · ${active.member_count || 0} member${Number(active.member_count) === 1 ? "" : "s"}`
-              : presence.live ? presence.text : [presence.text, String(peer?.status_message || "").trim()].filter(Boolean).join(" · ") || [peer?.profession_title || peer?.headline, peer?.service_area].filter(Boolean).join(" · ") || (active.public_username ? `@${active.public_username}` : "HOWDI Connect")}</small></button>
-          {active.kind !== "group" && <><button className="mv2-iconbtn soft" aria-label="Voice call" onClick={() => onCall?.(active.public_username, "VOICE", name)} disabled={!active.public_username}>{Ico.phone}</button>
-          <button className="mv2-iconbtn soft" aria-label="Video call" onClick={() => onCall?.(active.public_username, "VIDEO", name)} disabled={!active.public_username}>{Ico.video}</button></>}
+          <button className="mv2-iconbtn plain" aria-label="Back to messages" onClick={closeChat}>{Ico.back}</button>
+          {active.kind === "group" ? <span className="mv2-ava sq" aria-hidden="true">{Ico.group}</span>
+            : <button type="button" className="mv2-ava" aria-label={`Open ${name}'s profile`} onClick={() => active.public_username && onOpenProfile?.(active.public_username)} disabled={!active.public_username}>
+              {active.profile_image ? <img src={active.profile_image} alt="" /> : initials(active.full_name, active.public_username)[0]}
+              {presence.online && <i className="mv2-online" aria-hidden="true" />}
+            </button>}
+          <button type="button" className="g mv2-peer" disabled={!active.public_username}
+            onClick={() => active.public_username && onOpenProfile?.(active.public_username)}>
+            <b>{name}</b>
+            {active.public_username && <small>@{active.public_username.replace(/^@/, "")}</small>}
+            <small className={presence.live ? "live" : presence.online ? "on" : ""} aria-live="polite">
+              {active.kind === "group" ? `Group · ${active.member_count || 0} member${Number(active.member_count) === 1 ? "" : "s"}`
+                : presence.live ? presence.text : [presence.text, String(visiblePeer?.status_message || "").trim()].filter(Boolean).join(" · ")}
+            </small>
+          </button>
+          {active.kind !== "group" && <div className="mv2-chat-controls">
+            <button type="button" className="mv2-header-action" aria-label="Voice call" disabled={!active.public_username || !onCall || !threadReady || threadUnavailable} onClick={() => onCall?.(active.public_username, "VOICE", name)}>{Ico.phone}<span>Voice call</span></button>
+            <button type="button" className="mv2-header-action" aria-label="Video call" disabled={!active.public_username || !onCall || !threadReady || threadUnavailable} onClick={() => onCall?.(active.public_username, "VIDEO", name)}>{Ico.video}<span>Video call</span></button>
+            <button type="button" ref={optionsButton} className="mv2-header-action" aria-label="Conversation options" aria-expanded={showSettings} aria-controls={optionsId} disabled={!threadReady || threadUnavailable} onClick={() => setShowSettings((show) => !show)}>{Ico.more}</button>
+          </div>}
         </div>
-        <div className="mv2-dayrow"><span>{items.length ? dayLabel(items[0].at) : "Today"}</span>
-          {active.kind !== "group" && !threadUnavailable && <button className="mv2-pill" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>{Ico.clock} Disappearing: {mode === "24 hours" ? "24 hours" : "off"}</button>}</div>
+        <div className="mv2-dayrow"><span>{items.length ? dayLabel(items[0].at) : "Today"}</span></div>
 
         {showSettings && !threadUnavailable && (
-          <div className="mv2-card" role="region" aria-label="Disappearing messages">
+          <div id={optionsId} className="mv2-inline-action" role="region" aria-label="Conversation options">
             <div className="mv2-h2">Disappearing messages</div>
             <div className="mv2-m">New messages you send in this chat disappear after the time you choose.</div>
             <div className="mv2-row" style={{ marginTop: 10 }}>
@@ -657,8 +890,9 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
             </div>
           </div>
         )}
-        <div className="mv2-threadcard" ref={threadRef} aria-live="polite">
-          {!items.length && !threadUnavailable && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
+        <div className="mv2-threadcard" ref={threadRef} aria-live="polite" aria-busy={!threadReady && !threadError && !threadUnavailable}>
+          {!threadReady && !threadError && !threadUnavailable && <div className="mv2-state" role="status">Loading this conversation…</div>}
+          {threadReady && !threadError && !items.length && !threadUnavailable && <div className="mv2-state"><span className="ic">{Ico.chat}</span><b>Say hello</b><span>Messages you send to {firstName(active.full_name, active.public_username)} appear here.</span></div>}
           <div className="mv2-thread">
             {items.map((it) => {
               const first = !lastDay; const sep = dayKey(it.at) !== lastDay ? (lastDay = dayKey(it.at), first ? null : <div key={`d${it.at}`} className="mv2-day">{dayLabel(it.at)}</div>) : null;
@@ -680,8 +914,9 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
                     {m.attachment_type === "IMAGE" && /^data:image\//.test(m.attachment_data || "") && <img className="mv2-att-img" src={m.attachment_data} alt={m.attachment_meta?.filename || "Photo"} />}
                     {m.attachment_type === "VIDEO" && /^data:video\//.test(m.attachment_data || "") && <video className="mv2-att-img" src={m.attachment_data} controls playsInline preload="metadata" />}
                     {m.attachment_type === "DOCUMENT" && <a className="mv2-att-file" href={/^data:/.test(m.attachment_data || "") ? m.attachment_data : undefined} download={m.attachment_meta?.filename || "document"} onClick={(e) => e.stopPropagation()}>{Ico.file}<span>{m.attachment_meta?.filename || "Document"}</span></a>}
-                    {m.attachment_type === "HPAY_REQUEST" && <HPayRequestCard m={m} api={api} onActionComplete={() => loadThread(active)} />}
-                    {m.attachment_type === "LINK" && PRODUCT_RE.test(m.attachment_meta?.url || "") && <ProductCard id={(m.attachment_meta.url.match(PRODUCT_RE) || [])[1]} api={api} onOpen={onOpenProduct} />}
+                    {m.attachment_type === "HPAY_REQUEST" && <HPayRequestCard m={m} api={chatApi} onActionComplete={() => loadThread(active)} />}
+                    {m.attachment_type === "COMMERCE_CARD" && <ShopOrderMessage message={m} api={chatApi} />}
+                    {m.attachment_type === "LINK" && PRODUCT_RE.test(m.attachment_meta?.url || "") && <ProductCard id={(m.attachment_meta.url.match(PRODUCT_RE) || [])[1]} api={chatApi} onOpen={onOpenProduct} />}
                     {m.attachment_type === "LINK" && m.attachment_meta?.url && !PRODUCT_RE.test(m.attachment_meta.url) && <a className="mv2-link" href={m.attachment_meta.url} target="_blank" rel="noreferrer noopener">{m.attachment_meta.domain || m.attachment_meta.url}</a>}
                     <span className="t">{m.expires_at && <>{Ico.clock} </>}{clock(m.created_at)}{m.edited_at ? " · Edited" : ""}{m.is_mine && <> · <span className="mv2-tick">{!m.group && m.seen ? "✓✓ Read" : "✓ Sent"}</span></>}</span>
                   </div>
@@ -702,70 +937,79 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           </div>
         </div>
 
+        {threadError && !threadUnavailable && <div className="mv2-note err" role="alert">{threadError} <button type="button" className="mv2-btn sm" onClick={() => loadThread(active)}>Try again</button></div>}
         {visibleNotice && <div className="mv2-note err" role="alert">{visibleNotice}{threadAccessStatus === 401 && onRequireLogin && <> {" "}<button type="button" className="mv2-btn sm" onClick={onRequireLogin}>Sign in</button></>}</div>}
         {info && !threadUnavailable && <div className="mv2-note info" role="status">{info}</div>}
         {editing && !threadUnavailable && <div className="mv2-card mv2-replybar"><div className="mv2-row nw"><div className="g mv2-quote"><small className="mv2-xs">Editing message</small><b>{msgs.find((x) => x.id === editing.id)?.message_text}</b></div><button className="mv2-iconbtn plain" aria-label="Cancel edit" onClick={() => setEditing(null)}>{Ico.close}</button></div></div>}
-        {pickOpen && !threadUnavailable && <div className="mv2-card mv2-pick" role="dialog" aria-label="Share a product">
-          <input className="mv2-input" aria-label="Search products" placeholder="Search Shop products" value={pq} onChange={(e) => setPq(e.target.value)} autoFocus />
-          <div className="list">{picks.map((p) => <button key={p.id} onClick={() => shareProduct(p)}><b>{p.name}</b><em>{inr(p.price?.current)}</em></button>)}
-            {!picks.length && <small>No products match.</small>}</div>
-        </div>}
-        {attachOpen && !threadUnavailable && <div className="mv2-card mv2-drawer" role="menu" aria-label="Share in chat">
-          {[
-            ["Pay", "PAY", Ico.pay, () => unavailable("Peer-to-peer HPay transfer is on hold in beta; use Request to send a payment request.")],
-            ["Request", "REQUEST", Ico.request, () => { setAttachOpen(false); setHpayRequestOpen(true); }],
-            ["Recharge", "RECHARGE", Ico.recharge, () => unavailable("Mobile recharge in chat is coming soon.")],
-            ["Bills", "BILLS", Ico.bills, () => unavailable("Bills and utilities in chat are coming soon.")],
-            ["Bookings", "BOOKING", Ico.booking, () => unavailable("Booking appointments from chat is coming soon.")],
-            ["Shop & Orders", "PRODUCT", Ico.product, () => { setAttachOpen(false); setCommercePickerOpen(true); }],
-            ["Photos", "IMAGE", Ico.tPhoto, () => pickFile("IMAGE")],
-            ["Camera", "CAMERA", Ico.tCam, () => { setCapture(true); pickFile("IMAGE"); }],
-            ["Video", "VIDEO", Ico.tVideo, () => pickFile("VIDEO")],
-            ["Location", "LOC", Ico.tPin, () => { setAttachOpen(false); shareLocation(); }],
-            ["File", "DOCUMENT", Ico.file, () => pickFile("DOCUMENT")],
-            ["Audio", null, Ico.mic, () => unavailable("Voice notes aren't available yet.")],
-            ["Contact", null, Ico.user, () => unavailable("Sharing a contact isn't available yet.")],
-            ["Poll", null, Ico.tPoll, () => unavailable("Polls aren't available yet.")]
-          ].map(([l, k, ic, fn]) =>
-            <button key={l} role="menuitem" className={k ? "" : "dim"} aria-disabled={!k} onClick={fn}>
-              <i>{ic}</i><span>{l}</span></button>)}
-        </div>}
-        {hpayRequestOpen && (
-          <HPayRequestSheet
-            active={active}
-            api={api}
-            onClose={() => setHpayRequestOpen(false)}
-            onSent={() => { loadThread(active); setNotice("Payment request sent"); }}
-          />
-        )}
-        {commercePickerOpen && (
-          <div className="mv2-modal-bg" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-            <div style={{ background: "var(--z-bg, #fff)", borderRadius: 16, width: "100%", maxWidth: 420, maxHeight: "85vh", overflowY: "auto", padding: 20, boxShadow: "0 8px 30px rgba(0,0,0,0.18)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Share Shop Product or Order</h3>
-                <button type="button" className="mv2-iconbtn plain" onClick={() => setCommercePickerOpen(false)}>×</button>
-              </div>
-              <CommerceCardPicker
-                ctx={commerceCtx}
-                onSelect={handleCommerceSelect}
-                onCancel={() => setCommercePickerOpen(false)}
-              />
-            </div>
+        {attachOpen && !threadUnavailable && <section id={toolsId} className="mv2-tools" aria-label="Messaging tools">
+          <h3>Share in this conversation</h3>
+          <div className="mv2-tool-grid">
+            {[
+              ["Photos", "Choose a photo", Ico.tPhoto, () => pickFile("photo")],
+              ["Camera", "Capture a photo", Ico.tCam, () => pickFile("camera")],
+              ["Video", "Choose a video", Ico.tVideo, () => pickFile("video")],
+              ["Document", "PDF, Word, Excel or text", Ico.file, () => pickFile("document")],
+              ["Location", "Review before sharing", Ico.tPin, () => openTool("location")],
+              ["Voice note", "Voice notes aren't available yet", Ico.mic],
+              ["Contact", "Contract required", Ico.user],
+              ["Poll", "Contract required", Ico.tPoll],
+            ].map(([label, detail, icon, action]) => <MessageTool key={label} {...{ label, detail, icon, action, busy: attachmentBusy }} />)}
           </div>
-        )}
-        <input ref={fileRef} type="file" hidden data-testid="chat-file" capture={capture ? "environment" : undefined} accept={fileKind === "IMAGE" ? "image/*" : fileKind === "VIDEO" ? "video/*" : ".pdf,.doc,.docx,.xls,.xlsx,.txt"} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-        {!threadUnavailable && <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
-          <button type="button" className="mv2-cbtn pri" aria-label="Actions" aria-expanded={attachOpen} onClick={() => { setAttachOpen((v) => !v); setPickOpen(false); }} disabled={Boolean(editing)}>{Ico.add}</button>
+          <h3>HOWDI across your chat</h3>
+          <div className="mv2-tool-grid">
+            {[
+              ["Shop product", "Share a catalogue card", Ico.product, () => openTool("product")],
+              ["Order", active.kind === "group" ? "Direct conversations only" : "Share an order reference", Ico.product, active.kind !== "group" ? () => openTool("order") : null],
+              ["Booking", "Work and Move contract required", Ico.booking],
+              ["Request money", active.kind === "group" ? "Direct conversations only" : "Record only · No settlement", Ico.request, active.kind !== "group" ? () => openTool("request") : null],
+            ].map(([label, detail, icon, action]) => <MessageTool key={label} {...{ label, detail, icon, action, busy: attachmentBusy }} />)}
+          </div>
+          <h3>HPay utilities · Disabled in beta</h3>
+          <div className="mv2-tool-grid">
+            {[
+              ["Send money", "HPay payments in chat are on hold for now", Ico.pay],
+              ["Recharge", "Provider gated", Ico.recharge],
+              ["Bills", "Provider gated", Ico.bills],
+              ["Tickets", "Provider gated", Ico.booking],
+              ["Gift card", "Provider gated", Ico.product],
+              ["QR Pay", "Disabled in beta", Ico.pay],
+            ].map(([label, detail, icon]) => <MessageTool key={label} {...{ label, detail, icon }} />)}
+          </div>
+        </section>}
+        {!threadUnavailable && (tool === "product" || tool === "order") && <InlineChatAction
+          title={tool === "order" ? "Share a Shop order" : "Share a Shop product"} onClose={closeTool}>
+          <CommerceCardPicker key={tool} ctx={commerceCtx} initialKind={tool} allowedKinds={[tool]} onSelect={handleCommerceSelect} />
+        </InlineChatAction>}
+        {!threadUnavailable && tool === "request" && <InlineChatAction title="Request money via HPay">
+          <HPayRequestForm active={active} api={chatApi} onClose={() => { if (toolRevision.current === revision) closeTool(); }}
+            onSent={() => { if (chatIsCurrent()) { loadThread(active); loadList(); } }} />
+        </InlineChatAction>}
+        {!threadUnavailable && tool === "location" && <InlineChatAction title="Share location" onClose={closeTool}>
+          <p>Choose your current location, then review it before sending it to this conversation.</p>
+          <button type="button" className="mv2-btn sm" onClick={shareLocation}>Use current location</button>
+        </InlineChatAction>}
+        {!threadUnavailable && tool === "confirm" && attachment && <InlineChatAction title="Review attachment" onClose={attachmentBusy ? null : closeTool}>
+          <AttachmentPreview attachment={attachment} />
+          <button type="button" className="mv2-btn sm pri" onClick={sendAttachment} disabled={attachmentBusy}>{attachmentBusy ? "Sending…" : "Send attachment"}</button>
+        </InlineChatAction>}
+        {FILE_PICKERS.map(([picker, kind, accept, capture]) => <input key={picker}
+          ref={(input) => { fileRefs.current[picker] = input; }} type="file" hidden
+          aria-label={`Choose ${picker}`} accept={accept} capture={capture}
+          onChange={(e) => { onFile(picker, kind, e.target.files?.[0]); e.target.value = ""; }} />)}
+        {threadReady && !threadUnavailable && <form className="mv2-compose" onSubmit={(e) => { e.preventDefault(); if (editing) saveEdit(); else send(draft); }}>
+          <button type="button" ref={toolsButton} className="mv2-header-action mv2-tools-toggle"
+            aria-label="Open attachment and HOWDI tools" aria-controls={toolsId} aria-expanded={attachOpen}
+            onClick={() => attachOpen || tool ? closeTool() : setAttachOpen(true)} disabled={Boolean(editing) || attachmentBusy}>
+            {Ico.add}<span>Tools</span>
+          </button>
           <label className="mv2-cin"><input aria-label="Message" placeholder={`Message ${firstName(active.full_name, active.public_username)}`}
             value={editing ? editing.text : draft} maxLength={4000}
             onChange={(e) => { if (editing) setEditing({ ...editing, text: e.target.value }); else { setDraft(e.target.value); onTyping(); } }} /></label>
-          {(editing ? editing.text : draft).trim()
-            ? <button className="mv2-cbtn pri" aria-label={editing ? "Save edit" : "Send"} type="submit">{Ico.send}</button>
-            : <button type="button" className="mv2-cbtn soft" aria-label="Voice note" aria-disabled="true" onClick={() => unavailable("Voice notes aren't available yet.")}>{Ico.mic}</button>}
+          <button className="mv2-cbtn pri" aria-label={editing ? "Save edit" : "Send"} type="submit" disabled={!(editing ? editing.text : draft).trim() || Boolean(attachment) || attachmentBusy}>{Ico.send}</button>
         </form>}
-      </div></div>
+      </section>
     );
-  }
+  };
 
   // ------------------------------------------------------------------ list (MSG-A01…A04)
   const searching = term.length >= 2;
@@ -776,7 +1020,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
   const searchErrorText = peopleSearchErrorText(peopleErrorStatus, peopleErrorMessage);
   const conversationErrorText = listErrorText(visibleListErrorStatus, visibleListErr);
   return (
-    <div className="mv2 page" ref={rootRef} style={{ top }}><div className="mv2-in">
+    <div className={`mv2 page${visibleActive ? " has-chat" : ""}`} ref={rootRef}><div className="mv2-workspace"><aside className="mv2-inbox" aria-label="Conversations"><div className="mv2-in">
       <div className="mv2-head">
         {onBack && <button className="mv2-iconbtn plain" aria-label="Back" onClick={onBack}>{Ico.back}</button>}
         <h1 className="mv2-title">Messages</h1>
@@ -826,7 +1070,7 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
           <div className="mv2-card"><div className="mv2-h2">Messages</div>
             {!msgHits.length && <div className="mv2-xs" style={{ padding: "8px 2px" }}>No recent messages match.</div>}
             {msgHits.map((c) => (
-              <button key={c.id} className="mv2-item" onClick={() => openChat(c)}>
+              <button key={c.id} className="mv2-item" aria-current={visibleActive?.id === c.id ? "true" : undefined} onClick={() => openChat(c)}>
                 <span className="mv2-ava">{initials(c.full_name, c.public_username)[0]}</span>
                 <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small>{highlight(c.last_message, term)}</small></div>
                 <span className="mv2-xs">{listTime(c.last_message_at)}</span>
@@ -860,15 +1104,15 @@ export default function MessagesV2({ onBack, apiBase = "", getAuthHeaders = () =
         <div className="mv2-card mv2-list">
           {shown.map((c) => (
             <button key={c.id} className="mv2-item" onClick={() => openChat(c)}>
-              {c.kind === "group" ? <span className="mv2-ava sq">{Ico.group}</span> : <span className="mv2-ava">{initials(c.full_name, c.public_username)[0]}</span>}
-              <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small className={Number(c.unread_count) > 0 ? "strong" : ""}>{previewOf(c)}</small></div>
+              {c.kind === "group" ? <span className="mv2-ava sq">{Ico.group}</span> : <span className="mv2-ava">{c.profile_image ? <img src={c.profile_image} alt="" /> : initials(c.full_name, c.public_username)[0]}</span>}
+              <div className="g"><b>{c.full_name || `@${c.public_username}`}</b><small className={`mv2-preview${Number(c.unread_count) > 0 ? " strong" : ""}`}>{previewOf(c)}</small>{c.public_username && <small className="mv2-handle">@{c.public_username.replace(/^@/, "")}</small>}</div>
               <div className="mv2-meta"><span className={`mv2-time${Number(c.unread_count) > 0 ? " new" : ""}`}>{listTime(c.last_message_at || c.updated_at)}</span>{Number(c.unread_count) > 1 ? <span className="mv2-badge">{c.unread_count}</span> : Number(c.unread_count) === 1 ? <span className="mv2-dot" aria-label="1 unread" /> : null}</div>
             </button>
           ))}
         </div>
       )}
       <div className="mv2-foot">{Ico.shield}<span>Your number is never shown</span></div>
-    </div></div>
+    </div></aside>{renderChat()}</div></div>
   );
 }
 

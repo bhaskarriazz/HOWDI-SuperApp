@@ -12,6 +12,7 @@ import "./create-v2.css";
 import { withCustomerScope, useCustomerApi } from './CustomerScope.jsx';
 import HowdiImageAdapter from '../../components/HowdiImageAdapter.jsx';
 import {ZSheet,ZBtn,ZCard,ZNote} from '../zen/ZenKit.jsx';
+import { PostInlinePanel } from "./PostActions.jsx";
 const sv = (d, o = {}) => <svg width={o.s || 18} height={o.s || 18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={o.w || 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const I = {
   back: sv(<path d="M15 6l-6 6 6 6" />, { s: 22, w: 1.9 }),
@@ -22,7 +23,7 @@ const TYPES = [["POST", "Post"], ["ARTICLE", "Article"], ["VIBE", "Vibe"], ["STO
 const OFF = {};
 // Drafts use the existing K5 session-owned GET /articles/mine and owner-checked POST/PUT.
 
-function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpenVibeCreate, onOpenStoryCreate, onPosted }) {
+function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpenVibeCreate, onOpenStoryCreate, onPosted, inline = false }) {
   const api = useCustomerApi(sessionScope, send);
   // Keep the selected draft and its content stable until its write settles. A synchronous
   // ref also fences retained callbacks before React applies the disabled controls.
@@ -35,7 +36,9 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
   const openDraft=d=>{if(writing.current||!sessionScope.isCurrent())return;setDraftId(d.id);setType('ARTICLE');setTitle(d.article_title||'');setText(d.content||'');const image=d.article_cover_data||d.article_cover_url||'';const mime=/^data:(image\/(?:jpeg|png|webp));base64,/i.exec(image)?.[1];setCover(mime?{data:image,type:mime,name:'cover'}:/^https?:\/\//i.test(image)?{data:image,type:'url',name:'cover'}:null);coverTouched.current=false;closeDrafts()};
   const [type, setType] = useState("POST"); const [title, setTitle] = useState(""); const [text, setText] = useState("");
   const [cover, setCover] = useState(null); const [aud, setAud] = useState("EVERYONE"); const [disc] = useState("NONE");
-  const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const top = useZenPageTop(true);
+  const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); const fileRef = useRef(null); const cameraRef = useRef(null); const top = useZenPageTop(!inline);
+  const DraftPanel = inline ? PostInlinePanel : ZSheet;
+  const Content = inline ? "div" : "main";
   const operationIdRef = useRef(null);
   const lastPayloadHashRef = useRef(null);
   const getOperationIdForPayload = (payloadStr) => {
@@ -94,20 +97,20 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
   };
   const hasContent = title.trim().length > 0 || text.trim().length > 0 || Boolean(cover);
   const canPost = !OFF[type] && hasContent && !busy;
-  return (
-    <div className="cr2 page" role="region" aria-label="Create" style={{ top }}>
+  const content = (
+    <div className={inline ? "cr2 cr2-inline" : "cr2 page"} role={inline ? undefined : "region"} aria-label={inline ? undefined : "Create"} style={inline ? undefined : { top }}>
       {editing && <HowdiImageAdapter source={editing} aspectRatio="16:9" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={m=>{if(!sessionScope.isCurrent())return;coverTouched.current=true;setCover(m);setEditing(null)}}/>}
-      {draftOpen && <ZSheet title="Article drafts" sub="Saved to your HOWDI account" onClose={closeDrafts}>
+      {draftOpen && <DraftPanel title="Article drafts" sub="Saved to your HOWDI account" onClose={closeDrafts}>
         {note?.k==='err'&&<ZNote kind="err">{note.t}</ZNote>}
         {type==='ARTICLE'&&<ZBtn disabled={!canPost} onClick={()=>post('DRAFT')}>{busy?'Saving…':'Save current draft'}</ZBtn>}
         {drafts.status==='loading'&&<ZNote>Loading drafts…</ZNote>}
         {drafts.status==='error'&&<><ZNote kind="err">{drafts.message||'Drafts could not load.'}</ZNote><ZBtn kind="sec" onClick={loadDrafts}>Retry drafts</ZBtn></>}
         {drafts.status==='ready'&&!drafts.items.length&&<ZNote>No saved article drafts yet.</ZNote>}
         {drafts.status==='ready'&&drafts.items.length>0&&<><ZNote>Opening a draft replaces the current unsaved text.</ZNote>{drafts.items.map(d=><ZCard key={d.id} disabled={busy} onClick={()=>openDraft(d)}>{d.article_title||'Untitled draft'}</ZCard>)}</>}
-      </ZSheet>}
-      <main className="cr2-in">
+      </DraftPanel>}
+      <Content className="cr2-in">
         <div className="cr2-head">
-          <div className="l"><button className="cr2-ib" aria-label="Back" onClick={onBack}>{I.back}</button><h1>Create</h1></div>
+          {!inline && <div className="l"><button className="cr2-ib" aria-label="Back" onClick={onBack}>{I.back}</button><h1>Create</h1></div>}
           <button className="cr2-link" disabled={busy} onClick={loadDrafts}>Drafts</button>
         </div>
         <div className="cr2-types" role="radiogroup" aria-label="Post type">
@@ -129,7 +132,10 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
           {cover && <div className="cr2-cover"><img src={cover.data} alt="" /><button disabled={busy} onClick={() => {if(writing.current)return;coverTouched.current=true;setCover(null)}} aria-label="Remove cover">Remove</button></div>}
           <div className="cr2-media">
             <button disabled={busy} onClick={() => fileRef.current?.click()}>{I.photo}{cover ? "Change photo" : "Add photo"}</button>
-            <button className="off" aria-disabled="true" onClick={() => info("Videos go in a Vibe — choose Vibe above.")}>{I.video}Add video</button>
+            {inline ? <><button disabled={busy} onClick={() => cameraRef.current?.click()}>{I.photo}Camera</button>
+              <button disabled={busy || !onOpenVibeCreate} onClick={onOpenVibeCreate}>{I.video}Video in Vibe</button>
+              <input ref={cameraRef} disabled={busy} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} /></>
+              : <button className="off" aria-disabled="true" onClick={() => info("Videos go in a Vibe — choose Vibe above.")}>{I.video}Add video</button>}
             <input ref={fileRef} disabled={busy} type="file" accept="image/*" hidden data-testid="create-cover" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
         </div>
@@ -168,9 +174,10 @@ function CreateV2({ api: send, sessionScope, user, onBack, onRequireLogin, onOpe
           <button className="cr2-cta" disabled={!canPost} onClick={()=>post('PUBLISHED')}>{busy ? "Posting…" : "Post"}</button>
           <button className="cr2-link off" aria-disabled="true" onClick={() => info("Boost is on hold until payments are cleared.")}>Boost after posting</button>
         </div>
-      </main>
+      </Content>
     </div>
   );
+  return inline ? <PostInlinePanel title="Create post" onClose={onBack}>{content}</PostInlinePanel> : content;
 }
 
 export default withCustomerScope(CreateV2);

@@ -4,7 +4,7 @@
 // Backend: POST /api/connect/stories {content, media_data, media_type, music_track, filter_name, audience}.
 // Sticker uses the existing Prompt contract; Mention and Link remain unavailable until typed Story metadata contracts exist.
 // Native excerpt playback reuses the exact reviewed PR83 recording/rights ledger; no unlicensed audio is uploaded.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {LICENSED_STORY_TRACKS,storyTrackLabel,LicensedPicker,useLicensedStoryPreview} from './StoryLicensedMusic.jsx';
 
 import { PromptSticker, PI, useOverlayBack } from "./PromptsV2.jsx";
@@ -28,23 +28,38 @@ const I = {
 };
 const sub=t=>[t.artist,t.genre].filter(Boolean).join(' · ');
 const chip=t=>[t.title,t.genre].filter(Boolean).join(' · ');
-const MAX_IMG = 8000000, MAX_VID = 30000000;
+const MAX_VID = 30000000;
 const INVALID_STORY_AUDIENCE = "__invalid__";
 
 // CONNECT-STORY-ADDYOURS-001 (founder-approved 15 Oct 2026): additive only — a prompt sticker on the canvas (pre-attached on Join, or chosen under Sticker),
 // a draft that survives a failed publish / reload, and Try again / Save draft above the dock. Text / Music / Sticker / Mention / Link, the Story Music card,
 // "Find more songs" and "Share with" are unchanged. A NEW prompt ({draft:true}) is created only when its first story is shared (no empty prompts).
-function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, onStartPrompt, prompt: promptProp = null, owner = null, initialTrack = null, openPicker = false }) {
+function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, onStartPrompt, prompt: promptProp = null, owner = null, initialTrack = null, openPicker = false, inline = false, initialAudience = "Everyone" }) {
   const api = useCustomerApi(sessionScope, send);
   const music=useLicensedStoryPreview(sessionScope);
   const [editing,setEditing]=useState(null); const writing=useRef(false);
   const [media, setMedia] = useState(null); // {data, type}
+  const [readingMedia, setReadingMedia] = useState(false);
   const [text, setText] = useState(""); const [tool, setTool] = useState("music");
-  const [track, setTrack] = useState(initialTrack); const [audience, setAudience] = useState("Everyone");
+  const [track, setTrack] = useState(initialTrack);
+  const defaultAudience = STORY_AUDIENCES.includes(initialAudience) ? initialAudience : INVALID_STORY_AUDIENCE;
+  const [audience, setAudience] = useState(defaultAudience);
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(null); // {kind:"info"|"err", t}
   const [prompt, setPrompt] = useState(promptProp); const [failed, setFailed] = useState(false); const [restored, setRestored] = useState(null);
   const [picker, setPicker] = useState(Boolean(openPicker)); const [stk, setStk] = useState({ status: "idle", items: [] });
   const fileRef = useRef(null); const cameraPhotoRef = useRef(null); const cameraVideoRef = useRef(null); const textRef = useRef(null); const createdRef = useRef(null); const doneRef = useRef(false); const restoredRef = useRef(false);
+  const closeRef = useRef(null);
+  const mediaReader = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!inline) return;
+    const opener = document.activeElement;
+    closeRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [inline]);
+  useEffect(() => () => { mediaReader.current?.abort(); mediaReader.current = null; }, []);
   // restore this person's saved draft (own plain story, a new prompt, or the same prompt they were joining)
   useEffect(() => { const d = sessionScope.isCurrent() ? loadDraft(owner) : null; if (!d) return;
     if (promptProp && !promptProp.draft && String(d.prompt?.id) !== String(promptProp.id)) return;
@@ -76,17 +91,46 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
   useOverlayBack(() => { if (picker) setPicker(false); else close(); });
   useEffect(() => { if (tool === "text") textRef.current?.focus(); }, [tool]);
   const info = (t) => setNote({ kind: "info", t }); const fail = (t) => setNote({ kind: "err", t });
+  const useImage = (image) => {
+    if (!sessionScope.isCurrent()) return;
+    setMedia({ data: image.data, type: image.type });
+    setNote(null);
+    setEditing(null);
+  };
   const pick = (f) => {
-    if (!f) return; const isV = f.type.startsWith("video/"), isI = f.type.startsWith("image/");
+    if (!f || writing.current || !sessionScope.isCurrent()) return;
+    const isV = f.type.startsWith("video/"), isI = f.type.startsWith("image/");
     if (!isV && !isI) return fail("Choose a photo or a video for your story.");
-    if(!sessionScope.isCurrent())return;
+    mediaReader.current?.abort();
+    mediaReader.current = null;
+    setReadingMedia(false);
     if(isI){setEditing(f);return;}
-    const r = new FileReader(); r.onload = () => { if(!sessionScope.isCurrent())return; const data = String(r.result || "");
-      if (data.length > (isV ? MAX_VID : MAX_IMG)) return fail(isV ? "Please choose a story video up to about 20 MB." : "Please choose a story image up to about 5 MB.");
-      setMedia({ data, type: f.type }); setNote(null); }; r.readAsDataURL(f);
+    const encodedLength = Math.ceil(f.size / 3) * 4 + `data:${f.type};base64,`.length;
+    if (encodedLength > MAX_VID) return fail("Please choose a story video up to about 20 MB.");
+    const r = new FileReader();
+    mediaReader.current = r;
+    setReadingMedia(true);
+    r.onload = () => {
+      if (!sessionScope.isCurrent() || mediaReader.current !== r) return;
+      mediaReader.current = null;
+      setReadingMedia(false);
+      const data = String(r.result || "");
+      if (data.length > MAX_VID) return fail("Please choose a story video up to about 20 MB.");
+      setMedia({ data, type: f.type });
+      setNote(null);
+    };
+    r.onerror = () => {
+      if (!sessionScope.isCurrent() || mediaReader.current !== r) return;
+      mediaReader.current = null;
+      setReadingMedia(false);
+      fail("Couldn't open this video. Choose it again or try another video.");
+    };
+    r.readAsDataURL(f);
   };
   const share = async () => {
-    if (writing.current || !sessionScope.isCurrent()) return; if (!text.trim() && !media) return fail("Add a photo, a video or some text before sharing.");
+    if (writing.current || !sessionScope.isCurrent()) return;
+    if (!text.trim() && !media) return fail("Add a photo, a video or some text before sharing.");
+    if (!STORY_AUDIENCES.includes(audience)) return fail("Choose a listed audience before sharing.");
     music.stop(); writing.current=true; setBusy(true); setNote(null); setFailed(false);
     try {
       let pr = prompt && !prompt.draft ? prompt : createdRef.current;
@@ -100,6 +144,7 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
       doneRef.current = true; if (restoredRef.current || loadDraft(owner)) clearDraft(owner);
       onShared?.(d.story, pr || null);
     } catch (e) {
+      if (!sessionScope.isCurrent()) return;
       const kind = promptErrorKind(e); const saved = persist();
       const keep = !saved.ok
         ? "This draft couldn't be saved on this device. Keep the editor open and try again."
@@ -119,15 +164,31 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
     if (!r.ok) { fail("Couldn't save this draft on this device. Keep the editor open and try again."); return; }
     doneRef.current = true; onSaved?.(r); onClose?.();
   };
+  const discardDraft = () => {
+    if (busy || !sessionScope.isCurrent()) return;
+    clearDraft(owner);
+    setText("");
+    setMedia(null);
+    setTrack(initialTrack);
+    setAudience(defaultAudience);
+    setRestored(null);
+    setNote(null);
+    setFailed(false);
+    setPrompt(promptProp);
+    createdRef.current = null;
+    restoredRef.current = false;
+  };
   const loadStickers = async () => { setStk({ status: "loading", items: [] }); try { const d = await api("/api/connect/prompts?tab=trending&limit=4"); setStk({ status: "ready", items: (d.prompts || []).filter((p) => p.status !== "ended" && p.can_join !== false) }); } catch (e) { setStk({ status: promptErrorKind(e), items: [] }); } };
   const toggleSticker = () => { const on = tool === "sticker"; setTool(on ? "" : "sticker"); if (!on && stk.status === "idle") loadStickers(); };
   const soon = (what) => info(`${what} on stories is not available yet.`);
-  const canShare = !!(text.trim() || media);
+  const canShare = !!(text.trim() || media) && STORY_AUDIENCES.includes(audience) && !editing && !readingMedia;
+  const Heading = inline ? "h2" : "h1";
+  const Content = inline ? "div" : "main";
   return (
-    <div className="sc2 full" role="dialog" aria-label="New story">
-      <main className="sc2-in">
-        <div className="sc2-head"><button className="sc2-ib" aria-label="Close" disabled={busy} onClick={close}>{I.x}</button><h1>New story</h1></div>
-        {restored && <div className="sc2-draftbar" role="status"><span>Draft restored{restored.mediaDropped ? " — choose your photo or video again" : ""}.</span><button type="button" onClick={() => { clearDraft(owner); setText(""); setMedia(null); setTrack(null); setRestored(null); if (!promptProp) setPrompt(null); restoredRef.current = false; }}>Discard</button></div>}
+    <section className={inline ? "sc2 sc2-inline" : "sc2 full"} role={inline ? undefined : "dialog"} aria-labelledby={titleId} aria-busy={busy || readingMedia}>
+      <Content className="sc2-in">
+        <div className="sc2-head"><button type="button" ref={closeRef} className="sc2-ib" aria-label={inline ? "Close story composer" : "Close"} disabled={busy} onClick={close}>{I.x}</button><Heading id={titleId}>New story</Heading></div>
+        {restored && <div className="sc2-draftbar" role="status"><span>Draft restored{restored.mediaDropped ? " — choose your photo or video again" : ""}.</span><button type="button" disabled={busy} onClick={discardDraft}>Discard</button></div>}
         <div className="sc2-prev">
           {media ? (media.type.startsWith("video/") ? <video src={media.data} muted playsInline loop autoPlay aria-label="Story video preview" /> : <img src={media.data} alt="Story preview" />)
             : <button className="sc2-add" onClick={() => fileRef.current?.click()}>{I.image}<span>Add a photo or video</span></button>}
@@ -143,6 +204,8 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
           <input ref={cameraPhotoRef} type="file" accept="image/*" capture="environment" hidden data-testid="story-camera-photo" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
           <input ref={cameraVideoRef} type="file" accept="video/*" capture="environment" hidden data-testid="story-camera-video" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
+        {inline && editing && <HowdiImageAdapter inline source={editing} aspectRatio="9:16" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={useImage}/>}
+        {readingMedia && <p className="sc2-note" role="status">Preparing video…</p>}
         <div role="toolbar" aria-label="Story tools" className="sc2-tools">
           <button aria-pressed={tool === "text"} onClick={() => setTool(tool === "text" ? "" : "text")}>{I.text}Text</button>
           <button aria-pressed={tool === "music"} onClick={() => setTool(tool === "music" ? "" : "music")}>{I.music}Music</button>
@@ -162,7 +225,7 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
           {stk.status === "network" && <p role="alert">Couldn't load prompts. <button type="button" className="sc2-more" onClick={loadStickers}>Retry</button></p>}
           {onStartPrompt && <button type="button" className="opt" onClick={() => { const r = persist(); if (!r.ok) { fail("Couldn't save this draft on this device. Keep the editor open and try again."); return; } doneRef.current = true; onSaved?.({ ...r, silent: true }); onStartPrompt(); }}><span className="t"><b>Start a prompt</b><small>Your story is kept as a draft while you write it</small></span></button>}
         </section>}
-        {tool === "music" && <section className="sc2-music" aria-label="Story Music">
+        {tool === "music" && !(inline && picker) && <section className="sc2-music" aria-label="Story Music">
           <div className="sc2-mh"><h2>Story Music</h2><span className="sc2-badge">Licensed music</span></div>
           <p className="sc2-sub">Music by Kevin MacLeod (incompetech.com) · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Story playback credits the selected excerpt.</p>
           {music.state.error&&<p className="sc2-note err" role="alert">{music.state.error}</p>}
@@ -177,17 +240,21 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
           </div>
           <button className="sc2-more" onClick={() => setPicker(true)}>Find more songs</button>
         </section>}
+        {inline && picker && <LicensedPicker inline scope={sessionScope} selected={track?.music_ref||''} onClose={()=>setPicker(false)} onUse={t=>{music.stop();setTrack(t);setNote(null)}}/>}
         <div className="sc2-aud" role="group" aria-label="Share with"><span>Share with</span>
-          {["Close friends", "Everyone"].map((a) => <button key={a} aria-pressed={audience === a} onClick={() => setAudience(a)}>{a}</button>)}
+          {(inline ? STORY_AUDIENCES : ["Close friends", "Everyone"]).map((a) => <button type="button" key={a} aria-pressed={audience === a} onClick={() => setAudience(a)}>{a}</button>)}
         </div>
         {note && <p className={`sc2-note ${note.kind}`} role={note.kind === "err" ? "alert" : "status"}>{note.t}</p>}
         {failed
-          ? <div className="sc2-fail" role="group" aria-label="Story not shared"><button type="button" className="pri" disabled={busy} onClick={share}>{PI.refresh}{busy ? "Trying…" : "Try again"}</button><button type="button" className="sec" disabled={busy} onClick={saveNow}>Save draft</button></div>
-          : <button className="sc2-cta" disabled={busy || !canShare} onClick={share}>{busy ? "Sharing…" : "Share story"}</button>}
-      </main>
-      {editing && <HowdiImageAdapter source={editing} aspectRatio="9:16" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={m=>{if(!sessionScope.isCurrent())return;setMedia({data:m.data,type:m.type});setNote(null);setEditing(null)}}/>}
-      <>{picker&&<LicensedPicker scope={sessionScope} selected={track?.music_ref||''} onClose={()=>setPicker(false)} onUse={t=>{music.stop();setTrack(t);setNote(null)}}/>}</>
-    </div>
+          ? <div className="sc2-fail" role="group" aria-label="Story not shared"><button type="button" className="pri" disabled={busy || !canShare} onClick={share}>{PI.refresh}{busy ? "Trying…" : "Try again"}</button><button type="button" className="sec" disabled={busy} onClick={saveNow}>Save draft</button></div>
+          : <div className="sc2-publish-actions">
+            {inline && <button type="button" className="sc2-save-draft" disabled={busy || !hasContent || Boolean(editing) || readingMedia} onClick={saveNow}>Save draft</button>}
+            <button type="button" className="sc2-cta" disabled={busy || !canShare} onClick={share}>{busy ? "Sharing…" : "Share story"}</button>
+          </div>}
+      </Content>
+      {!inline && editing && <HowdiImageAdapter source={editing} aspectRatio="9:16" scope={sessionScope} onCancel={()=>setEditing(null)} onError={fail} onUse={useImage}/>}
+      {!inline && picker && <LicensedPicker scope={sessionScope} selected={track?.music_ref||''} onClose={()=>setPicker(false)} onUse={t=>{music.stop();setTrack(t);setNote(null)}}/>}
+    </section>
   );
 }
 

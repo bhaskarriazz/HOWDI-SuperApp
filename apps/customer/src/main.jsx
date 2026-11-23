@@ -9,6 +9,7 @@ import './App.css';
 import './ux-recovery.css';
 import './howdi-theme-v8.css';
 import './howdi-shell-v2.css';
+import './connect-v5-shell.css';
 import { lazy, Suspense } from 'react';
 // DEV-only synthetic display-state sheet for states without a backend (stripped from production builds by the DEV check)
 const MessagingStates = import.meta.env.DEV ? lazy(() => import('./v8/connect/MessagingStates.jsx')) : null;
@@ -23,6 +24,6 @@ const devCtx = { user: { full_name: 'Test User', phone: '9876543210', email: 'te
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <><HowdiLaunchIntro><App /><HowdiDockV2 /></HowdiLaunchIntro><ConnectionBanner /></>}
+    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <><HowdiLaunchIntro><App /><HowdiDockV2 fixedPillars /></HowdiLaunchIntro><ConnectionBanner /></>}
   </StrictMode>,
 );

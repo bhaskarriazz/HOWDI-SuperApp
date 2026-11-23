@@ -49,3 +49,50 @@
    header and the six-item dock, both kept) and its sheets (z 10050+) / the C06 studio stack at body level. */
 .hv14b-core:has(> .vf2) { position: static; height: 0; min-height: 0; margin: 0; padding: 0; overflow: visible; background: none; border: 0; }
 .vf2 .vf2-snd { position: absolute; z-index: 2; top: 68px; right: 12px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: #22304f; color: #fff; font-size: 12px; font-weight: 600; }
+
+
+/* A contextual card leaves the player mounted and gives its controls their own space. */
+.vf2-with-context { --vf2-context-height: min(40dvh, 320px); }
+.vf2-with-context :is(.vf2-state, .vf2-viewer) {
+  bottom: calc(var(--vf2-dock, 0px) + var(--vf2-context-height));
+}
+.vf2-context {
+  position: absolute;
+  inset: auto 0 var(--vf2-dock, 0px);
+  height: var(--vf2-context-height);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 4;
+  padding: 4px 12px 12px;
+}
+.vf2-context-card { width: min(100%, 540px); min-width: 0; }
+.vf2-context .vf2-context-card :is(.hv14e-comments, .hv14e-save-picker, .hv14e-more) {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  border: 1px solid var(--v8-line);
+  border-radius: 14px;
+  background: var(--v8-surface);
+  color: var(--v8-ink);
+  box-shadow: none;
+}
+.vf2-context .hv14e-composer,
+.vf2-context .hv14e-replying { background: var(--v8-surface); color: var(--v8-ink); }
+.vf2-context .hv14e-comment-list { max-height: 170px; }
+.vf2-context .hv14e-comment-actions button { color: var(--v8-primary); }
+.vf2-context .hv14e-comment-sort button { color: #122746; }
+.vf2-context .hv14e-comment-sort button.active,
+.vf2-context .hv14e-composer button,
+.vf2-context .hv14e-new-collection button { background: var(--v8-primary); color: #fff; }
+
+@media (min-width: 1024px) {
+  .vf2-with-context :is(.vf2-state, .vf2-viewer) {
+    bottom: var(--vf2-dock, 0px);
+    right: min(39vw, 420px);
+  }
+  .vf2-with-context .vf2-top { right: calc(min(39vw, 420px) + 10px); }
+  .vf2-context { inset: 70px 0 var(--vf2-dock, 0px) auto; width: min(39vw, 420px); height: auto; }
+}

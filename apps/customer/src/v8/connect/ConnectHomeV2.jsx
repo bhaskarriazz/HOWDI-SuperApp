@@ -21,7 +21,8 @@ import { PromptsHub, PromptCreate, MutedSheet, PI } from "./PromptsV2.jsx";
 import { loadMuted, setMuted, syncMute, pullMuted, draftOwnerOf } from "./prompts.js";
 import "./prompts-v2.css";
 import StoryCreateV2 from "./StoryCreateV2.jsx";
-import { PostBar } from "./PostActions.jsx";
+import CreateV2 from "./CreateV2.jsx";
+import { PostBar, PostInlinePanel } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 import { scopeOf, useScopedState } from "./connect-scoped-state.mjs";
@@ -91,39 +92,94 @@ function SourcePost({ post, onOpen }) {
   </div>);
 }
 
-// feed rows carry no profession / area (Codex F-A1), so each distinct author's public profile is read once and cached
-const authorCache = new Map();
-function useAuthorInfo(api, handle) {
-  const [info, setInfo] = useState(() => authorCache.get(handle) || null);
-  useEffect(() => { if (!handle || authorCache.has(handle)) { setInfo(authorCache.get(handle) || null); return undefined; } let live = true;
-    const pending = authorCache.get(`p:${handle}`) || api(`/api/connect/public-profile/username/${encodeURIComponent(handle)}`).then((d) => { const v = { profession: d.profile?.profession_title || d.profile?.headline || "", area: d.profile?.service_area || "" }; authorCache.set(handle, v); return v; }).catch(() => { authorCache.set(handle, {}); return {}; });
-    authorCache.set(`p:${handle}`, pending); pending.then((v) => live && setInfo(v)); return () => { live = false; }; }, [api, handle]);
-  return info || {};
-}
-function Author({ p, onOpen, api }) {
-  const a = useAuthorInfo(api, p.public_username);
+function Author({ p, onOpen, expanded }) {
   return (
-    <button type="button" className="ch-author" onClick={() => p.public_username && onOpen?.(p.public_username)}>
+    <button type="button" className="ch-author" aria-expanded={expanded} disabled={!p.public_username} onClick={() => onOpen?.(p.public_username)}>
       <span className="ch-ava">{isImg(p.profile_image) ? <img src={p.profile_image} alt="" /> : initial(p.full_name || p.public_username)}</span>
-      <span className="g"><b>{first(p.full_name) || `@${p.public_username}`}</b><small>{[a.profession || (p.public_username ? `@${p.public_username}` : ""), p.location_name || p.local_city || a.area || "", ago(p.created_at)].filter(Boolean).join(" · ")}</small></span>
+      <span className="g"><b>{p.full_name || (p.public_username ? `@${p.public_username}` : "HOWDI member")}</b><small>{[p.public_username ? `@${p.public_username}` : "", p.location_name || p.local_city, ago(p.created_at)].filter(Boolean).join(" · ")}</small></span>
     </button>);
 }
 
-export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenPodcasts, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0, initialPost, onClearInitialPost }) {
+function InlineAuthorProfile({ post, api, user, onClose, onFollow, onRequireLogin, onOpenProfile, onOpenMessages }) {
+  const handle = post.public_username;
+  const [load, setLoad] = useState({ status: "loading" });
+  const [retry, setRetry] = useState(0);
+  const [followBusy, setFollowBusy] = useState(false);
+  const followLock = useRef(false);
+  const [followState, setFollowState] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad({ status: "loading" });
+    api(`/api/connect/public-profile/username/${encodeURIComponent(handle)}`, { signal: controller.signal }).then((result) => {
+      if (!controller.signal.aborted) setLoad({ status: "ready", profile: result.profile || {} });
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoad({ status: "error" });
+    });
+    return () => controller.abort();
+  }, [api, handle, retry]);
+  const profile = load.profile;
+  const following = Boolean(followState?.following ?? profile?.viewer_following ?? post.author_followed_by_viewer);
+  const requested = Boolean(followState?.requested ?? post.author_follow_requested);
+  const ownProfile = Boolean(post.is_mine || post.is_owner);
+  const toggleFollow = async () => {
+    if (!user) { onRequireLogin?.(); return; }
+    if (followLock.current || requested) return;
+    followLock.current = true;
+    setFollowBusy(true);
+    try {
+      const next = await onFollow(post);
+      if (next) setFollowState(next);
+    } finally {
+      followLock.current = false;
+      setFollowBusy(false);
+    }
+  };
+  const avatar = profile?.profile_image || post.profile_image;
+  return <PostInlinePanel title="Member profile" onClose={onClose}>
+    <div className="ch-inline-profile">
+      <span className="ch-ava">{isImg(avatar) ? <img src={avatar} alt="" /> : initial(post.full_name || handle)}</span>
+      <div><b>{profile?.full_name || post.full_name || `@${handle}`}</b><p>@{handle}</p></div>
+    </div>
+    {load.status === "loading" && <p role="status">Loading profile…</p>}
+    {load.status === "error" && <div className="ch-comment-load-error" role="alert"><span>Profile could not load.</span><button type="button" onClick={() => setRetry((n) => n + 1)}>Retry</button></div>}
+    {profile?.private_profile && !following && !ownProfile && <p>This account is private.</p>}
+    {profile?.headline && <p>{profile.headline}</p>}
+    {load.status === "ready" && <div className="ch-inline-options">
+      {!ownProfile && <button type="button" className="ch-follow pri" aria-pressed={following} disabled={followBusy || requested} onClick={toggleFollow}>
+        {followBusy ? "Updating…" : requested ? "Requested" : following ? "Following" : profile?.private_profile ? "Request follow" : "Follow"}
+      </button>}
+      {onOpenProfile && <button type="button" className="ch-follow" onClick={() => onOpenProfile(handle)}>View profile</button>}
+      {!ownProfile && onOpenMessages && <button type="button" className="ch-follow" onClick={() => user ? onOpenMessages(handle) : onRequireLogin?.()}>Message</button>}
+    </div>}
+  </PostInlinePanel>;
+}
+
+export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, profilePanel, onShareStory, onOpenVibeCreate, onOpenSpaces, onOpenArticles, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0, initialPost, onClearInitialPost }) {
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
   // The host boundary is the only scope (no local fallback). A signed-in account without a valid boundary may not start
   // a request; a response for a boundary that has since changed (sign-out, sign-in, account switch) is dropped.
   const boundary = boundaryOf(sessionBoundary);
   const boundaryRef = useRef(boundary); boundaryRef.current = boundary;
   const userRef = useRef(user); userRef.current = user;
+  const hostScopeRef = useRef(sessionScope); hostScopeRef.current = sessionScope;
   // Scope of THIS render. Feed, Story, group and related account state is stamped with it and shown only under it (render-time gate).
   const scopeNow = scopeOf(boundary, user); const scopeLive = useRef(scopeNow); scopeLive.current = scopeNow;
   const api = useCallback((path, opts = {}) => {
     const scope = boundaryRef.current;
     if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
-    return settleIfCurrent(scope, () => boundaryRef.current, (async () => {
-      const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
-      const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
+    const origin = userRef.current ? hostScopeRef.current : null;
+    if (origin && !origin.isCurrent()) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
+    return settleIfCurrent(scope, () => origin && !origin.isCurrent() ? undefined : boundaryRef.current, (async () => {
+      const timeout = AbortSignal.timeout(15_000);
+      const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout;
+      try {
+        const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, signal, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
+        const d = await r.json();
+        if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
+      } catch (error) {
+        if (timeout.aborted) throw new Error("The request timed out. Check your connection.");
+        throw error;
+      }
     })());
   }, [apiBase]);
   const [tab, setTab] = useState("foryou");
@@ -131,7 +187,10 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const [posts, setPosts] = useScopedState(scopeNow, null); const [stories, setStories] = useScopedState(scopeNow, NO_ROWS); const [groups, setGroups] = useScopedState(scopeNow, NO_ROWS);
   const [convs, setConvs] = useScopedState(scopeNow, NO_ROWS); const [suggest, setSuggest] = useScopedState(scopeNow, NO_ROWS); const [live, setLive] = useScopedState(scopeNow, NO_ROWS); // X02 desktop rail
   const [err, setErr] = useScopedState(scopeNow, ""); const [toast, setToast] = useScopedState(scopeNow, "");
-  const [viewRaw, setViewRaw] = useState(null); const view = ownedBy(viewRaw, boundary); const setView = (v) => setViewRaw(stamp(v, boundaryRef)); // {kind:"journey", items, name, area} | {kind:"post", post}
+  const [viewRaw, setViewRaw] = useState(null); const view = ownedBy(viewRaw, scopeNow); const setView = (v) => setViewRaw(stamp(v, scopeLive)); // {kind:"journey", items, name, area} | {kind:"post", post}
+  const [context, setContext] = useScopedState(scopeNow, null);
+  const toggleContext = (kind, id) => setContext((previous) => previous?.kind === kind && previous.id === id ? null : { kind, id });
+  const openComposer = () => { if (user) toggleContext("create"); else onRequireLogin?.(); };
   // Account-scoped device caches (seen, muted) are keyed by the authoritative session boundary, never by a username that can lag it.
   const [seen, setSeen] = useState(() => (boundary ? readSeen(boundary) : new Set()));
   const [hubRaw, setHubRaw] = useState(null); const hub = ownedBy(hubRaw, boundary); const setHub = (v) => setHubRaw(stamp(v, boundaryRef));
@@ -259,7 +318,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
 
   // scroll container = this page (.ch). Per-tab scroll memory; ↑ after about one screen; pull-to-refresh at the very top.
   const rootRef = useRef(null); const scrollMem = useRef({}); const [showUp, setShowUp] = useState(false); const [fab, setFab] = useState(null); const [pull, setPull] = useState(0);
-  const switchTab = (k) => { if (k === tab) return; scrollMem.current[tab] = rootRef.current?.scrollTop || 0; setTab(k); };
+  const switchTab = (k) => { if (k === tab) return; scrollMem.current[tab] = rootRef.current?.scrollTop || 0; setContext(null); setTab(k); };
   useLayoutEffect(() => { const el = rootRef.current; if (el) el.scrollTop = scrollMem.current[tab] || 0; }, [tab]);
   const placeFab = useCallback(() => { // FR03: 12 px above the dock; phones/tablets at the right edge (action rows are left-aligned), desktop in the gutter
     const dock = document.querySelector(".howdi-dock-v2")?.getBoundingClientRect(); const col = rootRef.current?.querySelector(".ch-in")?.getBoundingClientRect(); const size = 44;
@@ -299,6 +358,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const myArea = String(me?.service_area || "").trim().toLowerCase();
   const shown = useMemo(() => { const all = posts || [];
     if (tab === "following") return fol.posts || [];
+    if (tab === "broadcast") return [];
     if (tab === "nearby") return myArea ? all.filter((p) => [p.location_name, p.local_city].some((x) => String(x || "").trim().toLowerCase() === myArea)) : [];
     return all; }, [posts, fol.posts, tab, myArea]);
 
@@ -309,35 +369,19 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const save = async (p) => { if (!user) { onRequireLogin?.(); return; }
     try { const d = await api(`/api/connect/posts/${p.id}/save`, { method: "POST", body: "{}" }); patch(p.id, (x) => ({ ...x, saved_by_viewer: d.saved !== undefined ? Boolean(d.saved) : !x.saved_by_viewer })); setToast(d.saved === false ? "Removed from saved" : "Saved"); }
     catch (e) { setToast(e.message); } };
-  const share = async (p) => {
-    let code = p.public_key || p.post_code || p.public_code;
-    if (!code && p.id) {
-      try {
-        const d = await api(`/api/connect/posts/${p.id}/share`, { method: "POST", body: JSON.stringify({ channel: navigator.share ? "native" : "copy" }) });
-        if (d?.public_code) code = d.public_code;
-      } catch {}
-    }
-    const shareKey = code || (p.id ? `PST-${String(p.id).padStart(12, '0')}` : "");
-    const url = `${window.location.origin}/posts/${shareKey}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: "HOWDI", text: p.content || "", url });
-        setToast("Shared successfully");
-      } catch (err) {
-        if (err.name !== "AbortError") {
-          try { await navigator.clipboard.writeText(url); setToast("Link copied"); } catch { setToast(url); }
-        }
-      }
-      return;
-    }
-    try { await navigator.clipboard.writeText(url); setToast("Link copied"); } catch { setToast(url); }
-  };
   const follow = async (p) => { if (!user) { onRequireLogin?.(); return; }
-    try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(p.public_username)}/follow`, { method: "POST" }); setPosts((ps) => (ps || []).map((x) => (x.public_username === p.public_username ? { ...x, author_followed_by_viewer: Boolean(d.following) } : x))); setToast(d.requested ? "Follow request sent" : d.following ? `You're following ${first(p.full_name)}` : "Unfollowed"); }
+    try {
+      const d = await api(`/api/connect/profile/username/${encodeURIComponent(p.public_username)}/follow`, { method: "POST" });
+      const updated = (rows) => (rows || []).map((x) => x.public_username === p.public_username ? { ...x, author_followed_by_viewer: Boolean(d.following), author_follow_requested: Boolean(d.requested) } : x);
+      setPosts(updated);
+      setFol((f) => f.posts ? { ...f, posts: updated(f.posts) } : f);
+      setToast(d.requested ? "Follow request sent" : d.following ? `You're following ${first(p.full_name)}` : "Unfollowed");
+      return d;
+    }
     catch (e) { setToast(e.message); } };
   const productOf = (p) => (String(p.resource_url || "").match(PRODUCT_RE) || [])[1];
 
-  const chips = [["Vibe", onOpenVibe], ["Live", onOpenLive], ["Spaces", onOpenSpaces], ["Articles", onOpenArticles], ["Podcasts", onOpenPodcasts || onOpenSpaces], ...(user && onOpenCreator ? [["Creator", onOpenCreator]] : [])];
+  const chips = [["Spaces", onOpenSpaces], ["Articles", onOpenArticles]].filter(([, open]) => open);
   const joinGroup = async (g) => { if (!user) { onRequireLogin?.(); return; } try { const d = await api(`/api/connect/groups-channels/${g.id}/join`, { method: "POST", body: "{}" }); setToast(d.message || "Joined"); load(); } catch (e) { setToast(e.message); } };
   // X02 Connect desktop (project/X02-Connect-Desktop.dc.html): right rail with Messages · Suggested communities · Live now — real data only;
   // a card is left out when its source is empty (no sample rooms or people)
@@ -348,7 +392,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
           : <p className="empty">No messages yet.</p>}</section>}
       {suggest.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Suggested communities</b></div>
         {suggest.map((g) => <div key={g.id} className="row"><span className="ch-ava sm soft">{I.group}</span><span className="g"><b>{g.name}</b><small>{[g.category, g.member_count ? `${g.member_count} members` : ""].filter(Boolean).join(" · ")}</small></span><button type="button" className="join" onClick={() => joinGroup(g)}>Join</button></div>)}</section>}
-      {live.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Live now</b><button type="button" onClick={() => onOpenLive?.()}>Preview</button></div>
+      {live.length > 0 && <section className="ch-card ch-rcard"><div className="h"><b>Live now</b></div>
         {live.map((r) => <div key={r.id} className="row"><span className="ch-ava sm live">LIVE</span><span className="g"><b>{[first(r.owner_name), r.name].filter(Boolean).join(" · ")}</b><small>{[r.category, r.started_at ? `started ${ago(r.started_at)} ago` : ""].filter(Boolean).join(" · ")}</small></span></div>)}</section>}
     </section>);
   const body = (
@@ -356,9 +400,9 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
       {(pull > 0 || refresh.state === "busy") && <div className="ch-ptr" style={{ height: refresh.state === "busy" ? 56 : pull }} aria-hidden="true">
         <span className={`ch-spin${refresh.state === "busy" ? " on" : ""}`} style={{ transform: refresh.state === "busy" ? undefined : `rotate(${pull * 3}deg)` }}>{I.refresh}</span>
         <span>{refresh.state === "busy" ? "Refreshing…" : pull >= 64 ? "Release to refresh" : "Pull to refresh"}</span></div>}
-      <div className="ch-titlerow"><div><p className="ch-eyebrow">CONNECT</p><h1 className="ch-h1" tabIndex={-1}>Your people, close by</h1></div>
+      <div className="ch-titlerow"><div><h1 className="ch-h1" tabIndex={-1}>Your people, close by</h1></div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <button type="button" className="ch-create-top pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} aria-label="Create post" style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 14px", borderRadius: "999px", background: "var(--z-cobalt, #1F5AF6)", color: "#fff", fontWeight: 700, fontSize: "13px", border: 0, cursor: "pointer" }}>{I.plus} Create post</button>
+          <button type="button" className="ch-create-top" onClick={openComposer} aria-expanded={context?.kind === "create"}>{I.plus} Create post</button>
           <button type="button" className="ch-refresh" onClick={() => refreshFeed("button")} disabled={refresh.state === "busy"} aria-label="Refresh feed" aria-keyshortcuts="R">{I.refresh}{refresh.state === "busy" ? "Refreshing…" : "Refresh"}</button>
         </div></div>
 
@@ -372,24 +416,27 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
           <span className="ring new"><span className="in soft">{I.group}</span></span><span className="l ell">{g.name}</span></button>)}
       </nav>
 
-      <div className="ch-composer-invite" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ background: "var(--z-card, #fff)", border: "1px solid var(--z-line, #e2e8f0)", borderRadius: "14px", padding: "12px 16px", margin: "14px 0", cursor: "pointer", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "var(--z-muted, #64748b)" }}>
-          <span className="ch-ava sm" style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--z-cobalt-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700 }}>
-            {user ? initial(user.full_name || user.name || user.public_username) : I.plus}
-          </span>
-          <span style={{ fontSize: "14px", flex: 1, color: "var(--z-ink, #0f172a)", opacity: 0.85 }}>Share a thought, moment or memory…</span>
-        </div>
-        <div style={{ display: "flex", gap: "8px", marginTop: "10px", paddingTop: "8px", borderTop: "1px solid var(--z-line-soft, #f1f5f9)", overflowX: "auto" }}>
-          {[["Thoughts", "💭"], ["Moment", "📸"], ["Memory", "✨"], ["Ask", "❓"], ["Opinion", "💡"]].map(([lbl, emoji]) => (
-            <button key={lbl} type="button" onClick={(e) => { e.stopPropagation(); if (user) onCreatePost?.({ prompt: lbl }); else onRequireLogin?.(); }} style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "4px 10px", borderRadius: "999px", background: "var(--z-btn-sec, #f8fafc)", border: "1px solid var(--z-line, #e2e8f0)", fontSize: "12px", fontWeight: 600, color: "var(--z-ink, #0f172a)", cursor: "pointer" }}>
-              <span>{emoji}</span> {lbl}
-            </button>
-          ))}
-        </div>
-      </div>
+      {view?.kind === "journey" && <section className="pv2 pv2-dark pv2-story-inline" aria-label="Story viewer"><Journey inline sessionScope={sessionScope} items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} muteScope={boundary || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} onShare={onShareStory} setToast={setToast}
+        onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
+        onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
+        onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></section>}
+      {view?.kind === "story-create" && <StoryCreateV2 inline sessionScope={sessionScope} onRequireLogin={onRequireLogin} api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
+        onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={(r) => setToast(r && r.ok ? "Saved to drafts on this device." : "Couldn't save this draft on this device.")}
+        onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />}
+      {profilePanel}
+      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
+
+      <button type="button" className="ch-composer-invite" onClick={openComposer} aria-expanded={context?.kind === "create"}>
+        <span className="ch-ava sm">{user ? initial(user.full_name || user.name || user.public_username) : I.plus}</span>
+        <span>Share a thought, moment or memory…</span>
+      </button>
+      {context?.kind === "create" && <CreateV2 inline sessionScope={sessionScope} api={api} user={user} onBack={() => setContext(null)}
+        onRequireLogin={onRequireLogin} onOpenVibeCreate={onOpenVibeCreate}
+        onOpenStoryCreate={() => { setContext(null); setView({ kind: "story-create" }); }}
+        onPosted={() => { setContext(null); setToast("Posted to your feed"); void refreshFeed("post"); }} />}
 
       <div className="ch-seg" role="tablist" aria-label="Feed">
-        {[["foryou", "For you"], ["following", "Following"], ["nearby", "Nearby"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => switchTab(k)}>{l}</button>)}
+        {[["foryou", "For you"], ["following", "Following"], ["nearby", "Nearby"], ["broadcast", "Broadcast · proposed"]].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => switchTab(k)}>{l}</button>)}
       </div>
 
       {pending.length > 0 && <button type="button" className="ch-newpill" style={{ top: stick }} onClick={showPending}>{I.upS}{pending.length} new post{pending.length === 1 ? "" : "s"}</button>}
@@ -399,26 +446,29 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
       {err && refresh.state !== "failed" && <div className="ch-retry" role="alert"><span>{err}</span><button type="button" onClick={() => refreshFeed("retry")}>Retry</button></div>}
       {user && !String(user.public_username || user.publicUsername || "").trim() ? <><div className="ch-card ch-state" role="status"><b>Choose your public @handle</b><span>Your community opens once your account has a public @handle.</span><button type="button" className="ch-follow" onClick={() => setPickHandle(true)}>Choose my @handle</button></div>
         {pickHandle && createPortal(<div className="ch-handle-layer" style={{ position: "fixed", inset: 0, zIndex: 2147481200, overflowY: "auto", background: "var(--v-page, #f3f6fc)" }}><HandleStep apiBase={apiBase} user={user} onBack={() => setPickHandle(false)} onNext={({ handle }) => { try { const u = JSON.parse(localStorage.getItem("howdiUser") || "{}"); localStorage.setItem("howdiUser", JSON.stringify({ ...u, public_username: handle })); } catch { /* storage unavailable: reload still re-validates the session */ } window.location.reload(); }} /></div>, document.body)}</>
-        : (tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? <div className="ch-card ch-state"><span>Loading your community…</span></div>
+        : tab === "broadcast" ? <div className="ch-card ch-state" role="status"><b>Broadcast is proposed</b><span>Broadcast posts and delivery are unavailable.</span></div>
+        : (tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? <div className="ch-card ch-state" role="status"><span>Loading your community…</span></div>
         : tab === "following" && fol.err === "login" ? <div className="ch-card ch-state"><b>Log in to see people you follow</b><span>Your Following feed is private to you.</span><button type="button" className="ch-follow" onClick={() => onRequireLogin?.()}>Log in</button></div>
         : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>
-        : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span><button type="button" className="ch-follow pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ marginTop: 12 }}>Create post</button></div>
-        : shown.map((p) => <article key={p.id} className="ch-card ch-post">
-          <div className="ch-body" onClick={() => setView({ kind: "post", post: p })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p })}>
-            <Author p={p} onOpen={onOpenProfile} api={api} />
-            <ConnectPostMedia post={p} compact />
+        : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span><button type="button" className="ch-follow pri" onClick={openComposer} style={{ marginTop: 12 }}>Create post</button></div>
+        : shown.filter((p) => p.post_status !== "DELETED").map((p) => <article key={`${scopeNow}:${p.id}`} className="ch-card ch-post">
+          <div className="ch-body">
+            <Author p={p} expanded={context?.kind === "profile" && context.id === p.id} onOpen={() => toggleContext("profile", p.id)} />
+            {context?.kind === "profile" && context.id === p.id && <InlineAuthorProfile post={p} api={api} user={user} onClose={() => setContext(null)} onFollow={follow} onRequireLogin={onRequireLogin} onOpenProfile={onOpenProfile} onOpenMessages={onOpenMessages} />}
+            <ConnectPostMedia post={p} />
             {p.content && <p className="ch-text">{p.content}</p>}
             <SourcePost post={p} />
           </div>
-          <PostBar p={p} user={user} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={(x) => setView({ kind: "post", post: x, commentsOnly: typeof window !== "undefined" && window.matchMedia("(max-width: 820px)").matches })} onSave={save} onShare={share} onRequireLogin={onRequireLogin} />
+          <PostBar inline p={p} user={user} sessionScope={sessionScope} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={() => toggleContext("comments", p.id)} commentsOpen={context?.kind === "comments" && context.id === p.id} onSave={save} onRequireLogin={onRequireLogin} />
           {productOf(p) && <div className="ch-buyrow"><button type="button" className="ch-buy" onClick={() => onOpenProduct?.(productOf(p))}>{I.bag}Buy this piece</button></div>}
+          {context?.kind === "comments" && context.id === p.id && <PostV2 inlineComments sessionScope={sessionScope} post={p} api={api} user={user} setToast={setToast}
+            onClose={() => setContext(null)} onOpenProfile={onOpenProfile} onRequireLogin={onRequireLogin} onCommented={(n) => patch(p.id, (x) => ({ ...x, comment_count: n }))} />}
         </article>)}
-      {tab !== "nearby" && (tab === "following" ? fol : fy).more && <div className="ch-older"><button type="button" className="ch-follow" disabled={(tab === "following" ? fol : fy).busy} onClick={loadOlder}>{(tab === "following" ? fol : fy).busy ? "Loading…" : "Show older posts"}</button></div>}
+      {(tab === "foryou" || tab === "following") && (tab === "following" ? fol : fy).more && <div className="ch-older"><button type="button" className="ch-follow" disabled={(tab === "following" ? fol : fy).busy} onClick={loadOlder}>{(tab === "following" ? fol : fy).busy ? "Loading…" : "Show older posts"}</button></div>}
 
-      <nav className="ch-more" aria-label="More in Connect">
+      {chips.length > 0 && <nav className="ch-more" aria-label="More in Connect">
         {chips.map(([l, fn]) => <button type="button" key={l} onClick={() => fn?.()}>{l}</button>)}
-        <button type="button" className="pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())}>{I.plusS}Create</button>
-      </nav>
+      </nav>}
     </div>
   );
 
@@ -428,36 +478,27 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
       {showUp && fab && <button type="button" className={`ch-up${fabOff ? " off" : ""}`} style={{ bottom: fab.bottom, right: fab.right }} onClick={toTop} aria-label="Back to top" aria-hidden={fabOff || undefined} tabIndex={fabOff ? -1 : undefined}>{I.up}</button>}
       <div className="ch-wrap" style={{ paddingTop: pad }}>{body}{rail}</div>
       {toast && <div className="ch-toast" role="status">{toast}</div>}
-      {view?.kind === "journey" && createPortal(<div className="pv2 pv2-dark" style={{ top: 0 }}><Journey sessionScope={sessionScope} items={view.items} name={view.name} area={view.area} start={view.start || 0} api={api} user={user} isSelf={view.items[0]?.mine} muteScope={boundary || ""} onClose={() => setView(null)} onRequireLogin={onRequireLogin} setToast={setToast}
-        onJoinPrompt={(pr) => setView({ kind: "story-create", prompt: pr })} onOpenPrompt={(pr) => { setView(null); setHub({ n: Date.now(), startId: pr.id }); }}
-        onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
-        onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
-      {view?.kind === "story-create" && createPortal(<StoryCreateV2 sessionScope={sessionScope} onRequireLogin={onRequireLogin} api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
-        onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={(r) => setToast(r && r.ok ? "Saved to drafts on this device." : "Couldn't save this draft on this device.")}
-        onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
       {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoin={(p) => { setHub(null); setView({ kind: "story-create", prompt: p }); }} onStart={() => { setHub(null); setCreating(true); }}
         onOpenStories={({ items, index, prompt }) => setView({ kind: "journey", items: items.map((x) => ({ ...x, prompt: x.prompt || prompt })), name: items[index]?.full_name || "", area: items[index]?.service_area || "", start: index })}
         onBlocked={() => load()} />, document.body)}
       {creating && createPortal(<PromptCreate communities={groups} onClose={() => setCreating(false)} onNext={(d) => { setCreating(false); setView({ kind: "story-create", prompt: d }); }} />, document.body)}
       {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { if (boundary) setMutedList(setMuted(boundary, m.handle, m.name, false)); if (user && boundary) syncMute(api, m.handle, false, boundary); }} onClose={() => setMutedOpen(false)} />}
-      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} commentsOnly={Boolean(view.commentsOnly)} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
     </div>
   );
 }
 
 // C02 — Post (project/C02-Connect-Post.dc.html): the card with Following, media, caption, Cheer / Comment / Share / Save, Buy this piece;
 // Comments; "Add a kind comment". Comment role badges ("Teacher") are not drawn — the comments route carries no role (F-C1).
-export function PostV2({ sessionScope, post, commentsOnly = false, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
+export function PostV2({ sessionScope, post, inlineComments = false, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
   const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const [commentsLoadError, setCommentsLoadError] = useState(""); const [viewport, setViewport] = useState({ height: 0, offsetTop: 0 });
+  const [commentsLoadError, setCommentsLoadError] = useState("");
   const [replyTo, setReplyTo] = useState(null);
   const [page, setPage] = useState({ total: 0, more: false, cursor: null, loading: false });
   const [replies, setReplies] = useState({}); const [expanded, setExpanded] = useState({});
   const [editingComment, setEditingComment] = useState(null); const [commentBusy, setCommentBusy] = useState("");
-  const commentCursor = useRef(null); const closeButtonRef = useRef(null);
-  const [top, setTop] = useState(0);
-  useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
+  const [deleting, setDeleting] = useState(null);
+  const commentCursor = useRef(null); const failedAppend = useRef(false); const sendPending = useRef(false);
   const loadC = useCallback(async ({ append = false } = {}) => {
     if (sessionScope && !sessionScope.isCurrent()) return;
     const cursor = append ? commentCursor.current : null;
@@ -473,42 +514,28 @@ export function PostV2({ sessionScope, post, commentsOnly = false, api, user, pa
       setErr("");
     } catch (e) {
       if (sessionScope && !sessionScope.isCurrent()) return;
+      failedAppend.current = append;
       setCommentsLoadError(e.message || "Comments could not load.");
       setPage((x) => ({ ...x, loading: false }));
     }
   }, [api, post.id, sessionScope]);
   useEffect(() => { loadC(); }, [loadC]);
-  useEffect(() => {
-    if (!commentsOnly || typeof window === "undefined") return undefined;
-    const vv = window.visualViewport;
-    const update = () => setViewport({ height: Math.round(vv?.height || window.innerHeight), offsetTop: Math.round(vv?.offsetTop || 0) });
-    update(); window.addEventListener("resize", update); vv?.addEventListener("resize", update); vv?.addEventListener("scroll", update);
-    return () => { window.removeEventListener("resize", update); vv?.removeEventListener("resize", update); vv?.removeEventListener("scroll", update); };
-  }, [commentsOnly]);
-  useEffect(() => {
-    if (!commentsOnly || typeof document === "undefined") return undefined;
-    const opener = document.activeElement;
-    closeButtonRef.current?.focus({ preventScroll: true });
-    return () => { if (opener?.isConnected) { try { opener.focus({ preventScroll: true }); } catch { opener.focus(); } } };
-  }, [commentsOnly]);
-  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose?.(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  const send = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } const c = text.trim(); if (!c) return; setBusy(true); setErr("");
+  const send = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } const c = text.trim(); if (!c || sendPending.current) return;
+    sendPending.current = true; setBusy(true); setErr("");
     try {
       const payload = { content: c, ...(replyTo?.id ? { parent_comment_id: replyTo.id } : {}) };
       const result = await api(`/api/connect/posts/${post.id}/comments`, { method: "POST", body: JSON.stringify(payload) });
       if (sessionScope && !sessionScope.isCurrent()) return;
       setText(""); setReplyTo(null);
+      onCommented?.(Number(result.comment_count || 0));
       if (payload.parent_comment_id) {
         const rootId = payload.parent_comment_id;
         setExpanded((x) => ({ ...x, [rootId]: true }));
-        setReplies((x) => ({ ...x, [rootId]: null }));
-        const d = await api(`/api/connect/posts/${post.id}/comments?parentId=${encodeURIComponent(rootId)}`);
-        if (sessionScope && !sessionScope.isCurrent()) return;
-        setReplies((x) => ({ ...x, [rootId]: { items: d.comments || [], total: Number(d.total_count || 0), more: Boolean(d.has_more), cursor: d.next_cursor || null } }));
+        await loadReplies(rootId);
       }
-      await loadC(); onCommented?.(Number(result.comment_count || 0));
+      await loadC();
     }
-    catch (er) { setErr(er.message); } finally { setBusy(false); } };
+    catch (er) { setErr(er.message); } finally { sendPending.current = false; setBusy(false); } };
   const loadReplies = async (rootId, { append = false } = {}) => {
     if (sessionScope && !sessionScope.isCurrent()) return;
     const prior = replies[rootId]; const cursor = append ? prior?.cursor : null;
@@ -534,11 +561,13 @@ export function PostV2({ sessionScope, post, commentsOnly = false, api, user, pa
     try { await api(`/api/connect/comments/${encodeURIComponent(editingComment.id)}`, { method: "PATCH", body: JSON.stringify({ content: text.trim() }) }); if (sessionScope && !sessionScope.isCurrent()) return; const rootId = Number(editingComment.parent_comment_id || 0); setEditingComment(null); setText(""); if (rootId) await loadReplies(rootId); else await loadC(); }
     catch (e2) { setErr(e2.message || "Comment could not be saved."); } finally { setCommentBusy(""); }
   };
-  const removeComment = async (comment, rootId) => { if (!window.confirm("Delete this comment? Replies will stay in their thread.")) return; setCommentBusy(`delete:${comment.id}`);
-    try { await api(`/api/connect/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: "{}" }); if (sessionScope && !sessionScope.isCurrent()) return; if (rootId) await loadReplies(rootId); else await loadC(); }
+  const removeComment = async (comment, rootId) => { if (commentBusy) return; setCommentBusy(`delete:${comment.id}`);
+    try { const changed = await api(`/api/connect/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: "{}" }); if (sessionScope && !sessionScope.isCurrent()) return; setDeleting(null);
+      if (changed?.comment_count != null) onCommented?.(Number(changed.comment_count));
+      if (rootId) await loadReplies(rootId); else await loadC(); }
     catch (e) { setErr(e.message || "Comment could not be deleted."); } finally { setCommentBusy(""); }
   };
-  const beginReply = (comment) => { const handle = comment.public_username ? `@${comment.public_username}` : "@member"; setEditingComment(null); setReplyTo({ id: comment.parent_comment_id || comment.id, author: handle }); commentRef.current?.focus(); };
+  const beginReply = (comment) => { if (!user) { onRequireLogin?.(); return; } const handle = comment.public_username ? `@${comment.public_username}` : "this member"; setEditingComment(null); setReplyTo({ id: comment.id, author: handle }); commentRef.current?.focus(); };
   const renderComment = (c, rootId = null) => {
     const deleted = Boolean(c.is_deleted); const handle = c.public_username ? `@${c.public_username}` : "HOWDI member";
     return <div key={c.id} className={`ch-c${rootId ? " ch-c-reply-indented" : ""}`} style={rootId ? { marginLeft: 24, borderLeft: "2px solid var(--z-line, #e2e8f0)", paddingLeft: 8 } : {}}>
@@ -550,7 +579,12 @@ export function PostV2({ sessionScope, post, commentsOnly = false, api, user, pa
         {!deleted && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 12 }}>
           {!rootId && <button type="button" aria-label={`Reply to ${handle}`} disabled={deleted} onClick={() => beginReply(c)}>Reply</button>}
           <button type="button" aria-pressed={Boolean(c.liked_by_viewer)} disabled={commentBusy === `like:${c.id}`} onClick={() => reactComment(c, rootId)}>{c.liked_by_viewer ? "Liked" : "Like"}{Number(c.like_count) > 0 ? ` · ${c.like_count}` : ""}</button>
-          {c.is_mine && <><button type="button" onClick={() => { setEditingComment(c); setReplyTo(null); setText(c.content || ""); commentRef.current?.focus(); }}>Edit</button><button type="button" disabled={commentBusy === `delete:${c.id}`} onClick={() => removeComment(c, rootId)}>Delete</button></>}
+          {c.is_mine && <><button type="button" onClick={() => { setEditingComment(c); setReplyTo(null); setText(c.content || ""); }}>Edit</button><button type="button" disabled={commentBusy === `delete:${c.id}`} onClick={() => setDeleting(c.id)}>Delete</button></>}
+        </div>}
+        {deleting === c.id && <div className="ch-inline-options">
+          <span>Delete this comment? Replies will stay in their thread.</span>
+          <button type="button" disabled={commentBusy === `delete:${c.id}`} onClick={() => removeComment(c, rootId)}>Confirm deletion</button>
+          <button type="button" onClick={() => setDeleting(null)}>Cancel</button>
         </div>}
         {!rootId && Number(c.reply_count) > 0 && <button type="button" className="ch-replies-toggle" aria-expanded={Boolean(expanded[c.id])} onClick={() => toggleReplies(c)}>{expanded[c.id] ? "Hide replies" : `View ${c.reply_count} ${Number(c.reply_count) === 1 ? "reply" : "replies"}`}</button>}
       </span>
@@ -578,29 +612,16 @@ export function PostV2({ sessionScope, post, commentsOnly = false, api, user, pa
       return part;
     });
   };
-  return createPortal(
-    <div className={`ch page${commentsOnly ? " ch-comments-sheet" : ""}`} data-connect-comments-sheet={commentsOnly ? "true" : undefined} role="dialog" aria-modal="true" aria-label={commentsOnly ? "Comments" : "Post"} style={commentsOnly ? { top: 0, "--ch-vv-height": viewport.height ? `${viewport.height}px` : "100dvh", "--ch-vv-offset": `${viewport.offsetTop}px` } : { top }} onMouseDown={commentsOnly ? (e) => { if (e.target === e.currentTarget) onClose?.(); } : undefined}>
-      <div className="ch-in post">
-        <div className="ch-head"><button ref={commentsOnly ? closeButtonRef : undefined} type="button" className="ch-ib" aria-label={commentsOnly ? "Close comments" : "Back"} onClick={onClose}>{I.back}</button><h1>{commentsOnly ? `Comments${page.total > 0 ? ` · ${page.total}` : ""}` : "Post"}</h1></div>
-        {commentsOnly && <div className="ch-comment-context"><b>Commenting on {post.public_username ? `@${post.public_username}` : post.full_name || "this post"}</b>{post.content && <span>{post.content}</span>}</div>}
-        {!commentsOnly && <article className="ch-card ch-post">
-          <div className="ch-row"><Author p={post} onOpen={onOpenProfile} api={api} />
-            {!post.is_mine && <button type="button" className={`ch-follow${post.author_followed_by_viewer ? " on" : ""}`} onClick={() => onFollow?.(post)}>{post.author_followed_by_viewer ? "Following" : "Follow"}</button>}</div>
-          <ConnectPostMedia post={post} />
-          {post.content && <p className="ch-text">{post.content}</p>}
-          <SourcePost post={post} />
-          <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} onPublished={loadC} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />
-          {pid && <div className="ch-buyrow"><button type="button" className="ch-buy pill" onClick={() => onOpenProduct?.(pid)}>{I.bag}Buy this piece</button></div>}
-        </article>}
+  const thread = (<>
         <section className="ch-sec" aria-label="Comments thread">
-          {!commentsOnly && <h2>Comments {page.total > 0 ? `· ${page.total}` : ""}</h2>}
+           {!inlineComments && <h2>Comments {page.total > 0 ? `· ${page.total}` : ""}</h2>}
           <div className="ch-card ch-comments" aria-live="polite" aria-busy={page.loading}>
             {comments === null ? commentsLoadError
               ? <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC()}>{page.loading ? "Retrying…" : "Retry"}</button></div>
               : <div className="ch-c"><span className="g"><small>{page.loading ? "Loading comments…" : "Preparing comments…"}</small></span></div>
               : !comments.length ? <div className="ch-c"><span className="g"><small>No comments yet. Be the first to say something kind.</small></span></div>
               : comments.map((c) => <div key={c.id}>{renderComment(c)}{expanded[c.id] && <div className="ch-reply-thread">{replies[c.id]?.loading && <small>Loading replies…</small>}{replies[c.id]?.error && <div role="alert">{replies[c.id].error}<button type="button" onClick={() => loadReplies(c.id)}>Retry</button></div>}{(replies[c.id]?.items || []).map((reply) => renderComment(reply, c.id))}{replies[c.id]?.more && <button type="button" disabled={replies[c.id].loading} onClick={() => loadReplies(c.id, { append: true })}>Show more replies</button>}</div>}</div>)}
-            {commentsLoadError && comments !== null && <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Retrying…" : "Retry"}</button></div>}
+             {commentsLoadError && comments !== null && <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC({ append: failedAppend.current })}>{page.loading ? "Retrying…" : "Retry"}</button></div>}
             {page.more && !commentsLoadError && <button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Loading…" : "Show older comments"}</button>}
           </div>
         </section>
@@ -611,10 +632,24 @@ export function PostV2({ sessionScope, post, commentsOnly = false, api, user, pa
             <button type="button" onClick={() => { setReplyTo(null); setEditingComment(null); setText(""); }} aria-label="Cancel" style={{ border: 0, background: "none", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>×</button>
           </div>
         )}
-        {!editingComment && <form className="ch-compose" onSubmit={send}>
+         {post.allow_comments === false ? <p className="ch-note">Comments are closed for this post.</p> : !editingComment && <form className="ch-compose" onSubmit={send}>
           <input ref={commentRef} value={text} maxLength={1000} placeholder={replyTo ? `Reply to ${replyTo.author}…` : "Add a kind comment"} aria-label="Add a comment" onChange={(e) => setText(e.target.value)} />
           <button type="submit" aria-label="Post comment" disabled={busy || !text.trim()}>{I.send}</button>
         </form>}
-      </div>
-    </div>, document.body);
+  </>);
+  if (inlineComments) {
+    return <PostInlinePanel title="Comments and replies" onClose={onClose}>{thread}</PostInlinePanel>;
+  }
+  return <PostInlinePanel title="Post" onClose={onClose}>
+        <article className="ch-card ch-post">
+          <div className="ch-row"><Author p={post} onOpen={onOpenProfile} />
+            {!post.is_mine && <button type="button" className={`ch-follow${post.author_followed_by_viewer ? " on" : ""}`} onClick={() => onFollow?.(post)}>{post.author_followed_by_viewer ? "Following" : "Follow"}</button>}</div>
+          <ConnectPostMedia post={post} />
+          {post.content && <p className="ch-text">{post.content}</p>}
+          <SourcePost post={post} />
+          <PostBar inline p={post} user={user} sessionScope={sessionScope} api={api} patch={patch} setToast={setToast} onPublished={loadC} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onRequireLogin={onRequireLogin} />
+          {pid && <div className="ch-buyrow"><button type="button" className="ch-buy pill" onClick={() => onOpenProduct?.(pid)}>{I.bag}Buy this piece</button></div>}
+        </article>
+        {thread}
+    </PostInlinePanel>;
 }

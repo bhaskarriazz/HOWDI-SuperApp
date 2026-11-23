@@ -481,6 +481,8 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   const [commentsVibe,setCommentsVibe]=useState(null);
   const [comments,setComments]=useState([]);
   const [commentsLoading,setCommentsLoading]=useState(false);
+  const [commentsError,setCommentsError]=useState('');
+  const commentsRequest=useRef(0);
   const [commentText,setCommentText]=useState('');
   const [commentReplyTo,setCommentReplyTo]=useState(null);
   const [commentSort,setCommentSort]=useState('top');
@@ -806,17 +808,41 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
     return ()=>{document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',endSession);};
   },[items,activeIndex,feed]);
 
-  const loadComments=async(vibe,sort=commentSort)=>{
-    if(!vibe||String(vibe.id).startsWith('legacy-'))return;
-    setCommentsOpen(true);setCommentsVibe(vibe);setCommentsLoading(true);setCommentText('');setCommentReplyTo(null);
-    try{const r=await fetch(`${API}/api/v1/vibes/${vibe.id}/comments?sort=${encodeURIComponent(sort)}&limit=80`,{headers:authHeaders(),cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to load comments');setComments(Array.isArray(d.comments)?d.comments:[]);}
-    catch(e){setError(e.message||'Unable to load comments');setComments([])}finally{setCommentsLoading(false)}
+  const closeVibeComments = () => {
+    commentsRequest.current += 1;
+    setCommentsOpen(false);
+    setCommentsVibe(null);
+    setCommentText("");
+    setCommentReplyTo(null);
+  };
+  const loadComments = async (vibe, sort = commentSort, { preserveDraft = false } = {}) => {
+    if (!vibe || String(vibe.id).startsWith("legacy-")) return;
+    const request = ++commentsRequest.current;
+    setCommentsOpen(true);
+    setCommentsVibe(vibe);
+    setCommentsLoading(true);
+    setCommentsError("");
+    if (!preserveDraft) { setCommentText(""); setCommentReplyTo(null); setComments([]); }
+    try {
+      const r = await fetch(`${API}/api/v1/vibes/${vibe.id}/comments?sort=${encodeURIComponent(sort)}&limit=80`, { headers: authHeaders(), cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.message || "Unable to load comments");
+      if (request === commentsRequest.current) setComments(Array.isArray(d.comments) ? d.comments : []);
+    } catch (error) {
+      if (request === commentsRequest.current) setCommentsError(error.message || "Unable to load comments");
+    } finally {
+      if (request === commentsRequest.current) setCommentsLoading(false);
+    }
   };
 
   const submitComment=async()=>{
-    if(commentBusy||!commentsVibe)return;const text=commentText.trim();if(!text)return;
+    if (commentBusy || !commentsVibe) return;
+    if (!currentUser) { onRequireLogin?.(); return; }
+    const text = commentText.trim();
+    if (!text) return;
+    const request = commentsRequest.current;
     setCommentBusy(true);
-    try{const r=await fetch(`${API}/api/v1/vibes/${commentsVibe.id}/comments`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({comment:text,parentCommentId:commentReplyTo?.id||null})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to comment');setCommentText('');setCommentReplyTo(null);await loadComments(commentsVibe,commentSort);setItems(rows=>rows.map(row=>row.id===commentsVibe.id?{...row,stats:{...row.stats,comments:Number(row.stats?.comments||0)+1}}:row));sendEvents([{vibeId:commentsVibe.id,eventType:commentReplyTo?'comment_reply':'comment',sourceFeed:feed}]);}
+    try{const r=await fetch(`${API}/api/v1/vibes/${commentsVibe.id}/comments`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({comment:text,parentCommentId:commentReplyTo?.id||null})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to comment');if (request === commentsRequest.current) { setCommentText(''); setCommentReplyTo(null); await loadComments(commentsVibe, commentSort, { preserveDraft: true }); }setItems(rows=>rows.map(row=>row.id===commentsVibe.id?{...row,stats:{...row.stats,comments:Number(row.stats?.comments||0)+1}}:row));sendEvents([{vibeId:commentsVibe.id,eventType:commentReplyTo?'comment_reply':'comment',sourceFeed:feed}]);}
     catch(e){setError(e.message||'Unable to comment')}finally{setCommentBusy(false)}
   };
 
@@ -1607,8 +1633,24 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
 
 
 
+  const contextPanel = commentsOpen || savePickerVibe || (moreVibe && !reportOpen) ? <>
+    {commentsOpen&&commentsVibe&&<section className="vf2-context-card" aria-label="Vibe comments">
+      <div className="hv14e-comments"><header><div><b>Comments</b><span>{Number(commentsVibe.stats?.comments||0)} conversations</span></div><button type="button" aria-label="Close Vibe comments" onClick={closeVibeComments}>×</button></header>
+        <div className="hv14e-comment-sort"><button className={commentSort==='top'?'active':''} onClick={()=>{setCommentSort('top');loadComments(commentsVibe,'top')}}>Top</button><button className={commentSort==='latest'?'active':''} onClick={()=>{setCommentSort('latest');loadComments(commentsVibe,'latest')}}>Latest</button></div>
+        <div className="hv14e-comment-list">{commentsLoading?<div className="hv14e-comment-empty" role="status">Loading comments…</div>:commentsError?<div className="hv14e-comment-empty"><p role="alert">{commentsError}</p><button type="button" onClick={()=>loadComments(commentsVibe, commentSort, { preserveDraft: true })}>Retry comments</button></div>:comments.length?comments.map(c=><div className={`hv14e-comment ${c.parent_comment_id?'reply':''}`} key={c.id}><div className="hv14e-comment-avatar">{c.creator?.avatar?<img src={c.creator.avatar} alt=""/>:String(c.creator?.name||'H').slice(0,1).toUpperCase()}</div><div className="hv14e-comment-main"><div className="hv14e-comment-user"><b>{c.creator?.name||'HOWDI Creator'} {c.creator?.verified&&<i>✓</i>}</b><small>{c.creator?.username?`@${c.creator.username}`:''}</small></div><p>{c.comment_text}</p><div className="hv14e-comment-actions"><button onClick={()=>setCommentReplyTo(c)}>Reply</button><button className={c.viewer_liked?'active':''} onClick={()=>toggleCommentLike(c)}>♥ {Number(c.like_count||0)}</button>{c.canDelete&&<button className="danger" onClick={()=>deleteComment(c)}>Delete</button>}<span>{Number(c.reply_count||0)} replies</span></div></div></div>):<div className="hv14e-comment-empty">No comments yet. Start the conversation.</div>}</div>
+        {commentReplyTo&&<div className="hv14e-replying">Replying to <b>@{commentReplyTo.creator?.username||commentReplyTo.creator?.name||'creator'}</b><button onClick={()=>setCommentReplyTo(null)}>×</button></div>}
+        <div className="hv14e-composer"><textarea maxLength={1200} value={commentText} onChange={e=>setCommentText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submitComment()}} placeholder={commentReplyTo?'Write a reply…':'Add to the conversation…'}/><div><small>{commentText.length}/1200 · Ctrl/⌘ + Enter</small><button disabled={commentBusy||!commentText.trim()} onClick={submitComment}>{commentBusy?'Posting…':'Post'}</button></div></div>
+      </div>
+    </section>}
+
+    {savePickerVibe&&<section className="vf2-context-card" aria-label="Save Vibe"><div className="hv14e-save-picker"><header><div><b>Save Vibe</b><span>Choose a collection</span></div><button onClick={()=>setSavePickerVibe(null)}>×</button></header><div className="hv14e-collections">{saveCollections.map(c=><button key={c.id} onClick={()=>saveToCollection(c)}><i>⌑</i><span><b>{c.collection_name}</b><small>{c.item_count||0} saved</small></span><em>＋</em></button>)}</div><div className="hv14e-new-collection"><input maxLength={120} value={newCollectionName} onChange={e=>setNewCollectionName(e.target.value)} placeholder="New collection name"/><button onClick={createSaveCollection}>Create</button></div></div></section>}
+
+    {moreVibe&&<section className="vf2-context-card" aria-label="Vibe options"><div className="hv14e-more"><header><b>Vibe options</b><button onClick={()=>setMoreVibe(null)}>×</button></header><button onClick={()=>shareVibe(moreVibe,'copy')}>🔗 <span><b>Copy link</b><small>Copy this Vibe URL</small></span></button><button onClick={()=>shareVibe(moreVibe,'whatsapp')}>💬 <span><b>Share to WhatsApp</b><small>Send to friends or groups</small></span></button><button onClick={()=>hideNotInterested(moreVibe)}>🙈 <span><b>Not interested</b><small>Show fewer Vibes like this</small></span></button><button onClick={()=>{setMoreVibe(null);openSafety();}}>🛡 <span><b>Content preferences</b><small>Sensitive content, autoplay and comments</small></span></button><button onClick={()=>blockCreator(moreVibe)}>🚫 <span><b>Block creator</b><small>Remove this creator from your Vibe experience</small></span></button><button className="danger" onClick={()=>setReportOpen(true)}>⚑ <span><b>Report Vibe</b><small>Send this content for review</small></span></button></div></section>}
+
+  </> : null;
+
   return <section className="hv14b-core">
-    <VibeFeedV2 items={items} feed={feed} onFeed={(k)=>{setDiscoveryLabel('');setFeed(k);}} loading={loading} error={error} onDismissError={()=>setError('')}
+    <VibeFeedV2 contextPanel={contextPanel} items={items} feed={feed} onFeed={(k)=>{setDiscoveryLabel('');setFeed(k);}} loading={loading} error={error} onRetry={()=>load(feed)} onDismissError={()=>setError('')}
       activeIndex={activeIndex} viewerRef={viewerRef} slideRefs={slideRefs} videoRefs={videoRefs} muted={muted} paused={paused||!currentVibeShouldPlay} onTimeUpdate={onTimeUpdate} togglePlay={togglePlay} onUnmute={()=>setMuted(false)}
       onAction={socialAction} onFollow={(v)=>toggleCreatorFollow({...v.creator,viewerState:{followingCreator:Boolean(v.viewerState?.followingCreator)}})}
       onCreator={(v)=>openCreator(v.creator?.username||v.creator?.userId)} onMore={(v)=>setMoreVibe(v)} onCreate={openStudio} onBack={()=>onBack?.()}
@@ -1786,19 +1828,6 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
         </div>}
       </div>
     </div>}
-
-    {commentsOpen&&commentsVibe&&<div className="hv14e-overlay" role="dialog" aria-modal="true" aria-label="Vibe comments" onMouseDown={e=>{if(e.target===e.currentTarget)setCommentsOpen(false)}}>
-      <div className="hv14e-comments"><header><div><b>Comments</b><span>{Number(commentsVibe.stats?.comments||0)} conversations</span></div><button type="button" onClick={()=>setCommentsOpen(false)}>×</button></header>
-        <div className="hv14e-comment-sort"><button className={commentSort==='top'?'active':''} onClick={()=>{setCommentSort('top');loadComments(commentsVibe,'top')}}>Top</button><button className={commentSort==='latest'?'active':''} onClick={()=>{setCommentSort('latest');loadComments(commentsVibe,'latest')}}>Latest</button></div>
-        <div className="hv14e-comment-list">{commentsLoading?<div className="hv14e-comment-empty">Loading comments…</div>:comments.length?comments.map(c=><div className={`hv14e-comment ${c.parent_comment_id?'reply':''}`} key={c.id}><div className="hv14e-comment-avatar">{c.creator?.avatar?<img src={c.creator.avatar} alt=""/>:String(c.creator?.name||'H').slice(0,1).toUpperCase()}</div><div className="hv14e-comment-main"><div className="hv14e-comment-user"><b>{c.creator?.name||'HOWDI Creator'} {c.creator?.verified&&<i>✓</i>}</b><small>{c.creator?.username?`@${c.creator.username}`:''}</small></div><p>{c.comment_text}</p><div className="hv14e-comment-actions"><button onClick={()=>setCommentReplyTo(c)}>Reply</button><button className={c.viewer_liked?'active':''} onClick={()=>toggleCommentLike(c)}>♥ {Number(c.like_count||0)}</button>{c.canDelete&&<button className="danger" onClick={()=>deleteComment(c)}>Delete</button>}<span>{Number(c.reply_count||0)} replies</span></div></div></div>):<div className="hv14e-comment-empty">No comments yet. Start the conversation.</div>}</div>
-        {commentReplyTo&&<div className="hv14e-replying">Replying to <b>@{commentReplyTo.creator?.username||commentReplyTo.creator?.name||'creator'}</b><button onClick={()=>setCommentReplyTo(null)}>×</button></div>}
-        <div className="hv14e-composer"><textarea maxLength={1200} value={commentText} onChange={e=>setCommentText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submitComment()}} placeholder={commentReplyTo?'Write a reply…':'Add to the conversation…'}/><div><small>{commentText.length}/1200 · Ctrl/⌘ + Enter</small><button disabled={commentBusy||!commentText.trim()} onClick={submitComment}>{commentBusy?'Posting…':'Post'}</button></div></div>
-      </div>
-    </div>}
-
-    {savePickerVibe&&<div className="hv14e-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSavePickerVibe(null)}}><div className="hv14e-save-picker"><header><div><b>Save Vibe</b><span>Choose a collection</span></div><button onClick={()=>setSavePickerVibe(null)}>×</button></header><div className="hv14e-collections">{saveCollections.map(c=><button key={c.id} onClick={()=>saveToCollection(c)}><i>⌑</i><span><b>{c.collection_name}</b><small>{c.item_count||0} saved</small></span><em>＋</em></button>)}</div><div className="hv14e-new-collection"><input maxLength={120} value={newCollectionName} onChange={e=>setNewCollectionName(e.target.value)} placeholder="New collection name"/><button onClick={createSaveCollection}>Create</button></div></div></div>}
-
-    {moreVibe&&<div className="hv14e-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setMoreVibe(null)}}><div className="hv14e-more"><header><b>Vibe options</b><button onClick={()=>setMoreVibe(null)}>×</button></header><button onClick={()=>shareVibe(moreVibe,'copy')}>🔗 <span><b>Copy link</b><small>Copy this Vibe URL</small></span></button><button onClick={()=>shareVibe(moreVibe,'whatsapp')}>💬 <span><b>Share to WhatsApp</b><small>Send to friends or groups</small></span></button><button onClick={()=>hideNotInterested(moreVibe)}>🙈 <span><b>Not interested</b><small>Show fewer Vibes like this</small></span></button><button onClick={()=>{setMoreVibe(null);openSafety();}}>🛡 <span><b>Content preferences</b><small>Sensitive content, autoplay and comments</small></span></button><button onClick={()=>blockCreator(moreVibe)}>🚫 <span><b>Block creator</b><small>Remove this creator from your Vibe experience</small></span></button><button className="danger" onClick={()=>setReportOpen(true)}>⚑ <span><b>Report Vibe</b><small>Send this content for review</small></span></button></div></div>}
 
     {safetyOpen&&<div className="hv14e-overlay hv14j-safety-layer" onMouseDown={e=>{if(e.target===e.currentTarget)setSafetyOpen(false)}}><div className="hv14j-safety-modal"><header><div><small>HOWDI VIBE • SAFETY</small><h2>Content & safety controls</h2><p>Control what you see and how people interact with you.</p></div><button type="button" onClick={()=>setSafetyOpen(false)}>×</button></header>{safetyLoading&&<div className="hv14j-loading">Updating safety controls…</div>}{safetyNotice&&<div className="hv14j-notice">{safetyNotice}</div>}<div className="hv14j-grid"><section><h3>Viewing controls</h3><label>Content sensitivity<select value={safetyPrefs.sensitiveContentLevel} onChange={e=>setSafetyPrefs(v=>({...v,sensitiveContentLevel:e.target.value}))}><option value="strict">Strict</option><option value="standard">Standard</option><option value="more">Show more</option></select></label>{[['blurSensitiveMedia','Blur sensitive media'],['hideReportedContent','Hide content you reported'],['hideBlockedCreators','Hide blocked creators'],['autoplaySensitive','Autoplay sensitive media']].map(([k,l])=><label className="hv14j-check" key={k}><input type="checkbox" checked={!!safetyPrefs[k]} onChange={e=>setSafetyPrefs(v=>({...v,[k]:e.target.checked}))}/><span>{l}</span></label>)}</section><section><h3>Interaction controls</h3><label>Comment filter<select value={safetyPrefs.commentFilterLevel} onChange={e=>setSafetyPrefs(v=>({...v,commentFilterLevel:e.target.value}))}><option value="strict">Strict</option><option value="standard">Standard</option><option value="light">Light</option></select></label>{[['hideCommentsWithMutedWords','Hide comments with muted words'],['allowMentions','Allow mentions'],['allowCommentReplies','Allow comment replies'],['allowRemixRequests','Allow remix requests']].map(([k,l])=><label className="hv14j-check" key={k}><input type="checkbox" checked={!!safetyPrefs[k]} onChange={e=>setSafetyPrefs(v=>({...v,[k]:e.target.checked}))}/><span>{l}</span></label>)}</section></div><div className="hv14j-actions"><button className="primary" onClick={saveSafety} disabled={safetyLoading}>Save safety preferences</button></div><div className="hv14j-grid"><section><h3>Muted keywords</h3><div className="hv14j-add"><input value={safetyTerm} onChange={e=>setSafetyTerm(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSafetyTerm('keyword')}}} placeholder="word or phrase"/><button onClick={()=>addSafetyTerm('keyword')}>Add</button></div><div className="hv14j-chips">{mutedKeywords.length?mutedKeywords.map(x=><button key={x} onClick={()=>removeSafetyTerm('keyword',x)}>{x} ×</button>):<span>No muted keywords</span>}</div></section><section><h3>Muted hashtags</h3><div className="hv14j-add"><input value={safetyTag} onChange={e=>setSafetyTag(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSafetyTerm('tag')}}} placeholder="#topic"/><button onClick={()=>addSafetyTerm('tag')}>Add</button></div><div className="hv14j-chips">{mutedTags.length?mutedTags.map(x=><button key={x} onClick={()=>removeSafetyTerm('tag',x)}>#{x} ×</button>):<span>No muted hashtags</span>}</div></section></div><section className="hv14j-comment-filter"><h3>Creator comment protection</h3><textarea value={commentFilterText} onChange={e=>setCommentFilterText(e.target.value)} placeholder="Add blocked words or phrases, separated by commas or new lines"/><div className="hv14j-chips">{commentFilterWords.map(x=><button key={x} onClick={()=>setCommentFilterWords(v=>v.filter(w=>w!==x))}>{x} ×</button>)}</div><div className="hv14j-inline"><label className="hv14j-check"><input type="checkbox" checked={commentFilterSettings.holdLinks} onChange={e=>setCommentFilterSettings(v=>({...v,holdLinks:e.target.checked}))}/><span>Hold comments containing links</span></label><label className="hv14j-check"><input type="checkbox" checked={commentFilterSettings.holdNewAccounts} onChange={e=>setCommentFilterSettings(v=>({...v,holdNewAccounts:e.target.checked}))}/><span>Hold comments from new accounts</span></label><select value={commentFilterSettings.minimumFilterStrength} onChange={e=>setCommentFilterSettings(v=>({...v,minimumFilterStrength:e.target.value}))}><option value="strict">Strict</option><option value="standard">Standard</option><option value="light">Light</option></select></div><button className="hv14j-save-filter" onClick={saveCommentFilters}>Save comment protection</button></section>{safetyStrikes.length>0&&<section className="hv14j-account"><h3>Account safety notices</h3>{safetyStrikes.map((s,i)=><div key={i}><b>{s.severity||'notice'} · {s.strike_type}</b><span>{s.reason||'Review required'}</span></div>)}</section>}<footer>Internal HOWDI identity is never shown here. Public creator identity continues to use your chosen @username.</footer></div></div>}
 
@@ -2897,6 +2926,16 @@ function App() {
     activeBoundary: null,
   });
   const connectSessionBoundary = selectBoundary(connectAuth);
+  const connectSurfaceScope = connectSessionBoundary || connectAuth.phase + ":" + connectAuth.epoch;
+  const currentConnectSurface = useRef(connectSurfaceScope);
+  currentConnectSurface.current = connectSurfaceScope;
+  const connectSurfaceIsCurrent = (scope) => {
+    const fence = authFenceRef.current;
+    if (currentConnectSurface.current !== scope || fence.pendingLogout) return false;
+    return scope.startsWith(AUTH_PHASES.SIGNED_OUT + ":")
+      ? !fence.activeBoundary && !fence.guestRevoked
+      : fence.activeBoundary === scope && !fence.revokedBoundaries.has(scope);
+  };
   if (connectSessionBoundary && authFenceRef.current.activeBoundary !== connectSessionBoundary) {
     authFenceRef.current.activeBoundary = connectSessionBoundary;
     authFenceRef.current.pendingLogout = false;
@@ -3591,6 +3630,13 @@ function App() {
   const [connectPollQuestion,setConnectPollQuestion]=useState("");
   const [connectPollOptions,setConnectPollOptions]=useState(["",""]);
   const [connectStories,setConnectStories]=useState([]);
+  const [connectStoriesScope,setConnectStoriesScope]=useState(null);
+  const [connectInitialStoryId,setConnectInitialStoryId]=useState(null);
+  const readConnectStoryLink=()=>window.location.hash.match(/^#connect-story-([1-9][0-9]{0,18})$/)?.[1]||null;
+  const clearConnectStoryLink=()=>{
+    setConnectInitialStoryId(null);
+    if (readConnectStoryLink()) replaceUrlKeepState(window.location.pathname+window.location.search);
+  };
   const [connectStoryViewer,setConnectStoryViewer]=useState(null);
   const [connectStoryMusic,setConnectStoryMusic]=useState("");
   const [storyMusicPickerOpen,setStoryMusicPickerOpen]=useState(false);
@@ -3636,6 +3682,7 @@ function App() {
   const [connectProfileHeadline,setConnectProfileHeadline]=useState("");
   const [connectProfileAbout,setConnectProfileAbout]=useState("");
   const [connectPublicProfile,setConnectPublicProfile]=useState(null);
+  const connectProfileRequest = useRef(0);
   const [connectProfileStudio,setConnectProfileStudio]=useState(null);
   const [connectProfileStudioBoundary,setConnectProfileStudioBoundary]=useState(null);
   const [connectProfileStudioOpen,setConnectProfileStudioOpen]=useState(false);
@@ -3915,6 +3962,7 @@ function App() {
   const [connectCallClock,setConnectCallClock]=useState("00:00");
   const [connectCallCameraOff,setConnectCallCameraOff]=useState(false);
   const [connectCallNotice,setConnectCallNotice]=useState("");
+  const directCallRequest=useRef(null);
   const connectCallLocalRef=useRef(null),connectCallRemoteRef=useRef(null),connectCallStreamRef=useRef(null),connectCallPeersRef=useRef(new Map()),connectCallSignalRef=useRef(0),connectCallTimerRef=useRef(null);
 
   const [connectRealtimeRoom,setConnectRealtimeRoom]=useState(null);
@@ -4810,7 +4858,19 @@ function App() {
     const path=username
       ?`/api/connect/public-profile/username/${encodeURIComponent(username)}`
       :`/api/connect/public-profile/${target}`;
-    try{const d=await connectApi(path);setConnectPublicProfile(d);}catch(e){setConnectNotice(e.message||"Unable to open profile.");}
+    const scope = connectSurfaceScope;
+    if (!connectSurfaceIsCurrent(scope)) return;
+    const request = ++connectProfileRequest.current;
+    try {
+      const profile = await connectApi(path);
+      if (request === connectProfileRequest.current && connectSurfaceIsCurrent(scope)) {
+        setConnectPublicProfile({ ...profile, surfaceScope: scope });
+      }
+    } catch (error) {
+      if (request === connectProfileRequest.current && connectSurfaceIsCurrent(scope)) {
+        setConnectNotice(error.message || "Unable to open profile.");
+      }
+    }
   };
   // K5A REVIEW FIX: follow by public_username so Home person cards never carry a raw id.
   const toggleConnectFollowByUsername=async(publicUsername,fullName)=>{
@@ -5879,7 +5939,36 @@ function App() {
   // actor identity is session-derived server-side, and peers are addressed purely by the
   // opaque per-call participant_token the state route hands back (call.my_token, call.is_caller,
   // participants[].token, participants[].is_viewer, signals[].from_token).
-  const startConnectCallTo=async(handle,type,label)=>{if(!currentUser)return openLogin();const h=String(handle||"").replace(/^@/,"").toLowerCase();if(!h)return;setConnectCallPeerLabel(label||`@${h}`);try{const d=await connectApi('/api/connect/calls',{method:'POST',body:JSON.stringify({callType:type,inviteeUsernames:[h]})});await connectCallMedia(type);setConnectCall(d.call);setConnectCallOpen(true);setConnectCallNotice("Calling…");connectCallStartPolling(d.call);}catch(e){setConnectCallNotice(e.message||'Unable to start call.');}};
+  const startConnectCallTo = async (handle, type, label) => {
+    const scope = connectSurfaceScope;
+    if (!currentUser || !connectSessionBoundary || !connectSurfaceIsCurrent(scope)) return openLogin();
+    const username = String(handle || "").replace(/^@/, "").toLowerCase();
+    if (!username || connectCallOpen || directCallRequest.current === scope) return;
+    directCallRequest.current = scope;
+    let stream;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Call media is unavailable in this browser.");
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === "VIDEO" ? { facingMode: "user" } : false });
+      if (!connectSurfaceIsCurrent(scope)) return;
+      const result = await connectApi("/api/connect/calls", { method: "POST", body: JSON.stringify({ callType: type, inviteeUsernames: [username] }) });
+      if (!connectSurfaceIsCurrent(scope)) return;
+      if (!result.call?.id) throw new Error("The call service did not confirm the invitation.");
+      connectCallStreamRef.current = stream;
+      stream = null;
+      setConnectCallPeerLabel(label || "@" + username);
+      setConnectCall(result.call);
+      setConnectCallOpen(true);
+      setConnectCallNotice("Calling…");
+      connectCallStartPolling(result.call);
+    } catch (error) {
+      if (connectSurfaceIsCurrent(scope)) {
+        setConnectNotice(error.name === "NotAllowedError" ? "Allow access to your microphone and camera for a call." : error.message || "Unable to start the call.");
+      }
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (directCallRequest.current === scope) directCallRequest.current = null;
+    }
+  };
   const createConnectCall=async()=>{if(!currentUser)return setConnectCallNotice("Sign in to start a call.");const handles=connectCallInvitees.split(/[, ]+/).map(x=>x.trim().replace(/^@/,"").toLowerCase()).filter(Boolean);if(!handles.length)return setConnectCallNotice("Enter one or more public usernames to call.");try{const d=await connectApi('/api/connect/calls',{method:'POST',body:JSON.stringify({callType:connectCallType,inviteeUsernames:handles})});await connectCallMedia(connectCallType);setConnectCall(d.call);setConnectCallOpen(true);setConnectCallNotice(handles.length>1?"Group call started — waiting for participants.":"Calling…");connectCallStartPolling(d.call);}catch(e){setConnectCallNotice(e.message||'Unable to start call.');}};
   const respondConnectCall=async(call,accept)=>{try{await connectApi(`/api/connect/calls/${call.id}/respond`,{method:'PATCH',body:JSON.stringify({accept})});if(accept){await connectCallMedia(call.call_type);setConnectCall(call);setConnectCallOpen(true);connectCallStartPolling(call);}await loadConnectCallInbox();}catch(e){setConnectCallNotice(e.message||'Unable to respond.');}};
   const connectCallSignal=async(callId,toToken,signalType,payload)=>connectApi(`/api/connect/calls/${callId}/signal`,{method:'POST',body:JSON.stringify({toToken,signalType,payload})});
@@ -6144,9 +6233,13 @@ function App() {
 
   const loadConnectStories=async()=>{
     try{
+      const scope = connectSurfaceScope;
+      if (!connectSurfaceIsCurrent(scope)) return;
       const data=await connectApi(`/api/connect/stories`);
+      if (!connectSurfaceIsCurrent(scope)) return;
       setConnectStories(data.stories||[]);
-    }catch(error){setConnectNotice(error.message||"Unable to load stories.");}
+      setConnectStoriesScope(scope);
+    }catch(error){if (connectSurfaceIsCurrent(connectSurfaceScope)) setConnectNotice(error.message||"Unable to load stories.");}
   };
 
   // Story music (local preview list, label only): open the existing Story composer with a track pre-selected.
@@ -6195,10 +6288,20 @@ function App() {
     try{const d=await connectApi(`/api/connect/stories/${story.id}/view`,{method:"POST",body:JSON.stringify({viewerKey:connectViewerKey()})});updateConnectStoryLocal(story.id,{view_count:Number(d.view_count||story.view_count||0)});}catch{}
   };
   // Inline reply box (slide 5) posts to the same reply endpoint as replyConnectStory.
-  const sendConnectStoryReply=async(story,text)=>{
-    if(!currentUser){setConnectNotice("Please login to reply to stories.");return;}
-    const reply=String(text||"").trim();if(!reply)return;
-    try{const d=await connectApi(`/api/connect/stories/${story.id}/reply`,{method:"POST",body:JSON.stringify({reply})});updateConnectStoryLocal(story.id,{reply_count:Number(d.reply_count||0)});setConnectNotice("Story reply sent.");}catch(e){setConnectNotice(e.message||"Unable to reply to story.");}
+  const sendConnectStoryReply = async (story, text) => {
+    const scope = connectSurfaceScope;
+    const reply = String(text || "").trim();
+    if (!currentUser || !reply || !connectSurfaceIsCurrent(scope)) return false;
+    try {
+      const result = await connectApi(`/api/connect/stories/${story.id}/reply`, { method: "POST", body: JSON.stringify({ reply }) });
+      if (!connectSurfaceIsCurrent(scope)) return false;
+      updateConnectStoryLocal(story.id, { reply_count: Number(result.reply_count || 0) });
+      setConnectNotice("Story reply sent.");
+      return true;
+    } catch (error) {
+      if (connectSurfaceIsCurrent(scope)) setConnectNotice(error.message || "Unable to reply to story.");
+      return false;
+    }
   };
   const reactConnectStory=async(story,reaction)=>{
     if(!currentUser&&!currentUser){setConnectNotice("Please login to react to stories.");return;}
@@ -6210,14 +6313,27 @@ function App() {
     if(!reply?.trim())return;
     try{const d=await connectApi(`/api/connect/stories/${story.id}/reply`,{method:"POST",body:JSON.stringify({reply:reply.trim()})});updateConnectStoryLocal(story.id,{reply_count:Number(d.reply_count||0)});setConnectNotice("Story reply sent.");}catch(e){setConnectNotice(e.message||"Unable to reply to story.");}
   };
-  const shareConnectStory=async(story)=>{
-    try{
-      const d=await connectApi(`/api/connect/stories/${story.id}/share`,{method:"POST",body:JSON.stringify({shareKey:connectViewerKey()})});
-      updateConnectStoryLocal(story.id,{share_count:Number(d.share_count||0)});
-      const link=`${window.location.origin}${window.location.pathname}#connect-story-${story.id}`;
-      if(navigator.share){await navigator.share({title:`${story.full_name||"HOWDI"} on HOWDI`,text:story.content||"HOWDI Story",url:link});}
-      else if(navigator.clipboard){await navigator.clipboard.writeText(link);setConnectNotice("Story link copied.");}
-    }catch(e){if(e?.name!=="AbortError")setConnectNotice(e.message||"Unable to share story.");}
+  const shareConnectStory = async (story) => {
+    const scope = connectSurfaceScope;
+    if (!connectSurfaceIsCurrent(scope) || story.audience !== "Everyone" || !/^[1-9][0-9]{0,18}$/.test(String(story.id))) return false;
+    const link = new URL("/", window.location.origin);
+    link.hash = "connect-story-" + story.id;
+    try {
+      if (navigator.share) await navigator.share({ title: "HOWDI Story", url: link.href });
+      else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(link.href);
+        if (connectSurfaceIsCurrent(scope)) setConnectNotice("Story link copied.");
+      } else throw new Error("Sharing is unavailable in this browser.");
+      if (!connectSurfaceIsCurrent(scope)) return false;
+      try {
+        const result = await connectApi(`/api/connect/stories/${story.id}/share`, { method: "POST", body: JSON.stringify({ shareKey: connectViewerKey() }) });
+        if (connectSurfaceIsCurrent(scope)) updateConnectStoryLocal(story.id, { share_count: Number(result.share_count || 0) });
+      } catch { /* A completed system share is independent of the metrics write. */ }
+      return true;
+    } catch (error) {
+      if (error.name !== "AbortError" && connectSurfaceIsCurrent(scope)) setConnectNotice(error.message || "Unable to share story.");
+      return false;
+    }
   };
 
   const connectViewerKey=()=>{const handle=currentUser?.public_username||currentUser?.username||"";if(handle)return `user:${handle}`;let key=localStorage.getItem("howdiConnectViewerKey");if(!key){key=`anon:${Date.now()}:${Math.random().toString(36).slice(2)}`;localStorage.setItem("howdiConnectViewerKey",key);}return key;};
@@ -13392,7 +13508,7 @@ const removeNotification = async (notificationId) => {
     loadConnectNotifications();
     loadConnectStories();
     loadConnectProfileContent();
-  }, [navigationOSArea, currentUser]);
+  }, [navigationOSArea, currentUser, connectSurfaceScope]);
 
   // Both the persistent sidebar and in-page learning links load their destination.
   useEffect(() => {
@@ -13431,14 +13547,27 @@ const removeNotification = async (notificationId) => {
 
   // Section lists for the current pillar (shared by the desktop rail and the mobile section strip).
   const osSubNav = {
-    // NAV-001: the HOWDI logo/name is Home, so "Home" is not repeated in the section strip below the header.
-    // The Connect feed stays one tap away on the dock's Connect destination.
+    // V5 uses one Connect section strip and the logo always opens global Home.
     connect: [
-      ["vibe", "▷", "Vibe"], ["explore", "⌕", "Explore"], ["stories", "◉", "Stories"], ["messages", "○", "Messages"], ["communities", "◇", "Communities"],
-    ].map(([id, icon, label]) => ({
-      id, icon, label,
-      active: id === "vibe" ? (connectView === "feed" && connectContentMode === "vibe") : id === "feed" ? connectView === "dashboard" : id === "explore" ? connectView === "discover" : connectView === id,
-      onClick: () => openNavigationOSArea("connect", id === "feed" ? "home" : id),
+      ["home", "dashboard", "Feed"], ["vibe", "feed", "Vibe"], ["stories", "stories", "Stories"],
+      ["explore", "discover", "Explore"], ["communities", "communities", "Communities"],
+      ["messages", "messages", "Messages"], ["live", "communities", "Live"],
+      ["creator-v2", "creator-v2", "Creator"], ["podcast-preview", "podcast-preview", "Podcasts"],
+    ].map(([id, view, label]) => ({
+      id, label,
+      active: connectView === view && (id !== "vibe" || connectContentMode === "vibe")
+        && (id !== "live" || connectCommunityView === "live")
+        && (id !== "communities" || connectCommunityView !== "live"),
+      onClick: () => {
+        connectProfileRequest.current += 1;
+        setConnectPublicProfile(null);
+        if (id === "live" || id === "communities") {
+          setConnectCommunityView(id === "live" ? "live" : "groups");
+          openNavigationOSArea("connect", "communities");
+        } else {
+          openNavigationOSArea("connect", id);
+        }
+      },
     })),
     shop: [["catalogue", "Catalogue"], ["home", "Shop Home"], ["crochet", "Handmade Crochet"], ["cart", "Cart"], ["vendor", "Vendor / Creator"]].map(([id, label]) => ({
       id, label, badge: id === "cart" ? cart.length : 0, active: id === "crochet" ? navigationOSArea === "home" : (navigationOSArea === "shop" && shopOSView === id), onClick: () => openNavigationOSArea("shop", id),
@@ -13454,6 +13583,17 @@ const removeNotification = async (notificationId) => {
     })),
   };
 
+  useEffect(() => {
+    const followStoryLink = () => {
+      const id = readConnectStoryLink();
+      setConnectInitialStoryId(id);
+      if (id) openNavigationOSArea("connect", "stories");
+    };
+    followStoryLink();
+    window.addEventListener("hashchange", followStoryLink);
+    return () => window.removeEventListener("hashchange", followStoryLink);
+  }, []);
+  const visibleConnectProfile = connectPublicProfile?.surfaceScope === connectSurfaceScope && connectSurfaceIsCurrent(connectSurfaceScope);
   const homeIsConnectHome = navigationOSArea === "connect" && connectView === "dashboard";
 
   // ---- HOWDI dock v2 bridge (Batch 1) -------------------------------------------------------------
@@ -13919,6 +14059,16 @@ const removeNotification = async (notificationId) => {
                   </div>
                   );
   };
+
+  const connectProfilePanel = visibleConnectProfile && <ProfileV2 sessionBoundary={connectSessionBoundary} inline key={connectSurfaceScope + ":" + connectPublicProfile.profile?.public_username} sessionScope={cw2CustomerScope()} username={connectPublicProfile.profile?.public_username} initial={connectPublicProfile} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+            isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
+            onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
+            onCreatePost={()=>{setConnectPublicProfile(null);setConnectView("create-v2");}}
+            onOpenPost={(post)=>{setConnectPublicProfile(null);setConnectActivePost(post);setConnectView("dashboard");}}
+            onOpenVibe={(code)=>{setConnectVibeFocusCode(code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);}}
+            onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
+            onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}
+            onEditProfile={()=>{setConnectPublicProfile(null);openConnectProfileEditor();}} />;
 
   return (
     <ThemeStudioMountAdapter
@@ -20601,7 +20751,7 @@ const removeNotification = async (notificationId) => {
 
 
       {navigationOSArea==="connect" && (
-        <div className="howdi-os-workspace howdi-os-connect" aria-label="HOWDI Connect">
+        <div className="howdi-os-workspace howdi-os-connect connect-v5" aria-label="HOWDI Connect">
           <style>{`
             .howdi-connect-tool-overlay{font-family:inherit}
             .howdi-connect-tool-overlay button{font-size:12px!important;color:#244d39}
@@ -20669,6 +20819,12 @@ const removeNotification = async (notificationId) => {
 
               <div className="hc2-scroll">
                 {connectNotice && <div className="howdi-connect-status" role="status"><span>{connectNotice}</span><button type="button" aria-label="Dismiss Connect message" onClick={()=>setConnectNotice("")}>×</button></div>}
+                {connectView === "podcast-preview" && <section className="connect-v5-proposal">
+                  <h1>Podcasts</h1>
+                  <p>The podcast directory, shows, episodes and player are proposed.</p>
+                  <button type="button" onClick={() => openNavigationOSArea("connect", "spaces")}>Explore Audio Spaces</button>
+                </section>}
+                {connectView !== "dashboard" && connectProfilePanel}
                 {/* Zen v2 C01 replaces the legacy K5A dashboard render (renderConnectHomeFeed kept in source for the other sections it feeds) */}
                 {connectView==="articles-v2" && <ArticleV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} initialId={connectArticleOpenId}
                   onBack={()=>{setConnectArticleOpenId(null);setConnectView("dashboard")}} onRequireLogin={openLogin} onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
@@ -20691,11 +20847,11 @@ const removeNotification = async (notificationId) => {
                 {connectView==="spaces-v2" && <SpacesV2 apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   onBack={()=>setConnectView("dashboard")} onRequireLogin={openLogin}
                   onOpenChat={(row)=>{setConnectMessageGroupId(row.id);setConnectMessageHandle("");setConnectView("messages")}} />}
-                {connectView==="dashboard" && <ConnectHomeV2 sessionScope={cw2CustomerScope()} sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
+                {connectView==="dashboard" && <ConnectHomeV2 profilePanel={connectProfilePanel} sessionScope={cw2CustomerScope()} sessionBoundary={connectSessionBoundary} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser} me={connectBootstrap?.profile||null}
                   initialPost={connectActivePost} onClearInitialPost={()=>setConnectActivePost(null)}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})} onRequireLogin={openLogin}
                   onCreateStory={()=>{setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
-                  onCreatePost={()=>setConnectView("create-v2")} openStoryKey={connectOpenStoryKey}
+                  onShareStory={shareConnectStory} onCreatePost={()=>setConnectView("create-v2")} onOpenVibeCreate={()=>{openNavigationOSArea("connect","vibe");window.setTimeout(()=>window.dispatchEvent(new CustomEvent("howdi:vibe-create")),400);}} openStoryKey={connectOpenStoryKey}
                   onOpenVibe={()=>{setConnectView("feed");setConnectContentMode("vibe")}} onOpenLive={openConnectLiveV2}
                   onOpenCreator={()=>setConnectView("creator-v2")} onOpenSpaces={()=>setConnectView("spaces-v2")} onOpenArticles={()=>{setConnectArticleOpenId(null);setConnectView("articles-v2")}} onOpenExplore={()=>setConnectView("discover")}
                   onOpenGroup={(g)=>{setConnectMessageGroupId(g.id);setConnectMessageHandle("");setConnectView("messages")}} onOpenProduct={(id)=>openCatalogueProduct(id)}
@@ -20774,7 +20930,7 @@ const removeNotification = async (notificationId) => {
                       {!connectPostsForSession.some(post=>String(post.media_type||"").startsWith("video/"))&&<div className="hc2-empty">No videos yet. Create the first HOWDI video.</div>}
                     </div>}
 
-                    {/* C05: portaled to body so the full-screen feed and its sheets sit above the shell header and dock */}{connectContentMode==="vibe" && createPortal(<HowdiVibeCore onBack={()=>{setConnectContentMode("posts");setConnectView("dashboard")}} currentUser={currentUser} onRequireLogin={openLogin} legacyPosts={connectPostsForSession} courseOptions={learningCourses} serviceOptions={liveWorkCategories} communityOptions={[...(connectBootstrap.communities||[]),...connectGCSpaces].filter((x,i,a)=>a.findIndex(y=>String(y.id||y.name)===String(x.id||x.name))===i)} onOpenShop={()=>openNavigationOSArea("shop","home")} onOpenCourse={(id)=>{const course=id?learningCourses.find(c=>String(c.id)===String(id)):null;setConnectModalOpen(false);setNavigationOSArea("learn");setLearningBrowseOpen(true);if(course)openCourseDetails(course);else setLearningPortalView("discover")}} onOpenService={(id)=>{const service=id?liveWorkCategories.find(c=>String(c.id||c.name)===String(id)):null;setConnectModalOpen(false);openWorksFind(service||null)}} onOpenCommunity={(id)=>{const allCommunities=[...(connectBootstrap.communities||[]),...connectGCSpaces];const target=id?allCommunities.find(c=>String(c.id||c.slug||c.name)===String(id)):null;setNavigationOSArea("connect");setConnectView("communities");setConnectCommunityView(String(target?.space_type||target?.community_type||"").toUpperCase()==="CHANNEL"?"channels":"groups");setConnectContentMode("posts");setConnectModalOpen(true);if(target&&target.id)setTimeout(()=>openConnectGCSpace(target),0)}} onAddToCart={addToCart} onBuyNow={buyNow} onDirectCheckoutToken={setVibeDirectCheckoutToken} onToggleWishlist={toggleWishlist} wishlist={wishlist} onCreate={()=>{setConnectCreateType("camera");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}} focusVibeCode={connectVibeFocusCode} onFocusVibeConsumed={()=>setConnectVibeFocusCode("")}/>,document.body)}
+                    {/* C05: portaled to body so the full-screen feed and its sheets sit above the shell header and dock */}{connectContentMode==="vibe" && connectSurfaceIsCurrent(connectSurfaceScope) && createPortal(<HowdiVibeCore key={connectSurfaceScope} onBack={()=>{setConnectContentMode("posts");setConnectView("dashboard")}} currentUser={currentUser} onRequireLogin={openLogin} legacyPosts={connectPostsForSession} courseOptions={learningCourses} serviceOptions={liveWorkCategories} communityOptions={[...(connectBootstrap.communities||[]),...connectGCSpaces].filter((x,i,a)=>a.findIndex(y=>String(y.id||y.name)===String(x.id||x.name))===i)} onOpenShop={()=>openNavigationOSArea("shop","home")} onOpenCourse={(id)=>{const course=id?learningCourses.find(c=>String(c.id)===String(id)):null;setConnectModalOpen(false);setNavigationOSArea("learn");setLearningBrowseOpen(true);if(course)openCourseDetails(course);else setLearningPortalView("discover")}} onOpenService={(id)=>{const service=id?liveWorkCategories.find(c=>String(c.id||c.name)===String(id)):null;setConnectModalOpen(false);openWorksFind(service||null)}} onOpenCommunity={(id)=>{const allCommunities=[...(connectBootstrap.communities||[]),...connectGCSpaces];const target=id?allCommunities.find(c=>String(c.id||c.slug||c.name)===String(id)):null;setNavigationOSArea("connect");setConnectView("communities");setConnectCommunityView(String(target?.space_type||target?.community_type||"").toUpperCase()==="CHANNEL"?"channels":"groups");setConnectContentMode("posts");setConnectModalOpen(true);if(target&&target.id)setTimeout(()=>openConnectGCSpace(target),0)}} onAddToCart={addToCart} onBuyNow={buyNow} onDirectCheckoutToken={setVibeDirectCheckoutToken} onToggleWishlist={toggleWishlist} wishlist={wishlist} onCreate={()=>{setConnectCreateType("camera");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}} focusVibeCode={connectVibeFocusCode} onFocusVibeConsumed={()=>setConnectVibeFocusCode("")}/>,document.body)}
 
                     {connectContentMode==="live" && <div className="hc5-live-home">
                       <div className="hc5-vibe-head"><div><small>LIVE ROOMS</small><h3>HOWDI Live</h3><p>Live room listings created by HOWDI members.</p></div><button onClick={()=>{setConnectView("communities");setConnectCommunityView("live")}}>Open Live rooms</button></div>
@@ -20818,25 +20974,30 @@ const removeNotification = async (notificationId) => {
 
                 {connectView==="stories" && <section className="hc2-page hsv-page">
                   <HowdiStoriesV8
-                    stories={connectStories}
+                    key={connectSurfaceScope}
+                    stories={connectStoriesScope === connectSurfaceScope && connectSurfaceIsCurrent(connectSurfaceScope) ? connectStories : []}
                     signedIn={Boolean(currentUser)}
+                    sessionScope={cw2CustomerScope()}
+                    storyApi={connectApi}
+                    storyUser={currentUser}
+                    onRequireLogin={openLogin}
+                    onStoryPublished={loadConnectStories}
+                    initialStoryId={connectInitialStoryId}
+                    storiesReady={connectStoriesScope === connectSurfaceScope && connectSurfaceIsCurrent(connectSurfaceScope)}
+                    onClearInitialStory={clearConnectStoryLink}
+                    onShare={shareConnectStory}
                     audience={connectStoryAudience}
                     onAudience={(value)=>{setConnectStoryAudience(value);saveConnectPreferences({storyAudience:value});}}
-                    onCreate={()=>{if(!currentUser){openLogin();return;}setConnectCreateType("story");setConnectPostMedia(null);setConnectPostMediaPreview("");setConnectCreateOpen(true)}}
                     onView={registerConnectStoryView}
-                    onOpenFull={(story)=>setConnectStoryViewer(story)}
                     onReact={reactConnectStory}
                     onReply={sendConnectStoryReply}
-                    onShare={shareConnectStory}
                     onHighlight={addStoryToHighlights}
                     onBlock={(story)=>blockConnectProfile({public_username:story.public_username})}
                     onOpenHighlights={()=>{setConnectView("profile");setConnectProfileTab("highlights");loadConnectProfileContent();}}
-                    onCreateWithMusic={openStoryComposerWithMusic}
-                    onFindMusic={()=>setStoryMusicPickerOpen(true)}
                   />
                 </section>}
 
-                {connectView==="messages" && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} initialConversationId={connectConversationId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
+                {connectView==="messages" && !visibleConnectProfile && <MessagesV2 sessionBoundary={connectSessionBoundary} onOpenProduct={(id)=>openCatalogueProduct(id)} initialGroupId={connectMessageGroupId} initialConversationId={connectConversationId} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
                   onRequireLogin={openLogin} onBack={()=>setConnectView("dashboard")}
                   onOpenProfile={(u)=>openConnectPublicProfile({public_username:u})}
                   onCall={(handle,type,label)=>startConnectCallTo(handle,type,label)} initialHandle={connectMessageHandle} />}
@@ -21326,16 +21487,6 @@ const removeNotification = async (notificationId) => {
               categoryLabel={connectProfileCategoryLabel}
             />
           )}
-
-          {connectPublicProfile&&<ProfileV2 sessionBoundary={connectSessionBoundary} sessionScope={cw2CustomerScope()} username={connectPublicProfile.profile?.public_username} initial={connectPublicProfile} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
-            isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
-            onClose={()=>setConnectPublicProfile(null)} onRequireLogin={openLogin}
-            onCreatePost={()=>{setConnectPublicProfile(null);setConnectView("create-v2");}}
-            onOpenPost={(post)=>{setConnectPublicProfile(null);setConnectActivePost(post);setConnectView("dashboard");}}
-            onOpenVibe={(code)=>{setConnectVibeFocusCode(code||"");openNavigationOSArea("connect","vibe");setConnectPublicProfile(null);}}
-            onOpenProduct={(id)=>{setConnectPublicProfile(null);openCatalogueProduct(id);}} onOpenCourse={(code)=>{setConnectPublicProfile(null);openNavigationOSArea("learn",`courses/${code}`);}}
-            onMessage={(u)=>{setConnectPublicProfile(null);setConnectMessageHandle(u);setConnectView("messages");}}
-            onEditProfile={()=>{setConnectPublicProfile(null);openConnectProfileEditor();}} />}
 
           {connectSpaceCompletionOpen&&connectSpaceCompletion&&<div className="hc107-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectSpaceCompletionOpen(false)}}><div className="hc107-completion"><header><div><small>SPACE COMPLETION</small><h3>{connectSpaceCompletion.room?.name}</h3></div><button onClick={()=>setConnectSpaceCompletionOpen(false)}>×</button></header><div className="hc107-completion-grid">{[["Participants",connectSpaceCompletion.metrics?.unique_participants],["Check-ins",connectSpaceCompletion.metrics?.checkins],["Questions",connectSpaceCompletion.metrics?.questions],["Chat messages",connectSpaceCompletion.metrics?.chat_messages],["Feedback",connectSpaceCompletion.metrics?.feedback_responses],["NPS",connectSpaceCompletion.metrics?.avg_nps??"—"],["Open reports",connectSpaceCompletion.metrics?.open_reports]].map(([k,v])=><div key={k}><small>{k}</small><b>{v??0}</b></div>)}</div>{connectSpaceCompletion.room?.recap_notes&&<section><b>Recap</b><p>{connectSpaceCompletion.room.recap_notes}</p></section>}</div></div>}
 

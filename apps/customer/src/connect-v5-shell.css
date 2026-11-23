@@ -1,0 +1,138 @@
+/* HOWDI V5: one workspace navigation and the approved blue-white Connect surfaces. */
+.howdi-app .connect-v5 .hc2-sidebar,
+.howdi-app .connect-v5 .hc2-mobile-nav,
+.howdi-app .connect-v5 .hc2-topbar {
+  display: none !important;
+}
+
+.howdi-app .connect-v5 .hc2-shell { grid-template-columns: minmax(0, 1fr) !important; }
+.howdi-app .connect-v5 .hc2-main { grid-template-rows: minmax(0, 1fr); }
+
+/* Preserve the existing theme variables for navy and accessibility modes. */
+html:not([data-theme="dark"]) .howdi-app .connect-v5 {
+  --connect-v5-paper: #fff;
+  --connect-v5-page: #f6f9ff;
+  --connect-v5-edge: #dce5f3;
+  --connect-v5-ink: #122746;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .howdi-app .connect-v5 {
+    --connect-v5-paper: var(--v8-surface);
+    --connect-v5-page: var(--v8-bg);
+    --connect-v5-edge: var(--v8-line);
+    --connect-v5-ink: var(--v8-ink);
+  }
+}
+
+html body .howdi-app .connect-v5 .hc2-scroll {
+  background: var(--connect-v5-page, var(--v8-bg)) !important;
+  color: var(--connect-v5-ink, var(--v8-ink));
+}
+.connect-v5-proposal {
+  max-width: 660px;
+  margin: 24px auto;
+  padding: 20px;
+  border: 1px solid var(--connect-v5-edge, var(--v8-line));
+  border-radius: 16px;
+  background: var(--connect-v5-paper, var(--v8-surface));
+}
+.connect-v5-proposal h1 { margin: 0; }
+.connect-v5-proposal button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--v8-primary);
+  color: #fff;
+  font: inherit;
+}
+
+html body .howdi-app .header .howdi-mobile-subnav[aria-label="Connect sections"] {
+  display: flex !important;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 12px 6px;
+}
+html body .howdi-app .header .howdi-mobile-subnav[aria-label="Connect sections"] button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  html.howdi-dock-v2-on { --howdi-master-sidebar: 82px !important; }
+  html.howdi-dock-v2-on .howdi-app > main { margin-inline-start: 82px; }
+  html.howdi-dock-v2-on body .howdi-app :is(.howdi-os-workspace, .ch) {
+    left: 82px !important;
+    width: calc(100% - 82px) !important;
+  }
+  html.howdi-dock-v2-on .howdi-v5-dock .howdi-dock-v2 {
+    left: 0 !important;
+    right: auto !important;
+    bottom: auto !important;
+    top: 50%;
+    width: 82px;
+    max-width: 82px;
+    transform: translateY(-50%) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 6px;
+    border-radius: 0 16px 16px 0;
+    box-sizing: border-box;
+    background: var(--v8-surface);
+    border-color: var(--v8-line);
+    box-shadow: 0 7px 24px rgba(34, 75, 146, .07);
+  }
+  .howdi-v5-dock .howdi-dock-v2-item { color: var(--v8-ink); }
+  .howdi-v5-dock .howdi-dock-v2-item .howdi-dock-v2-icon { background: var(--v8-primary-soft); }
+  .howdi-v5-dock .howdi-dock-v2-item.is-spark { transform: none; }
+}
+
+@media (max-height: 570px) and (min-width: 1024px) {
+  .howdi-v5-dock .howdi-dock-v2 { max-height: calc(100dvh - 72px); overflow-y: auto; }
+}
+
+
+/* Apply the workspace palette to the persistent chrome. Entry dialogs keep their own palette. */
+html:has(.howdi-v5-dock) body .howdi-app .header,
+html:has(.howdi-v5-dock) body .howdi-v5-dock .howdi-dock-v2 {
+  background: var(--v8-surface) !important;
+  color: var(--v8-ink);
+  border-color: var(--v8-line);
+}
+html:has(.howdi-v5-dock) body .howdi-v5-dock .howdi-dock-v2-item { color: var(--v8-ink); }
+html:has(.howdi-v5-dock) body .howdi-v5-dock .howdi-dock-v2-item .howdi-dock-v2-icon {
+  background: var(--v8-primary-soft);
+  color: var(--v8-primary);
+}
+html:has(.howdi-v5-dock) body .howdi-v5-dock .howdi-dock-v2-item.is-active {
+  background: var(--v8-primary-soft);
+  color: var(--v8-primary);
+}
+html:has(.howdi-v5-dock) body .howdi-v5-dock .howdi-dock-v2-item:is(.is-active, .is-spark) .howdi-dock-v2-icon {
+  background: #1f5af6;
+  color: #fff;
+}
+html:has(.howdi-v5-dock) body .howdi-app .header .header-actions > button {
+  background-color: var(--v8-surface) !important;
+  color: var(--v8-ink) !important;
+  border-color: var(--v8-line) !important;
+}
+html:has(.howdi-v5-dock) body .howdi-app .header .header-actions > button:has(.howdi-global-signin) {
+  background-color: #1f5af6 !important;
+  color: #fff !important;
+  border-color: #1f5af6 !important;
+}
+
+@media (min-width: 1024px) {
+  html.howdi-dock-v2-on body .howdi-app .header {
+    left: 0 !important;
+    width: 100% !important;
+  }
+  html.howdi-dock-v2-on body .howdi-app .header .howdi-mobile-subnav[aria-label="Connect sections"] {
+    padding-inline-start: 94px;
+  }
+  html:has(.howdi-v5-dock) body { background: var(--v8-bg); }
+}
+

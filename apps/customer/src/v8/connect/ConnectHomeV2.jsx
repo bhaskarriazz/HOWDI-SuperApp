@@ -424,7 +424,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
       {view?.kind === "story-create" && createPortal(<StoryCreateV2 sessionScope={sessionScope} onRequireLogin={onRequireLogin} api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
         onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={(r) => setToast(r && r.ok ? "Saved to drafts on this device." : "Couldn't save this draft on this device.")}
-        onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
+        onShared={(story, _prompt, audienceSummary) => { setView(null); setToast(audienceSummary ? `Your Story is live for 24 hours · ${audienceSummary.emoji || "👥"} ${audienceSummary.name} · ${audienceSummary.member_count} selected.` : "Your story is live for 24 hours."); load(); }} />, document.body)}
       {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoin={(p) => { setHub(null); setView({ kind: "story-create", prompt: p }); }} onStart={() => { setHub(null); setCreating(true); }}
         onOpenStories={({ items, index, prompt }) => setView({ kind: "journey", items: items.map((x) => ({ ...x, prompt: x.prompt || prompt })), name: items[index]?.full_name || "", area: items[index]?.service_area || "", start: index })}

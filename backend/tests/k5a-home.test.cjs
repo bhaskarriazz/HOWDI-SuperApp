@@ -24,6 +24,19 @@ test('public reference prefixes are distinct per type', () => {
   for (const bad of ['POST-0123456789AB', 'PST-0123456789ab', 'PST-123', '123', '3f2504e0-4f89-11d3-9a0c-0305e82c3301', 'PST-0123456789ABC']) assert.doesNotMatch(bad, K.PUBLIC_CODE_RE);
 });
 
+test('named private Stories are fail-closed until schema readiness and use the shared recipient predicate when ready', () => {
+  const service = K.createConnectHomeK5A(fakeDeps());
+  const unavailable = service._internal.SQL.stories(false);
+  const ready = service._internal.SQL.stories(true);
+  assert.match(unavailable, /s\.audience='Named list' AND FALSE/);
+  assert.match(ready, /s\.audience='Named list' AND public\.howdi_connect_story_audience_allows\(s\.id,\$1::bigint\)/);
+  for (const sql of [unavailable, ready]) {
+    assert.match(sql, /s\.expires_at>NOW\(\)/);
+    assert.match(sql, /howdi_connect_profile_blocks/);
+    assert.match(sql, /s\.user_id=\$1::bigint/);
+  }
+});
+
 test('feed item DTO: exact public shape, no internal keys, correct route per type', () => {
   const row = { internal_key: 7731, post_type: 'POST', content: 'Hello\nworld', has_media: false, public_username: 'asha_clay', display_name: 'Asha', avatar: 'https://cdn.x/a.png',
     reaction_count: 3, comment_count: 1, from_followed: true, published_at: '2026-09-20T10:00:00Z', user_id: 9, howdi_id: 'HWD-1', email: 'a@b.c', score: 99, post_status: 'PUBLISHED' };
@@ -91,8 +104,9 @@ test('cursor key policy: required outside development, never a predictable fallb
 test('static SQL: bound parameters only; visibility, block and audience predicates are present', () => {
   const svc = K.createConnectHomeK5A(fakeDeps({ env: { HOWDI_HOME_CURSOR_KEY: 'q'.repeat(40) } }));
   const SQL = svc._internal.SQL;
+  const sqlText = (value) => typeof value === 'function' ? value(true) + value(false) : value;
   for (const [name, sql] of Object.entries(SQL)) {
-    const text = typeof sql === 'function' ? sql(true) + sql(false) : sql;
+    const text = sqlText(sql);
     assert.ok(!/\$\{/.test(text), `${name} has a template hole`);
     assert.ok(!/SELECT\s+\*/i.test(text), `${name} uses SELECT *`);
     for (const p of text.match(/\$\d+/g) || []) assert.ok(['$1', '$2'].includes(p), `${name} uses ${p}`);
@@ -100,9 +114,9 @@ test('static SQL: bound parameters only; visibility, block and audience predicat
   assert.match(SQL.feedCandidates, /post_status='PUBLISHED'/); assert.match(SQL.feedCandidates, /subscribers_only,FALSE\)=FALSE/); assert.match(SQL.feedCandidates, /subscriber_only,FALSE\)=FALSE/);
   assert.match(SQL.feedCandidates, /\$1::bigint=0 AND COALESCE\(p\.audience_scope,'EVERYONE'\)='EVERYONE'/, 'guests see EVERYONE posts only');
   assert.match(SQL.feedCandidates, /ORDER BY .* DESC, p\.created_at DESC, p\.id DESC/s, 'deterministic tie-break');
-  for (const k of ['feedCandidates', 'postsByKeys', 'heroFallback', 'trendingArticles', 'stories', 'vibes', 'continueWatching', 'communities', 'shop', 'works', 'recentActivity']) assert.match(SQL[k], /howdi_connect_profile_blocks/, `${k} block filter`);
+  for (const k of ['feedCandidates', 'postsByKeys', 'heroFallback', 'trendingArticles', 'stories', 'vibes', 'continueWatching', 'communities', 'shop', 'works', 'recentActivity']) assert.match(sqlText(SQL[k]), /howdi_connect_profile_blocks/, `${k} block filter`);
   assert.match(SQL.people(true), /howdi_connect_profile_blocks/);
-  for (const k of ['feedCandidates', 'stories', 'vibes']) { assert.match(SQL[k], /discoverable,TRUE\)=TRUE/); assert.match(SQL[k], /is_active IS TRUE AND UPPER\(TRIM\(COALESCE\([a-z]+\.account_status,''\)\)\)='ACTIVE'/); assert.doesNotMatch(SQL[k], /account_status,'ACTIVE'/); }
+  for (const k of ['feedCandidates', 'stories', 'vibes']) { assert.match(sqlText(SQL[k]), /discoverable,TRUE\)=TRUE/); assert.match(sqlText(SQL[k]), /is_active IS TRUE AND UPPER\(TRIM\(COALESCE\([a-z]+\.account_status,''\)\)\)='ACTIVE'/); assert.doesNotMatch(sqlText(SQL[k]), /account_status,'ACTIVE'/); }
   assert.match(SQL.people(false), /private_profile,FALSE\)=FALSE/);
   assert.match(SQL.shop, /p\.status='published' AND p\.archived_at IS NULL/); assert.match(SQL.shop, /'APPROVED'\)='APPROVED'/); assert.match(SQL.shop, /COALESCE\(v\.status,'active'\)='active'/);
   assert.match(SQL.works, /kyc_status\)\)='verified'/); assert.match(SQL.works, /skill_status\)\)='verified'/); assert.match(SQL.works, /customer_visible=TRUE/);

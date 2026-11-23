@@ -68,7 +68,7 @@ export function saveDraft(owner, d) {
   const key = draftKey(owner); if (!key) return { ok: false, mediaDropped: false };
   try {
     const keepMedia = d.media && d.media.data && d.media.data.length <= MAX_DRAFT_MEDIA;
-    const rec = { text: d.text || "", track: d.track || null, audience: d.audience || "Everyone", prompt: d.prompt ? { id: d.prompt.id, text: d.prompt.text, creator: d.prompt.creator || null, participant_count: d.prompt.participant_count, ends_at: d.prompt.ends_at, status: d.prompt.status } : null,
+    const rec = { text: d.text || "", track: d.track || null, audience: d.audience || "Everyone", audienceListCode: d.audience === "Named list" ? String(d.audienceListCode || "") : "", audienceListSummary: d.audience === "Named list" && d.audienceListSummary ? { name: String(d.audienceListSummary.name || ""), emoji: String(d.audienceListSummary.emoji || ""), memberCount: Number(d.audienceListSummary.memberCount || 0), version: Number(d.audienceListSummary.version || 0) } : null, publishRequestKey: d.audience === "Named list" ? String(d.publishRequestKey || "") : "", prompt: d.prompt ? { id: d.prompt.id, text: d.prompt.text, creator: d.prompt.creator || null, participant_count: d.prompt.participant_count, ends_at: d.prompt.ends_at, status: d.prompt.status } : null,
       createdPrompt: d.createdPrompt && d.createdPrompt.id != null ? { id: d.createdPrompt.id, text: d.createdPrompt.text || "" } : null,
       media: keepMedia ? d.media : null, mediaDropped: Boolean(d.media && !keepMedia), savedAt: Date.now(), owner };
     localStorage.setItem(key, JSON.stringify(rec)); return { ok: true, mediaDropped: rec.mediaDropped };

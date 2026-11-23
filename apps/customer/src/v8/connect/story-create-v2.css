@@ -51,7 +51,14 @@
 .sc2 .sc2-aud span { font-size: 13px; font-weight: 600; color: var(--z-muted); margin-right: 4px; }
 .sc2 .sc2-aud button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--z-line2); background: var(--z-card); color: var(--z-ink); font-size: 13px; font-weight: 600; }
 .sc2 .sc2-aud button[aria-pressed="true"] { border: 0; background: var(--z-cobalt); color: #fff; }
+.sc2 .sc2-audience-summary { display:flex; flex-direction:column; gap:3px; border:1px solid var(--z-line); border-radius:12px; padding:10px 12px; background:var(--z-page); color:var(--z-ink2); font-size:12px; line-height:1.4; }
+.sc2 .sc2-audience-summary strong { color:var(--z-ink); font-size:13px; }
+.sc2 .sc2-upload { display:flex; align-items:center; gap:10px; color:var(--z-muted); font-size:13px; }
+.sc2 .sc2-upload progress { width:42px; height:6px; accent-color:var(--z-cobalt); }
+.sc2 .sc2-edit-image { position:absolute; left:12px; top:12px; height:32px; padding:0 12px; border:0; border-radius:10px; background:#fff; color:#0d1a3a; font-size:12px; font-weight:600; }
 .sc2 .sc2-note { margin: 0; font-size: 13px; line-height: 1.4; padding: 10px 12px; border-radius: 12px; background: var(--z-soft); color: var(--z-ink2); }
 .sc2 .sc2-note.err { background: #fdecec; color: #b42318; }
 .sc2 .sc2-cta { height: 50px; border: 0; border-radius: 14px; background: var(--z-cobalt); color: #fff; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.sc2 .sc2-save-draft { min-height:44px; border:1px solid var(--z-line2); border-radius:14px; background:var(--z-card); color:var(--z-cobalt); font-size:14px; font-weight:700; }
+.sc2 .sc2-save-draft:disabled { opacity:.5; }
 .sc2 .sc2-cta:disabled { opacity: .5; }

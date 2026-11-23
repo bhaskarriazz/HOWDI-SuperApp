@@ -163,7 +163,7 @@ function resolveCursorKey(env) {
 
 // ------------------------------------------------------------------ service
 function createConnectHomeK5A(deps) {
-  const { pool, getSessionUserFromRequest, sendJSON, connectPostVisibleSql, k5ePrivateProfileOkSql, rateLimit, getRequestIp, env = process.env, logger = console } = deps;
+  const { pool, getSessionUserFromRequest, sendJSON, connectPostVisibleSql, k5ePrivateProfileOkSql, rateLimit, getRequestIp, isStoryAudienceSchemaReady = () => false, env = process.env, logger = console } = deps;
   const keyInfo = resolveCursorKey(env);
   if (keyInfo.mode === 'missing') logger.error('[K5A home] FATAL CONFIG: HOWDI_HOME_CURSOR_KEY (32+ chars) is required outside development. The For You feed is disabled until it is set.');
   else if (keyInfo.mode === 'ephemeral-dev') logger.warn('[K5A home] HOWDI_HOME_CURSOR_KEY not set: using a random per-process development key (cursors reset on restart).');
@@ -214,7 +214,7 @@ function createConnectHomeK5A(deps) {
     heroAdmin: `SELECT title,body_text,media_url,media_type,cta_label,cta_url FROM howdi_connect_home_hero
       WHERE status='ACTIVE' AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())
       ORDER BY sort_order ASC, created_at DESC, id DESC LIMIT 1`,
-    stories: `SELECT s.id AS internal_key, s.media_type, s.created_at, s.expires_at, s.audience, (s.user_id=$1::bigint) AS mine,
+    stories: (withNamedAudience = false) => `SELECT s.id AS internal_key, s.media_type, s.created_at, s.expires_at, s.audience, (s.user_id=$1::bigint) AS mine,
         u.full_name AS display_name, cp.public_username, ${AVATAR('cp', 'ps')} AS avatar, u.is_active, u.account_status, cp.discoverable,
         ($1::bigint>0 AND EXISTS(SELECT 1 FROM howdi_connect_story_views sv WHERE sv.story_id=s.id AND sv.user_id=$1::bigint)) AS viewed
       FROM howdi_connect_stories s JOIN users u ON u.id=s.user_id JOIN howdi_connect_profiles cp ON cp.user_id=s.user_id LEFT JOIN user_profile_settings ps ON ps.user_id=s.user_id
@@ -222,7 +222,8 @@ function createConnectHomeK5A(deps) {
         AND (s.audience='Everyone' OR ($1::bigint>0 AND s.user_id=$1::bigint)
           OR ($1::bigint>0 AND s.audience='Friends' AND EXISTS(SELECT 1 FROM howdi_connect_follows f1 WHERE f1.follower_user_id=$1::bigint AND f1.following_user_id=s.user_id)
               AND EXISTS(SELECT 1 FROM howdi_connect_follows f2 WHERE f2.follower_user_id=s.user_id AND f2.following_user_id=$1::bigint))
-          OR ($1::bigint>0 AND s.audience='Close friends' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends cf WHERE cf.user_id=s.user_id AND cf.friend_user_id=$1::bigint)))
+          OR ($1::bigint>0 AND s.audience='Close friends' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends cf WHERE cf.user_id=s.user_id AND cf.friend_user_id=$1::bigint))
+          OR ($1::bigint>0 AND s.audience='Named list' AND ${withNamedAudience ? 'public.howdi_connect_story_audience_allows(s.id,$1::bigint)' : 'FALSE'}))
       ORDER BY s.created_at DESC, s.id DESC LIMIT 20`,
     storyByKey: null, // built below (same predicate + key)
     vibes: `SELECT v.vibe_code, v.caption, v.cover_url, v.published_at, u.full_name AS display_name, cp.public_username, ${AVATAR('cp', 'ps')} AS avatar,
@@ -290,8 +291,9 @@ function createConnectHomeK5A(deps) {
       WHERE $1::bigint>0 AND e.user_id=$1::bigint AND e.status='IN_PROGRESS' AND c.is_active=TRUE AND c.publish_status='PUBLISHED'
       ORDER BY e.updated_at DESC, c.title LIMIT 6`,
   };
-  SQL.storyByKey = SQL.stories.replace('WHERE s.expires_at>NOW()', 'WHERE s.id=$2::bigint AND s.expires_at>NOW()').replace(/LIMIT 20$/, 'LIMIT 1')
+  const storyByKeySql = (withNamedAudience) => SQL.stories(withNamedAudience).replace('WHERE s.expires_at>NOW()', 'WHERE s.id=$2::bigint AND s.expires_at>NOW()').replace(/LIMIT 20$/, 'LIMIT 1')
     .replace('SELECT s.id AS internal_key, s.media_type,', 'SELECT s.id AS internal_key, s.content, s.media_data, s.media_type,');
+  SQL.storyByKey = storyByKeySql(false); // exported static contract remains fail-closed by default
 
   // ---------------- JS re-checks (never trust the SQL alone)
   const userOk = (r) => __mayAct(r);
@@ -395,7 +397,7 @@ function createConnectHomeK5A(deps) {
       return first ? ready({ source: 'featured', item: first.dto }) : ready({ source: null, item: null }, true);
     },
     async stories(viewerId) {
-      const rows = (await pool.query(SQL.stories, [viewerId])).rows.filter(authorOk);
+      const rows = (await pool.query(SQL.stories(isStoryAudienceSchemaReady()), [viewerId])).rows.filter(authorOk);
       const refs = await issueRefs('STORY', rows.map((r) => r.internal_key));
       const items = rows.map((r) => { const code = refs.get(String(r.internal_key)); return code && { public_key: code, author: authorDto(r), mine: r.mine === true, viewed: r.viewed === true, media_type: oneLine(r.media_type, 20).toLowerCase() || 'text', created_at: iso(r.created_at), expires_at: iso(r.expires_at), route: `/stories/${code}` }; }).filter(Boolean);
       return ready({ items }, !items.length);
@@ -568,7 +570,7 @@ function createConnectHomeK5A(deps) {
     const ref = await resolveRef(code, ['STORY']);
     const notFound = () => fail(res, 404, 'NOT_FOUND', 'This content is not available.');
     if (!ref || !/^\d{1,18}$/.test(ref.entity_key)) return notFound();
-    const r = (await pool.query(SQL.storyByKey, [viewerId, ref.entity_key])).rows[0];
+    const r = (await pool.query(storyByKeySql(isStoryAudienceSchemaReady()), [viewerId, ref.entity_key])).rows[0];
     if (!r || !authorOk(r)) return notFound();
     const media = mediaUrl(r.media_data, 2e6);
     sendJSON(res, 200, { status: 'success', ...stripInternalKeys({ item: { public_key: code, author: authorDto(r), mine: r.mine === true, viewed: r.viewed === true, text: text(r.content, 2000) || null, media: media ? { type: oneLine(r.media_type, 20).toLowerCase() || 'image', url: media } : null, created_at: iso(r.created_at), expires_at: iso(r.expires_at), route: `/stories/${code}` } }) });

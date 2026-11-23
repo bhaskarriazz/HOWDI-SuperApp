@@ -26,6 +26,7 @@ import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 import { scopeOf, useScopedState } from "./connect-scoped-state.mjs";
+import { mediaAspectRatio, mediaAspectRatioFromPost } from "./connect-media-layout.mjs";
 
 const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
 const I = {
@@ -69,15 +70,24 @@ const NO_ROWS = []; const FY0 = { next: null, more: false, busy: false }; const 
 const ownedBy = (x, b) => (x && b && x.__scope === b ? x : null);
 const stamp = (v, ref) => (v ? { ...(typeof v === "object" ? v : {}), __scope: ref.current } : null);
 
-function Media({ post, compact }) { // image or video from the post's own media (data URL / URL); video shows the C01 play + duration badge
+export function ConnectPostMedia({ post, compact }) { // preserve intrinsic proportions for mixed-aspect feed media
   const [dur, setDur] = useState(0);
-  const m = post.media_data; if (!m) return null;
+  const m = post.media_data;
+  const knownRatio = mediaAspectRatioFromPost(post);
+  const [ratio, setRatio] = useState(knownRatio);
+  useEffect(() => { setRatio(knownRatio); setDur(0); }, [post.id, m, knownRatio]);
+  const measure = (element) => {
+    const measured = mediaAspectRatio(element?.naturalWidth || element?.videoWidth, element?.naturalHeight || element?.videoHeight);
+    if (measured) setRatio(measured);
+  };
+  if (!m) return null;
+  const frameStyle = { aspectRatio: String(ratio || 1) };
   if (String(post.media_type || "").startsWith("video/")) return (
-    <span className={`ch-media${compact ? " sm" : ""}`}>
-      <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => Number.isFinite(e.target.duration) && setDur(e.target.duration)} />
+    <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"}>
+      <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => { measure(e.currentTarget); if (Number.isFinite(e.target.duration)) setDur(e.target.duration); }} />
       {dur > 0 && <span className="ch-dur">{I.play}{mmss(dur)}</span>}
     </span>);
-  return isImg(m) ? <span className={`ch-media${compact ? " sm" : ""}`}><img src={m} alt="" loading="lazy" /></span> : null;
+  return isImg(m) ? <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"}><img src={m} alt="" loading="lazy" onLoad={(e) => measure(e.currentTarget)} /></span> : null;
 }
 
 // Quote / Repost rows (Codex contract 16 Oct 2026): post_type QUOTE|REPOST + parent_post_id; `source_post` is present only while the original is still visible.
@@ -87,7 +97,7 @@ function SourcePost({ post, onOpen }) {
   return (<div className="ch-src" role="group" aria-label={t === "QUOTE" ? "Quoted post" : "Reposted post"}>
     <span className="ch-src-k">{t === "QUOTE" ? "Quoted post" : "Reposted"}</span>
     {sp ? (<div className="ch-src-b"><b>{sp.full_name || "HOWDI member"}</b>{sp.public_username ? <small> @{sp.public_username}</small> : null}
-      {sp.content ? <p className="ch-text">{sp.content}</p> : null}<Media post={sp} compact /></div>)
+      {sp.content ? <p className="ch-text">{sp.content}</p> : null}<ConnectPostMedia post={sp} compact /></div>)
       : <div className="ch-src-b"><small>The original post isn't available.</small></div>}
   </div>);
 }
@@ -505,13 +515,13 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>
         : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span><button type="button" className="ch-follow pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ marginTop: 12 }}>Create post</button></div>
         : shown.map((p) => <article key={p.id} className="ch-card ch-post">
-          <div className="ch-body" onClick={() => setView({ kind: "post", post: p })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p })}>
+          <div className="ch-body" onClick={(e) => setView({ kind: "post", post: p, opener: e.currentTarget })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p, opener: e.currentTarget })}>
             <Author p={p} onOpen={onOpenProfile} api={api} />
-            <Media post={p} compact />
+            <ConnectPostMedia post={p} compact />
             {p.content && <p className="ch-text">{p.content}</p>}
             <SourcePost post={p} />
           </div>
-          <PostBar p={p} user={user} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={(x) => setView({ kind: "post", post: x })} onSave={save} onShare={share} onRequireLogin={onRequireLogin} />
+          <PostBar p={p} user={user} api={api} patch={patch} setToast={setToast} onPublished={() => refreshFeed("quote")} trackView onCheer={cheer} onComment={(x) => setView({ kind: "post", post: x, opener: document.activeElement })} onSave={save} onShare={share} onRequireLogin={onRequireLogin} />
           {productOf(p) && <div className="ch-buyrow"><button type="button" className="ch-buy" onClick={() => onOpenProduct?.(productOf(p))}>{I.bag}Buy this piece</button></div>}
         </article>)}
       {tab !== "nearby" && (tab === "following" ? fol : fy).more && <div className="ch-older"><button type="button" className="ch-follow" disabled={(tab === "following" ? fol : fy).busy} onClick={loadOlder}>{(tab === "following" ? fol : fy).busy ? "Loading…" : "Show older posts"}</button></div>}
@@ -549,7 +559,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         onBlocked={() => load()} />, document.body)}
       {creating && createPortal(<PromptCreate communities={groups} onClose={() => setCreating(false)} onNext={(d) => { setCreating(false); setView({ kind: "story-create", prompt: d }); }} />, document.body)}
       {mutedOpen && <MutedSheet muted={muted} onUnmute={(m) => { if (boundary) setMutedList(setMuted(boundary, m.handle, m.name, false)); if (user && boundary) syncMute(api, m.handle, false, boundary); }} onClose={() => setMutedOpen(false)} />}
-      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => setView(null)} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
+      {view?.kind === "post" && <PostV2 sessionScope={sessionScope} post={[...(posts || []), ...(fol.posts || [])].find((x) => x.id === view.post.id) || view.post} api={api} user={user} patch={patch} setToast={setToast} onClose={() => { const opener = view.opener; setView(null); window.requestAnimationFrame(() => { if (opener?.isConnected) opener.focus?.({ preventScroll: true }); }); }} onOpenProfile={onOpenProfile} onCheer={cheer} onSave={save} onShare={share} onFollow={follow} onOpenProduct={onOpenProduct} onRequireLogin={onRequireLogin} onCommented={(n) => patch(view.post.id, (x) => ({ ...x, comment_count: n }))} />}
     </div>
   );
 }
@@ -557,17 +567,19 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
 // C02 — Post (project/C02-Connect-Post.dc.html): the card with Following, media, caption, Cheer / Comment / Share / Save, Buy this piece;
 // Comments; "Add a kind comment". Comment role badges ("Teacher") are not drawn — the comments route carries no role (F-C1).
 export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose, onOpenProfile, onCheer, onSave, onShare, onFollow, onOpenProduct, onRequireLogin, onCommented }) {
-  const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [comments, setComments] = useState(null); const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [commentsLoadError, setCommentsLoadError] = useState("");
   const [replyTo, setReplyTo] = useState(null);
   const [page, setPage] = useState({ total: 0, more: false, cursor: null, loading: false });
   const [replies, setReplies] = useState({}); const [expanded, setExpanded] = useState({});
   const [editingComment, setEditingComment] = useState(null); const [commentBusy, setCommentBusy] = useState("");
-  const commentCursor = useRef(null);
+  const commentCursor = useRef(null); const closeButtonRef = useRef(null);
   const [top, setTop] = useState(0);
   useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
+  useEffect(() => { closeButtonRef.current?.focus?.({ preventScroll: true }); }, []);
   const loadC = useCallback(async ({ append = false } = {}) => {
     if (sessionScope && !sessionScope.isCurrent()) return;
     const cursor = append ? commentCursor.current : null;
+    setCommentsLoadError("");
     setPage((x) => ({ ...x, loading: true }));
     try {
       const suffix = append && cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
@@ -579,8 +591,8 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
       setErr("");
     } catch (e) {
       if (sessionScope && !sessionScope.isCurrent()) return;
-      if (!append) setComments([]);
-      setPage((x) => ({ ...x, loading: false })); setErr(e.message || "Comments could not load.");
+      setCommentsLoadError(e.message || "Comments could not load.");
+      setPage((x) => ({ ...x, loading: false }));
     }
   }, [api, post.id, sessionScope]);
   useEffect(() => { loadC(); }, [loadC]);
@@ -672,13 +684,13 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
     });
   };
   return createPortal(
-    <div className="ch page" role="dialog" aria-label="Post" style={{ top }}>
+    <div className="ch page" role="dialog" aria-modal="true" aria-label="Post" style={{ top }}>
       <div className="ch-in post">
-        <div className="ch-head"><button type="button" className="ch-ib" aria-label="Back" onClick={onClose}>{I.back}</button><h1>Post</h1></div>
+        <div className="ch-head"><button ref={closeButtonRef} type="button" className="ch-ib" aria-label="Back" onClick={onClose}>{I.back}</button><h1>Post</h1></div>
         <article className="ch-card ch-post">
           <div className="ch-row"><Author p={post} onOpen={onOpenProfile} api={api} />
             {!post.is_mine && <button type="button" className={`ch-follow${post.author_followed_by_viewer ? " on" : ""}`} onClick={() => onFollow?.(post)}>{post.author_followed_by_viewer ? "Following" : "Follow"}</button>}</div>
-          <Media post={post} />
+          <ConnectPostMedia post={post} />
           {post.content && <p className="ch-text">{post.content}</p>}
           <SourcePost post={post} />
           <PostBar p={post} user={user} api={api} patch={patch} setToast={setToast} onPublished={loadC} trackView onCheer={onCheer} onComment={() => commentRef.current?.focus()} onSave={onSave} onShare={onShare} onRequireLogin={onRequireLogin} />
@@ -687,10 +699,13 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
         <section className="ch-sec">
           <h2>Comments {page.total > 0 ? `· ${page.total}` : ""}</h2>
           <div className="ch-card ch-comments">
-            {comments === null ? <div className="ch-c"><span className="g"><small>Loading…</small></span></div>
+            {comments === null ? commentsLoadError
+              ? <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC()}>{page.loading ? "Retrying…" : "Retry"}</button></div>
+              : <div className="ch-c"><span className="g"><small>{page.loading ? "Loading comments…" : "Preparing comments…"}</small></span></div>
               : !comments.length ? <div className="ch-c"><span className="g"><small>No comments yet. Be the first to say something kind.</small></span></div>
               : comments.map((c) => <div key={c.id}>{renderComment(c)}{expanded[c.id] && <div className="ch-reply-thread">{replies[c.id]?.loading && <small>Loading replies…</small>}{replies[c.id]?.error && <div role="alert">{replies[c.id].error}<button type="button" onClick={() => loadReplies(c.id)}>Retry</button></div>}{(replies[c.id]?.items || []).map((reply) => renderComment(reply, c.id))}{replies[c.id]?.more && <button type="button" disabled={replies[c.id].loading} onClick={() => loadReplies(c.id, { append: true })}>Show more replies</button>}</div>}</div>)}
-            {page.more && <button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Loading…" : "Show older comments"}</button>}
+            {commentsLoadError && comments !== null && <div className="ch-comment-load-error" role="alert"><span>{commentsLoadError}</span><button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Retrying…" : "Retry"}</button></div>}
+            {page.more && !commentsLoadError && <button type="button" disabled={page.loading} onClick={() => loadC({ append: true })}>{page.loading ? "Loading…" : "Show older comments"}</button>}
           </div>
         </section>
         {err && <div className="ch-note" role="alert">{err}</div>}

@@ -60,9 +60,9 @@
 .ch .ch-author small { font: 400 12px Inter, var(--v8-font); color: var(--z-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ch .ch-follow { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--z-line2); background: var(--z-card); color: var(--z-ink); font: 600 12px Inter, var(--v8-font); flex: none; }
 .ch .ch-follow:not(.on) { background: var(--z-cobalt); border-color: var(--z-cobalt); color: #fff; }
-.ch .ch-media { position: relative; display: block; border-radius: 14px; background: var(--z-tile); overflow: hidden; height: 240px; }
-.ch .ch-media.sm { height: 150px; }
-.ch .ch-media img, .ch .ch-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ch .ch-media { position: relative; display: block; border-radius: 14px; background: var(--z-tile); overflow: hidden; width: 100%; max-height: min(68vh, 680px); aspect-ratio: 1; }
+.ch .ch-media.sm { max-height: 150px; }
+.ch .ch-media img, .ch .ch-media video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .ch .ch-dur { position: absolute; left: 10px; bottom: 10px; height: 24px; padding: 0 8px; border-radius: 999px; background: #0d1a3a; color: #fff; font: 600 11px Inter, var(--v8-font); display: flex; align-items: center; gap: 4px; }
 .ch .ch-text { margin: 0; font: 500 14px/1.45 Inter, var(--v8-font); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ch .ch-actions { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
@@ -93,6 +93,9 @@
 .ch .ch-compose input::placeholder { color: var(--z-muted); }
 .ch .ch-compose button { width: 36px; height: 36px; border: 0; border-radius: 12px; background: var(--z-cobalt); color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; }
 .ch .ch-compose button:disabled { opacity: .5; }
+.ch .ch-comment-load-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; color: var(--z-ink); font: 500 13px/1.4 Inter, var(--v8-font); }
+.ch .ch-comment-load-error button { min-height: 36px; padding: 0 14px; border: 1px solid var(--z-line2); border-radius: 999px; background: var(--z-card); color: var(--z-cobalt); font: 700 13px Inter, var(--v8-font); }
+.ch .ch-head .ch-ib:focus-visible, .ch .ch-comment-load-error button:focus-visible, .ch .ch-compose button:focus-visible { outline: 3px solid color-mix(in srgb, var(--z-cobalt), transparent 45%); outline-offset: 2px; }
 /* CONNECT-FEED-REFRESH-001 (founder-approved FR01–FR05) */
 .ch .ch-titlerow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .ch .ch-h1:focus { outline: none; }

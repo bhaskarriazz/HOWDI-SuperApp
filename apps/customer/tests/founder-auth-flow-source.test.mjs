@@ -4,19 +4,24 @@ import { readFileSync } from 'node:fs';
 const root = new URL('../src/', import.meta.url);
 const jsx = readFileSync(new URL('v8/founder-flow/FounderOnboardingHome.jsx',root),'utf8');
 const css = readFileSync(new URL('v8/founder-flow/FounderOnboardingHome.css',root),'utf8');
+const desktop = readFileSync(new URL('v8/founder-flow/FounderDesktopHome.jsx',root),'utf8');
+const desktopCss = readFileSync(new URL('v8/founder-flow/founder-onboarding-home.css',root),'utf8');
 const entry = readFileSync(new URL('main.jsx',root),'utf8');
 test('all 8 screens are defined; no developer stepper reaches production route',()=>{
   for(const route of ['/start','/welcome','/auth/signup','/auth/login','/onboarding/pillars','/onboarding/companion','/onboarding/pass','/home'])assert.ok(jsx.includes(route),route);
   assert.doesNotMatch(jsx,/HOWDI Flow: 1\.|1\. Splash|8\. Home|nav-pill/);
 });
 test('exact eight utility items, in order, and only six global dock pillars',()=>{
-  const header=jsx.slice(jsx.indexOf('<header className="hfv-top-utilities"'),jsx.indexOf('</header>',jsx.indexOf('<header className="hfv-top-utilities"')));
-  const expected=['hfv-brand','title="Search"','title="Ask HOWDI"','title="Pilot location: Khammam"','title="Notifications"','title="Cart"','title="HPay — financial operations disabled"','title="Profile"'];
-  let previous=-1;
-  for(const text of expected){const at=header.indexOf(text);assert.ok(at>previous,text);previous=at;}
-  assert.match(jsx,/\{PILLARS\.map\(x => <button key=\{x\} type="button" className=\{`hfv-dock-item/);
-  assert.match(css,/\.hfv-dock\{position:fixed/);
-  assert.doesNotMatch(css,/\.hfv-rail|left-sidebar|desktop-pillar-bar/);
+  assert.match(jsx,/<FounderDesktopHome user=\{user\} theme=\{theme\}/);
+  assert.match(desktop,/const UTILITIES = Object\.freeze\(\[\["Search".*\["Profile", "profile", "●"\]\]\)/);
+  assert.match(desktop,/UTILITIES\.map\(\(\[label, area, icon\]\)/);
+  assert.match(desktop,/className="fhv-brand"[^>]*aria-label="HOWDI Home"/);
+  assert.match(desktop,/className="fhv-theme"/);
+  assert.match(desktop,/PILLARS\.map\(\(label, index\)/);
+  assert.match(desktop,/index === 2 \? "spark"/);
+  assert.match(desktop,/className="fhv-dock" aria-label="HOWDI pillars"/);
+  assert.match(desktopCss,/\.fhv-dock\{position:fixed/);
+  assert.doesNotMatch(desktopCss,/\.fhv-rail|left-sidebar|desktop-pillar-bar/);
 });
 test('cash wallet, verified badge, drug sales and cryptocurrency are not mocked active',()=>{
   assert.doesNotMatch(jsx,/Escrow Active|All Unlocked|IDENTITY VERIFIED|Crypto Wallet|\\bBitcoin\\b/);

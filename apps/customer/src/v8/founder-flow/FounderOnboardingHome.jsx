@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PILLARS, OTP_LENGTH, authApiBase, createFounderAuthClient, normalizeIdentifier, orderPillars, sanitizePublicUser } from './founderAuthApi.mjs';
+import { PILLARS, OTP_LENGTH, authApiBase, createFounderAuthClient, normalizeIdentifier, sanitizePublicUser } from './founderAuthApi.mjs';
+import FounderDesktopHome from './FounderDesktopHome.jsx';
 import './FounderOnboardingHome.css';
 
 // Eight founder-reference screens, implemented as real routes rather than a debug stepper.
@@ -300,7 +301,6 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const selectedForRender = currentAccountPrefs ? selected : PILLARS.slice(0, 3);
   const auraForRender = currentAccountPrefs ? aura : 'blue';
   const nicknameForRender = currentAccountPrefs ? nickname : 'Ask HOWDI';
-  const personalized = orderPillars(selectedForRender);
   return (
     <div className={`hfv-root ${theme}`} data-howdi-flow-version="3" data-howdi-screen={route}>
       <div className="hfv-mesh" aria-hidden="true" />
@@ -357,26 +357,9 @@ export default function FounderOnboardingHome({ onOpenNative }) {
           <div className="hfv-pass"><div className="hfv-pass-top"><Logo size={40}/><strong>HOWDI PASS</strong><small>MEMBER</small></div><h2>{user.name}</h2><p>{user.public_username ? '@' + user.public_username : 'Public username setup pending'}</p><div className="hfv-pass-bottom"><span>Six pillars available</span><span>HPay payments disabled in beta</span></div></div>
           <p className="hfv-helper">Your public profile does not display internal identity IDs. Verification badges require a separate identity review.</p><button className="hfv-btn glass" onClick={enrollPasskey} disabled={busy}>Secure this account with a device passkey (optional)</button><div className="hfv-space"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.home)}>Open My HOWDI Home</button>
         </section>}
-        {isHome && signedIn && <section className="hfv-home" aria-label="HOWDI Home">
-          <header className="hfv-top-utilities" aria-label="HOWDI utilities">
-            <button className="hfv-brand" onClick={() => go(FOUNDER_ROUTES.home)}><Logo size={32}/><strong>HOWDI</strong></button>
-            <button onClick={() => openNative('Search')} title="Search">⌕<span>Search</span></button>
-            <button onClick={() => openNative('Spark')} title="Ask HOWDI">✦<span>Ask HOWDI</span></button>
-            <button title="Pilot location: Khammam" onClick={() => openNative('Move')}>⌖<span>Khammam</span></button>
-            <button onClick={() => openNative('Notifications')} title="Notifications">♧<span className="hfv-sr">Notifications</span></button>
-            <button onClick={() => openNative('Shop')} title="Cart">▣<span className="hfv-sr">Cart</span></button>
-            <button title="HPay — financial operations disabled" onClick={() => setNotice('HPay payments are not activated on this beta build.')}>HPay</button>
-            <button onClick={() => openNative('Profile')} title="Profile"><span className="hfv-avatar">{user.name?.[0]?.toUpperCase() || 'H'}</span><span className="hfv-sr">Profile</span></button>
-          </header>
-          <main className="hfv-home-main">
-            <div className="hfv-glass hfv-hero"><div><span className="hfv-eyebrow">ONE IDENTITY · KHAMMAM PILOT</span><h1>Namaste, {user.name?.split(' ')[0]} 👋</h1><p>{nicknameForRender} is ready. Discover your communities, learning and opportunities.</p></div><Companion color={auraForRender} small/></div>
-            <div className="hfv-home-columns"><div className="hfv-cards"><h2>Your HOWDI, personalized</h2>{personalized.map(x => <article className="hfv-glass hfv-home-card" key={x}><div className="hfv-card-icon">{ICON[x]}</div><div><strong>{x} · {PILLAR_DESC[x][0]}</strong><p>{PILLAR_DESC[x][1]}</p><button type="button" className="hfv-link" onClick={() => openNative(x)}>Open {x} →</button></div></article>)}</div>
-            <aside className="hfv-glass hfv-home-side"><h3>My HOWDI</h3><p>Public handle: <b>{user.public_username ? '@'+user.public_username : 'Not set'}</b></p><p>Companion: {nicknameForRender}</p><p>Selected: {selectedForRender.length ? selectedForRender.join(', ') : 'Explore all'}</p><button className="hfv-btn glass" onClick={() => go(FOUNDER_ROUTES.pillars)}>Edit preferences</button><button className="hfv-btn text" onClick={clearAccount}>Sign out of this device</button></aside></div>
-          </main>
-          <nav className="hfv-dock" aria-label="HOWDI six pillars">{PILLARS.map(x => <button key={x} type="button" className={`hfv-dock-item ${activePillar === x ? 'active' : ''} ${x === 'Spark' ? 'spark' : ''}`} onClick={() => { setActivePillar(x); openNative(x); }}><span>{ICON[x]}</span><b>{x}</b></button>)}</nav>
-        </section>}
+        {isHome && signedIn && <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />}
       </div>
-      {notice && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
+      {notice && !isHome && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
     </div>
   );
 }

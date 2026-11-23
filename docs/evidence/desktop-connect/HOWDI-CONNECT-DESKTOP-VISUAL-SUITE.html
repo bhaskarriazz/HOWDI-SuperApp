@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HOWDI Connect — Desktop, Laptop & Television Visual Design Suite</title>
+<style>
+:root {
+  --v8-primary: #1f5af6;
+  --v8-primary-dark: #1443c3;
+  --v8-primary-light: #eef4ff;
+  --v8-surface: #ffffff;
+  --v8-bg: #f8fafd;
+  --z-ink: #0d1a3a;
+  --z-ink2: #22304f;
+  --z-muted: #5a6784;
+  --z-line: #e1e8f4;
+  --z-line2: #d3ddef;
+  --z-card: #ffffff;
+  --z-accent: #7c3aed;
+  --z-rose: #f43f5e;
+  --z-emerald: #10b981;
+  --z-amber: #f59e0b;
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --ribbon-gradient: linear-gradient(135deg, #1f5af6 0%, #7c3aed 50%, #f43f5e 100%);
+  --focus-ring: 0 0 0 3px rgba(31, 90, 246, 0.4);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font-sans);
+  background: #080c16;
+  color: #f1f5f9;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Master Suite Controls Header */
+.suite-header {
+  position: sticky;
+  top: 0;
+  z-index: 10000;
+  background: rgba(13, 26, 58, 0.96);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 12px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.brand-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-badge {
+  background: var(--ribbon-gradient);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #fff;
+  text-transform: uppercase;
+}
+.suite-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+.scope-tag {
+  font-size: 11px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+/* Viewport Selectors */
+.viewport-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vp-btn {
+  background: #162445;
+  border: 1px solid #283965;
+  color: #cbd5e1;
+  padding: 7px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vp-btn:hover { background: #223565; color: #fff; }
+.vp-btn.active {
+  background: var(--v8-primary);
+  border-color: var(--v8-primary);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(31, 90, 246, 0.5);
+}
+
+/* Screen Selector Ribbon */
+.screen-ribbon {
+  background: #0d1a3a;
+  border-bottom: 1px solid #1a2c56;
+  padding: 10px 24px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.sc-pill {
+  padding: 5px 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #142244;
+  color: #94a3b8;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+.sc-pill:hover { background: #1c2e5a; color: #fff; }
+.sc-pill.active {
+  background: #1e3366;
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+/* Main Canvas Stage */
+.stage-canvas {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 32px 16px;
+  background: #080c16;
+  overflow-x: auto;
+}
+
+/* Resolution Viewports */
+.device-frame {
+  background: var(--v8-bg);
+  color: var(--z-ink);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 30px 60px -15px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+  position: relative;
+}
+
+/* 1. Desktop 1440px */
+.frame-desktop-1440 {
+  width: 1440px;
+  min-height: 960px;
+  border-radius: 12px;
+}
+
+/* 2. Laptop 1280px */
+.frame-laptop-1280 {
+  width: 1280px;
+  min-height: 850px;
+  border-radius: 10px;
+}
+
+/* 3. Television / Large-Screen 1920px (Full HD / 4K UI Mode) */
+.frame-television-1920 {
+  width: 1920px;
+  min-height: 1080px;
+  border-radius: 16px;
+  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.95), 0 0 0 2px rgba(255, 255, 255, 0.1);
+}
+
+/* ========================================================================
+   DESKTOP OPTION A SHELL STYLING (AUTHENTIC VECTOR COMPONENTS)
+   ======================================================================== */
+
+.howdi-top-header {
+  height: 68px;
+  background: var(--v8-surface);
+  border-bottom: 1px solid var(--z-line);
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+.brand-logo-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 900;
+  font-size: 21px;
+  letter-spacing: -0.6px;
+  color: var(--z-ink);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+.ribbon-icon-stage {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ribbon-gradient);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 10px rgba(31, 90, 246, 0.3);
+}
+.ribbon-svg {
+  width: 18px;
+  height: 18px;
+  fill: #fff;
+}
+
+.search-container {
+  flex: 1;
+  max-width: 480px;
+  margin: 0 32px;
+  position: relative;
+}
+.search-field {
+  width: 100%;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid var(--z-line);
+  background: var(--v8-bg);
+  padding: 0 18px 0 42px;
+  font-size: 14px;
+  color: var(--z-ink);
+  outline: none;
+  transition: all 0.2s;
+}
+.search-field:focus {
+  border-color: var(--v8-primary);
+  background: #fff;
+  box-shadow: var(--focus-ring);
+}
+.search-svg-icon {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  stroke: var(--z-muted);
+}
+
+/* STRICTLY 3 TOP-RIGHT HEADER ELEMENTS: Notifications, HPay, My HOWDI */
+.top-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hdr-icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--z-line);
+  background: var(--v8-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.15s;
+}
+.hdr-icon-btn:hover { background: var(--v8-bg); border-color: var(--z-line2); }
+.hdr-svg { width: 20px; height: 20px; stroke: var(--z-ink); }
+.hdr-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: var(--z-rose);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.hpay-header-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--z-line);
+  background: var(--v8-surface);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--z-ink);
+  cursor: pointer;
+}
+.hpay-header-entry:hover { background: var(--v8-bg); }
+.hpay-disabled-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  background: #f1f5f9;
+  color: var(--z-muted);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--z-line);
+}
+
+.my-howdi-avatar-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #dbeafe;
+  border: 2px solid var(--v8-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13.5px;
+  color: var(--v8-primary);
+  cursor: pointer;
+}
+
+/* ========================================================================
+   DESKTOP 3-COLUMN GRID ARCHITECTURE
+   ======================================================================== */
+
+.main-desktop-grid {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 720px) 380px;
+  gap: 32px;
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: 28px;
+  width: 100%;
+}
+.frame-laptop-1280 .main-desktop-grid {
+  grid-template-columns: 220px minmax(0, 660px) 340px;
+  gap: 22px;
+  max-width: 1240px;
+  padding: 20px;
+}
+.frame-television-1920 .main-desktop-grid {
+  grid-template-columns: 320px minmax(0, 980px) 480px;
+  gap: 40px;
+  max-width: 1840px;
+  padding: 36px;
+}
+
+/* LEFT NAVIGATION RAIL (STRICTLY 6 PILLARS + DAILY QUOTE CARD) */
+.left-nav-rail {
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.dock-nav-card {
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 2px 8px rgba(13, 26, 58, 0.02);
+}
+.rail-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--z-ink);
+  cursor: pointer;
+  transition: all 0.15s;
+  text-decoration: none;
+  background: none;
+  border: none;
+  width: 100%;
+  text-align: left;
+}
+.rail-link:hover { background: var(--v8-bg); color: var(--v8-primary); }
+.rail-link.active {
+  background: var(--v8-primary-light);
+  color: var(--v8-primary);
+  font-weight: 700;
+}
+.rail-icon-box {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.rail-icon-box svg { width: 20px; height: 20px; stroke: currentColor; }
+.rail-link.spark-rail {
+  background: linear-gradient(135deg, rgba(31, 90, 246, 0.08), rgba(124, 58, 237, 0.08));
+  border: 1px solid rgba(124, 58, 237, 0.2);
+  color: var(--z-accent);
+}
+
+/* SIMPLE DAILY QUOTE CARD BENEATH LEARN */
+.simple-quote-card {
+  background: linear-gradient(145deg, #ffffff, #f8fafd);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 4px 12px rgba(13, 26, 58, 0.03);
+}
+.quote-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.quote-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--z-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.quote-label svg { width: 14px; height: 14px; stroke: var(--z-muted); }
+.quote-text-body {
+  font-size: 13.5px;
+  font-style: italic;
+  line-height: 1.55;
+  color: var(--z-ink);
+}
+.quote-author-sig {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--z-muted);
+  margin-top: 4px;
+}
+.quote-mood-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.q-mood-btn {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--z-line);
+  background: #fff;
+  color: var(--z-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.q-mood-btn:hover, .q-mood-btn.active {
+  background: var(--v8-primary-light);
+  border-color: var(--v8-primary);
+  color: var(--v8-primary);
+}
+.quote-governance-notice {
+  font-size: 10px;
+  color: #94a3b8;
+  line-height: 1.4;
+  border-top: 1px solid var(--z-line);
+  padding-top: 8px;
+}
+
+/* ========================================================================
+   CENTER FEED COLUMN SPECIFICATIONS
+   ======================================================================== */
+
+.center-feed-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* STORIES TRAY (AUTHENTIC AVATARS & RINGS) */
+.stories-strip {
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 16px 20px;
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.story-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  width: 66px;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  text-align: center;
+}
+.story-halo-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: var(--ribbon-gradient);
+  display: flex;
+}
+.story-halo-ring.viewed { background: #cbd5e1; }
+.story-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  object-fit: cover;
+  background: #dbe6ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--v8-primary);
+}
+.story-username-txt {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--z-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 66px;
+}
+
+/* PRESERVED "TODAY FOR YOU" SECTION */
+.today-preserved-module {
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(13, 26, 58, 0.02);
+}
+.today-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.today-heading {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--z-ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.today-heading svg { width: 18px; height: 18px; stroke: var(--v8-primary); }
+.today-cards-trio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.today-card-block {
+  border: 1px solid var(--z-line);
+  background: var(--v8-bg);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-decoration: none;
+  color: inherit;
+}
+.today-card-block:hover {
+  background: #fff;
+  border-color: var(--v8-primary);
+  box-shadow: 0 6px 16px rgba(31, 90, 246, 0.08);
+  transform: translateY(-2px);
+}
+.today-badge-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  width: fit-content;
+}
+.t-learn { background: #e0e7ff; color: #4338ca; }
+.t-shop { background: #fef3c7; color: #b45309; }
+.t-works { background: #dcfce7; color: #15803d; }
+.today-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--z-ink);
+  line-height: 1.35;
+}
+.today-card-sub {
+  font-size: 11.5px;
+  color: var(--z-muted);
+}
+
+/* FEED CATEGORY FILTER CHIPS (ALL, CONNECT, LEARN, SHOP, WORK REMOVED) */
+.feed-filter-chips-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.feed-filter-btn {
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  color: var(--z-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.feed-filter-btn svg { width: 16px; height: 16px; stroke: currentColor; }
+.feed-filter-btn:hover { color: var(--z-ink); border-color: var(--z-line2); }
+.feed-filter-btn.active {
+  background: var(--z-ink);
+  color: #fff;
+  border-color: var(--z-ink);
+}
+.feed-filter-btn.podcast-accent {
+  border-color: rgba(124, 58, 237, 0.3);
+  color: var(--z-accent);
+}
+
+/* COMPOSER TRIGGER CARD */
+.composer-module {
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.composer-top-line {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.comp-user-ava {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #dbeafe;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--v8-primary);
+  flex-shrink: 0;
+}
+.composer-prompt-input {
+  flex: 1;
+  background: var(--v8-bg);
+  border: 1px solid var(--z-line);
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-size: 13.5px;
+  color: var(--z-muted);
+  cursor: pointer;
+}
+.composer-action-strip {
+  display: flex;
+  gap: 12px;
+  border-top: 1px solid var(--z-line);
+  padding-top: 12px;
+}
+.comp-tool-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: none;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--z-muted);
+  cursor: pointer;
+}
+.comp-tool-btn svg { width: 17px; height: 17px; stroke: currentColor; }
+.comp-tool-btn:hover { background: var(--v8-bg); color: var(--z-ink); }
+
+/* AUTHENTIC FEED POST CARDS */
+.feed-post-card {
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 2px 6px rgba(13, 26, 58, 0.02);
+}
+.post-top-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.author-meta-block {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.author-avatar-sq {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #e0e7ff;
+  color: #3730a3;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.author-titles-col { display: flex; flex-direction: column; }
+.author-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--z-ink);
+}
+.verified-check-svg { width: 14px; height: 14px; fill: var(--v8-primary); }
+.follow-inline-link {
+  color: var(--v8-primary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.post-timestamp-sub { font-size: 12px; color: var(--z-muted); }
+.post-text-content {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--z-ink);
+}
+
+/* REALISTIC MEDIA STAGES (NO FAKE EMOJI BOXES) */
+.media-viewport-stage {
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  background: #0d1a3a;
+}
+.media-viewport-stage.aspect-4-5 {
+  aspect-ratio: 4 / 5;
+  max-height: 540px;
+}
+.media-viewport-stage.aspect-16-9 {
+  aspect-ratio: 16 / 9;
+}
+.media-visual-render {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.solar-microgrid-art {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #091e3a 0%, #173868 40%, #c48b32 85%, #f59e0b 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 24px;
+  color: #fff;
+  position: relative;
+}
+.art-overlay-meta {
+  position: relative;
+  z-index: 2;
+  background: rgba(13, 26, 58, 0.7);
+  backdrop-filter: blur(8px);
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.pottery-video-stage {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at center, #3b281c 0%, #1a120c 70%, #000 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+.vibe-play-trigger-pill {
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(10px);
+  padding: 10px 22px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  transition: transform 0.2s;
+}
+.vibe-play-trigger-pill:hover { transform: scale(1.05); }
+
+/* POST INTERACTION ACTION BAR */
+.post-actions-flex {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--z-line);
+}
+.action-buttons-cluster { display: flex; gap: 20px; }
+.post-action-unit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--z-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  height: 38px;
+  transition: color 0.15s;
+}
+.post-action-unit svg { width: 19px; height: 19px; stroke: currentColor; fill: none; }
+.post-action-unit:hover { color: var(--z-ink); }
+.post-action-unit.cheered { color: var(--z-rose); }
+.post-action-unit.cheered svg { fill: currentColor; }
+
+/* ========================================================================
+   RIGHT RAIL COLUMN SPECIFICATIONS
+   ======================================================================== */
+
+.right-side-rail {
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.rail-content-card {
+  background: var(--v8-surface);
+  border: 1px solid var(--z-line);
+  border-radius: 18px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(13, 26, 58, 0.02);
+}
+.card-header-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.card-headline-txt {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--z-ink);
+}
+.card-action-link {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--v8-primary);
+  cursor: pointer;
+}
+
+.trending-topic-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--z-line);
+  cursor: pointer;
+}
+.trending-hashtag {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--v8-primary);
+}
+.trending-volume {
+  font-size: 12px;
+  color: var(--z-muted);
+}
+
+.follow-recommend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--z-line);
+}
+.follow-profile-meta { display: flex; gap: 10px; align-items: center; }
+.follow-btn-solid {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--v8-primary);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+}
+
+/* ========================================================================
+   VIBE DESKTOP THEATER MODE (AUTHENTIC FULL-FIDELITY SHORT VIDEO PLAYER)
+   ======================================================================== */
+
+.vibe-theater-backdrop {
+  width: 100%;
+  height: 740px;
+  background: #000;
+  border-radius: 18px;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+}
+.vibe-ambient-illumination {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(124, 58, 237, 0.4) 0%, rgba(13, 26, 58, 0.95) 75%);
+  filter: blur(50px);
+}
+.vibe-9-16-chassis {
+  height: 94%;
+  aspect-ratio: 9 / 16;
+  background: #0d1a3a;
+  border-radius: 14px;
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px;
+}
+.vibe-top-meta-row {
+  display: flex;
+  justify-content: space-between;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  z-index: 10;
+}
+.vibe-bottom-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #fff;
+  z-index: 10;
+}
+.vibe-creator-handle {
+  font-size: 15.5px;
+  font-weight: 800;
+}
+.vibe-caption-text {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: #e2e8f0;
+}
+.vibe-soundtrack-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+.vibe-soundtrack-strip svg { width: 14px; height: 14px; stroke: currentColor; }
+
+.vibe-floating-action-rail {
+  position: absolute;
+  right: 14px;
+  bottom: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  z-index: 20;
+}
+.v-action-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.v-action-circle svg { width: 22px; height: 22px; stroke: currentColor; fill: none; }
+.v-action-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  margin-top: -10px;
+}
+
+/* ========================================================================
+   C13 WEBRTC CALL OVERLAY SPECIFICATION (zen-call.css CAL-01–17)
+   ======================================================================== */
+
+.call-overlay-canvas {
+  background: #0d1a3a;
+  border-radius: 20px;
+  padding: 24px;
+  color: #fff;
+  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+}
+.call-active-stage {
+  position: relative;
+  background: #22304f;
+  border-radius: 28px;
+  height: 460px;
+  display: flex;
+  flex-direction: column;
+  padding: 28px;
+  overflow: hidden;
+}
+.call-info-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c9d5f0;
+}
+.call-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+}
+.call-peer-name {
+  margin: 8px 0 2px;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+.call-cipher-tag {
+  font-size: 13px;
+  color: #c9d5f0;
+}
+.call-self-video-pip {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 104px;
+  height: 148px;
+  border-radius: 18px;
+  border: 2px solid #0d1a3a;
+  background: #dbe6ff;
+  color: #1f5af6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  z-index: 5;
+}
+.call-self-video-pip svg { width: 32px; height: 32px; stroke: #1f5af6; margin-bottom: 4px; }
+.call-big-presence-ava {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(232, 239, 255, 0.15);
+  display: grid;
+  place-items: center;
+  font-size: 44px;
+  font-weight: 800;
+}
+.call-action-control-bar {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding-top: 18px;
+}
+.call-ctl-btn-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: #c9d5f0;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.call-btn-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #22304f;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  transition: all 0.2s;
+}
+.call-btn-circle svg { width: 22px; height: 22px; stroke: currentColor; fill: none; }
+.call-btn-circle.active-white { background: #fff; color: #0d1a3a; }
+.call-btn-circle.end-danger { background: #dc2626; color: #fff; }
+
+/* ========================================================================
+   TELEVISION & LARGE SCREEN 10-FOOT UI MODE (1920px)
+   ======================================================================== */
+
+.frame-television-1920 .brand-logo-btn { font-size: 26px; }
+.frame-television-1920 .rail-link { font-size: 17px; padding: 16px 22px; }
+.frame-television-1920 .rail-icon-box svg { width: 24px; height: 24px; }
+.frame-television-1920 .post-text-content { font-size: 17px; }
+.frame-television-1920 .today-heading { font-size: 18px; }
+.frame-television-1920 .today-card-title { font-size: 15px; }
+.frame-television-1920 .quote-text-body { font-size: 16px; }
+.tv-remote-focus {
+  outline: 4px solid var(--v8-primary) !important;
+  outline-offset: 4px !important;
+}
+</style>
+</head>
+<body>
+
+<!-- Suite Controls Header -->
+<header class="suite-header">
+  <div class="brand-title-group">
+    <div class="brand-badge">HOWDI Official</div>
+    <div class="suite-title">Connect Desktop, Laptop & Television Visual Suite</div>
+    <span class="scope-tag">Desktop Scope Restrictive</span>
+  </div>
+  <div class="viewport-group">
+    <button class="vp-btn active" onclick="switchFrame('desktop-1440')">Desktop (1440px)</button>
+    <button class="vp-btn" onclick="switchFrame('laptop-1280')">Laptop (1280px)</button>
+    <button class="vp-btn" onclick="switchFrame('television-1920')">Television (1920px)</button>
+  </div>
+</header>
+
+<!-- Screen Selector Ribbon -->
+<nav class="screen-ribbon">
+  <button class="sc-pill active" onclick="switchScreen('c01')">C01: Connect Home</button>
+  <button class="sc-pill" onclick="switchScreen('c02')">C02: Post Detail & Comments</button>
+  <button class="sc-pill" onclick="switchScreen('c03')">C03: Story Viewer</button>
+  <button class="sc-pill" onclick="switchScreen('c04')">C04: Story Composer</button>
+  <button class="sc-pill" onclick="switchScreen('c05')">C05: Vibe Theater</button>
+  <button class="sc-pill" onclick="switchScreen('c06')">C06: Vibe Studio</button>
+  <button class="sc-pill" onclick="switchScreen('c07')">C07: Live Stream</button>
+  <button class="sc-pill" onclick="switchScreen('c08')">C08: Spaces & Audio Rooms</button>
+  <button class="sc-pill" onclick="switchScreen('c09')">C09: Community Hub</button>
+  <button class="sc-pill" onclick="switchScreen('c10')">C10: Article Reader</button>
+  <button class="sc-pill" onclick="switchScreen('c11')">C11: Messages Inbox</button>
+  <button class="sc-pill" onclick="switchScreen('c12')">C12: Chat & Commerce Handoff</button>
+  <button class="sc-pill" onclick="switchScreen('c13')">C13: Audio/Video Call (CAL-01–17)</button>
+  <button class="sc-pill" onclick="switchScreen('c14')">C14: Create Studio</button>
+  <button class="sc-pill" onclick="switchScreen('c15')">C15: Creator Workspace</button>
+  <button class="sc-pill" onclick="switchScreen('c16')">C16: Memberships (Preview)</button>
+  <button class="sc-pill" onclick="switchScreen('c17')">C17: Clip2Sticker</button>
+  <button class="sc-pill" onclick="switchScreen('c18')">C18: Report Sheet</button>
+  <button class="sc-pill" onclick="switchScreen('c19')">C19: Public Profile</button>
+  <button class="sc-pill" onclick="switchScreen('jv')">JV: Join the Vibe Prompts</button>
+  <button class="sc-pill" onclick="switchScreen('pod')">POD: Podcasts Directory</button>
+</nav>
+
+<!-- Main Stage Canvas -->
+<main class="stage-canvas">
+  <div id="deviceViewport" class="device-frame frame-desktop-1440">
+    <!-- Screen content injected dynamically via JavaScript below -->
+  </div>
+</main>
+
+<script>
+let activeResolution = 'desktop-1440';
+let activeScreen = 'c01';
+let activeMood = 'inspire';
+
+const dailyQuotes = {
+  inspire: { text: "Small steps every day lead to giant leaps for Bharat.", author: "Daily Inspiration" },
+  calm: { text: "In quiet moments of focus, our most enduring creations take root.", author: "Mindful Focus" },
+  energy: { text: "Creativity thrives when artisan communities build together.", author: "Community Spirit" },
+  diwali: { text: "May light and prosperity brighten every workshop and digital space across Bharat.", author: "Festival Celebration" }
+};
+
+/* Vector Icon Dictionary (Zero Emojis in Controls) */
+const SVGS = {
+  ribbon: '<svg viewBox="0 0 24 24" fill="none" class="ribbon-svg"><path d="M12 2L4 7v10l8 5 8-5V7l-8-5z" fill="currentColor"/><path d="M12 22V12M12 12L4 7M12 12l8-5" stroke="#fff" stroke-width="1.5"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" class="search-svg-icon" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" class="hdr-svg" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+  card: '<svg viewBox="0 0 24 24" fill="none" style="width:18px;height:18px;stroke:currentColor;" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
+  connect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg>',
+  shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+  spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 6.8L21 11l-6.6 2.2L12 20l-2.4-6.8L3 11l6.6-2.2z"/></svg>',
+  move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>',
+  work: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="12" y1="12" x2="12" y2="12.01"/></svg>',
+  learn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 2 3 3 6 3s6-1 6-3v-5"/></svg>',
+  quote: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2H4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2h4c0 4-2 6-5 7z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.75-2-2-2h-4c-1.25 0-2 .75-2 2v6c0 1.25.75 2 2 2h4c0 4-2 6-5 7z"/></svg>',
+  compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+  message: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+  bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+  micOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>',
+  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+  phoneOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" style="width:14px;height:14px;"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+  verified: '<svg viewBox="0 0 24 24" class="verified-check-svg"><path d="M12 2l2.4 2.4 3.4-.4 1.4 3.1 3.1 1.4-.4 3.4L24 14.3l-2.4 2.4.4 3.4-3.1 1.4-1.4 3.1-3.4-.4L12 26.6l-2.4-2.4-3.4.4-1.4-3.1-3.1-1.4.4-3.4L0 14.3l2.4-2.4-.4-3.4 3.1-1.4 1.4-3.1 3.4.4L12 2z" fill="#1f5af6"/><path d="M9 12l2 2 4-4" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>'
+};
+
+function switchFrame(res) {
+  activeResolution = res;
+  document.querySelectorAll('.vp-btn').forEach(b => b.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  renderCanvas();
+}
+
+function switchScreen(sc) {
+  activeScreen = sc;
+  document.querySelectorAll('.sc-pill').forEach(b => b.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  renderCanvas();
+}
+
+function selectMood(m) {
+  activeMood = m;
+  renderCanvas();
+}
+
+function renderCanvas() {
+  const vp = document.getElementById('deviceViewport');
+  vp.className = 'device-frame frame-' + activeResolution;
+  vp.innerHTML = renderDesktopShell();
+}
+
+/* DESKTOP OPTION A SHELL */
+function renderDesktopShell() {
+  const q = dailyQuotes[activeMood] || dailyQuotes.inspire;
+
+  return `
+    <!-- TOP-RIGHT HEADER ONLY: Notifications, HPay, My HOWDI -->
+    <header class="howdi-top-header">
+      <button class="brand-logo-btn" onclick="switchScreen('c01')">
+        <div class="ribbon-icon-stage">${SVGS.ribbon}</div>
+        <span>HOWDI</span>
+      </button>
+
+      <div class="search-container">
+        ${SVGS.search}
+        <input class="search-field" placeholder="Search Connect, verified creators, spaces..." />
+      </div>
+
+      <div class="top-header-right">
+        <!-- 1. Notifications with badge -->
+        <button class="hdr-icon-btn" title="Notifications">
+          ${SVGS.bell}
+          <span class="hdr-badge">2</span>
+        </button>
+
+        <!-- 2. HPay navigation entry (financial transactions disabled in beta) -->
+        <div class="hpay-header-entry" title="HPay (Beta: Financial transactions disabled)">
+          ${SVGS.card}
+          <span>HPay</span>
+          <span class="hpay-disabled-pill">Beta Disabled</span>
+        </div>
+
+        <!-- 3. My HOWDI single avatar entry -->
+        <div class="my-howdi-avatar-btn" title="My HOWDI (Zen G05 Profile / G06 Account)">BK</div>
+      </div>
+    </header>
+
+    <div class="main-desktop-grid">
+      <!-- LEFT NAVIGATION RAIL: STRICTLY 6 PILLARS + SIMPLE DAILY QUOTE CARD -->
+      <aside class="left-nav-rail">
+        <div class="dock-nav-card">
+          <button class="rail-link ${activeScreen === 'c01' ? 'active' : ''}" onclick="switchScreen('c01')">
+            <span class="rail-icon-box">${SVGS.connect}</span>
+            <span>Connect</span>
+          </button>
+          <button class="rail-link">
+            <span class="rail-icon-box">${SVGS.shop}</span>
+            <span>Shop</span>
+          </button>
+          <button class="rail-link spark-rail">
+            <span class="rail-icon-box">${SVGS.spark}</span>
+            <span>Spark AI</span>
+          </button>
+          <button class="rail-link">
+            <span class="rail-icon-box">${SVGS.move}</span>
+            <span>Move</span>
+          </button>
+          <button class="rail-link">
+            <span class="rail-icon-box">${SVGS.work}</span>
+            <span>Work</span>
+          </button>
+          <button class="rail-link">
+            <span class="rail-icon-box">${SVGS.learn}</span>
+            <span>Learn</span>
+          </button>
+        </div>
+
+        <!-- SIMPLE DAILY QUOTE CARD BENEATH LEARN -->
+        <div class="simple-quote-card">
+          <div class="quote-top-row">
+            <span class="quote-label">${SVGS.quote} Daily Thought</span>
+            <span style="font-size:10px;color:var(--v8-primary);font-weight:800;">${activeMood.toUpperCase()}</span>
+          </div>
+          <div class="quote-text-body">
+            "${q.text}"
+            <div class="quote-author-sig">— ${q.author}</div>
+          </div>
+          <div class="quote-mood-pills">
+            <button class="q-mood-btn ${activeMood === 'inspire' ? 'active' : ''}" onclick="selectMood('inspire')">Inspire</button>
+            <button class="q-mood-btn ${activeMood === 'calm' ? 'active' : ''}" onclick="selectMood('calm')">Calm</button>
+            <button class="q-mood-btn ${activeMood === 'energy' ? 'active' : ''}" onclick="selectMood('energy')">Energy</button>
+            <button class="q-mood-btn ${activeMood === 'diwali' ? 'active' : ''}" onclick="selectMood('diwali')">Diwali</button>
+          </div>
+          <div class="quote-governance-notice">
+            Voluntarily selected mood · No emotional tracking
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER FEED COLUMN -->
+      <main class="center-feed-stream">
+        ${renderCenterWorkspace()}
+      </main>
+
+      <!-- RIGHT RAIL COLUMN -->
+      <aside class="right-side-rail">
+        <div class="rail-content-card">
+          <div class="card-header-line">
+            <span class="card-headline-txt">Trending in Bharat</span>
+            <span class="card-action-link" onclick="switchScreen('c08')">Explore</span>
+          </div>
+          <div class="trending-topic-entry" onclick="switchScreen('c08')">
+            <span class="trending-hashtag">#SuperAppBharat</span>
+            <span class="trending-volume">42,500 posts · Digital Public Infrastructure</span>
+          </div>
+          <div class="trending-topic-entry" onclick="switchScreen('c08')">
+            <span class="trending-hashtag">#MandiUpdates</span>
+            <span class="trending-volume">18,200 posts · Southern Karnataka Kisan</span>
+          </div>
+          <div class="trending-topic-entry" onclick="switchScreen('c08')">
+            <span class="trending-hashtag">#MysoreTerracotta</span>
+            <span class="trending-volume">12,400 posts · Artisan Clusters</span>
+          </div>
+        </div>
+
+        <div class="rail-content-card">
+          <div class="card-header-line">
+            <span class="card-headline-txt">Who to Follow</span>
+          </div>
+          <div class="follow-recommend-row">
+            <div class="follow-profile-meta">
+              <div class="author-avatar-sq" style="width:36px;height:36px;font-size:12px;">DA</div>
+              <div>
+                <b style="font-size:13px;display:block;">Dr. Anita Rao</b>
+                <small style="font-size:11.5px;color:var(--z-muted);">@dr_anita · Agronomist</small>
+              </div>
+            </div>
+            <button class="follow-btn-solid">+ Follow</button>
+          </div>
+          <div class="follow-recommend-row">
+            <div class="follow-profile-meta">
+              <div class="author-avatar-sq" style="width:36px;height:36px;font-size:12px;">RK</div>
+              <div>
+                <b style="font-size:13px;display:block;">Rahul Kumar</b>
+                <small style="font-size:11.5px;color:var(--z-muted);">@rahul_dev · Founder</small>
+              </div>
+            </div>
+            <button class="follow-btn-solid">+ Follow</button>
+          </div>
+        </div>
+
+        <div class="rail-content-card" style="background: linear-gradient(135deg, rgba(31,90,246,0.06), rgba(124,58,237,0.06)); border: 1px solid rgba(31,90,246,0.25);">
+          <div class="card-header-line">
+            <span class="card-headline-txt" style="color:var(--v8-primary);">Live Audio Space</span>
+            <span style="font-size:10px;background:#10b981;color:#fff;padding:2px 7px;border-radius:999px;font-weight:700;">142 LISTENING</span>
+          </div>
+          <b style="font-size:13.5px;margin-top:4px;">Kisan Voice Bharat: Winter Crop Planning</b>
+          <p style="font-size:12px;color:var(--z-muted);margin-top:2px;">Moderator: Dr. Anita Rao · 38 speakers connected</p>
+          <button style="margin-top:10px;padding:7px 16px;border-radius:999px;border:none;background:var(--v8-primary);color:#fff;font-weight:700;font-size:12px;cursor:pointer;" onclick="switchScreen('c08')">Join Space</button>
+        </div>
+      </aside>
+    </div>
+  `;
+}
+
+function renderCenterWorkspace() {
+  switch (activeScreen) {
+    case 'c02': return renderC02PostDetail();
+    case 'c03': return renderC03StoryViewer();
+    case 'c04': return renderC04StoryComposer();
+    case 'c05': return renderC05VibeTheater();
+    case 'c06': return renderC06VibeStudio();
+    case 'c07': return renderC07LiveStream();
+    case 'c08': return renderC08Spaces();
+    case 'c09': return renderC09Community();
+    case 'c10': return renderC10Article();
+    case 'c11': return renderC11MessagesInbox();
+    case 'c12': return renderC12ChatThread();
+    case 'c13': return renderC13Call();
+    case 'c14': return renderC14CreateHub();
+    case 'c15': return renderC15CreatorWorkspace();
+    case 'c16': return renderC16Memberships();
+    case 'c17': return renderC17Clip2Sticker();
+    case 'c18': return renderC18ReportSheet();
+    case 'c19': return renderC19Profile();
+    case 'jv':  return renderJV01JoinVibe();
+    case 'pod': return renderPODPodcasts();
+    default:    return renderC01ConnectHome();
+  }
+}
+
+/* ========================================================================
+   INDIVIDUAL SCREEN IMPLEMENTATIONS (AUTHENTIC VECTOR GRAPHICS)
+   ======================================================================== */
+
+function renderC01ConnectHome() {
+  return `
+    <!-- 1. STORIES TRAY -->
+    <div class="stories-strip">
+      <button class="story-node" onclick="switchScreen('c04')">
+        <div class="story-halo-ring">
+          <div class="story-avatar-img" style="color:var(--v8-primary);font-size:20px;">+</div>
+        </div>
+        <span class="story-username-txt">Your Story</span>
+      </button>
+      <button class="story-node" onclick="switchScreen('c03')">
+        <div class="story-halo-ring">
+          <div class="story-avatar-img">PS</div>
+        </div>
+        <span class="story-username-txt">@priya</span>
+      </button>
+      <button class="story-node" onclick="switchScreen('c03')">
+        <div class="story-halo-ring">
+          <div class="story-avatar-img">KC</div>
+        </div>
+        <span class="story-username-txt">@kavita</span>
+      </button>
+      <button class="story-node" onclick="switchScreen('c03')">
+        <div class="story-halo-ring viewed">
+          <div class="story-avatar-img">RK</div>
+        </div>
+        <span class="story-username-txt">@rohit</span>
+      </button>
+      <button class="story-node" onclick="switchScreen('c03')">
+        <div class="story-halo-ring viewed">
+          <div class="story-avatar-img">DA</div>
+        </div>
+        <span class="story-username-txt">@dr_anita</span>
+      </button>
+    </div>
+
+    <!-- 2. PRESERVED "TODAY FOR YOU" SECTION (CONTINUE WHERE YOU LEFT OFF) -->
+    <section class="today-preserved-module">
+      <div class="today-top-bar">
+        <span class="today-heading">${SVGS.compass} Today for you</span>
+        <span style="font-size:12px;color:var(--v8-primary);font-weight:700;cursor:pointer;">Active Journeys</span>
+      </div>
+      <div class="today-cards-trio">
+        <div class="today-card-block">
+          <span class="today-badge-pill t-learn">Learn & Earn</span>
+          <b class="today-card-title">Python for Agri-Tech</b>
+          <span class="today-card-sub">Module 3 · 80% complete</span>
+        </div>
+        <div class="today-card-block">
+          <span class="today-badge-pill t-shop">Shop Discovery</span>
+          <b class="today-card-title">Mysore Clay Ceramics</b>
+          <span class="today-card-sub">15% festival discount</span>
+        </div>
+        <div class="today-card-block">
+          <span class="today-badge-pill t-works">Works Service</span>
+          <b class="today-card-title">Tractor Service Diagnostic</b>
+          <span class="today-card-sub">Confirmed: Tomorrow 9 AM</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. FEED CATEGORY FILTER BAR (ALL, CONNECT, LEARN, SHOP, WORK REMOVED) -->
+    <div class="feed-filter-chips-row">
+      <button class="feed-filter-btn active">Following</button>
+      <button class="feed-filter-btn">For You</button>
+      <button class="feed-filter-btn" onclick="switchScreen('c05')">Vibe</button>
+      <button class="feed-filter-btn podcast-accent" onclick="switchScreen('pod')">Podcasts</button>
+      <button class="feed-filter-btn" onclick="switchScreen('c08')">Spaces</button>
+    </div>
+
+    <!-- 4. COMPOSER CARD -->
+    <div class="composer-module">
+      <div class="composer-top-line">
+        <div class="comp-user-ava">BK</div>
+        <div class="composer-prompt-input" onclick="switchScreen('c14')">Share a project, story, or technique with Bharat...</div>
+      </div>
+      <div class="composer-action-strip">
+        <button class="comp-tool-btn" onclick="switchScreen('c14')">${SVGS.camera} Photo</button>
+        <button class="comp-tool-btn" onclick="switchScreen('c06')">${SVGS.video} Vibe Video</button>
+        <button class="comp-tool-btn" onclick="switchScreen('c10')">${SVGS.work} Article</button>
+        <button class="comp-tool-btn" onclick="switchScreen('jv')">${SVGS.spark} Community Prompt</button>
+      </div>
+    </div>
+
+    <!-- 5. POST 1: HIGH-RESOLUTION 4:5 PORTRAIT COMPOSITION -->
+    <article class="feed-post-card">
+      <div class="post-top-meta">
+        <div class="author-meta-block">
+          <div class="author-avatar-sq" onclick="switchScreen('c19')">PS</div>
+          <div class="author-titles-col">
+            <div class="author-name-row" onclick="switchScreen('c19')">
+              Priya Sharma
+              ${SVGS.verified}
+              <span class="follow-inline-link">· Follow</span>
+            </div>
+            <span class="post-timestamp-sub">2 hours ago · Nandi Hills, Karnataka</span>
+          </div>
+        </div>
+        <button style="background:none;border:none;color:var(--z-muted);cursor:pointer;" onclick="switchScreen('c18')">⋮</button>
+      </div>
+      <div class="post-text-content" onclick="switchScreen('c02')">
+        First morning light over our artisan microgrid installation in Nandi Hills. Clean solar battery storage is now supplying constant 230V power to 120 traditional pottery kilns without diesel generators!
+      </div>
+      <div class="media-viewport-stage aspect-4-5" onclick="switchScreen('c02')">
+        <div class="solar-microgrid-art">
+          <div class="art-overlay-meta">
+            <b style="font-size:13.5px;display:block;">Nandi Hills Artisan Microgrid · Phase 1 Online</b>
+            <small style="font-size:11.5px;color:#cbd5e1;">120 Studios Connected · 48-Hour Lithium Iron Storage</small>
+          </div>
+        </div>
+      </div>
+      <div class="post-actions-flex">
+        <div class="action-buttons-cluster">
+          <button class="post-action-unit cheered">${SVGS.heart} <span>248</span></button>
+          <button class="post-action-unit" onclick="switchScreen('c02')">${SVGS.message} <span>34 Comments</span></button>
+          <button class="post-action-unit">${SVGS.share} <span>18</span></button>
+        </div>
+        <button class="post-action-unit">${SVGS.bookmark}</button>
+      </div>
+    </article>
+
+    <!-- 6. POST 2: EMBEDDED VIBE VIDEO CARD (16:9 PREVIEW) -->
+    <article class="feed-post-card">
+      <div class="post-top-meta">
+        <div class="author-meta-block">
+          <div class="author-avatar-sq" style="background:#fef3c7;color:#b45309;" onclick="switchScreen('c19')">KC</div>
+          <div class="author-titles-col">
+            <div class="author-name-row" onclick="switchScreen('c19')">
+              Kavita Crafts
+              <span style="background:#e0f2fe;color:#0369a1;font-size:10px;padding:2px 6px;border-radius:4px;font-weight:700;">VERIFIED CREATOR</span>
+            </div>
+            <span class="post-timestamp-sub">4 hours ago · Mysore Artisan Guild</span>
+          </div>
+        </div>
+        <button style="background:none;border:none;color:var(--z-muted);cursor:pointer;" onclick="switchScreen('c18')">⋮</button>
+      </div>
+      <div class="post-text-content" onclick="switchScreen('c05')">
+        Demonstrating the exact hand-centering technique for high-sided terracotta urns. Watch full short video on Vibe!
+      </div>
+      <div class="media-viewport-stage aspect-16-9" onclick="switchScreen('c05')">
+        <div class="pottery-video-stage">
+          <div class="vibe-play-trigger-pill">
+            ${SVGS.play}
+            <span>Watch on Vibe (0:45)</span>
+          </div>
+        </div>
+      </div>
+      <div class="post-actions-flex">
+        <div class="action-buttons-cluster">
+          <button class="post-action-unit">${SVGS.heart} <span>1.4k</span></button>
+          <button class="post-action-unit" onclick="switchScreen('c02')">${SVGS.message} <span>142 Comments</span></button>
+          <button class="post-action-unit">${SVGS.share} <span>86</span></button>
+        </div>
+        <button class="post-action-unit">${SVGS.bookmark}</button>
+      </div>
+    </article>
+  `;
+}
+
+function renderC02PostDetail() {
+  return `
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;cursor:pointer;" onclick="switchScreen('c01')">
+      <span style="font-size:18px;font-weight:700;">←</span>
+      <b style="font-size:16px;">Post Conversation & Replies</b>
+    </div>
+    <article class="feed-post-card">
+      <div class="post-top-meta">
+        <div class="author-meta-block">
+          <div class="author-avatar-sq">PS</div>
+          <div class="author-titles-col">
+            <div class="author-name-row">Priya Sharma ${SVGS.verified}</div>
+            <span class="post-timestamp-sub">2 hours ago · Nandi Hills, Karnataka</span>
+          </div>
+        </div>
+      </div>
+      <div class="post-text-content">
+        First morning light over our artisan microgrid installation in Nandi Hills. Clean solar battery storage is now supplying constant 230V power to 120 traditional pottery kilns without diesel generators!
+      </div>
+      <div class="media-viewport-stage aspect-4-5">
+        <div class="solar-microgrid-art"></div>
+      </div>
+      <div class="post-actions-flex">
+        <div class="action-buttons-cluster">
+          <button class="post-action-unit cheered">${SVGS.heart} <span>248</span></button>
+          <button class="post-action-unit">${SVGS.message} <span>34</span></button>
+          <button class="post-action-unit">${SVGS.share} <span>18</span></button>
+        </div>
+        <button class="post-action-unit">${SVGS.bookmark}</button>
+      </div>
+    </article>
+
+    <div class="rail-content-card">
+      <b style="font-size:15px;">Discussion & Technical Q&A (34)</b>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:6px;">
+        <div class="author-avatar-sq" style="width:36px;height:36px;font-size:12px;">BK</div>
+        <input style="flex:1;height:40px;border-radius:999px;border:1px solid var(--z-line);padding:0 18px;font-size:13.5px;" placeholder="Write a verified reply..." />
+        <button style="padding:8px 18px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;font-size:13px;">Post</button>
+      </div>
+
+      <div style="border-top:1px solid var(--z-line);padding-top:14px;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;gap:12px;">
+          <div class="author-avatar-sq" style="width:34px;height:34px;font-size:11px;">DA</div>
+          <div style="flex:1;">
+            <b style="font-size:13px;">Dr. Anita Rao ${SVGS.verified}</b>
+            <p style="font-size:13.5px;color:var(--z-ink);margin-top:3px;">Incredible initiative Priya! Is this microgrid backed by local battery storage or net-metered through the regional feeder?</p>
+            <div style="display:flex;gap:14px;font-size:11.5px;color:var(--z-muted);margin-top:6px;">
+              <span>1h ago</span>
+              <span style="font-weight:700;color:var(--v8-primary);cursor:pointer;">Reply</span>
+              <span>14 Cheers</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;margin-left:46px;">
+          <div class="author-avatar-sq" style="width:30px;height:30px;font-size:10px;">PS</div>
+          <div style="flex:1;">
+            <b style="font-size:12.5px;">Priya Sharma <span style="color:var(--v8-primary);">Author</span></b>
+            <p style="font-size:13px;color:var(--z-ink);margin-top:3px;">It uses hybrid lithium-iron storage with 48-hour autonomy, completely decoupled from grid brownouts.</p>
+            <div style="display:flex;gap:14px;font-size:11.5px;color:var(--z-muted);margin-top:6px;">
+              <span>45m ago</span>
+              <span>8 Cheers</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC03StoryViewer() {
+  return `
+    <div style="background:#091224;border-radius:18px;height:740px;display:flex;flex-direction:column;position:relative;overflow:hidden;color:#fff;">
+      <div style="display:flex;gap:5px;padding:14px 20px;position:relative;z-index:10;">
+        <div style="flex:1;height:3px;background:#fff;border-radius:2px;"></div>
+        <div style="flex:1;height:3px;background:rgba(255,255,255,0.3);border-radius:2px;"></div>
+        <div style="flex:1;height:3px;background:rgba(255,255,255,0.3);border-radius:2px;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:0 20px;position:relative;z-index:10;">
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div class="author-avatar-sq" style="width:38px;height:38px;">PS</div>
+          <div>
+            <b style="font-size:14px;display:block;">Priya Sharma</b>
+            <small style="font-size:11.5px;color:#94a3b8;">15m ago · Story 1 of 3</small>
+          </div>
+        </div>
+        <button style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;" onclick="switchScreen('c01')">✕</button>
+      </div>
+
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;position:relative;">
+        <div style="text-align:center;padding:32px;">
+          <h2 style="font-size:22px;font-weight:800;">Fresh batch out of the kiln!</h2>
+          <p style="font-size:14px;color:#cbd5e1;margin-top:8px;">Natural indigo and iron oxide glazes fired at 1200°C.</p>
+        </div>
+      </div>
+
+      <div style="padding:20px;display:flex;gap:14px;align-items:center;position:relative;z-index:10;background:linear-gradient(to top, rgba(0,0,0,0.85), transparent);">
+        <input style="flex:1;height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);background:rgba(255,255,255,0.15);padding:0 20px;color:#fff;font-size:13.5px;" placeholder="Send reply to @priya..." />
+        <button style="padding:10px 18px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;">Send</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderC04StoryComposer() {
+  return `
+    <div class="rail-content-card" style="padding:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b style="font-size:17px;">Story Creation Studio</b>
+        <button style="background:none;border:none;font-size:20px;cursor:pointer;" onclick="switchScreen('c01')">✕</button>
+      </div>
+      <div style="height:460px;background:#0d1a3a;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;position:relative;margin-top:14px;">
+        <span style="font-size:15px;color:#94a3b8;">Drag and drop media or select a template</span>
+        <div style="position:absolute;top:20px;right:20px;display:flex;gap:10px;">
+          <button style="padding:8px 14px;border-radius:8px;background:rgba(255,255,255,0.18);border:none;color:#fff;font-weight:600;font-size:12.5px;">Aa Typography</button>
+          <button style="padding:8px 14px;border-radius:8px;background:rgba(255,255,255,0.18);border:none;color:#fff;font-weight:600;font-size:12.5px;">Filter</button>
+          <button style="padding:8px 14px;border-radius:8px;background:rgba(255,255,255,0.18);border:none;color:#fff;font-weight:600;font-size:12.5px;">Music</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;">
+        <div style="display:flex;gap:10px;">
+          <button style="padding:9px 16px;border-radius:999px;border:1.5px solid var(--v8-primary);background:var(--v8-primary-light);color:var(--v8-primary);font-weight:700;font-size:13px;">Public Story</button>
+          <button style="padding:9px 16px;border-radius:999px;border:1px solid var(--z-line);background:#fff;color:var(--z-muted);font-weight:600;font-size:13px;">Close Friends</button>
+        </div>
+        <button style="padding:10px 24px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;font-size:13.5px;cursor:pointer;" onclick="switchScreen('c01')">Publish Story</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderC05VibeTheater() {
+  return `
+    <div class="vibe-theater-backdrop">
+      <div class="vibe-ambient-illumination"></div>
+      <div class="vibe-9-16-chassis">
+        <div class="vibe-top-meta-row">
+          <span>VIBE · FOR YOU</span>
+          <span>Sound Active</span>
+        </div>
+        <div class="vibe-bottom-meta-col">
+          <div class="vibe-creator-handle">@kavita_crafts · <span style="color:#38bdf8;cursor:pointer;">Follow</span></div>
+          <p class="vibe-caption-text">Traditional handcrafted pottery in Mysore. Watch the glaze dipping and firing process! ✨</p>
+          <div class="vibe-soundtrack-strip">
+            ${SVGS.mic}
+            <span>Original Sound — Kavita Crafts · Mysore Artisan Studio</span>
+          </div>
+        </div>
+
+        <div class="vibe-floating-action-rail">
+          <div class="v-action-circle">${SVGS.heart}</div>
+          <span class="v-action-count">14.2k</span>
+          <div class="v-action-circle" onclick="switchScreen('c02')">${SVGS.message}</div>
+          <span class="v-action-count">842</span>
+          <div class="v-action-circle">${SVGS.share}</div>
+          <div class="v-action-circle">${SVGS.bookmark}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC06VibeStudio() {
+  return `
+    <div class="rail-content-card" style="padding:24px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b style="font-size:18px;">Vibe Video Production Studio</b>
+        <button style="background:none;border:none;font-size:20px;cursor:pointer;" onclick="switchScreen('c05')">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px;">
+        <div style="height:420px;background:#0d1a3a;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;">
+          <span style="font-size:14px;color:#94a3b8;">9:16 High-Definition Preview Monitor</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <label style="font-size:12px;font-weight:700;color:var(--z-muted);">CAPTION & REGIONAL TAGS</label>
+            <textarea style="width:100%;height:90px;border-radius:8px;border:1px solid var(--z-line);padding:10px;font-size:13.5px;margin-top:4px;" placeholder="Describe your Vibe video... #VibeBharat #ArtisanRoots"></textarea>
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;color:var(--z-muted);">AUDIO TRACK SELECTION</label>
+            <div style="display:flex;gap:8px;margin-top:4px;">
+              <input style="flex:1;height:38px;border-radius:6px;border:1px solid var(--z-line);padding:0 12px;font-size:13px;" value="Folk Instrumental · Southern Karnataka" readonly />
+              <button style="padding:0 14px;border-radius:6px;border:1px solid var(--z-line);background:#fff;font-size:12.5px;font-weight:600;">Browse</button>
+            </div>
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:700;color:var(--z-muted);">COVER FRAME</label>
+            <div style="display:flex;gap:8px;margin-top:6px;">
+              <div style="width:54px;height:72px;background:#22304f;border-radius:6px;border:2px solid var(--v8-primary);"></div>
+              <div style="width:54px;height:72px;background:#162445;border-radius:6px;"></div>
+              <div style="width:54px;height:72px;background:#162445;border-radius:6px;"></div>
+            </div>
+          </div>
+          <button style="margin-top:auto;height:44px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;font-size:14px;cursor:pointer;" onclick="switchScreen('c05')">Publish to Vibe Feed</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC07LiveStream() {
+  return `
+    <div style="background:#091224;border-radius:18px;height:720px;display:flex;color:#fff;position:relative;overflow:hidden;">
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:20px;position:relative;">
+        <div style="display:flex;justify-content:space-between;align-items:center;z-index:2;">
+          <div style="display:flex;gap:12px;align-items:center;">
+            <span style="background:#dc2626;color:#fff;font-size:11px;font-weight:800;padding:4px 10px;border-radius:4px;">LIVE BROADCAST</span>
+            <span style="font-size:13px;color:#cbd5e1;">1,420 watching</span>
+          </div>
+          <button style="background:rgba(255,255,255,0.2);border:none;color:#fff;padding:6px 14px;border-radius:8px;font-weight:600;cursor:pointer;" onclick="switchScreen('c01')">Leave Stream</button>
+        </div>
+        <div style="text-align:center;">
+          <h2 style="font-size:22px;font-weight:800;">Terracotta Wheel Shaping Live Masterclass</h2>
+          <p style="font-size:14px;color:#94a3b8;margin-top:4px;">Host: Kavita Crafts · Live from Mysore Studio</p>
+        </div>
+        <div style="display:flex;gap:10px;z-index:2;">
+          <input style="flex:1;height:44px;border-radius:999px;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:0 20px;font-size:13.5px;" placeholder="Ask host a question live..." />
+          <button style="padding:0 22px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;">Send</button>
+        </div>
+      </div>
+
+      <div style="width:300px;background:rgba(13,26,58,0.96);border-left:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;padding:18px;gap:12px;">
+        <b style="font-size:14px;">Live Stream Chat</b>
+        <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+          <div><b style="color:#38bdf8;">@ramesh:</b> What drying time do you recommend?</div>
+          <div><b style="color:#f472b6;">@anita:</b> Great hand positioning!</div>
+          <div><b style="color:#34d399;">@sanjay:</b> Checking in from Bhopal artisans.</div>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;padding-top:10px;border-top:1px solid rgba(255,255,255,0.1);">
+          MONEY_DISABLED=true · Creator tipping paused in beta
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC08Spaces() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="today-preserved-module">
+        <div class="today-top-bar">
+          <span class="today-heading">${SVGS.mic} Audio Spaces & Regional Channels</span>
+          <button style="padding:8px 18px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:13px;font-weight:700;">+ Start a Space</button>
+        </div>
+        <p style="font-size:13.5px;color:var(--z-muted);">Drop-in regional audio rooms and open discussions across Bharat.</p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="rail-content-card" style="cursor:pointer;" onclick="switchScreen('c09')">
+          <span style="font-size:10px;background:#dcfce7;color:#15803d;padding:3px 8px;border-radius:4px;font-weight:800;width:fit-content;">LIVE ROOM</span>
+          <b style="font-size:16px;margin-top:8px;">Kisan Voice: Winter Crop Planning</b>
+          <p style="font-size:13px;color:var(--z-muted);margin-top:2px;">Host: Dr. Anita Rao · 38 speakers listening</p>
+        </div>
+        <div class="rail-content-card" style="cursor:pointer;" onclick="switchScreen('c09')">
+          <span style="font-size:10px;background:#e0e7ff;color:#4338ca;padding:3px 8px;border-radius:4px;font-weight:800;width:fit-content;">SCHEDULED · 6:00 PM</span>
+          <b style="font-size:16px;margin-top:8px;">Open Source Bharat Builders</b>
+          <p style="font-size:13px;color:var(--z-muted);margin-top:2px;">Host: Rahul Kumar · 112 set reminder</p>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC09Community() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div style="background:#162445;border-radius:18px;height:150px;display:flex;align-items:flex-end;padding:20px;color:#fff;position:relative;">
+        <div style="display:flex;gap:16px;align-items:center;">
+          <div style="width:70px;height:70px;border-radius:14px;background:var(--v8-primary);display:grid;place-items:center;font-size:32px;font-weight:800;">KV</div>
+          <div>
+            <h2 style="font-size:20px;font-weight:800;">Kisan Voice Agricultural Community</h2>
+            <small style="color:#cbd5e1;font-size:12px;">4,850 members · Southern Karnataka crop planning & mandi updates</small>
+          </div>
+        </div>
+        <button style="margin-left:auto;padding:7px 18px;border-radius:999px;background:#fff;color:var(--z-ink);font-weight:700;font-size:13px;border:none;">Joined ✓</button>
+      </div>
+
+      <div class="rail-content-card">
+        <b style="font-size:14.5px;">Pinned Announcement</b>
+        <p style="font-size:13.5px;color:var(--z-ink);margin-top:4px;">Weekly Mandi price benchmarks for Southern Karnataka are now live in Works pillar!</p>
+      </div>
+
+      <article class="feed-post-card">
+        <div class="post-top-meta">
+          <div class="author-meta-block">
+            <div class="author-avatar-sq">DA</div>
+            <div class="author-titles-col">
+              <div class="author-name-row">Dr. Anita Rao <span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:2px 6px;border-radius:4px;">MODERATOR</span></div>
+              <span class="post-timestamp-sub">1 hour ago</span>
+            </div>
+          </div>
+        </div>
+        <div class="post-text-content">
+          Drip irrigation subsidy application window opens this Friday. Verify requirements in the official handbook.
+        </div>
+      </article>
+    </div>
+  `;
+}
+
+function renderC10Article() {
+  return `
+    <article class="rail-content-card" style="max-width:760px;margin:0 auto;padding:32px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:11.5px;font-weight:800;color:var(--v8-primary);text-transform:uppercase;">Connect Long-Form Editorial</span>
+        <span style="font-size:12px;color:var(--z-muted);">4 min read</span>
+      </div>
+      <h1 style="font-size:26px;font-weight:900;color:var(--z-ink);margin-top:12px;line-height:1.3;">
+        Decentralized Energy in Rural Karnataka: The Artisan Pottery Solar Microgrid
+      </h1>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:16px;padding-bottom:16px;border-bottom:1px solid var(--z-line);">
+        <div class="author-avatar-sq" style="width:40px;height:40px;">PS</div>
+        <div>
+          <b style="font-size:13.5px;display:block;">Priya Sharma</b>
+          <small style="font-size:11.5px;color:var(--z-muted);">Published in Sustainability Bharat · 22 Nov 2026</small>
+        </div>
+      </div>
+      <div style="margin-top:20px;font-size:15px;line-height:1.8;color:var(--z-ink);">
+        <p>Across rural Karnataka, independent artisan clusters have traditionally relied on volatile grid electricity or diesel generators to power clay pulverizers and electric kilns...</p>
+        <div style="background:#f1f5f9;border-left:4px solid var(--v8-primary);padding:14px 18px;margin:18px 0;font-style:italic;">
+          "The shift to solar microgrids reduced operating costs by 42% in our first quarter of operation."
+        </div>
+        <p>With battery backup systems and digital monitoring on HOWDI Works, studio operators can forecast energy needs with hour-by-hour precision.</p>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:28px;padding-top:16px;border-top:1px solid var(--z-line);">
+        <button style="padding:8px 18px;border-radius:999px;border:1px solid var(--z-line);background:#fff;font-weight:700;font-size:13px;cursor:pointer;">👏 342 Claps</button>
+        <button style="padding:8px 18px;border-radius:999px;border:none;background:var(--v8-primary);color:#fff;font-weight:700;font-size:13px;cursor:pointer;" onclick="switchScreen('c01')">Return to Feed</button>
+      </div>
+    </article>
+  `;
+}
+
+function renderC11MessagesInbox() {
+  return `
+    <div style="display:grid;grid-template-columns:340px 1fr;gap:20px;height:680px;">
+      <div class="rail-content-card" style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b style="font-size:17px;">Messages</b>
+          <button style="background:none;border:none;cursor:pointer;">${SVGS.message}</button>
+        </div>
+        <input style="height:38px;border-radius:8px;border:1px solid var(--z-line);padding:0 14px;font-size:13px;" placeholder="Search chats..." />
+        <div style="display:flex;gap:8px;border-bottom:1px solid var(--z-line);padding-bottom:8px;">
+          <button style="padding:5px 12px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:12px;font-weight:700;">Direct</button>
+          <button style="padding:5px 12px;border-radius:999px;background:none;border:none;color:var(--z-muted);font-size:12px;font-weight:600;">Groups</button>
+          <button style="padding:5px 12px;border-radius:999px;background:none;border:none;color:var(--z-muted);font-size:12px;font-weight:600;">Shop Orders</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;">
+          <div style="display:flex;gap:12px;padding:10px;border-radius:12px;background:var(--v8-primary-light);cursor:pointer;" onclick="switchScreen('c12')">
+            <div class="author-avatar-sq" style="width:38px;height:38px;font-size:12px;">KC</div>
+            <div style="flex:1;">
+              <b style="font-size:13.5px;display:block;">Kavita Crafts</b>
+              <small style="font-size:12px;color:var(--z-muted);">Your custom vase is ready...</small>
+            </div>
+            <span style="font-size:11px;color:var(--v8-primary);font-weight:700;">2m</span>
+          </div>
+          <div style="display:flex;gap:12px;padding:10px;border-radius:12px;cursor:pointer;" onclick="switchScreen('c12')">
+            <div class="author-avatar-sq" style="width:38px;height:38px;font-size:12px;">PS</div>
+            <div style="flex:1;">
+              <b style="font-size:13.5px;display:block;">Priya Sharma</b>
+              <small style="font-size:12px;color:var(--z-muted);">Shared the microgrid schematics</small>
+            </div>
+            <span style="font-size:11px;color:var(--z-muted);">1h</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-content-card" style="display:flex;align-items:center;justify-content:center;color:var(--z-muted);">
+        <div style="text-align:center;">
+          <div style="font-size:48px;margin-bottom:8px;">💬</div>
+          <b style="font-size:15px;color:var(--z-ink);">Select a conversation</b>
+          <p style="font-size:13px;margin-top:4px;">Direct messages and commerce order communications</p>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC12ChatThread() {
+  return `
+    <div class="rail-content-card" style="height:680px;display:flex;flex-direction:column;padding:0;overflow:hidden;">
+      <div style="padding:14px 20px;border-bottom:1px solid var(--z-line);display:flex;justify-content:space-between;align-items:center;background:#fff;">
+        <div style="display:flex;gap:12px;align-items:center;">
+          <span style="cursor:pointer;font-weight:700;" onclick="switchScreen('c11')">←</span>
+          <div class="author-avatar-sq" style="width:38px;height:38px;">KC</div>
+          <div>
+            <b style="font-size:14px;display:block;">Kavita Crafts</b>
+            <small style="font-size:11.5px;color:#10b981;">Online · Handcrafted Pottery</small>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button style="padding:7px 14px;border-radius:999px;border:1px solid var(--z-line);background:#fff;cursor:pointer;font-size:12.5px;font-weight:600;" onclick="switchScreen('c13')">Voice Call</button>
+          <button style="padding:7px 14px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;cursor:pointer;font-size:12.5px;font-weight:700;" onclick="switchScreen('c13')">Video Call</button>
+        </div>
+      </div>
+
+      <div style="flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px;background:var(--v8-bg);">
+        <div style="align-self:flex-start;max-width:70%;background:#fff;padding:12px 16px;border-radius:14px;border:1px solid var(--z-line);font-size:13.5px;">
+          Hello! Thank you for following my Vibe tutorial. Here is the handcrafted terracotta set we discussed:
+        </div>
+
+        <div style="align-self:flex-start;max-width:340px;background:#fff;border-radius:14px;border:1.5px solid var(--v8-primary);padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="height:130px;background:#e2e8f0;border-radius:8px;display:grid;place-items:center;font-weight:700;color:var(--z-muted);">
+            Handcrafted Terracotta Urn
+          </div>
+          <b style="font-size:14px;">Mysore Glazed Terracotta Urn</b>
+          <span style="font-size:15px;font-weight:800;color:var(--v8-primary);">₹650</span>
+          <span style="font-size:10.5px;color:var(--z-muted);">MONEY_DISABLED=true · In-app checkout paused during beta</span>
+          <button style="padding:8px;border-radius:6px;background:#f1f5f9;border:1px solid var(--z-line);font-size:12px;font-weight:700;color:var(--z-muted);cursor:not-allowed;">Order Preview Only</button>
+        </div>
+
+        <div style="align-self:flex-end;max-width:70%;background:var(--v8-primary);color:#fff;padding:12px 16px;border-radius:14px;font-size:13.5px;">
+          Looks gorgeous! Can we hop on a quick video call to inspect the finish before dispatch?
+        </div>
+      </div>
+
+      <div style="padding:14px;border-top:1px solid var(--z-line);background:#fff;display:flex;gap:10px;">
+        <input style="flex:1;height:42px;border-radius:999px;border:1px solid var(--z-line);padding:0 18px;font-size:13.5px;" placeholder="Message Kavita Crafts..." />
+        <button style="padding:0 20px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;">Send</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderC13Call() {
+  return `
+    <div class="call-overlay-canvas">
+      <div class="call-active-stage">
+        <div style="position:relative;z-index:2;">
+          <div class="call-info-badge">
+            <span class="call-pulse-dot"></span>
+            <span>CONNECT WEBRTC ACTIVE CALL (CAL-01–17)</span>
+          </div>
+          <h2 class="call-peer-name">Kavita Crafts</h2>
+          <span class="call-cipher-tag">SRTP Authenticated · Duration: 04:12</span>
+        </div>
+
+        <div class="call-self-video-pip">
+          ${SVGS.connect}
+          <span>You (BK)</span>
+        </div>
+
+        <div class="call-big-presence-ava">KC</div>
+      </div>
+
+      <div class="call-action-control-bar">
+        <button class="call-ctl-btn-unit">
+          <div class="call-btn-circle active-white">${SVGS.mic}</div>
+          <span>Mute</span>
+        </button>
+        <button class="call-ctl-btn-unit">
+          <div class="call-btn-circle active-white">${SVGS.video}</div>
+          <span>Video</span>
+        </button>
+        <button class="call-ctl-btn-unit">
+          <div class="call-btn-circle">${SVGS.volume}</div>
+          <span>Speaker</span>
+        </button>
+        <button class="call-ctl-btn-unit" onclick="switchScreen('c12')">
+          <div class="call-btn-circle end-danger">${SVGS.phoneOff}</div>
+          <span style="color:#f87171;">End Call</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderC14CreateHub() {
+  return `
+    <div class="rail-content-card" style="padding:28px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b style="font-size:19px;">Universal Create Studio</b>
+        <button style="background:none;border:none;font-size:20px;cursor:pointer;" onclick="switchScreen('c01')">✕</button>
+      </div>
+      <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Publish multimedia stories, regional audio rooms, or editorial articles.</p>
+
+      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:18px;margin-top:24px;">
+        <div class="today-card-block" onclick="switchScreen('c01')">
+          <b style="font-size:15px;">Feed Post</b>
+          <span style="font-size:12px;color:var(--z-muted);">Share photos, updates and discussion</span>
+        </div>
+        <div class="today-card-block" onclick="switchScreen('c06')">
+          <b style="font-size:15px;">Vibe Video</b>
+          <span style="font-size:12px;color:var(--z-muted);">Short-form 9:16 vertical video</span>
+        </div>
+        <div class="today-card-block" onclick="switchScreen('c04')">
+          <b style="font-size:15px;">Story</b>
+          <span style="font-size:12px;color:var(--z-muted);">24-hour visual status journey</span>
+        </div>
+        <div class="today-card-block" onclick="switchScreen('c10')">
+          <b style="font-size:15px;">Article</b>
+          <span style="font-size:12px;color:var(--z-muted);">Long-form editorial publication</span>
+        </div>
+        <div class="today-card-block" onclick="switchScreen('c07')">
+          <b style="font-size:15px;">Go Live</b>
+          <span style="font-size:12px;color:var(--z-muted);">Live stream broadcast</span>
+        </div>
+        <div class="today-card-block" onclick="switchScreen('c08')">
+          <b style="font-size:15px;">Audio Space</b>
+          <span style="font-size:12px;color:var(--z-muted);">Drop-in community conversation</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC15CreatorWorkspace() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="today-preserved-module">
+        <div class="today-top-bar">
+          <span class="today-heading">Creator Performance Analytics</span>
+          <span style="font-size:12px;background:#e0f2fe;color:#0369a1;padding:3px 8px;border-radius:4px;font-weight:700;">PRO CREATOR</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:14px;margin-top:10px;">
+          <div class="today-card-block">
+            <span style="font-size:12px;color:var(--z-muted);">30-Day Impressions</span>
+            <b style="font-size:20px;color:var(--v8-primary);">48,250</b>
+            <span style="font-size:11px;color:#10b981;">↑ 22% from last month</span>
+          </div>
+          <div class="today-card-block">
+            <span style="font-size:12px;color:var(--z-muted);">Total Followers</span>
+            <b style="font-size:20px;color:var(--z-accent);">1,420</b>
+            <span style="font-size:11px;color:#10b981;">↑ 86 new this week</span>
+          </div>
+          <div class="today-card-block">
+            <span style="font-size:12px;color:var(--z-muted);">Monetization Status</span>
+            <b style="font-size:15px;color:var(--z-muted);">Beta Inactive</b>
+            <span style="font-size:10.5px;color:#ef4444;">MONEY_DISABLED=true</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC16Memberships() {
+  return `
+    <div class="rail-content-card" style="padding:28px;">
+      <span style="font-size:11px;font-weight:800;background:#1e3a8a;color:#93c5fd;padding:3px 8px;border-radius:4px;">PREVIEW ONLY</span>
+      <h2 style="font-size:22px;font-weight:800;margin-top:10px;">Creator Fan Memberships</h2>
+      <p style="font-size:13.5px;color:var(--z-muted);margin-top:4px;">Preview how subscriber perks will operate upon commercial feature activation.</p>
+
+      <div style="background:#fef2f2;border:1px solid #fecaca;padding:14px;border-radius:10px;margin:18px 0;font-size:12.5px;color:#b91c1c;">
+        ⚠️ <b>Financial Invariant Notice</b>: MONEY_DISABLED=true. Paid transactions are inactive during beta testing.
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
+        <div style="border:1.5px solid var(--z-line);border-radius:14px;padding:18px;">
+          <b style="font-size:16px;">Silver Supporter</b>
+          <div style="font-size:22px;font-weight:800;margin:8px 0;color:var(--v8-primary);">₹99 / mo</div>
+          <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.7;padding-left:18px;">
+            <li>Supporter badge in live broadcasts</li>
+            <li>Access to exclusive creator story posts</li>
+            <li>Direct discussion thread access</li>
+          </ul>
+        </div>
+        <div style="border:1.5px solid var(--v8-primary);border-radius:14px;padding:18px;background:var(--v8-primary-light);">
+          <b style="font-size:16px;">Gold Patron</b>
+          <div style="font-size:22px;font-weight:800;margin:8px 0;color:var(--v8-primary);">₹499 / mo</div>
+          <ul style="font-size:12.5px;color:var(--z-muted);line-height:1.7;padding-left:18px;">
+            <li>All Silver perks included</li>
+            <li>1-on-1 monthly video consultation on C13</li>
+            <li>Priority artisan drop access in Shop</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderC17Clip2Sticker() {
+  return `
+    <div class="rail-content-card">
+      <b style="font-size:17px;">Clip2Sticker Studio</b>
+      <p style="font-size:13.5px;color:var(--z-muted);">Extract animated stickers from your Vibe video frames.</p>
+      <div style="height:340px;background:#0d1a3a;border-radius:14px;margin:16px 0;display:flex;align-items:center;justify-content:center;color:#fff;position:relative;">
+        <span style="font-size:14px;color:#94a3b8;">Frame Timeline Scrubber: 00:14.2 / 00:45.0</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <button style="padding:8px 16px;border-radius:8px;border:1px solid var(--z-line);background:#fff;font-size:13px;">Auto-Outline Subject</button>
+        <button style="padding:9px 20px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-weight:700;font-size:13.5px;" onclick="switchScreen('c01')">Add to My Stickers</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderC18ReportSheet() {
+  return `
+    <div class="rail-content-card" style="max-width:500px;margin:0 auto;padding:26px;">
+      <b style="font-size:17px;">Safety & Community Violation Report</b>
+      <p style="font-size:13px;color:var(--z-muted);margin-top:4px;">Help keep HOWDI safe and supportive for all Bharat communities.</p>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:18px;">
+        <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;padding:10px;border:1px solid var(--z-line);border-radius:8px;">
+          <input type="radio" name="rep" checked /> Spam or misleading commercial promotion
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;padding:10px;border:1px solid var(--z-line);border-radius:8px;">
+          <input type="radio" name="rep" /> Harassment or abusive conduct
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;padding:10px;border:1px solid var(--z-line);border-radius:8px;">
+          <input type="radio" name="rep" /> Inaccurate agricultural or health advice
+        </label>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:12px;margin-top:22px;">
+        <button style="padding:8px 18px;border-radius:999px;border:1px solid var(--z-line);background:#fff;" onclick="switchScreen('c01')">Cancel</button>
+        <button style="padding:8px 22px;border-radius:999px;background:#ef4444;color:#fff;border:none;font-weight:700;" onclick="switchScreen('c01')">Submit Report</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderC19Profile() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="rail-content-card" style="padding:0;overflow:hidden;">
+        <div style="height:140px;background:var(--ribbon-gradient);"></div>
+        <div style="padding:0 28px 24px;position:relative;">
+          <div class="my-howdi-avatar-btn" style="width:78px;height:78px;font-size:26px;border:4px solid #fff;margin-top:-39px;">BK</div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px;">
+            <div>
+              <b style="font-size:20px;">Bharat Kumar</b>
+              <small style="font-size:12.5px;color:var(--z-muted);display:block;">@bharat_k · Bengaluru</small>
+            </div>
+            <button style="padding:7px 18px;border-radius:999px;border:1px solid var(--z-line);background:#fff;font-weight:700;font-size:13px;">Edit Profile</button>
+          </div>
+          <p style="font-size:14px;color:var(--z-ink);margin-top:12px;">
+            Developing decentralized energy systems and open technology infrastructure for rural Bharat.
+          </p>
+          <div style="display:flex;gap:20px;margin-top:14px;font-size:13.5px;">
+            <span><b>482</b> Following</span>
+            <span><b>1,420</b> Followers</span>
+            <span><b>68</b> Posts</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="feed-filter-chips-row">
+        <button class="feed-filter-btn active">Posts</button>
+        <button class="feed-filter-btn">Vibes</button>
+        <button class="feed-filter-btn">Articles</button>
+        <button class="feed-filter-btn">Communities</button>
+      </div>
+
+      <article class="feed-post-card">
+        <div class="post-text-content">
+          Proud to present our preliminary solar microgrid data from Nandi Hills at the Bharat Tech Summit!
+        </div>
+        <div class="post-actions-flex">
+          <span style="font-size:12.5px;color:var(--z-muted);">182 Cheers · 22 comments</span>
+        </div>
+      </article>
+    </div>
+  `;
+}
+
+function renderJV01JoinVibe() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="today-preserved-module" style="background:linear-gradient(135deg, rgba(31,90,246,0.08), rgba(124,58,237,0.08));border-color:rgba(124,58,237,0.3);">
+        <div class="today-top-bar">
+          <span class="today-heading" style="color:var(--z-accent);">${SVGS.spark} Join the Vibe: Community Sparks</span>
+          <button style="padding:7px 16px;border-radius:999px;background:var(--z-accent);color:#fff;border:none;font-weight:700;font-size:12.5px;">+ Create Prompt</button>
+        </div>
+        <p style="font-size:13.5px;color:var(--z-muted);">Participate in community video trends, seasonal craft challenges, and collaborative storytelling.</p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="rail-content-card" style="cursor:pointer;" onclick="switchScreen('c05')">
+          <span style="font-size:10px;background:#fdf2f8;color:#be185d;padding:3px 8px;border-radius:4px;font-weight:800;width:fit-content;">TRENDING TOPIC</span>
+          <b style="font-size:16px;margin-top:8px;">#MyArtisanRoots</b>
+          <p style="font-size:12.5px;color:var(--z-muted);margin-top:2px;">Document your family's craft tradition or regional tool · 428 videos</p>
+          <button style="margin-top:12px;padding:7px 16px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:12.5px;font-weight:700;">Record Response</button>
+        </div>
+
+        <div class="rail-content-card" style="cursor:pointer;" onclick="switchScreen('c05')">
+          <span style="font-size:10px;background:#f0fdf4;color:#15803d;padding:3px 8px;border-radius:4px;font-weight:800;width:fit-content;">SEASONAL CHALLENGE</span>
+          <b style="font-size:16px;margin-top:8px;">#WinterCropCheck</b>
+          <p style="font-size:12.5px;color:var(--z-muted);margin-top:2px;">Share soil conditions and crop progress from your farm · 186 videos</p>
+          <button style="margin-top:12px;padding:7px 16px;border-radius:999px;background:var(--v8-primary);color:#fff;border:none;font-size:12.5px;font-weight:700;">Record Response</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPODPodcasts() {
+  return `
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div style="background:linear-gradient(135deg, rgba(124,58,237,0.1), rgba(31,90,246,0.1));border:1px solid rgba(124,58,237,0.25);border-radius:18px;padding:22px;">
+        <span style="background:#701a75;color:#f5d0fe;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:4px;text-transform:uppercase;">Founder-Requested Feature</span>
+        <h2 style="font-size:22px;font-weight:800;margin-top:10px;">HOWDI Podcasts</h2>
+        <p style="font-size:14px;color:var(--z-muted);margin-top:4px;">In-depth conversations, regional deep dives, and technology voices across Bharat.</p>
+      </div>
+
+      <div class="rail-content-card" style="flex-direction:row;align-items:center;justify-content:space-between;">
+        <div style="display:flex;gap:14px;align-items:center;">
+          <div class="author-avatar-sq" style="width:48px;height:48px;border-radius:10px;background:var(--z-accent);color:#fff;">
+            ${SVGS.mic}
+          </div>
+          <div>
+            <b style="font-size:14.5px;display:block;">Ep 42: Building the SuperApp for Bharat</b>
+            <small style="font-size:12px;color:var(--z-muted);">The HOWDI Tech Show · 48 min</small>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <button style="width:36px;height:36px;border-radius:50%;background:var(--v8-primary);color:#fff;border:none;display:grid;place-items:center;cursor:pointer;">
+            ${SVGS.play}
+          </button>
+          <span style="font-size:12.5px;color:var(--z-muted);font-weight:700;">1.2x</span>
+        </div>
+      </div>
+
+      <div class="rail-content-card">
+        <b style="font-size:15px;">Featured Regional Episodes</b>
+        <div style="display:flex;gap:14px;padding:10px 0;border-top:1px solid var(--z-line);align-items:center;">
+          <div class="author-avatar-sq" style="width:40px;height:40px;font-size:12px;border-radius:8px;">EP41</div>
+          <div style="flex:1;">
+            <b style="font-size:13.5px;display:block;">Ep 41: The Kisan Revolution on Mobile</b>
+            <small style="font-size:12px;color:var(--z-muted);">Mandi price transparency and rural solar storage · 36 min</small>
+          </div>
+          <button style="padding:6px 14px;border-radius:999px;border:1px solid var(--z-line);background:#fff;font-size:12px;font-weight:700;">Play</button>
+        </div>
+        <div style="display:flex;gap:14px;padding:10px 0;border-top:1px solid var(--z-line);align-items:center;">
+          <div class="author-avatar-sq" style="width:40px;height:40px;font-size:12px;border-radius:8px;">EP40</div>
+          <div style="flex:1;">
+            <b style="font-size:13.5px;display:block;">Ep 40: Hyperlocal Commerce with Zero Commission</b>
+            <small style="font-size:12px;color:var(--z-muted);">Why local shopkeepers thrive with HOWDI Shop · 29 min</small>
+          </div>
+          <button style="padding:6px 14px;border-radius:999px;border:1px solid var(--z-line);background:#fff;font-size:12px;font-weight:700;">Play</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+renderCanvas();
+</script>
+</body>
+</html>

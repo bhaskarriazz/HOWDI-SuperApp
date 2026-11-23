@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>howdi - Friendly Sign Up & Log In</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        display: ['"Outfit"', 'sans-serif'],
+                    },
+                    colors: {
+                        sky: {
+                            400: '#38bdf8',
+                            300: '#7dd3fc',
+                            200: '#bae6fd',
+                            100: '#e0f2fe',
+                        },
+                        earth: {
+                            green: '#65a30d',
+                            darkgreen: '#3f6212',
+                            brown: '#5c4033',
+                            warm: '#854d0e'
+                        },
+                        howdi: {
+                            purple: '#7c3aed',
+                            teal: '#14b8a6',
+                            coral: '#fb7185',
+                            navy: '#0f172a'
+                        }
+                    },
+                    boxShadow: {
+                        'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
+                        'glass-glow': '0 0 25px rgba(255, 255, 255, 0.4)',
+                        'pill': '0 10px 25px -5px rgba(15, 23, 42, 0.25)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Styling for Glassmorphism & Animations */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.28);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.45);
+        }
+        
+        .glass-card-dark {
+            background: rgba(15, 23, 42, 0.35);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .glass-input {
+            background: rgba(255, 255, 255, 0.45);
+            backdrop-filter: blur(8px);
+            border: 1.5px solid rgba(255, 255, 255, 0.6);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-input:focus {
+            background: rgba(255, 255, 255, 0.75);
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
+            outline: none;
+        }
+
+        /* Float & Pulse Animations */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-8px) rotate(1deg); }
+        }
+
+        @keyframes bounceGentle {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-12px); }
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.6; transform: scale(1); }
+            50% { opacity: 0.9; transform: scale(1.05); }
+        }
+
+        .animate-float {
+            animation: floatSlow 4s ease-in-out infinite;
+        }
+
+        .animate-bounce-gentle {
+            animation: bounceGentle 2s ease-in-out infinite;
+        }
+
+        .animate-glow {
+            animation: pulseGlow 3s ease-in-out infinite;
+        }
+
+        /* Mascot eye cover transition */
+        .mascot-hand-left, .mascot-hand-right {
+            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: center bottom;
+        }
+
+        .covering-eyes .mascot-hand-left {
+            transform: translate(32px, -52px) rotate(35deg);
+        }
+        
+        .covering-eyes .mascot-hand-right {
+            transform: translate(-32px, -52px) rotate(-35deg);
+        }
+
+        .happy-mascot .mascot-body {
+            animation: bounceGentle 0.8s ease-in-out infinite;
+        }
+
+        /* Custom Scrollbar for smooth presentation */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-900 min-h-screen text-slate-800 font-sans flex flex-col justify-center items-center p-2 sm:p-6 select-none overflow-x-hidden">
+
+    <!-- Top Frame View Switcher & Controls -->
+    <div class="mb-4 flex items-center justify-between gap-3 w-full max-w-md bg-slate-800/80 backdrop-blur-md px-4 py-2.5 rounded-full border border-slate-700/60 shadow-lg text-xs font-semibold text-slate-200 z-50">
+        <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="font-display tracking-wider uppercase text-sky-400 font-bold">howdi v1.2</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="toggleFrameBtn" onclick="toggleDeviceFrame()" class="px-3 py-1.5 rounded-full bg-slate-700 hover:bg-slate-600 text-slate-100 transition flex items-center gap-1.5 active:scale-95">
+                <i class="fa-solid font-normal fa-mobile-screen"></i>
+                <span id="frameModeText">Phone Frame</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Viewport Device Container -->
+    <div id="deviceWrapper" class="relative transition-all duration-500 ease-in-out w-full max-w-[390px] h-[844px] rounded-[48px] border-[10px] border-slate-800 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.1)] overflow-hidden bg-gradient-to-b from-sky-400 via-sky-300 to-lime-600 flex flex-col">
+        
+        <!-- iPhone Dynamic Island / Notch Bar -->
+        <div id="statusBar" class="h-11 w-full px-7 pt-3 flex justify-between items-center text-slate-900 font-bold text-xs z-40 relative">
+            <span>9:41</span>
+            <!-- Dynamic Island Capsule -->
+            <div class="w-24 h-5 bg-black rounded-full absolute left-1/2 -translate-x-1/2 top-2 flex items-center justify-end px-2">
+                <div class="w-2 h-2 rounded-full bg-indigo-950/80"></div>
+            </div>
+            <div class="flex items-center gap-1.5 text-[11px]">
+                <i class="fa-solid fa-signal"></i>
+                <i class="fa-solid fa-wifi"></i>
+                <i class="fa-solid fa-battery-full text-xs"></i>
+            </div>
+        </div>
+
+        <!-- Dynamic Sky Background Elements (Sun glow & clouds) -->
+        <div class="absolute inset-0 pointer-events-none overflow-hidden">
+            <!-- Sun / Glow disk -->
+            <div class="absolute top-10 right-10 w-40 h-40 bg-yellow-200/40 rounded-full blur-2xl animate-glow"></div>
+            <!-- Soft floating cloud SVGs -->
+            <svg class="absolute top-16 -left-6 opacity-40 w-32 animate-float" viewBox="0 0 100 50" fill="white">
+                <path d="M10,40 Q25,20 40,35 Q55,10 75,30 Q90,25 95,40 Z" />
+            </svg>
+            <svg class="absolute top-36 -right-4 opacity-30 w-36 animate-float" style="animation-delay: 2s;" viewBox="0 0 100 50" fill="white">
+                <path d="M10,40 Q25,20 40,35 Q55,10 75,30 Q90,25 95,40 Z" />
+            </svg>
+            <!-- Sparkles -->
+            <div class="absolute top-28 left-12 text-yellow-200 text-xs opacity-75 animate-bounce-gentle">✦</div>
+            <div class="absolute top-48 right-16 text-white text-sm opacity-90 animate-bounce-gentle" style="animation-delay: 1s;">✨</div>
+            
+            <!-- Grassy Earth Backdrop (Bottom Landscape) -->
+            <div class="absolute bottom-0 inset-x-0 h-64 bg-gradient-to-b from-lime-500 via-lime-600 to-emerald-800 rounded-t-[40%] scale-125 transform translate-y-12 shadow-2xl">
+                <!-- Soil / Warm Earth Horizon Edge -->
+                <div class="absolute top-12 left-0 right-0 h-4 bg-amber-900/30 blur-sm"></div>
+                <div class="absolute bottom-0 inset-x-0 h-28 bg-[#4a3425] rounded-t-[50%]"></div>
+            </div>
+        </div>
+
+        <!-- SCREEN CONTAINER (Interactive Switcher) -->
+        <div class="relative flex-1 flex flex-col justify-between z-10 px-6 pb-6 pt-2 overflow-y-auto overflow-x-hidden" id="screenContent">
+            
+            <!-- ========================================== -->
+            <!-- 0. BRAND LAUNCH SPLASH SCREEN              -->
+            <!-- ========================================== -->
+            <div id="bootScreen" class="flex-1 flex flex-col justify-center items-center text-center transition-all duration-500">
+                <div class="relative flex flex-col items-center animate-float">
+                    <div class="w-24 h-24 rounded-[28px] bg-gradient-to-br from-[#29b6f6] via-[#0288d1] to-[#01579b] p-4 shadow-2xl border-2 border-white/50 flex items-center justify-center relative overflow-hidden mb-4">
+                        <div class="absolute -top-6 -left-6 w-24 h-16 bg-white/30 rounded-full rotate-[-25deg] pointer-events-none"></div>
+                        <svg class="w-full h-full drop-shadow-lg" viewBox="0 0 100 100">
+                            <path d="M22,82 C16,74 22,56 32,34 C38,20 52,20 50,36 L44,68 C42,84 28,90 22,82 Z" fill="#ffffff" />
+                            <path d="M52,52 C62,32 76,14 84,22 C92,30 82,58 72,76 C66,86 54,84 56,70 Z" fill="#80deea" />
+                            <path d="M23,78 C32,56 48,46 64,48 C76,50 84,38 85,25 C87,38 82,58 68,62 C52,66 36,64 23,78 Z" fill="#ffffff" />
+                        </svg>
+                    </div>
+                    <h1 class="font-display text-5xl font-extrabold tracking-tight text-slate-900 drop-shadow-sm flex items-center gap-1">
+                        howdi<span class="w-3 h-3 rounded-full bg-sky-600 inline-block animate-ping"></span>
+                    </h1>
+                    <p class="mt-2 text-xs font-extrabold uppercase tracking-widest text-slate-900/90 bg-white/40 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/60">
+                        One Identity, Many Opportunities
+                    </p>
+                </div>
+
+                <!-- Step Progress Bar -->
+                <div class="mt-12 w-48">
+                    <div class="h-1.5 w-full bg-white/40 rounded-full overflow-hidden p-0.5">
+                        <div id="bootProgress" class="h-full w-1/3 bg-slate-900 rounded-full transition-all duration-700"></div>
+                    </div>
+                    <button onclick="navigateTo('splash')" class="mt-4 px-5 py-2 rounded-full bg-slate-900 text-white text-xs font-bold shadow-lg hover:bg-slate-800 transition active:scale-95">
+                        Enter World <i class="fa-solid fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 1. WELCOME & PILLARS OVERVIEW SCREEN       -->
+            <!-- ========================================== -->
+            <div id="splashScreen" class="hidden flex-1 flex flex-col justify-between items-center text-center transition-all duration-400">
+                
+                <!-- Brand Header with New Glossy 3D 'H' Ribbon Logo & Tagline -->
+                <div class="mt-1 flex flex-col items-center">
+                    <div class="flex items-center gap-2">
+                        <div class="w-10 h-10 rounded-[12px] bg-gradient-to-br from-[#29b6f6] via-[#0288d1] to-[#01579b] p-1.5 shadow-md border border-white/40 flex items-center justify-center relative overflow-hidden">
+                            <svg class="w-full h-full" viewBox="0 0 100 100">
+                                <path d="M22,82 C16,74 22,56 32,34 C38,20 52,20 50,36 L44,68 C42,84 28,90 22,82 Z" fill="#ffffff" />
+                                <path d="M52,52 C62,32 76,14 84,22 C92,30 82,58 72,76 C66,86 54,84 56,70 Z" fill="#80deea" />
+                                <path d="M23,78 C32,56 48,46 64,48 C76,50 84,38 85,25 C87,38 82,58 68,62 C52,66 36,64 23,78 Z" fill="#ffffff" />
+                            </svg>
+                        </div>
+                        <h1 class="font-display text-3xl font-extrabold tracking-tight text-slate-900">howdi</h1>
+                    </div>
+                    <div class="mt-1.5 px-3 py-0.5 rounded-full bg-white/45 backdrop-blur-md border border-white/60">
+                        <p class="text-[10px] font-extrabold text-slate-900 tracking-wide uppercase">One Identity, Many Opportunities</p>
+                    </div>
+                </div>
+
+                <!-- Central Interactive Mascot Graphic -->
+                <div class="relative my-auto w-full flex justify-center items-center py-2">
+                    <!-- Soft Shadow under mascot -->
+                    <div class="absolute bottom-0 w-36 h-6 bg-emerald-950/30 rounded-full blur-md"></div>
+                    
+                    <!-- SVG Mascot Character (Purple/Teal Soft Creature) -->
+                    <div id="mascotContainer" class="relative cursor-pointer transition-transform duration-300 hover:scale-105" onclick="triggerMascotJoy()">
+                        <svg id="mascotSvg" class="w-40 h-48 drop-shadow-xl overflow-visible" viewBox="0 0 200 230">
+                            <defs>
+                                <!-- Body Gradients -->
+                                <linearGradient id="bodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#8b5cf6" />
+                                    <stop offset="50%" stop-color="#7c3aed" />
+                                    <stop offset="100%" stop-color="#4c1d95" />
+                                </linearGradient>
+                                <linearGradient id="bellyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stop-color="#38bdf8" />
+                                    <stop offset="100%" stop-color="#0284c7" />
+                                </linearGradient>
+                                <linearGradient id="tentacleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#2dd4bf" />
+                                    <stop offset="100%" stop-color="#0d9488" />
+                                </linearGradient>
+                                <linearGradient id="scarfGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#fda4af" />
+                                    <stop offset="100%" stop-color="#f43f5e" />
+                                </linearGradient>
+                            </defs>
+
+                            <!-- Back Tentacles / Axolotl Fills -->
+                            <g class="animate-pulse" style="animation-duration: 3s;">
+                                <circle cx="45" cy="55" r="14" fill="url(#tentacleGrad)" />
+                                <circle cx="35" cy="75" r="16" fill="url(#tentacleGrad)" />
+                                <circle cx="32" cy="100" r="15" fill="url(#tentacleGrad)" />
+
+                                <circle cx="155" cy="55" r="14" fill="url(#tentacleGrad)" />
+                                <circle cx="165" cy="75" r="16" fill="url(#tentacleGrad)" />
+                                <circle cx="168" cy="100" r="15" fill="url(#tentacleGrad)" />
+                            </g>
+
+                            <!-- Feet / Shoes -->
+                            <rect x="70" y="195" width="26" height="18" rx="9" fill="#f43f5e" />
+                            <rect x="104" y="195" width="26" height="18" rx="9" fill="#f43f5e" />
+                            <rect x="70" y="208" width="26" height="6" rx="3" fill="#ffffff" />
+                            <rect x="104" y="208" width="26" height="6" rx="3" fill="#ffffff" />
+
+                            <!-- Main Body Group -->
+                            <g class="mascot-body">
+                                <path d="M55,90 C55,50 80,40 100,40 C120,40 145,50 145,90 C145,145 140,190 100,190 C60,190 55,145 55,90 Z" fill="url(#bodyGrad)" />
+                                <path d="M70,120 C70,105 85,100 100,100 C115,100 130,105 130,120 C130,160 120,180 100,180 C80,180 70,160 70,120 Z" fill="url(#bellyGrad)" />
+                                <path d="M60,95 Q100,110 140,95 Q145,105 140,112 Q100,128 60,112 Z" fill="url(#scarfGrad)" />
+                                <ellipse cx="73" cy="85" rx="8" ry="5" fill="#fb7185" opacity="0.8" />
+                                <ellipse cx="127" cy="85" rx="8" ry="5" fill="#fb7185" opacity="0.8" />
+
+                                <g id="mascotEyes">
+                                    <circle cx="82" cy="74" r="8" fill="#0f172a" />
+                                    <circle id="leftPupil" cx="84" cy="72" r="3" fill="#ffffff" />
+                                    <circle cx="118" cy="74" r="8" fill="#0f172a" />
+                                    <circle id="rightPupil" cx="120" cy="72" r="3" fill="#ffffff" />
+                                </g>
+
+                                <path id="mascotMouth" d="M94,84 Q100,90 106,84" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round" />
+
+                                <g class="mascot-hand-left">
+                                    <path d="M56,115 C40,118 30,135 38,150 C44,152 54,142 58,130 Z" fill="url(#bodyGrad)" />
+                                </g>
+                                <g class="mascot-hand-right">
+                                    <path d="M144,115 C160,118 170,135 162,150 C156,152 146,142 142,130 Z" fill="url(#bodyGrad)" />
+                                </g>
+                            </g>
+                        </svg>
+
+                        <!-- Speech Bubble Micro-interaction -->
+                        <div id="mascotSpeech" class="absolute -top-2 -right-8 glass-card px-3 py-1.5 rounded-2xl rounded-bl-none text-[11px] font-bold text-slate-900 shadow-sm animate-bounce-gentle flex items-center gap-1">
+                            <span>6 Worlds, 1 You!</span> ✨
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom Glass Card Action Center with 6 Pillars -->
+                <div class="w-full glass-card p-4 rounded-3xl shadow-glass flex flex-col gap-3 border border-white/50 mb-1">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-900 tracking-tight">One Identity, Many Opportunities</h2>
+                        <p class="text-[11px] font-medium text-slate-800/90 mt-0.5">Explore all six howdi pillars with a single login:</p>
+                    </div>
+
+                    <!-- 6 Pillars Interactive Pill Grid -->
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button onclick="showToast('Connect: Meet & chat with friends 🤝')" class="py-1.5 px-2 rounded-xl bg-white/55 hover:bg-white/85 border border-white/70 text-[11px] font-bold text-slate-900 flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-users text-sky-600 text-[10px]"></i> Connect
+                        </button>
+                        <button onclick="showToast('Shop: Discover curated deals 🛍️')" class="py-1.5 px-2 rounded-xl bg-white/55 hover:bg-white/85 border border-white/70 text-[11px] font-bold text-slate-900 flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-bag-shopping text-rose-500 text-[10px]"></i> Shop
+                        </button>
+                        <button onclick="showToast('Spark: Ignite ideas & inspiration ⚡')" class="py-1.5 px-2 rounded-xl bg-white/55 hover:bg-white/85 border border-white/70 text-[11px] font-bold text-slate-900 flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-bolt text-amber-500 text-[10px]"></i> Spark
+                        </button>
+                        <button onclick="showToast('Move: Track steps & active clubs 🏃')" class="py-1.5 px-2 rounded-xl bg-white/55 hover:bg-white/85 border border-white/70 text-[11px] font-bold text-slate-900 flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-person-running text-emerald-600 text-[10px]"></i> Move
+                        </button>
+                        <button onclick="showToast('Work: Unlock gigs & productivity 💼')" class="py-1.5 px-2 rounded-xl bg-white/55 hover:bg-white/85 border border-white/70 text-[11px] font-bold text-slate-900 flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-briefcase text-indigo-600 text-[10px]"></i> Work
+                        </button>
+                        <button onclick="showToast('Learn: Grow skills every day 🎓')" class="py-1.5 px-2 rounded-xl bg-white/55 hover:bg-white/85 border border-white/70 text-[11px] font-bold text-slate-900 flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-graduation-cap text-purple-600 text-[10px]"></i> Learn
+                        </button>
+                    </div>
+
+                    <div class="flex flex-col gap-2 mt-0.5">
+                        <!-- Primary Signup CTA -->
+                        <button onclick="navigateTo('signup')" class="w-full py-3 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-pill transform active:scale-98 transition-all flex items-center justify-center gap-2">
+                            <span>Create Your One Identity</span>
+                            <i class="fa-solid fa-arrow-right text-xs"></i>
+                        </button>
+                        
+                        <!-- Secondary Login CTA -->
+                        <button onclick="navigateTo('login')" class="w-full py-2.5 px-6 rounded-full bg-white/45 hover:bg-white/65 text-slate-900 font-bold text-xs backdrop-blur-md border border-white/60 transition-all active:scale-98">
+                            Sign in to existing account
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 2. SIGN UP SCREEN                          -->
+            <!-- ========================================== -->
+            <div id="signupScreen" class="hidden flex-1 flex flex-col justify-between transition-all duration-400">
+                <!-- Top Navigation & Tab Bar -->
+                <div class="flex items-center justify-between mb-2">
+                    <button onclick="navigateTo('splash')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-800 hover:bg-white/50 transition">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <!-- Toggle Switch -->
+                    <div class="glass-card p-1 rounded-full flex gap-1">
+                        <button class="px-4 py-1 rounded-full bg-slate-900 text-white font-bold text-xs shadow-sm">Sign Up</button>
+                        <button onclick="navigateTo('login')" class="px-4 py-1 rounded-full text-slate-800 font-bold text-xs hover:bg-white/30 transition">Log In</button>
+                    </div>
+                    <div class="w-9"></div>
+                </div>
+
+                <!-- Form Card -->
+                <div class="glass-card p-5 rounded-3xl shadow-glass flex flex-col gap-4 my-auto">
+                    <!-- Mini Companion Header -->
+                    <div class="flex items-center gap-3 border-b border-white/30 pb-3">
+                        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#29b6f6] to-[#01579b] flex items-center justify-center shadow-md border border-white/40 p-1.5">
+                            <svg class="w-full h-full" viewBox="0 0 100 100">
+                                <path d="M22,82 C16,74 22,56 32,34 C38,20 52,20 50,36 L44,68 C42,84 28,90 22,82 Z" fill="#ffffff" />
+                                <path d="M52,52 C62,32 76,14 84,22 C92,30 82,58 72,76 C66,86 54,84 56,70 Z" fill="#80deea" />
+                                <path d="M23,78 C32,56 48,46 64,48 C76,50 84,38 85,25 C87,38 82,58 68,62 C52,66 36,64 23,78 Z" fill="#ffffff" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-extrabold text-slate-900 leading-tight">Create One Identity</h2>
+                            <p class="text-[11px] text-slate-700 font-semibold">Access Connect, Shop, Spark, Move, Work & Learn</p>
+                        </div>
+                    </div>
+
+                    <!-- Quick Social Buttons -->
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="socialLogin('Apple')" class="glass-input py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-slate-800 hover:bg-white/60">
+                            <i class="fa-brands fa-apple text-sm"></i> Apple
+                        </button>
+                        <button onclick="socialLogin('Google')" class="glass-input py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-slate-800 hover:bg-white/60">
+                            <i class="fa-brands fa-google text-xs text-red-500"></i> Google
+                        </button>
+                    </div>
+
+                    <div class="flex items-center my-0.5">
+                        <div class="flex-1 border-t border-slate-900/10"></div>
+                        <span class="px-3 text-[10px] font-bold tracking-wider text-slate-700 uppercase">or email</span>
+                        <div class="flex-1 border-t border-slate-900/10"></div>
+                    </div>
+
+                    <!-- Input Fields -->
+                    <form id="signupForm" onsubmit="handleAuthSubmit(event, 'signup')" class="flex flex-col gap-3">
+                        <!-- Full Name -->
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-800 mb-1 ml-1 uppercase tracking-wider">Nickname / Name</label>
+                            <div class="relative">
+                                <i class="fa-regular fa-user absolute left-3.5 top-3.5 text-slate-600 text-xs"></i>
+                                <input type="text" id="signupName" required placeholder="e.g. Alex Rivera" onfocus="mascotReact('happy')" onblur="mascotReact('normal')" class="glass-input w-full pl-9 pr-4 py-2.5 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-600">
+                            </div>
+                        </div>
+
+                        <!-- Email -->
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-800 mb-1 ml-1 uppercase tracking-wider">Email Address</label>
+                            <div class="relative">
+                                <i class="fa-regular fa-envelope absolute left-3.5 top-3.5 text-slate-600 text-xs"></i>
+                                <input type="email" id="signupEmail" required placeholder="alex@howdi.app" onfocus="mascotReact('normal')" class="glass-input w-full pl-9 pr-4 py-2.5 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-600">
+                            </div>
+                        </div>
+
+                        <!-- Password -->
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-800 mb-1 ml-1 uppercase tracking-wider">Password</label>
+                            <div class="relative">
+                                <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-600 text-xs"></i>
+                                <input type="password" id="signupPassword" required placeholder="••••••••" oninput="checkPasswordStrength(this.value)" onfocus="mascotReact('shy')" onblur="mascotReact('normal')" class="glass-input w-full pl-9 pr-10 py-2.5 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-600">
+                                <button type="button" onclick="togglePasswordVisibility('signupPassword', this)" class="absolute right-3.5 top-3 text-slate-600 hover:text-slate-900 text-xs">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                            
+                            <!-- Strength Indicator -->
+                            <div class="mt-2 px-1">
+                                <div class="flex justify-between items-center text-[10px] font-bold mb-1 text-slate-700">
+                                    <span>Strength</span>
+                                    <span id="strengthText" class="text-slate-500">Too short</span>
+                                </div>
+                                <div class="h-1.5 w-full bg-slate-900/10 rounded-full overflow-hidden flex gap-1 p-0.5">
+                                    <div id="bar1" class="h-full w-1/3 rounded-full bg-slate-300 transition-all"></div>
+                                    <div id="bar2" class="h-full w-1/3 rounded-full bg-slate-300 transition-all"></div>
+                                    <div id="bar3" class="h-full w-1/3 rounded-full bg-slate-300 transition-all"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Submit CTA -->
+                        <button type="submit" class="w-full mt-2 py-3 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-pill transform active:scale-98 transition flex items-center justify-center gap-2">
+                            <span>Continue to Setup</span>
+                            <i class="fa-solid fa-arrow-right text-amber-300 text-xs"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Footer Terms -->
+                <p class="text-[10px] text-center text-slate-800 font-semibold px-4">
+                    By signing up, you agree to howdi's <a href="#" class="underline">Terms</a> & <a href="#" class="underline">Privacy Policy</a>.
+                </p>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 2.5 ONBOARDING STEP 1: CHOOSE 6 PILLARS    -->
+            <!-- ========================================== -->
+            <div id="onboardingPillarsScreen" class="hidden flex-1 flex flex-col justify-between transition-all duration-400">
+                <!-- Progress Header -->
+                <div class="flex items-center justify-between">
+                    <button onclick="navigateTo('signup')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-800 hover:bg-white/50 transition">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-6 h-1.5 rounded-full bg-slate-900"></span>
+                        <span class="w-2 h-1.5 rounded-full bg-slate-900/30"></span>
+                        <span class="w-2 h-1.5 rounded-full bg-slate-900/30"></span>
+                    </div>
+                    <span class="text-[10px] font-extrabold text-slate-800 uppercase">Step 1/3</span>
+                </div>
+
+                <!-- Selection Card -->
+                <div class="glass-card p-5 rounded-3xl shadow-glass flex flex-col gap-3 my-auto border border-white/50">
+                    <div>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-900">Personalize Your Feed</span>
+                        <h2 class="text-xl font-extrabold text-slate-900 leading-tight mt-0.5">Pick your favorite pillars</h2>
+                        <p class="text-xs text-slate-700 font-medium">Select the worlds you want to explore first:</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5 my-1" id="onboardingPillarGrid">
+                        <button type="button" onclick="toggleOnboardingPillar(this, 'Connect')" class="onboard-pillar selected p-3 rounded-2xl bg-slate-900 text-white border border-slate-900 text-left flex flex-col gap-1 transition active:scale-95 shadow-md">
+                            <div class="flex justify-between items-center w-full">
+                                <i class="fa-solid fa-users text-sky-400 text-sm"></i>
+                                <i class="fa-solid fa-circle-check text-xs text-emerald-400 check-icon"></i>
+                            </div>
+                            <span class="font-extrabold text-xs mt-1">Connect</span>
+                            <span class="text-[10px] opacity-80">Friends & social clubs</span>
+                        </button>
+
+                        <button type="button" onclick="toggleOnboardingPillar(this, 'Shop')" class="onboard-pillar p-3 rounded-2xl bg-white/55 hover:bg-white/75 text-slate-900 border border-white/60 text-left flex flex-col gap-1 transition active:scale-95">
+                            <div class="flex justify-between items-center w-full">
+                                <i class="fa-solid fa-bag-shopping text-rose-500 text-sm"></i>
+                                <i class="fa-regular fa-circle text-xs text-slate-400 check-icon"></i>
+                            </div>
+                            <span class="font-extrabold text-xs mt-1">Shop</span>
+                            <span class="text-[10px] text-slate-600">Curated rewards & gear</span>
+                        </button>
+
+                        <button type="button" onclick="toggleOnboardingPillar(this, 'Spark')" class="onboard-pillar selected p-3 rounded-2xl bg-slate-900 text-white border border-slate-900 text-left flex flex-col gap-1 transition active:scale-95 shadow-md">
+                            <div class="flex justify-between items-center w-full">
+                                <i class="fa-solid fa-bolt text-amber-400 text-sm"></i>
+                                <i class="fa-solid fa-circle-check text-xs text-emerald-400 check-icon"></i>
+                            </div>
+                            <span class="font-extrabold text-xs mt-1">Spark</span>
+                            <span class="text-[10px] opacity-80">Daily ideas & creativity</span>
+                        </button>
+
+                        <button type="button" onclick="toggleOnboardingPillar(this, 'Move')" class="onboard-pillar selected p-3 rounded-2xl bg-slate-900 text-white border border-slate-900 text-left flex flex-col gap-1 transition active:scale-95 shadow-md">
+                            <div class="flex justify-between items-center w-full">
+                                <i class="fa-solid fa-person-running text-emerald-400 text-sm"></i>
+                                <i class="fa-solid fa-circle-check text-xs text-emerald-400 check-icon"></i>
+                            </div>
+                            <span class="font-extrabold text-xs mt-1">Move</span>
+                            <span class="text-[10px] opacity-80">Steps, walks & fitness</span>
+                        </button>
+
+                        <button type="button" onclick="toggleOnboardingPillar(this, 'Work')" class="onboard-pillar p-3 rounded-2xl bg-white/55 hover:bg-white/75 text-slate-900 border border-white/60 text-left flex flex-col gap-1 transition active:scale-95">
+                            <div class="flex justify-between items-center w-full">
+                                <i class="fa-solid fa-briefcase text-indigo-600 text-sm"></i>
+                                <i class="fa-regular fa-circle text-xs text-slate-400 check-icon"></i>
+                            </div>
+                            <span class="font-extrabold text-xs mt-1">Work</span>
+                            <span class="text-[10px] text-slate-600">Focus, tasks & gigs</span>
+                        </button>
+
+                        <button type="button" onclick="toggleOnboardingPillar(this, 'Learn')" class="onboard-pillar p-3 rounded-2xl bg-white/55 hover:bg-white/75 text-slate-900 border border-white/60 text-left flex flex-col gap-1 transition active:scale-95">
+                            <div class="flex justify-between items-center w-full">
+                                <i class="fa-solid fa-graduation-cap text-purple-600 text-sm"></i>
+                                <i class="fa-regular fa-circle text-xs text-slate-400 check-icon"></i>
+                            </div>
+                            <span class="font-extrabold text-xs mt-1">Learn</span>
+                            <span class="text-[10px] text-slate-600">Bite-sized daily skills</span>
+                        </button>
+                    </div>
+
+                    <button onclick="navigateTo('onboardingCompanion')" class="w-full py-3 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-pill transition active:scale-95 flex items-center justify-center gap-2">
+                        <span>Next: Meet Your Companion</span>
+                        <i class="fa-solid fa-arrow-right text-xs"></i>
+                    </button>
+                </div>
+                <div class="h-2"></div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 2.6 ONBOARDING STEP 2: COMPANION VIBE       -->
+            <!-- ========================================== -->
+            <div id="onboardingCompanionScreen" class="hidden flex-1 flex flex-col justify-between transition-all duration-400">
+                <!-- Progress Header -->
+                <div class="flex items-center justify-between">
+                    <button onclick="navigateTo('onboardingPillars')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-800 hover:bg-white/50 transition">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-1.5 rounded-full bg-slate-900"></span>
+                        <span class="w-6 h-1.5 rounded-full bg-slate-900"></span>
+                        <span class="w-2 h-1.5 rounded-full bg-slate-900/30"></span>
+                    </div>
+                    <span class="text-[10px] font-extrabold text-slate-800 uppercase">Step 2/3</span>
+                </div>
+
+                <!-- Mascot Customization Card -->
+                <div class="glass-card p-5 rounded-3xl shadow-glass flex flex-col items-center text-center gap-3 my-auto border border-white/50">
+                    <div>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-900">Your AI Guide</span>
+                        <h2 class="text-xl font-extrabold text-slate-900">Customize Companion</h2>
+                        <p class="text-xs text-slate-700 font-medium">Choose a color aura for your howdi buddy</p>
+                    </div>
+
+                    <!-- Preview Avatar -->
+                    <div class="relative py-2">
+                        <svg class="w-32 h-36 drop-shadow-xl animate-float" viewBox="0 0 200 230">
+                            <g>
+                                <circle cx="45" cy="55" r="14" class="companion-ear" fill="#2dd4bf" />
+                                <circle cx="35" cy="75" r="16" class="companion-ear" fill="#2dd4bf" />
+                                <circle cx="32" cy="100" r="15" class="companion-ear" fill="#2dd4bf" />
+                                <circle cx="155" cy="55" r="14" class="companion-ear" fill="#2dd4bf" />
+                                <circle cx="165" cy="75" r="16" class="companion-ear" fill="#2dd4bf" />
+                                <circle cx="168" cy="100" r="15" class="companion-ear" fill="#2dd4bf" />
+                            </g>
+                            <rect x="70" y="195" width="26" height="18" rx="9" fill="#f43f5e" />
+                            <rect x="104" y="195" width="26" height="18" rx="9" fill="#f43f5e" />
+                            <path id="customBodyPath" d="M55,90 C55,50 80,40 100,40 C120,40 145,50 145,90 C145,145 140,190 100,190 C60,190 55,145 55,90 Z" fill="#7c3aed" />
+                            <path d="M70,120 C70,105 85,100 100,100 C115,100 130,105 130,120 C130,160 120,180 100,180 C80,180 70,160 70,120 Z" fill="#38bdf8" />
+                            <path d="M60,95 Q100,110 140,95 Q145,105 140,112 Q100,128 60,112 Z" fill="#fda4af" />
+                            <circle cx="82" cy="74" r="8" fill="#0f172a" />
+                            <circle cx="84" cy="72" r="3" fill="#ffffff" />
+                            <circle cx="118" cy="74" r="8" fill="#0f172a" />
+                            <circle cx="120" cy="72" r="3" fill="#ffffff" />
+                            <path d="M92,84 Q100,94 108,84" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+                        </svg>
+                    </div>
+
+                    <!-- Color Swatches -->
+                    <div class="flex items-center justify-center gap-3 my-1">
+                        <button type="button" onclick="setCompanionColor('#7c3aed', '#2dd4bf', 'Cosmic Violet')" class="w-9 h-9 rounded-full bg-violet-600 border-2 border-white shadow-md active:scale-90 transition"></button>
+                        <button type="button" onclick="setCompanionColor('#0284c7', '#fde047', 'Ocean Sky')" class="w-9 h-9 rounded-full bg-sky-600 border-2 border-white shadow-md active:scale-90 transition"></button>
+                        <button type="button" onclick="setCompanionColor('#e11d48', '#fda4af', 'Berry Spark')" class="w-9 h-9 rounded-full bg-rose-600 border-2 border-white shadow-md active:scale-90 transition"></button>
+                        <button type="button" onclick="setCompanionColor('#059669', '#a7f3d0', 'Forest Move')" class="w-9 h-9 rounded-full bg-emerald-600 border-2 border-white shadow-md active:scale-90 transition"></button>
+                    </div>
+
+                    <!-- Companion Name Input -->
+                    <div class="w-full text-left">
+                        <label class="block text-[10px] font-bold text-slate-800 mb-1 ml-1 uppercase">Companion Nickname</label>
+                        <input type="text" id="companionNickname" value="Pip" class="glass-input w-full px-4 py-2 rounded-2xl text-xs font-bold text-slate-900 text-center">
+                    </div>
+
+                    <button onclick="navigateTo('onboardingIdentity')" class="w-full mt-1 py-3 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-pill transition active:scale-95 flex items-center justify-center gap-2">
+                        <span>Generate My One Identity</span>
+                        <i class="fa-solid fa-wand-magic-sparkles text-amber-300 text-xs"></i>
+                    </button>
+                </div>
+                <div class="h-2"></div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 2.7 ONBOARDING STEP 3: ONE IDENTITY PASS     -->
+            <!-- ========================================== -->
+            <div id="onboardingIdentityScreen" class="hidden flex-1 flex flex-col justify-between transition-all duration-400">
+                <!-- Progress Header -->
+                <div class="flex items-center justify-between">
+                    <button onclick="navigateTo('onboardingCompanion')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-800 hover:bg-white/50 transition">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-1.5 rounded-full bg-slate-900"></span>
+                        <span class="w-2 h-1.5 rounded-full bg-slate-900"></span>
+                        <span class="w-6 h-1.5 rounded-full bg-slate-900"></span>
+                    </div>
+                    <span class="text-[10px] font-extrabold text-slate-800 uppercase">Step 3/3</span>
+                </div>
+
+                <!-- Digital One Identity Card -->
+                <div class="my-auto flex flex-col gap-4">
+                    <div class="text-center">
+                        <h2 class="text-xl font-extrabold text-slate-900">Your Pass is Ready! 🎉</h2>
+                        <p class="text-xs text-slate-800 font-semibold">One Identity, Many Opportunities</p>
+                    </div>
+
+                    <!-- Holographic Identity Card -->
+                    <div class="relative p-5 rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-sky-900 text-white shadow-2xl border border-white/30 overflow-hidden">
+                        <div class="absolute -right-8 -top-8 w-32 h-32 bg-sky-400/20 rounded-full blur-xl"></div>
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#29b6f6] to-[#01579b] p-1.5 flex items-center justify-center">
+                                    <svg class="w-full h-full" viewBox="0 0 100 100">
+                                        <path d="M22,82 C16,74 22,56 32,34 C38,20 52,20 50,36 L44,68 C42,84 28,90 22,82 Z" fill="#ffffff" />
+                                        <path d="M52,52 C62,32 76,14 84,22 C92,30 82,58 72,76 C66,86 54,84 56,70 Z" fill="#80deea" />
+                                        <path d="M23,78 C32,56 48,46 64,48 C76,50 84,38 85,25 C87,38 82,58 68,62 C52,66 36,64 23,78 Z" fill="#ffffff" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <span class="font-display font-extrabold text-sm tracking-tight">howdi ID</span>
+                                    <span class="block text-[9px] text-sky-300 uppercase tracking-widest">Verified Member</span>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
+                                ● ACTIVE
+                            </span>
+                        </div>
+
+                        <div class="my-3">
+                            <p class="text-[10px] text-slate-400 uppercase tracking-wider">Identity Holder</p>
+                            <h3 id="passHolderName" class="text-lg font-extrabold tracking-tight">Alex Rivera</h3>
+                            <p id="passHolderHandle" class="text-xs text-sky-300 font-medium">@alex.howdi</p>
+                        </div>
+
+                        <div class="pt-3 border-t border-white/15 flex items-center justify-between text-[10px] text-slate-300">
+                            <span>6 Pillars Unlocked</span>
+                            <span class="font-mono text-sky-200">#HWD-2026-884</span>
+                        </div>
+                    </div>
+
+                    <button onclick="enterHomeDashboard()" class="w-full py-3.5 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs shadow-pill transition active:scale-95 flex items-center justify-center gap-2">
+                        <span>Open My Home Page</span>
+                        <i class="fa-solid fa-house text-sky-300 text-xs"></i>
+                    </button>
+                </div>
+                <div class="h-2"></div>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 3. LOG IN SCREEN                           -->
+            <!-- ========================================== -->
+            <div id="loginScreen" class="hidden flex-1 flex flex-col justify-between transition-all duration-400">
+                <!-- Top Navigation & Tab Bar -->
+                <div class="flex items-center justify-between mb-2">
+                    <button onclick="navigateTo('splash')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-800 hover:bg-white/50 transition">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <!-- Toggle Switch -->
+                    <div class="glass-card p-1 rounded-full flex gap-1">
+                        <button onclick="navigateTo('signup')" class="px-4 py-1 rounded-full text-slate-800 font-bold text-xs hover:bg-white/30 transition">Sign Up</button>
+                        <button class="px-4 py-1 rounded-full bg-slate-900 text-white font-bold text-xs shadow-sm">Log In</button>
+                    </div>
+                    <div class="w-9"></div>
+                </div>
+
+                <!-- Form Card -->
+                <div class="glass-card p-5 rounded-3xl shadow-glass flex flex-col gap-4 my-auto">
+                    <!-- Header -->
+                    <div class="text-center py-1">
+                        <div class="inline-flex w-13 h-13 rounded-2xl bg-gradient-to-br from-[#29b6f6] to-[#01579b] p-2.5 shadow-md border border-white/40 mb-2 items-center justify-center">
+                            <svg class="w-8 h-8" viewBox="0 0 100 100">
+                                <path d="M22,82 C16,74 22,56 32,34 C38,20 52,20 50,36 L44,68 C42,84 28,90 22,82 Z" fill="#ffffff" />
+                                <path d="M52,52 C62,32 76,14 84,22 C92,30 82,58 72,76 C66,86 54,84 56,70 Z" fill="#80deea" />
+                                <path d="M23,78 C32,56 48,46 64,48 C76,50 84,38 85,25 C87,38 82,58 68,62 C52,66 36,64 23,78 Z" fill="#ffffff" />
+                            </svg>
+                        </div>
+                        <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Welcome Back!</h2>
+                        <p class="text-[11px] text-slate-800 font-bold uppercase tracking-wider mt-0.5">One Identity, Many Opportunities</p>
+                    </div>
+
+                    <!-- Quick Social Buttons -->
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="socialLogin('Apple')" class="glass-input py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-slate-800 hover:bg-white/60">
+                            <i class="fa-brands fa-apple text-sm"></i> Apple
+                        </button>
+                        <button onclick="socialLogin('Google')" class="glass-input py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-slate-800 hover:bg-white/60">
+                            <i class="fa-brands fa-google text-xs text-red-500"></i> Google
+                        </button>
+                    </div>
+
+                    <div class="flex items-center my-1">
+                        <div class="flex-1 border-t border-slate-900/10"></div>
+                        <span class="px-3 text-[10px] font-bold tracking-wider text-slate-700 uppercase">or login with</span>
+                        <div class="flex-1 border-t border-slate-900/10"></div>
+                    </div>
+
+                    <!-- Input Fields -->
+                    <form id="loginForm" onsubmit="handleAuthSubmit(event, 'login')" class="flex flex-col gap-3">
+                        <!-- Email / Username -->
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-800 mb-1 ml-1 uppercase tracking-wider">Email or Username</label>
+                            <div class="relative">
+                                <i class="fa-regular fa-envelope absolute left-3.5 top-3.5 text-slate-600 text-xs"></i>
+                                <input type="email" id="loginEmail" required placeholder="alex@howdi.app" onfocus="mascotReact('normal')" class="glass-input w-full pl-9 pr-4 py-2.5 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-600">
+                            </div>
+                        </div>
+
+                        <!-- Password -->
+                        <div>
+                            <div class="flex justify-between items-center mb-1 ml-1">
+                                <label class="text-[11px] font-bold text-slate-800 uppercase tracking-wider">Password</label>
+                                <button type="button" onclick="showForgotPasswordModal()" class="text-[11px] font-bold text-slate-900 hover:underline">Forgot?</button>
+                            </div>
+                            <div class="relative">
+                                <i class="fa-solid fa-lock absolute left-3.5 top-3.5 text-slate-600 text-xs"></i>
+                                <input type="password" id="loginPassword" required placeholder="••••••••" onfocus="mascotReact('shy')" onblur="mascotReact('normal')" class="glass-input w-full pl-9 pr-10 py-2.5 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-600">
+                                <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" class="absolute right-3.5 top-3 text-slate-600 hover:text-slate-900 text-xs">
+                                    <i class="fa-regular fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Submit CTA -->
+                        <button type="submit" class="w-full mt-2 py-3 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-pill transform active:scale-98 transition flex items-center justify-center gap-2">
+                            <span>Sign In to Home</span>
+                            <i class="fa-solid fa-arrow-right text-sky-300 text-xs"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <p class="text-[10px] text-center text-slate-800 font-semibold px-4">
+                    One Identity, Many Opportunities • Protected by howdi
+                </p>
+            </div>
+
+            <!-- ========================================== -->
+            <!-- 4. HOME PAGE (MAIN ECOSYSTEM DASHBOARD)    -->
+            <!-- ========================================== -->
+            <div id="homeScreen" class="hidden flex-1 flex flex-col justify-between transition-all duration-400">
+                <!-- Top App Bar (Matches Video Header with Menu, Toggle & Notifications) -->
+                <div class="flex items-center justify-between pt-1">
+                    <button onclick="showToast('howdi ID Menu opened 🪪')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-900 hover:bg-white/50 transition">
+                        <i class="fa-solid fa-bars-staggered text-xs"></i>
+                    </button>
+
+                    <!-- Center Pill Collapse Toggle (From Video) -->
+                    <button onclick="toggleIntentionsCard()" class="relative px-4 py-1.5 rounded-full bg-white/85 hover:bg-white text-slate-900 font-extrabold text-xs shadow-sm flex items-center gap-1.5 transition">
+                        <span>howdi</span>
+                        <i id="chevronIcon" class="fa-solid fa-chevron-up text-[10px] transition-transform duration-300"></i>
+                        <span class="w-2 h-2 rounded-full bg-amber-400 absolute -top-0.5 -right-0.5 border border-white"></span>
+                    </button>
+
+                    <button onclick="showToast('3 new pillar updates! 🔔')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-900 hover:bg-white/50 transition relative">
+                        <i class="fa-regular fa-bell text-xs"></i>
+                        <span class="w-2 h-2 rounded-full bg-rose-500 absolute top-2 right-2"></span>
+                    </button>
+                </div>
+
+                <!-- Video Frosted Intentions & 6 Pillars Hub Card -->
+                <div id="intentionsCard" class="glass-card p-4 rounded-3xl shadow-glass border border-white/50 text-center my-2 transition-all duration-300 transform translate-y-0 opacity-100">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-[10px] font-extrabold uppercase tracking-widest text-sky-950">ONE IDENTITY HUB ✦</span>
+                        <button onclick="toggleIntentionsCard()" class="text-slate-600 hover:text-slate-900 text-xs"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    
+                    <h3 class="text-base font-extrabold text-slate-900">Your Opportunities</h3>
+                    <p id="welcomeUserName" class="text-xs font-semibold text-slate-800 mb-2.5">Welcome, Alex!</p>
+
+                    <!-- Interactive 6 Pillars Hub -->
+                    <div class="grid grid-cols-3 gap-1.5 mb-2.5">
+                        <button onclick="selectPillar(this, 'Connect')" class="pillar-btn py-2 px-2 rounded-2xl bg-slate-900 text-white font-bold text-[11px] flex flex-col items-center gap-1 shadow-sm transition active:scale-95">
+                            <i class="fa-solid fa-users text-xs text-sky-300"></i>
+                            <span>Connect</span>
+                        </button>
+                        <button onclick="selectPillar(this, 'Shop')" class="pillar-btn py-2 px-2 rounded-2xl bg-white/55 hover:bg-white/80 text-slate-900 font-bold text-[11px] flex flex-col items-center gap-1 transition active:scale-95">
+                            <i class="fa-solid fa-bag-shopping text-xs text-rose-500"></i>
+                            <span>Shop</span>
+                        </button>
+                        <button onclick="selectPillar(this, 'Spark')" class="pillar-btn py-2 px-2 rounded-2xl bg-white/55 hover:bg-white/80 text-slate-900 font-bold text-[11px] flex flex-col items-center gap-1 transition active:scale-95">
+                            <i class="fa-solid fa-bolt text-xs text-amber-500"></i>
+                            <span>Spark</span>
+                        </button>
+                        <button onclick="selectPillar(this, 'Move')" class="pillar-btn py-2 px-2 rounded-2xl bg-white/55 hover:bg-white/80 text-slate-900 font-bold text-[11px] flex flex-col items-center gap-1 transition active:scale-95">
+                            <i class="fa-solid fa-person-running text-xs text-emerald-600"></i>
+                            <span>Move</span>
+                        </button>
+                        <button onclick="selectPillar(this, 'Work')" class="pillar-btn py-2 px-2 rounded-2xl bg-white/55 hover:bg-white/80 text-slate-900 font-bold text-[11px] flex flex-col items-center gap-1 transition active:scale-95">
+                            <i class="fa-solid fa-briefcase text-xs text-indigo-600"></i>
+                            <span>Work</span>
+                        </button>
+                        <button onclick="selectPillar(this, 'Learn')" class="pillar-btn py-2 px-2 rounded-2xl bg-white/55 hover:bg-white/80 text-slate-900 font-bold text-[11px] flex flex-col items-center gap-1 transition active:scale-95">
+                            <i class="fa-solid fa-graduation-cap text-xs text-purple-600"></i>
+                            <span>Learn</span>
+                        </button>
+                    </div>
+
+                    <!-- Primary Action Button inside card -->
+                    <button id="pillarLaunchBtn" onclick="showToast('Launching Connect space... 🚀')" class="w-full py-2.5 px-5 rounded-full bg-sky-300 hover:bg-sky-400 text-slate-900 font-extrabold text-xs shadow-sm transition active:scale-95">
+                        Explore Connect Now
+                    </button>
+                </div>
+
+                <!-- Center 3D Companion Mascot on Grassy Planet Base -->
+                <div class="relative my-auto flex flex-col items-center justify-center py-4">
+                    <!-- Companion Speech Toast -->
+                    <div class="glass-card px-4 py-2 rounded-2xl text-xs font-bold text-slate-900 shadow-lg mb-2 animate-float flex items-center gap-2">
+                        <span>Howdi! Ready for today?</span>
+                        <span class="text-base">🚀</span>
+                    </div>
+
+                    <!-- Mascot Clone in Happy Animated Mode -->
+                    <div class="relative cursor-pointer hover:scale-105 transition transform" onclick="triggerMascotJoy()">
+                        <!-- Drop Shadow on ground -->
+                        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-5 bg-emerald-950/40 rounded-full blur-md"></div>
+
+                        <!-- Inline SVG Mascot -->
+                        <svg class="w-44 h-52 drop-shadow-2xl" viewBox="0 0 200 230">
+                            <!-- Ears / Tentacles -->
+                            <g class="animate-pulse">
+                                <circle cx="45" cy="55" r="14" fill="#2dd4bf" />
+                                <circle cx="35" cy="75" r="16" fill="#2dd4bf" />
+                                <circle cx="32" cy="100" r="15" fill="#2dd4bf" />
+                                <circle cx="155" cy="55" r="14" fill="#2dd4bf" />
+                                <circle cx="165" cy="75" r="16" fill="#2dd4bf" />
+                                <circle cx="168" cy="100" r="15" fill="#2dd4bf" />
+                            </g>
+                            <!-- Feet -->
+                            <rect x="70" y="195" width="26" height="18" rx="9" fill="#f43f5e" />
+                            <rect x="104" y="195" width="26" height="18" rx="9" fill="#f43f5e" />
+                            <!-- Body -->
+                            <path d="M55,90 C55,50 80,40 100,40 C120,40 145,50 145,90 C145,145 140,190 100,190 C60,190 55,145 55,90 Z" fill="url(#bodyGrad)" />
+                            <!-- Belly -->
+                            <path d="M70,120 C70,105 85,100 100,100 C115,100 130,105 130,120 C130,160 120,180 100,180 C80,180 70,160 70,120 Z" fill="url(#bellyGrad)" />
+                            <!-- Scarf -->
+                            <path d="M60,95 Q100,110 140,95 Q145,105 140,112 Q100,128 60,112 Z" fill="#fda4af" />
+                            <!-- Cheeks -->
+                            <ellipse cx="73" cy="85" rx="8" ry="5" fill="#fb7185" />
+                            <ellipse cx="127" cy="85" rx="8" ry="5" fill="#fb7185" />
+                            <!-- Happy Eyes -->
+                            <path d="M76,74 Q82,68 88,74" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+                            <path d="M112,74 Q118,68 124,74" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+                            <!-- Big Smile -->
+                            <path d="M92,84 Q100,94 108,84" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Video Bottom Floating Action Dock (Camera, Chat, Mic / Send) -->
+                <div class="glass-card-dark p-2 rounded-full shadow-2xl flex items-center justify-between gap-2 border border-white/30 z-30">
+                    <!-- Left Camera Pill Button -->
+                    <button onclick="showToast('Camera opened 📷')" class="w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white backdrop-blur-md active:scale-95 transition">
+                        <i class="fa-solid fa-camera text-sm"></i>
+                    </button>
+
+                    <!-- Middle Chat Pill Button -->
+                    <button onclick="showToast('Community club open 💬')" class="w-11 h-11 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-white backdrop-blur-md active:scale-95 transition">
+                        <i class="fa-solid fa-comment-dots text-sm"></i>
+                    </button>
+
+                    <!-- Mic / Action Right Button -->
+                    <button onclick="showToast('Voice message started 🎙️')" class="flex-1 py-2.5 px-4 rounded-full bg-white text-slate-900 font-bold text-xs shadow-lg flex items-center justify-center gap-2 active:scale-95 transition">
+                        <i class="fa-solid fa-microphone text-xs text-rose-500"></i>
+                        <span>Say howdi...</span>
+                    </button>
+
+                    <!-- Logout Quick Action -->
+                    <button onclick="navigateTo('boot')" title="Restart Flow" class="w-11 h-11 rounded-full bg-rose-500/80 hover:bg-rose-600 flex items-center justify-center text-white backdrop-blur-md active:scale-95 transition">
+                        <i class="fa-solid fa-right-from-bracket text-xs"></i>
+                    </button>
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Interactive Toast Notification Overlay -->
+        <div id="toast" class="absolute top-14 left-1/2 -translate-x-1/2 glass-card-dark px-4 py-2.5 rounded-2xl text-xs font-bold text-white shadow-2xl flex items-center gap-2 transition-all duration-300 -translate-y-20 opacity-0 z-50 pointer-events-none">
+            <span id="toastIcon">✨</span>
+            <span id="toastMsg">Notification</span>
+        </div>
+
+        <!-- Forgot Password Modal -->
+        <div id="forgotModal" class="absolute inset-0 bg-slate-950/60 backdrop-blur-md z-50 flex items-center justify-center px-6 opacity-0 pointer-events-none transition-all duration-300">
+            <div class="glass-card p-5 rounded-3xl w-full max-w-xs text-center border border-white/50 shadow-2xl transform scale-90 transition-all duration-300" id="forgotModalCard">
+                <div class="w-12 h-12 bg-sky-200 rounded-full flex items-center justify-center text-sky-800 text-xl mx-auto mb-3">
+                    <i class="fa-solid fa-key"></i>
+                </div>
+                <h3 class="text-lg font-extrabold text-slate-900">Reset Password</h3>
+                <p class="text-xs text-slate-700 mt-1 mb-4">Enter your email to receive a recovery link.</p>
+                <input type="email" placeholder="name@example.com" class="glass-input w-full px-4 py-2.5 rounded-2xl text-xs font-semibold mb-3">
+                <div class="flex gap-2">
+                    <button onclick="closeForgotPasswordModal()" class="flex-1 py-2 rounded-full bg-white/40 text-slate-800 font-bold text-xs">Cancel</button>
+                    <button onclick="sendPasswordReset()" class="flex-1 py-2 rounded-full bg-slate-900 text-white font-bold text-xs shadow-md">Send Link</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- iPhone Bottom Home Bar -->
+        <div class="h-5 w-full flex justify-center items-end pb-1 z-40">
+            <div class="w-32 h-1 bg-slate-950/40 rounded-full"></div>
+        </div>
+
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // State Management
+        let currentScreen = 'boot';
+        let isFullFrame = false;
+        let userData = {
+            name: 'Alex Rivera',
+            companion: 'Pip'
+        };
+
+        // Auto-advance boot screen progress bar on load
+        window.addEventListener('DOMContentLoaded', () => {
+            const bar = document.getElementById('bootProgress');
+            if (bar) {
+                setTimeout(() => { bar.style.width = '100%'; }, 250);
+            }
+        });
+
+        // Screen Navigation Function
+        function navigateTo(screenId) {
+            const screens = [
+                'bootScreen',
+                'splashScreen',
+                'signupScreen',
+                'onboardingPillarsScreen',
+                'onboardingCompanionScreen',
+                'onboardingIdentityScreen',
+                'loginScreen',
+                'homeScreen'
+            ];
+            
+            screens.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (id === screenId + 'Screen') {
+                    el.classList.remove('hidden');
+                    setTimeout(() => el.classList.remove('opacity-0'), 10);
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+
+            currentScreen = screenId;
+            mascotReact('normal');
+        }
+
+        // Onboarding Pillar Selection Toggle
+        function toggleOnboardingPillar(btn, pillarName) {
+            const isSelected = btn.classList.contains('selected');
+            const icon = btn.querySelector('.check-icon');
+            const subtext = btn.querySelector('span:last-child');
+
+            if (isSelected) {
+                btn.classList.remove('selected', 'bg-slate-900', 'text-white', 'border-slate-900', 'shadow-md');
+                btn.classList.add('bg-white/55', 'text-slate-900', 'border-white/60');
+                icon.className = 'fa-regular fa-circle text-xs text-slate-400 check-icon';
+                if (subtext) {
+                    subtext.classList.remove('opacity-80');
+                    subtext.classList.add('text-slate-600');
+                }
+            } else {
+                btn.classList.add('selected', 'bg-slate-900', 'text-white', 'border-slate-900', 'shadow-md');
+                btn.classList.remove('bg-white/55', 'text-slate-900', 'border-white/60');
+                icon.className = 'fa-solid fa-circle-check text-xs text-emerald-400 check-icon';
+                if (subtext) {
+                    subtext.classList.add('opacity-80');
+                    subtext.classList.remove('text-slate-600');
+                }
+            }
+        }
+
+        // Onboarding Companion Color Customizer
+        function setCompanionColor(bodyHex, earHex, label) {
+            const bodyPath = document.getElementById('customBodyPath');
+            if (bodyPath) bodyPath.setAttribute('fill', bodyHex);
+            document.querySelectorAll('.companion-ear').forEach(el => el.setAttribute('fill', earHex));
+            showToast(`Aura set to ${label} ✨`);
+        }
+
+        // Complete Onboarding & Open Home Page
+        function enterHomeDashboard() {
+            const compInput = document.getElementById('companionNickname');
+            if (compInput && compInput.value.trim()) {
+                userData.companion = compInput.value.trim();
+            }
+            const firstName = userData.name.split(' ')[0];
+            document.getElementById('welcomeUserName').innerText = `Welcome, ${firstName}! (${userData.companion} is ready)`;
+            showToast(`One Identity activated! Welcome home 🚀`);
+            navigateTo('home');
+        }
+        // Auth Form Handler
+        function handleAuthSubmit(event, type) {
+            event.preventDefault();
+            let userName = "Alex Rivera";
+            
+            if (type === 'signup') {
+                const nameInput = document.getElementById('signupName').value;
+                if (nameInput) userName = nameInput.trim();
+                userData.name = userName;
+
+                // Populate Pass Card for Step 3
+                const holderEl = document.getElementById('passHolderName');
+                const handleEl = document.getElementById('passHolderHandle');
+                if (holderEl) holderEl.innerText = userName;
+                if (handleEl) handleEl.innerText = `@${userName.toLowerCase().replace(/\s+/g, '.')}.howdi`;
+
+                showToast(`Account created! Let's personalize ✨`);
+                navigateTo('onboardingPillars');
+            } else {
+                const emailInput = document.getElementById('loginEmail').value;
+                if (emailInput) userName = emailInput.split('@')[0];
+                userData.name = userName;
+                document.getElementById('welcomeUserName').innerText = `Welcome back, ${userName}!`;
+                showToast(`Welcome back to howdi, ${userName}! ✨`);
+                navigateTo('home');
+            }
+        }
+
+        function socialLogin(provider) {
+            userData.name = "Alex Rivera";
+            document.getElementById('welcomeUserName').innerText = `Welcome, Alex!`;
+            showToast(`Signed in with ${provider} 🚀`);
+            navigateTo('home');
+        }
+
+        // Toast Messages
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.innerText = message;
+            
+            toast.classList.remove('-translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('-translate-y-20', 'opacity-0');
+            }, 2600);
+        }
+
+        // Intentions Overlay Toggle in Home
+        function toggleIntentionsCard() {
+            const card = document.getElementById('intentionsCard');
+            const icon = document.getElementById('chevronIcon');
+
+            if (card.classList.contains('translate-y-0')) {
+                card.classList.remove('translate-y-0', 'opacity-100');
+                card.classList.add('-translate-y-12', 'opacity-0', 'pointer-events-none');
+                icon.style.transform = 'rotate(180deg)';
+            } else {
+                card.classList.remove('-translate-y-12', 'opacity-0', 'pointer-events-none');
+                card.classList.add('translate-y-0', 'opacity-100');
+                icon.style.transform = 'rotate(0deg)';
+            }
+        }
+
+        // Forgot Password Modal
+        function showForgotPasswordModal() {
+            const modal = document.getElementById('forgotModal');
+            const card = document.getElementById('forgotModalCard');
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            card.classList.remove('scale-90');
+            card.classList.add('scale-100');
+        }
+
+        function closeForgotPasswordModal() {
+            const modal = document.getElementById('forgotModal');
+            const card = document.getElementById('forgotModalCard');
+            card.classList.remove('scale-100');
+            card.classList.add('scale-90');
+            modal.classList.add('opacity-0', 'pointer-events-none');
+        }
+
+        function sendPasswordReset() {
+            closeForgotPasswordModal();
+            showToast('Reset link sent to your inbox 📧');
+        }
+
+        // Frame Viewport Switcher (Phone Frame vs Full View)
+        function toggleDeviceFrame() {
+            const wrapper = document.getElementById('deviceWrapper');
+            const text = document.getElementById('frameModeText');
+
+            isFullFrame = !isFullFrame;
+            if (isFullFrame) {
+                wrapper.classList.remove('max-w-[390px]', 'h-[844px]', 'rounded-[48px]', 'border-[10px]');
+                wrapper.classList.add('w-full', 'max-w-none', 'h-screen', 'rounded-none', 'border-0');
+                text.innerText = "Expanded View";
+            } else {
+                wrapper.classList.remove('w-full', 'max-w-none', 'h-screen', 'rounded-none', 'border-0');
+                wrapper.classList.add('max-w-[390px]', 'h-[844px]', 'rounded-[48px]', 'border-[10px]');
+                text.innerText = "Phone Frame";
+            }
+        }
+    </script>
+</body>
+</html>

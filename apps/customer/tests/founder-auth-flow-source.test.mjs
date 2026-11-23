@@ -5,6 +5,7 @@ const root = new URL('../src/', import.meta.url);
 const jsx = readFileSync(new URL('v8/founder-flow/FounderOnboardingHome.jsx',root),'utf8');
 const css = readFileSync(new URL('v8/founder-flow/FounderOnboardingHome.css',root),'utf8');
 const desktop = readFileSync(new URL('v8/founder-flow/FounderDesktopHome.jsx',root),'utf8');
+const shell = readFileSync(new URL('v8/founder-flow/FounderDesktopShell.jsx',root),'utf8');
 const desktopCss = readFileSync(new URL('v8/founder-flow/founder-onboarding-home.css',root),'utf8');
 const entry = readFileSync(new URL('main.jsx',root),'utf8');
 test('all 8 screens are defined; no developer stepper reaches production route',()=>{
@@ -13,13 +14,16 @@ test('all 8 screens are defined; no developer stepper reaches production route',
 });
 test('exact eight utility items, in order, and only six global dock pillars',()=>{
   assert.match(jsx,/<FounderDesktopHome user=\{user\} theme=\{theme\}/);
-  assert.match(desktop,/const UTILITIES = Object\.freeze\(\[\["Search".*\["Profile", "profile", "●"\]\]\)/);
-  assert.match(desktop,/UTILITIES\.map\(\(\[label, area, icon\]\)/);
-  assert.match(desktop,/className="fhv-brand"[^>]*aria-label="HOWDI Home"/);
-  assert.match(desktop,/className="fhv-theme"/);
-  assert.match(desktop,/PILLARS\.map\(\(label, index\)/);
-  assert.match(desktop,/index === 2 \? "spark"/);
-  assert.match(desktop,/className="fhv-dock" aria-label="HOWDI pillars"/);
+  assert.match(shell,/const UTILITIES = Object\.freeze\(\[\["Search".*\["Profile", "profile", "●"\]\]\)/);
+  assert.match(shell,/UTILITIES\.map\(\(\[label, area, icon\]\)/);
+  assert.match(shell,/className="fhv-brand"/);
+  assert.match(shell,/aria-label="HOWDI Home"/);
+  assert.match(shell,/className="fhv-theme"/);
+  assert.match(shell,/PILLARS\.map\(\(label, index\)/);
+  assert.match(shell,/index === 2 \? "spark"/);
+  assert.match(shell,/className="fhv-dock" aria-label="HOWDI pillars"/);
+  assert.match(desktop,/FounderDesktopHeader/);
+  assert.match(desktop,/FounderPillarDock/);
   assert.match(desktopCss,/\.fhv-dock\{position:fixed/);
   assert.doesNotMatch(desktopCss,/\.fhv-rail|left-sidebar|desktop-pillar-bar/);
 });

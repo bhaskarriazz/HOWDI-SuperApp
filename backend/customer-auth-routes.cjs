@@ -20,6 +20,26 @@ const { createCustomerSmtpSender } = require("./customer-smtp-transport.cjs");
 
 const pendingGoogleStates = new Map();
 const inMemoryEmailStore = new CustomerEmailTokenStore();
+const GOOGLE_TXN_COOKIE = "howdi_google_txn";
+
+function sha256hex(value) {
+  return crypto.createHash("sha256").update(String(value || "")).digest("hex");
+}
+
+function cookieValue(header, name) {
+  const prefix = `${name}=`;
+  for (const item of String(header || "").split(";")) {
+    const part = item.trim();
+    if (part.startsWith(prefix)) return decodeURIComponent(part.slice(prefix.length));
+  }
+  return "";
+}
+
+function safeInlineJson(value) {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, ch => ({
+    "<": "\\u003c", ">": "\\u003e", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029",
+  })[ch]);
+}
 
 // Generates fallback customerId matching server.js format
 function defaultCustomerId() {
@@ -107,8 +127,7 @@ function createCustomerAuthRoutes({
     return true;
   };
   const cfg = googleConfig(config);
-  const smtpSender = smtp || createCustomerSmtpSender();
-  const isDevMode = config.NODE_ENV !== "production";
+  const smtpSender = smtp || createCustomerSmtpSender({ env: config });
   const isTestMode = config.NODE_ENV === "test";
   const isLiveMode = config.NODE_ENV === "production" || (!isTestMode && Boolean(pool));
 
@@ -136,10 +155,14 @@ function createCustomerAuthRoutes({
   }
 
   // Helper to resolve or create customer account
-  async function resolveOrCreateCustomer({ email, fullName, req, channel }) {
+  async function resolveOrCreateCustomer({ email, fullName, req, channel, providerSubject = "" }) {
     const normEmail = email.toLowerCase().trim();
     if (!pool || typeof pool.query !== "function") {
-      // Mock / standalone mode for unit testing
+      // Test-only synthetic identities. A live/development server without the
+      // HOWDI identity database must never manufacture an authenticated session.
+      if (!isTestMode) {
+        throw { statusCode: 503, code: "IDENTITY_STORE_UNAVAILABLE", message: "HOWDI customer identity storage is unavailable." };
+      }
       const syntheticUserId = 999999;
       const session = createUserSession ? await createUserSession(syntheticUserId, req) : { token: "mock_session_token" };
       return {
@@ -158,17 +181,65 @@ function createCustomerAuthRoutes({
       };
     }
 
+    if (channel === "google_oauth") {
+      if (!providerSubject) {
+        throw { statusCode: 401, code: "GOOGLE_SUBJECT_REQUIRED", message: "Google did not provide a verified account subject." };
+      }
+      let identityTable;
+      try {
+        identityTable = (await pool.query("SELECT to_regclass('public.customer_auth_identities') AS tbl")).rows?.[0]?.tbl;
+      } catch { identityTable = null; }
+      if (!identityTable) {
+        throw { statusCode: 503, code: "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE", message: "Google account linking is not enabled on this HOWDI backend." };
+      }
+      const linked = await pool.query(
+        `SELECT u.id,u.full_name,u.email,u.phone,u.role,u.is_active,u.account_status,u.account_type_id,u.howdi_id,u.master_id,at.code AS account_type_code
+           FROM customer_auth_identities i JOIN users u ON u.id=i.user_id
+           LEFT JOIN account_types at ON at.id=u.account_type_id
+          WHERE i.provider='google' AND i.provider_subject=$1 LIMIT 1`,
+        [providerSubject]
+      );
+      if (linked.rows[0]) {
+        const user = linked.rows[0];
+        const isCustomer = String(user.account_type_code || "").toUpperCase() === "CUSTOMER" || String(user.role || "").toLowerCase() === "customer";
+        if (!isCustomer || (user.account_type_code && String(user.account_type_code).toUpperCase() !== "CUSTOMER")) {
+          throw { statusCode: 403, code: "CUSTOMER_ACCOUNT_REQUIRED", message: "This identity cannot sign in through Customer authentication." };
+        }
+        if (user.is_active === false || (user.account_status && user.account_status !== "ACTIVE")) {
+          throw { statusCode: 403, code: "ACCOUNT_INACTIVE", message: "This account is inactive or suspended." };
+        }
+        const publicUsername = (await pool.query(
+          "SELECT public_username FROM howdi_connect_profiles WHERE user_id=$1 LIMIT 1", [user.id]
+        ).catch(() => ({ rows: [] }))).rows?.[0]?.public_username || null;
+        const session = await createUserSession(user.id, req);
+        return {
+          isNewUser: false, token: session.token,
+          user: { name: user.full_name, full_name: user.full_name, email: user.email, phone: user.phone,
+            public_username: publicUsername, account_type_id: user.account_type_id || 1,
+            account_status: user.account_status || "ACTIVE", role: "customer" },
+        };
+      }
+    }
+
     // 1. Check existing user
     const existing = await pool.query(
-      `SELECT id, full_name, email, phone, role, is_active, account_status, account_type_id, howdi_id, master_id
-       FROM users
-       WHERE LOWER(email) = LOWER($1)
+      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.is_active, u.account_status, u.account_type_id, u.howdi_id, u.master_id,
+              at.code AS account_type_code
+       FROM users u LEFT JOIN account_types at ON at.id=u.account_type_id
+       WHERE LOWER(u.email) = LOWER($1)
        LIMIT 1`,
       [normEmail]
     );
 
     if (existing.rows.length > 0) {
       const user = existing.rows[0];
+      const isCustomer = String(user.account_type_code || "").toUpperCase() === "CUSTOMER" || String(user.role || "").toLowerCase() === "customer";
+      if (!isCustomer || (user.account_type_code && String(user.account_type_code).toUpperCase() !== "CUSTOMER")) {
+        throw { statusCode: 403, code: "CUSTOMER_ACCOUNT_REQUIRED", message: "This identity cannot sign in through Customer authentication." };
+      }
+      if (channel === "google_oauth") {
+        throw { statusCode: 409, code: "GOOGLE_LINK_UNAVAILABLE", message: "This Google identity is not linked to a HOWDI account. Sign in with an existing HOWDI method; automatic account linking is disabled." };
+      }
       if (user.is_active === false || (user.account_status && user.account_status !== "ACTIVE")) {
         throw { statusCode: 403, code: "ACCOUNT_INACTIVE", message: "This account is inactive or suspended." };
       }
@@ -217,13 +288,13 @@ function createCustomerAuthRoutes({
       await client.query("BEGIN");
 
       // Verify CUSTOMER account type
-      let accountTypeId = 1;
       const atRes = await client.query(
         "SELECT id FROM account_types WHERE code = 'CUSTOMER' AND is_active = TRUE LIMIT 1"
       );
-      if (atRes.rows.length > 0) {
-        accountTypeId = atRes.rows[0].id;
+      if (!atRes.rows.length) {
+        throw { statusCode: 503, code: "CUSTOMER_ACCOUNT_TYPE_UNAVAILABLE", message: "Customer account setup is unavailable on this HOWDI backend." };
       }
+      const accountTypeId = atRes.rows[0].id;
 
       let howdiId = customerId();
       let existsCheck = await client.query("SELECT id FROM users WHERE howdi_id = $1 LIMIT 1", [howdiId]);
@@ -250,6 +321,18 @@ function createCustomerAuthRoutes({
       );
 
       const newUser = insertRes.rows[0];
+
+      // Store the verified provider subject in the same transaction as the
+      // Customer identity. Matching email alone never links an existing HOWDI
+      // account; this path is only reached for a newly-created Customer.
+      if (channel === "google_oauth") {
+        await client.query(
+          `INSERT INTO customer_auth_identities (user_id,provider,provider_subject,verified_email,created_at)
+           VALUES ($1,'google',$2,$3,NOW())`,
+          [newUser.id, providerSubject, normEmail]
+        );
+      }
+
       const masterId = masterIdentityIdFromUserId(newUser.id);
 
       const imRes = await client.query(
@@ -322,6 +405,30 @@ function createCustomerAuthRoutes({
       };
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
+      // Concurrent callbacks for the same Google subject converge on the row
+      // created by the winner. A conflict involving only an existing email is
+      // intentionally not auto-linked.
+      if (channel === "google_oauth" && err?.code === "23505") {
+        const winner = await pool.query(
+          `SELECT u.id,u.full_name,u.email,u.phone,u.is_active,u.account_status,u.account_type_id,at.code AS account_type_code
+             FROM customer_auth_identities i JOIN users u ON u.id=i.user_id
+             LEFT JOIN account_types at ON at.id=u.account_type_id
+            WHERE i.provider='google' AND i.provider_subject=$1 LIMIT 1`, [providerSubject]
+        ).catch(() => ({ rows: [] }));
+        const user = winner.rows?.[0];
+        if (user && user.is_active !== false && (!user.account_status || user.account_status === "ACTIVE") &&
+            (String(user.account_type_code || "").toUpperCase() === "CUSTOMER" || String(user.role || "").toLowerCase() === "customer") &&
+            (!user.account_type_code || String(user.account_type_code).toUpperCase() === "CUSTOMER")) {
+          const publicUsername = (await pool.query(
+            "SELECT public_username FROM howdi_connect_profiles WHERE user_id=$1 LIMIT 1", [user.id]
+          ).catch(() => ({ rows: [] }))).rows?.[0]?.public_username || null;
+          const session = await createUserSession(user.id, req);
+          return { isNewUser: false, token: session.token,
+            user: { name: user.full_name, full_name: user.full_name, email: user.email, phone: user.phone,
+              public_username: publicUsername, account_type_id: user.account_type_id || 1,
+              account_status: user.account_status || "ACTIVE", role: "customer" } };
+        }
+      }
       throw err;
     } finally {
       client.release();
@@ -349,7 +456,8 @@ function createCustomerAuthRoutes({
       const pkce = createPkce();
       const state = createGoogleState();
       const nonce = createGoogleNonce();
-      pendingGoogleStates.set(state, { pkce, nonce, createdAt: Date.now() });
+      const browserBinding = crypto.randomBytes(32).toString("base64url");
+      pendingGoogleStates.set(state, { pkce, nonce, browserBindingHash: sha256hex(browserBinding), createdAt: Date.now() });
 
       // Clean up states older than 15 minutes
       for (const [st, val] of pendingGoogleStates.entries()) {
@@ -371,6 +479,7 @@ function createCustomerAuthRoutes({
       res.writeHead(302, {
         Location: u.toString(),
         "Cache-Control": "no-store",
+        "Set-Cookie": `${GOOGLE_TXN_COOKIE}=${encodeURIComponent(browserBinding)}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=600${config.NODE_ENV === "production" || cfg.redirectUri.startsWith("https:") ? "; Secure" : ""}`,
       });
       res.end();
       return true;
@@ -384,8 +493,15 @@ function createCustomerAuthRoutes({
       const state = q.get("state");
       const code = q.get("code");
       const errParam = q.get("error");
+      const browserBinding = cookieValue(req.headers?.cookie, GOOGLE_TXN_COOKIE);
+      const clearTransactionCookie = () => {
+        if (typeof res.setHeader === "function") {
+          res.setHeader("Set-Cookie", `${GOOGLE_TXN_COOKIE}=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${config.NODE_ENV === "production" || cfg.redirectUri.startsWith("https:") ? "; Secure" : ""}`);
+        }
+      };
 
       if (errParam) {
+        clearTransactionCookie();
         if (req.headers.accept?.includes("application/json")) {
           return sendJSON(res, 400, {
             status: "error",
@@ -399,8 +515,10 @@ function createCustomerAuthRoutes({
       }
 
       const p = state && pendingGoogleStates.get(state);
-      if (!p || Date.now() - p.createdAt > 10 * 60 * 1000 || !code) {
+      const browserMatches = p && browserBinding && timingSafeMatch(p.browserBindingHash, sha256hex(browserBinding));
+      if (!p || !browserMatches || Date.now() - p.createdAt > 10 * 60 * 1000 || !code) {
         if (state) pendingGoogleStates.delete(state);
+        clearTransactionCookie();
         return sendJSON(res, 400, {
           status: "error",
           code: "GOOGLE_OAUTH_INVALID",
@@ -409,6 +527,7 @@ function createCustomerAuthRoutes({
       }
 
       pendingGoogleStates.delete(state);
+      clearTransactionCookie();
 
       if (!cfg.clientId || (!config.HOWDI_GOOGLE_OAUTH_CLIENT_SECRET && !tokenExchangeAdapter)) {
         return sendJSON(res, 503, {
@@ -448,6 +567,7 @@ function createCustomerAuthRoutes({
         const authResult = await resolveOrCreateCustomer({
           email: verified.user.email,
           fullName: verified.user.name,
+          providerSubject: verified.user.sub,
           req,
           channel: "google_oauth",
         });
@@ -463,7 +583,7 @@ function createCustomerAuthRoutes({
         }
 
         // Browser navigation: return auto-auth script to store in localStorage and redirect cleanly
-        const userJson = JSON.stringify(authResult.user);
+        const userJson = safeInlineJson(JSON.stringify(authResult.user));
         const tokenStr = authResult.token;
         const html = `<!DOCTYPE html>
 <html>
@@ -472,10 +592,10 @@ function createCustomerAuthRoutes({
 <p>Signing in...</p>
 <script>
   try {
-    localStorage.setItem("howdiSessionToken", ${JSON.stringify(tokenStr)});
-    localStorage.setItem("howdiUser", ${JSON.stringify(userJson)});
+    localStorage.setItem("howdiSessionToken", ${safeInlineJson(tokenStr)});
+    localStorage.setItem("howdiUser", ${safeInlineJson(userJson)});
   } catch (e) {}
-  window.location.replace("/");
+  window.location.replace(${safeInlineJson(authResult.isNewUser ? "/onboarding/pillars" : "/")});
 </script>
 </body>
 </html>`;
@@ -584,7 +704,7 @@ function createCustomerAuthRoutes({
           to: address,
           code,
           token,
-          dev: isDevMode,
+          dev: isTestMode,
         });
 
         if (!smtpResult || smtpResult.accepted === false) {
@@ -596,7 +716,7 @@ function createCustomerAuthRoutes({
           message: "Verification code sent to your email.",
           resend_after_seconds: resendAfter,
           code_length: 4,
-          dev_code: isDevMode ? code : undefined,
+          dev_code: isTestMode ? code : undefined,
         });
       } catch (err) {
         console.error("❌ Email verify-request error:", err.message || err);

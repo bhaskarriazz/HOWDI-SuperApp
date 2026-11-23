@@ -61,6 +61,7 @@ import { useLifecycle } from "./v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
 import VibeCreateV2 from "./v8/connect/VibeCreateV2.jsx"; // Zen v2 C06 New Vibe
 import VibeFeedV2 from "./v8/connect/VibeFeedV2.jsx"; // Zen v2 C05 Vibe feed
+import { FounderVibeCommentsPanel } from "./v8/founder-flow/FounderVibeCommentsLayout.jsx";
 import { runOverlayBack } from "./v8/connect/overlayBack.js"; // Back closes the top Connect overlay first
 import { accountKey, isSameAccountIdentity, authReducer, createOpaqueSessionId, initialAuthState, selectBoundary, isCurrentBoundary, AUTH_PHASES, AUTH_REASONS } from "./v8/connect/connect-auth-lifecycle.mjs"; // host-owned Connect auth lifecycle
 import ConnectHomeV2 from "./v8/connect/ConnectHomeV2.jsx"; // Zen v2 C01 Connect Home + C02 Post
@@ -468,12 +469,7 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   const [showControls,setShowControls]=useState(false);
   const [commentsOpen,setCommentsOpen]=useState(false);
   const [commentsVibe,setCommentsVibe]=useState(null);
-  const [comments,setComments]=useState([]);
-  const [commentsLoading,setCommentsLoading]=useState(false);
-  const [commentText,setCommentText]=useState('');
-  const [commentReplyTo,setCommentReplyTo]=useState(null);
-  const [commentSort,setCommentSort]=useState('top');
-  const [commentBusy,setCommentBusy]=useState(false);
+  const [commentsMobile,setCommentsMobile]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 820px)').matches);
   const [moreVibe,setMoreVibe]=useState(null);
   const [reportOpen,setReportOpen]=useState(false);
   const [reportReason,setReportReason]=useState('spam');
@@ -514,6 +510,15 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
   const [commentFilterText,setCommentFilterText]=useState('');
   const [commentFilterSettings,setCommentFilterSettings]=useState({holdLinks:true,holdNewAccounts:false,minimumFilterStrength:'standard'});
   const [safetyStrikes,setSafetyStrikes]=useState([]);
+
+  useEffect(()=>{
+    if(typeof window==='undefined'||!window.matchMedia)return;
+    const query=window.matchMedia('(max-width: 820px)');
+    const update=()=>setCommentsMobile(query.matches);
+    update();
+    if(query.addEventListener)query.addEventListener('change',update);else query.addListener?.(update);
+    return()=>{if(query.removeEventListener)query.removeEventListener('change',update);else query.removeListener?.(update)};
+  },[]);
 
   const [commerceOpen,setCommerceOpen]=useState(false);
   const [commerceVibe,setCommerceVibe]=useState(null);
@@ -773,31 +778,48 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
     return ()=>{document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('pagehide',endSession);};
   },[items,activeIndex,feed]);
 
-  const loadComments=async(vibe,sort=commentSort)=>{
+  const requestVibeComment=useCallback(async(path,options={})=>{
+    let token='';try{token=localStorage.getItem('howdiSessionToken')||''}catch{}
+    if(!currentUser||!token)throw new Error('Sign in through HOWDI to use Vibe comments.');
+    const response=await fetch(`${API}${path}`,{cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),Authorization:`Bearer ${token}`,...(options.headers||{})}});
+    const data=await response.json().catch(()=>({}));
+    if((!response.ok||data.status==='error')){const error=new Error(data.message||'HOWDI could not complete the comment action.');error.status=response.status;throw error;}
+    let stillCurrent='';try{stillCurrent=localStorage.getItem('howdiSessionToken')||''}catch{}
+    if(stillCurrent!==token){const error=new Error('Your HOWDI session changed. The previous account result was discarded.');error.sessionChanged=true;throw error;}
+    return data;
+  },[API,currentUser?.id]);
+  useEffect(()=>{const closeForAuth=()=>{setCommentsOpen(false);setCommentsVibe(null)};window.addEventListener('howdi:auth-change',closeForAuth);return()=>window.removeEventListener('howdi:auth-change',closeForAuth)},[]);
+  const loadComments=(vibe)=>{
     if(!vibe||String(vibe.id).startsWith('legacy-'))return;
-    setCommentsOpen(true);setCommentsVibe(vibe);setCommentsLoading(true);setCommentText('');setCommentReplyTo(null);
-    try{const r=await fetch(`${API}/api/v1/vibes/${vibe.id}/comments?sort=${encodeURIComponent(sort)}&limit=80`,{headers:authHeaders(),cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to load comments');setComments(Array.isArray(d.comments)?d.comments:[]);}
-    catch(e){setError(e.message||'Unable to load comments');setComments([])}finally{setCommentsLoading(false)}
+    if(!currentUser){onRequireLogin?.();return}
+    setCommentsVibe(vibe);setCommentsOpen(true);
   };
-
-  const submitComment=async()=>{
-    if(commentBusy||!commentsVibe)return;const text=commentText.trim();if(!text)return;
-    setCommentBusy(true);
-    try{const r=await fetch(`${API}/api/v1/vibes/${commentsVibe.id}/comments`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({comment:text,parentCommentId:commentReplyTo?.id||null})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to comment');setCommentText('');setCommentReplyTo(null);await loadComments(commentsVibe,commentSort);setItems(rows=>rows.map(row=>row.id===commentsVibe.id?{...row,stats:{...row.stats,comments:Number(row.stats?.comments||0)+1}}:row));sendEvents([{vibeId:commentsVibe.id,eventType:commentReplyTo?'comment_reply':'comment',sourceFeed:feed}]);}
-    catch(e){setError(e.message||'Unable to comment')}finally{setCommentBusy(false)}
-  };
-
-  const toggleCommentLike=async(comment)=>{
-    if(!commentsVibe)return;const method=comment.viewer_liked?'DELETE':'POST';
-    try{const r=await fetch(`${API}/api/v1/vibes/${commentsVibe.id}/comments/${comment.id}/like`,{method,headers:authHeaders()});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to update comment like');setComments(rows=>rows.map(x=>x.id===comment.id?{...x,viewer_liked:d.liked,like_count:d.likes}:x));}
-    catch(e){setError(e.message||'Unable to update comment')}
-  };
-
-  const deleteComment=async(comment)=>{
-    if(!commentsVibe||!comment?.canDelete)return;
-    try{const r=await fetch(`${API}/api/v1/vibes/${commentsVibe.id}/comments/${comment.id}`,{method:'DELETE',headers:authHeaders()});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||'Unable to remove comment');setComments(rows=>rows.filter(x=>x.id!==comment.id&&x.parent_comment_id!==comment.id));setItems(rows=>rows.map(row=>row.id===commentsVibe.id?{...row,stats:{...row.stats,comments:Math.max(0,Number(row.stats?.comments||0)-1)}}:row));}
-    catch(e){setError(e.message||'Unable to remove comment')}
-  };
+  const vibeCommentController=useMemo(()=>({
+    loadComments:async({vibe,sort='top'})=>{
+      const data=await requestVibeComment(`/api/v1/vibes/${encodeURIComponent(vibe.id)}/comments?sort=${encodeURIComponent(sort)}&limit=80&topLevelOnly=true`);
+      const rows=Array.isArray(data.comments)?data.comments:[];
+      const count=Number(data.commentCount??vibe.stats?.comments??vibe.comment_count);
+      return{comments:rows.filter(row=>!row.parent_comment_id),commentCount:Number.isFinite(count)?count:null};
+    },
+    loadReplies:async({vibe,parentId})=>{
+      const data=await requestVibeComment(`/api/v1/vibes/${encodeURIComponent(vibe.id)}/comments?sort=latest&limit=80&parentCommentId=${encodeURIComponent(parentId)}`);
+      return{comments:Array.isArray(data.comments)?data.comments:[]};
+    },
+    createComment:async({vibe,content,parentCommentId})=>{
+      const data=await requestVibeComment(`/api/v1/vibes/${encodeURIComponent(vibe.id)}/comments`,{method:'POST',body:JSON.stringify({comment:content,parentCommentId:parentCommentId||null})});
+      const count=Number(data.commentCount);
+      if(Number.isFinite(count))setItems(rows=>rows.map(row=>String(row.id)===String(vibe.id)?{...row,stats:{...row.stats,comments:count}}:row));
+      return{...data,commentCount:Number.isFinite(count)?count:null};
+    },
+    likeComment:async(row)=>requestVibeComment(`/api/v1/vibes/${encodeURIComponent(commentsVibe?.id||'')}/comments/${encodeURIComponent(row.id)}/like`,{method:row.liked_by_viewer?'DELETE':'POST'}),
+    deleteComment:async(row)=>{
+      if(!row.canDelete&&!row.is_mine)throw new Error('You cannot remove this comment.');
+      const data=await requestVibeComment(`/api/v1/vibes/${encodeURIComponent(commentsVibe?.id||'')}/comments/${encodeURIComponent(row.id)}`,{method:'DELETE'});
+      const count=Number(data.commentCount);
+      if(Number.isFinite(count))setItems(rows=>rows.map(item=>String(item.id)===String(commentsVibe?.id)?{...item,stats:{...item.stats,comments:count}}:item));
+      return{...data,commentCount:Number.isFinite(count)?count:null};
+    },
+  }),[requestVibeComment,commentsVibe?.id]);
 
   const loadSaveCollections=async(vibe)=>{
     setSavePickerVibe(vibe);
@@ -1754,14 +1776,7 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
       </div>
     </div>}
 
-    {commentsOpen&&commentsVibe&&<div className="hv14e-overlay" role="dialog" aria-modal="true" aria-label="Vibe comments" onMouseDown={e=>{if(e.target===e.currentTarget)setCommentsOpen(false)}}>
-      <div className="hv14e-comments"><header><div><b>Comments</b><span>{Number(commentsVibe.stats?.comments||0)} conversations</span></div><button type="button" onClick={()=>setCommentsOpen(false)}>×</button></header>
-        <div className="hv14e-comment-sort"><button className={commentSort==='top'?'active':''} onClick={()=>{setCommentSort('top');loadComments(commentsVibe,'top')}}>Top</button><button className={commentSort==='latest'?'active':''} onClick={()=>{setCommentSort('latest');loadComments(commentsVibe,'latest')}}>Latest</button></div>
-        <div className="hv14e-comment-list">{commentsLoading?<div className="hv14e-comment-empty">Loading comments…</div>:comments.length?comments.map(c=><div className={`hv14e-comment ${c.parent_comment_id?'reply':''}`} key={c.id}><div className="hv14e-comment-avatar">{c.creator?.avatar?<img src={c.creator.avatar} alt=""/>:String(c.creator?.name||'H').slice(0,1).toUpperCase()}</div><div className="hv14e-comment-main"><div className="hv14e-comment-user"><b>{c.creator?.name||'HOWDI Creator'} {c.creator?.verified&&<i>✓</i>}</b><small>{c.creator?.username?`@${c.creator.username}`:''}</small></div><p>{c.comment_text}</p><div className="hv14e-comment-actions"><button onClick={()=>setCommentReplyTo(c)}>Reply</button><button className={c.viewer_liked?'active':''} onClick={()=>toggleCommentLike(c)}>♥ {Number(c.like_count||0)}</button>{c.canDelete&&<button className="danger" onClick={()=>deleteComment(c)}>Delete</button>}<span>{Number(c.reply_count||0)} replies</span></div></div></div>):<div className="hv14e-comment-empty">No comments yet. Start the conversation.</div>}</div>
-        {commentReplyTo&&<div className="hv14e-replying">Replying to <b>@{commentReplyTo.creator?.username||commentReplyTo.creator?.name||'creator'}</b><button onClick={()=>setCommentReplyTo(null)}>×</button></div>}
-        <div className="hv14e-composer"><textarea maxLength={1200} value={commentText} onChange={e=>setCommentText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter')submitComment()}} placeholder={commentReplyTo?'Write a reply…':'Add to the conversation…'}/><div><small>{commentText.length}/1200 · Ctrl/⌘ + Enter</small><button disabled={commentBusy||!commentText.trim()} onClick={submitComment}>{commentBusy?'Posting…':'Post'}</button></div></div>
-      </div>
-    </div>}
+    {commentsOpen&&commentsVibe&&createPortal(<FounderVibeCommentsPanel vibe={commentsVibe} controller={vibeCommentController} mobile={commentsMobile} theme={resolveTheme(loadV8Prefs().theme)} onClose={()=>{setCommentsOpen(false);setCommentsVibe(null)}} />,document.body)}
 
     {savePickerVibe&&<div className="hv14e-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSavePickerVibe(null)}}><div className="hv14e-save-picker"><header><div><b>Save Vibe</b><span>Choose a collection</span></div><button onClick={()=>setSavePickerVibe(null)}>×</button></header><div className="hv14e-collections">{saveCollections.map(c=><button key={c.id} onClick={()=>saveToCollection(c)}><i>⌑</i><span><b>{c.collection_name}</b><small>{c.item_count||0} saved</small></span><em>＋</em></button>)}</div><div className="hv14e-new-collection"><input maxLength={120} value={newCollectionName} onChange={e=>setNewCollectionName(e.target.value)} placeholder="New collection name"/><button onClick={createSaveCollection}>Create</button></div></div></div>}
 

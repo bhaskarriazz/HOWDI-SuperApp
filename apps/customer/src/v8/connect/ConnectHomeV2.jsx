@@ -18,9 +18,10 @@ import { HandleStep } from "../../components/HowdiOnboardingV2.jsx";
 import { createPortal } from "react-dom";
 import { Journey } from "./ProfileV2.jsx";
 import { PromptsHub, PromptCreate, MutedSheet, PI } from "./PromptsV2.jsx";
-import { loadMuted, setMuted, syncMute, pullMuted, draftOwnerOf } from "./prompts.js";
+import { loadMuted, setMuted, syncMute, pullMuted, draftOwnerOf, saveDraft } from "./prompts.js";
 import "./prompts-v2.css";
 import StoryCreateV2 from "./StoryCreateV2.jsx";
+import FounderStoryWorkflow from "../founder-flow/FounderStoryWorkflow.jsx";
 import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
@@ -45,6 +46,16 @@ const I = {
 };
 const first = (s) => String(s || "").trim().split(/\s+/)[0] || "";
 const initial = (s) => (String(s || "H").trim()[0] || "H").toUpperCase();
+const secureOperationKey = () => {
+  try {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    if (!globalThis.crypto?.getRandomValues) return "";
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+    const h = [...bytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  } catch { return ""; }
+};
 const isImg = (s) => /^(data:image\/|https?:\/\/)/.test(String(s || ""));
 const ago = (t) => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -120,6 +131,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const [pickHandle, setPickHandle] = useState(false);
   const [posts, setPosts] = useScopedState(scopeNow, null); const [stories, setStories] = useScopedState(scopeNow, NO_ROWS); const [groups, setGroups] = useScopedState(scopeNow, NO_ROWS);
   const [convs, setConvs] = useScopedState(scopeNow, NO_ROWS); const [suggest, setSuggest] = useScopedState(scopeNow, NO_ROWS); const [live, setLive] = useScopedState(scopeNow, NO_ROWS); // X02 desktop rail
+  const [quickTargets, setQuickTargets] = useScopedState(scopeNow, { state: "idle", recipients: [], groups: [] });
   const [err, setErr] = useScopedState(scopeNow, ""); const [toast, setToast] = useScopedState(scopeNow, "");
   const [viewRaw, setViewRaw] = useState(null); const view = ownedBy(viewRaw, boundary); const setView = (v) => setViewRaw(stamp(v, boundaryRef)); // {kind:"journey", items, name, area} | {kind:"post", post}
   // Account-scoped device caches (seen, muted) are keyed by the authoritative session boundary, never by a username that can lag it.
@@ -134,6 +146,24 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   // The server's muted list for THIS session is authoritative; the device cache is read back under the same boundary key only.
   useEffect(() => { if (!boundary) return; pullMuted(api, boundary).then((l) => { if (l) setMutedList(loadMuted(boundary), boundary); }); }, [boundary]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (openStoryKey && user) setView({ kind: "story-create" }); }, [openStoryKey, user]); // C14 "Story" chip → C04
+  useEffect(() => {
+    if (view?.kind !== "quick-send") return undefined;
+    if (!user || !boundary) { setQuickTargets({ state: "error", recipients: [], groups: [] }); return undefined; }
+    let active = true;
+    const requestBoundary = boundary;
+    setQuickTargets({ state: "loading", recipients: [], groups: [] });
+    Promise.all([api("/api/connect/conversations"), api("/api/connect/groups-channels?type=GROUP")]).then(([conversationData, groupData]) => {
+      if (!active || boundaryRef.current !== requestBoundary) return;
+      const recipients = (conversationData.conversations || []).filter(row => row?.id != null && (row.public_username || row.username)).map(row => ({
+        id: row.id, public_username: String(row.public_username || row.username).replace(/^@/, ""), full_name: row.full_name || "HOWDI member", profile_image: row.profile_image || "",
+      }));
+      const authorizedGroups = (groupData.spaces || []).filter(row => row?.id != null && row.joined === true && String(row.space_type || "GROUP").toUpperCase() === "GROUP").map(row => ({ id: row.id, name: row.name, joined: true, privacy: row.privacy }));
+      setQuickTargets({ state: "ready", recipients, groups: authorizedGroups });
+    }).catch(() => {
+      if (active && boundaryRef.current === requestBoundary) setQuickTargets({ state: "error", recipients: [], groups: [] });
+    });
+    return () => { active = false; };
+  }, [view?.kind, api, user, boundary]);
   useEffect(() => {
     if (initialPost) {
       setView({ kind: "post", post: initialPost });
@@ -329,6 +359,86 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
 
   const chips = [["Vibe", onOpenVibe], ["Live", onOpenLive], ["Spaces", onOpenSpaces], ["Articles", onOpenArticles], ["Podcasts", onOpenPodcasts || onOpenSpaces], ...(user && onOpenCreator ? [["Creator", onOpenCreator]] : [])];
   const joinGroup = async (g) => { if (!user) { onRequireLogin?.(); return; } try { const d = await api(`/api/connect/groups-channels/${g.id}/join`, { method: "POST", body: "{}" }); setToast(d.message || "Joined"); load(); } catch (e) { setToast(e.message); } };
+  const quickScopeCurrent = (scope) => boundaryRef.current === scope && (typeof sessionScope?.isCurrent !== "function" || sessionScope.isCurrent());
+  const quickDataFor = async (media) => {
+    if (typeof media?.data === "string" && /^data:(image|video)\//.test(media.data)) return media.data;
+    const file = media?.file;
+    if (!(file instanceof Blob)) throw new Error("Choose a photo or video before sharing.");
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("The selected media could not be read."));
+      reader.readAsDataURL(file);
+    });
+  };
+  const sendQuick = async ({ media, destination, recipient, audience, audienceList, requestKey }) => {
+    const requestBoundary = boundaryRef.current;
+    if (!user || !sessionScope?.isCurrent?.() || !requestBoundary) throw new Error("Sign in again before sharing.");
+    let mediaData;
+    try { mediaData = await quickDataFor(media); }
+    catch (error) { throw error; }
+    if (!quickScopeCurrent(requestBoundary)) return { outcomeUnknown: true, message: "Your account changed while preparing this share. Check the destination before trying again." };
+    const mime = String(media?.type || media?.file?.type || "");
+    if (!(mime.startsWith("image/") || mime.startsWith("video/")) || mediaData.length > (mime.startsWith("video/") ? 30_000_000 : 8_000_000)) {
+      throw new Error(mime.startsWith("video/") ? "Choose a supported video up to about 20 MB." : "Choose a supported image up to about 5 MB.");
+    }
+    const uncertain = (error) => !Number.isFinite(Number(error?.status)) || Number(error.status) >= 500;
+    let result;
+    try {
+      if (destination === "story") {
+        const body = { content: "", media_data: mediaData, media_type: mime, audience: audience || "Everyone" };
+        if (audience === "Named list") {
+          if (!audienceList?.code || !Number.isSafeInteger(Number(audienceList.version)) || Number(audienceList.version) < 1 || !requestKey) throw new Error("Choose the saved private list again. This Story will not be shared publicly.");
+          body.audience_list_code = audienceList.code; body.audience_list_version = Number(audienceList.version); body.client_request_key = requestKey;
+        }
+        result = await api("/api/connect/stories", { method: "POST", body: JSON.stringify(body) });
+        if (!quickScopeCurrent(requestBoundary)) return { outcomeUnknown: true };
+        if (!result?.story?.id) return { outcomeUnknown: true, message: "HOWDI returned no Story confirmation. Check Stories before trying again." };
+        setToast("HOWDI confirmed your Story."); load();
+      } else if (destination === "post") {
+        const operationKey = secureOperationKey();
+        if (!operationKey) throw new Error("Secure post retry protection is unavailable in this browser. Nothing was posted.");
+        result = await api("/api/connect/posts", { method: "POST", headers: { "Idempotency-Key": operationKey }, body: JSON.stringify({
+          client_operation_id: operationKey, content: "", media_data: mediaData, media_type: mime, category: "GENERAL", post_type: "POST", audience_scope: "EVERYONE", allow_comments: true, allow_repost: true,
+        }) });
+        if (!quickScopeCurrent(requestBoundary)) return { outcomeUnknown: true };
+        if (!result?.post?.id) return { outcomeUnknown: true, message: "HOWDI returned no post confirmation. Check your Feed before trying again." };
+        setToast("HOWDI confirmed your post."); load();
+      } else if (destination === "person") {
+        const target = quickTargets.recipients.find(row => String(row.id) === String(recipient?.id) && row.public_username === recipient?.public_username);
+        if (!target) throw new Error("That recipient is no longer available in your authorized conversations. Refresh and choose again.");
+        result = await api(`/api/connect/conversations/${encodeURIComponent(target.id)}/messages`, { method: "POST", body: JSON.stringify({
+          messageText: "", attachmentType: mime.startsWith("video/") ? "VIDEO" : "IMAGE", attachmentMime: mime, attachmentData: mediaData, attachmentName: String(media?.name || media?.file?.name || "Shared media").slice(0, 200),
+        }) });
+        if (!quickScopeCurrent(requestBoundary)) return { outcomeUnknown: true };
+        if (!result?.message?.id) return { outcomeUnknown: true, message: "HOWDI returned no message confirmation. Check the conversation before trying again." };
+        setToast(`HOWDI confirmed the share to ${PUBLIC_NAME(target)}.`);
+      } else if (destination === "group") {
+        const target = quickTargets.groups.find(row => String(row.id) === String(recipient?.id) && row.joined === true);
+        if (!target) throw new Error("You are no longer a member of that group. Refresh and choose an authorized group.");
+        result = await api(`/api/connect/groups-channels/${encodeURIComponent(target.id)}/messages`, { method: "POST", body: JSON.stringify({
+          body: "", attachmentType: mime.startsWith("video/") ? "VIDEO" : "IMAGE", attachmentMime: mime, mediaData, attachmentName: String(media?.name || media?.file?.name || "Shared media").slice(0, 200),
+        }) });
+        if (!quickScopeCurrent(requestBoundary)) return { outcomeUnknown: true };
+        if (!result?.message?.id) return { outcomeUnknown: true, message: "HOWDI returned no group message confirmation. Check the group before trying again." };
+        setToast(`HOWDI confirmed the share to ${target.name}.`);
+      } else throw new Error("Choose an available destination.");
+      return { ok: true, message: "HOWDI confirmed the share." };
+    } catch (error) {
+      if (uncertain(error)) return { outcomeUnknown: true, message: "HOWDI could not confirm delivery. Check the destination before trying again; duplicate protection is active." };
+      throw error;
+    }
+  };
+  const saveQuickDraft = async ({ media, audience, audienceList, requestKey }) => {
+    const requestBoundary = boundaryRef.current;
+    if (!user || !quickScopeCurrent(requestBoundary)) throw new Error("Sign in again before saving a Story draft.");
+    let data = "";
+    if (media) data = await quickDataFor(media);
+    if (!quickScopeCurrent(requestBoundary)) throw new Error("Your account changed. The draft was not saved.");
+    const saved = saveDraft(draftOwnerOf(user), { text: "", audience: audience || "Everyone", audienceListCode: audienceList?.code || "", audienceListSummary: audienceList || null, publishRequestKey: requestKey || "", media: data ? { data, type: media.type || media.file?.type || "", name: media.name || media.file?.name || "" } : null });
+    if (!saved.ok) return { ok: false, message: "HOWDI could not save this draft on this device." };
+    return { ok: true, message: saved.mediaDropped ? "Draft saved. This media is too large for device storage; choose it again when you resume." : "Draft saved on this device." };
+  };
   // X02 Connect desktop (project/X02-Connect-Desktop.dc.html): right rail with Messages · Suggested communities · Live now — real data only;
   // a card is left out when its source is empty (no sample rooms or people)
   const rail = (
@@ -354,6 +464,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
 
       <nav className="ch-stories" aria-label="Stories">
         <button type="button" className="ch-story" onClick={() => (user ? setView({ kind: "story-create" }) : onRequireLogin?.())}><span className="ring add">{I.plus}</span><span className="l">Your story</span></button>
+        <button type="button" className="ch-story" onClick={() => (user ? setView({ kind: "quick-send" }) : onRequireLogin?.())}><span className="ring add">{I.send}</span><span className="l wrap">Quick send</span></button>
         <button type="button" className="ch-story" aria-label="Join the Vibe" onClick={() => setHub({ n: Date.now() })}><span className="ring vibe">{PI.waveL}</span><span className="l wrap">Join the Vibe</span></button>
         {rings.map((r) => <button type="button" key={r.key} className="ch-story" onClick={() => openRing(r)}>
           <span className={`ring${r.unseen ? " new" : ""}`}><span className="in">{initial(r.name || r.handle)}</span></span><span className="l">{r.mine ? "You" : first(r.name) || `@${r.handle}`}</span></button>)}
@@ -423,8 +534,15 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         onMuted={() => setMutedList(boundary ? loadMuted(boundary) : [])} onBlocked={() => load()}
         onAddStory={(o) => setView({ kind: "story-create", ...(o || {}) })} /></div>, document.body)}
       {view?.kind === "story-create" && createPortal(<StoryCreateV2 sessionScope={sessionScope} onRequireLogin={onRequireLogin} api={api} owner={draftOwnerOf(user)} prompt={view.prompt || null} initialTrack={view.track || null} openPicker={Boolean(view.picker)} onClose={() => setView(null)}
+        initialMedia={view.initialMedia || null}
+        initialAudience={view.initialAudience || null}
+        initialAudienceList={view.initialAudienceList || null}
+        initialPublishRequestKey={view.initialPublishRequestKey || ""}
         onStartPrompt={() => { setView(null); setCreating(true); }} onSaved={(r) => setToast(r && r.ok ? "Saved to drafts on this device." : "Couldn't save this draft on this device.")}
         onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
+      {view?.kind === "quick-send" && createPortal(<FounderStoryWorkflow api={api} sessionScope={sessionScope} owner={draftOwnerOf(user)} recipients={quickTargets.recipients || []} groups={quickTargets.groups || []} sessionReady={Boolean(user && sessionScope?.isCurrent?.())} theme={document.documentElement.classList.contains("dark") ? "dark" : "light"}
+        onCancel={() => setView(null)} onQuickSend={sendQuick} onSaveDraft={saveQuickDraft}
+        onEditStory={(media, storyState = {}) => setView({ kind: "story-create", initialMedia: media?.data ? { data: media.data, type: media.type || media.file?.type || "", name: media.name || media.file?.name || "" } : null, initialAudience: storyState.audience || "Everyone", initialAudienceList: storyState.audienceList || null, initialPublishRequestKey: storyState.requestKey || "" })} />, document.body)}
       {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoin={(p) => { setHub(null); setView({ kind: "story-create", prompt: p }); }} onStart={() => { setHub(null); setCreating(true); }}
         onOpenStories={({ items, index, prompt }) => setView({ kind: "journey", items: items.map((x) => ({ ...x, prompt: x.prompt || prompt })), name: items[index]?.full_name || "", area: items[index]?.service_area || "", start: index })}

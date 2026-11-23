@@ -61,3 +61,15 @@ test("device storage failure reports ok:false so the UI cannot claim a save", ()
   assert.equal(saveDraft("101", draft("x")).ok, false);
   assert.equal(loadDraft("101"), null);
 });
+
+test("named private audience and retry key persist only in the matching account draft", () => {
+  reset();
+  const privateDraft = { ...draft("private story"), audience: "Named list", audienceListCode: "aud_" + "a".repeat(32),
+    audienceListSummary: { name: "Family", emoji: "💙", memberCount: 2, version: 3 }, publishRequestKey: "b5d077e8-f095-42de-9c36-88b1a8aaf71e" };
+  assert.equal(saveDraft(draftOwnerOf(alice), privateDraft).ok, true);
+  assert.equal(loadDraft(draftOwnerOf(alice)).audience, "Named list");
+  assert.equal(loadDraft(draftOwnerOf(alice)).audienceListCode, privateDraft.audienceListCode);
+  assert.equal(loadDraft(draftOwnerOf(alice)).audienceListSummary.version, 3);
+  assert.equal(loadDraft(draftOwnerOf(alice)).publishRequestKey, privateDraft.publishRequestKey);
+  assert.equal(loadDraft(draftOwnerOf(bob)), null, "another account cannot read the private audience selection or retry key");
+});

@@ -50,7 +50,7 @@ export function dockActiveKey(active, keys) {
   return '';
 }
 
-export default function HowdiDockV2() {
+export default function HowdiDockV2({ fixedPillars = false }) {
   const [items, setItems] = useState(readDock);
   const [isMinor, setIsMinor] = useState(readUserIsMinor);
   const [editing, setEditing] = useState(false);
@@ -111,14 +111,14 @@ export default function HowdiDockV2() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(items));
-  }, [items]);
+    if (!fixedPillars) localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(items));
+  }, [fixedPillars, items]);
 
   useEffect(() => () => {
     if (holdTimer.current) window.clearTimeout(holdTimer.current);
   }, []);
 
-  const visibleItems = useMemo(() => filterDockItemsForMinor(items, isMinor), [items, isMinor]);
+  const visibleItems = useMemo(() => filterDockItemsForMinor(fixedPillars ? DEFAULT_DOCK_ITEMS : items, isMinor), [fixedPillars, items, isMinor]);
   const usedKeys = useMemo(() => new Set(visibleItems.map((item) => item.key)), [visibleItems]);
 
   const beginHold = () => {
@@ -191,11 +191,12 @@ export default function HowdiDockV2() {
       <nav
         className="howdi-dock-v2"
         aria-label="HOWDI quick access"
-        onPointerDown={beginHold}
+        onPointerDown={fixedPillars ? undefined : beginHold}
         onPointerUp={cancelHold}
         onPointerCancel={cancelHold}
         onPointerLeave={cancelHold}
         onContextMenu={(event) => {
+          if (fixedPillars) return;
           event.preventDefault();
           setEditing(true);
         }}
@@ -220,7 +221,7 @@ export default function HowdiDockV2() {
         })}
       </nav>
 
-      <button
+      {!fixedPillars && <button
         type="button"
         className="howdi-dock-v2-edit"
         onClick={() => setEditing(true)}
@@ -228,7 +229,7 @@ export default function HowdiDockV2() {
         title="Customize dock"
       >
         ⋯
-      </button>
+      </button>}
     </>
   );
 

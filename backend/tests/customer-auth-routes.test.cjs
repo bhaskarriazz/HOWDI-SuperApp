@@ -98,6 +98,8 @@ async function runTests() {
     assert.equal(Boolean(loc.searchParams.get("nonce")), true);
     capturedState = loc.searchParams.get("state");
     assert.equal(Boolean(capturedState), true);
+    assert.match(writtenHeaders.headers["Set-Cookie"], /HttpOnly/);
+    assert.match(writtenHeaders.headers["Set-Cookie"], /SameSite=Lax/);
   }
 
   // ------------------------------------------------------------------
@@ -125,6 +127,21 @@ async function runTests() {
     assert.equal(responses.at(-1).body.code, "GOOGLE_OAUTH_INVALID");
   }
 
+  // A valid state must also be bound to the same browser that started OAuth.
+  {
+    const clientId = "client-id-12345.apps.googleusercontent.com";
+    let stateToken = null;
+    const mockRes = { writeHead: (_status, headers) => { stateToken = new URL(headers.Location).searchParams.get("state"); }, end: () => {} };
+    const handler = createCustomerAuthRoutes({
+      pool: null, sendJSON, getBody, createUserSession, logSecurityEvent,
+      config: { NODE_ENV: "test", HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId, HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "secret-abc" },
+    });
+    await handler({ method: "GET", url: "/api/auth/google/start", headers: {} }, mockRes, "/api/auth/google/start");
+    await handler({ method: "GET", url: `/api/auth/google/callback?state=${stateToken}&code=test`, headers: { cookie: "howdi_google_txn=wrong" } }, {}, "/api/auth/google/callback");
+    assert.equal(responses.at(-1).statusCode, 400);
+    assert.equal(responses.at(-1).body.code, "GOOGLE_OAUTH_INVALID");
+  }
+
   // ------------------------------------------------------------------
   // Test 4: Google Callback - Cryptographically Verified Exchange
   // ------------------------------------------------------------------
@@ -132,12 +149,14 @@ async function runTests() {
     const clientId = "client-id-12345.apps.googleusercontent.com";
     let stateToken = null;
     let expectedNonce = null;
+    let transactionCookie = null;
 
     const mockRes = {
       writeHead: (status, headers) => {
         const loc = new URL(headers.Location);
         stateToken = loc.searchParams.get("state");
         expectedNonce = loc.searchParams.get("nonce");
+        transactionCookie = headers["Set-Cookie"].split(";")[0];
       },
       end: () => {},
     };
@@ -152,6 +171,7 @@ async function runTests() {
       createUserSession,
       logSecurityEvent,
       config: {
+        NODE_ENV: "test",
         HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId,
         HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "secret-abc",
       },
@@ -184,7 +204,7 @@ async function runTests() {
       {
         method: "GET",
         url: `/api/auth/google/callback?state=${stateToken}&code=valid-auth-code`,
-        headers: { accept: "application/json" },
+        headers: { accept: "application/json", cookie: transactionCookie },
       },
       {},
       "/api/auth/google/callback"
@@ -203,12 +223,14 @@ async function runTests() {
     const clientId = "client-id-12345.apps.googleusercontent.com";
     let stateToken = null;
     let expectedNonce = null;
+    let transactionCookie = null;
 
     const mockRes = {
       writeHead: (status, headers) => {
         const loc = new URL(headers.Location);
         stateToken = loc.searchParams.get("state");
         expectedNonce = loc.searchParams.get("nonce");
+        transactionCookie = headers["Set-Cookie"].split(";")[0];
       },
       end: () => {},
     };
@@ -220,6 +242,7 @@ async function runTests() {
       createUserSession,
       logSecurityEvent,
       config: {
+        NODE_ENV: "test",
         HOWDI_GOOGLE_OAUTH_CLIENT_ID: clientId,
         HOWDI_GOOGLE_OAUTH_CLIENT_SECRET: "secret-abc",
       },
@@ -249,7 +272,7 @@ async function runTests() {
       {
         method: "GET",
         url: `/api/auth/google/callback?state=${stateToken}&code=valid-auth-code`,
-        headers: { accept: "application/json" },
+        headers: { accept: "application/json", cookie: transactionCookie },
       },
       {},
       "/api/auth/google/callback"
@@ -427,7 +450,22 @@ async function runTests() {
     }
   }
 
-  console.log("customer-auth-routes: ALL 11 HARDENED ROUTE TESTS PASS (11/11)");
+  // ------------------------------------------------------------------
+  // Test 12: Development mode never claims unconfigured email delivery
+  // ------------------------------------------------------------------
+  {
+    const handler = createCustomerAuthRoutes({
+      pool: null, sendJSON, getBody, createUserSession, logSecurityEvent,
+      config: { NODE_ENV: "development", HOWDI_SMTP_PASS: "" },
+    });
+    currentBody = { email: `dev.${Date.now()}@example.test` };
+    await handler({ method: "POST", url: "/api/auth/email/verify-request", headers: {} }, {}, "/api/auth/email/verify-request");
+    assert.equal(responses.at(-1).statusCode, 500);
+    assert.equal(responses.at(-1).body.code, "EMAIL_DELIVERY_FAILED");
+    assert.equal(Object.hasOwn(responses.at(-1).body, "dev_code"), false);
+  }
+
+  console.log("customer-auth-routes: ALL 12 HARDENED ROUTE TESTS PASS (12/12)");
 }
 
 runTests().catch((e) => {

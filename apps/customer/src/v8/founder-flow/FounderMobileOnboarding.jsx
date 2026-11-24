@@ -1174,9 +1174,9 @@ export default function FounderMobileOnboarding({
                   type="button"
                   title="Location"
                   className="fmo-util-btn"
-                  onClick={() => showToast('Location: Khammam Pilot 📍')}
+                  onClick={() => showToast('Location services active 📍')}
                 >
-                  <span>📍</span> Khammam
+                  <span>📍</span> Location
                 </button>
                 <button
                   type="button"
@@ -1232,7 +1232,7 @@ export default function FounderMobileOnboarding({
               style={{
                 flex: 1,
                 overflowY: 'auto',
-                padding: '12px 14px 90px',
+                padding: '12px 14px calc(80px + max(16px, env(safe-area-inset-bottom)))',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
@@ -1245,7 +1245,7 @@ export default function FounderMobileOnboarding({
               >
                 <div>
                   <span style={{ fontSize: 9, fontWeight: 850, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#0284c7' }}>
-                    One Identity • Khammam Pilot
+                    One Identity • Six Pillars
                   </span>
                   <h1 style={{ fontSize: 17, fontWeight: 850, margin: '2px 0 0', color: 'var(--fmo-text-primary)' }}>
                     Namaste, {user?.name || 'Bhaskar'} 👋

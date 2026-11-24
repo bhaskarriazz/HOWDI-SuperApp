@@ -398,6 +398,10 @@
   -webkit-backdrop-filter: blur(12px);
   flex-shrink: 0;
 }
+.fmo-container.dark .fmo-home-header {
+  background: rgba(15, 23, 42, 0.85);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
 .fmo-home-brand {
   display: flex;
   align-items: center;
@@ -421,7 +425,10 @@
   font-weight: 850;
   font-size: 14px;
   letter-spacing: -0.02em;
-  color: #0f172a;
+  color: var(--fmo-text-primary);
+}
+.fmo-container.dark .fmo-pillar-btn-name {
+  color: #f1f5f9;
 }
 .fmo-utility-scroll {
   display: flex;
@@ -447,6 +454,10 @@
   padding: 0 8px;
   cursor: pointer;
   flex-shrink: 0;
+}
+.fmo-container.dark .fmo-util-btn {
+  background: rgba(30, 41, 59, 0.8);
+  color: #e2e8f0;
 }
 .fmo-util-icon-btn {
   width: 28px;

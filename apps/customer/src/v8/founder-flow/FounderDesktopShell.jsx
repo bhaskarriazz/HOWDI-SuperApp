@@ -23,7 +23,7 @@ export function FounderDesktopHeader({ onOpenNative = () => {}, user = null, the
     <nav className="fhv-utilities" aria-label="Global utilities">
       {UTILITIES.map(([label, area, icon]) => area === "hpay"
         ? <span key={area} className="fhv-utility disabled" aria-disabled="true" title="HPay transactions are disabled"><i>{icon}</i><span>{label}</span></span>
-        : <button key={area} className="fhv-utility" type="button" onClick={() => onOpenNative(area)} aria-label={label}><i aria-hidden="true">{icon}</i><span>{label}</span>{label === "Location" && <small>Khammam · pilot</small>}{label === "Profile" && user?.public_username && <em>@{user.public_username}</em>}</button>)}
+        : <button key={area} className="fhv-utility" type="button" onClick={() => onOpenNative(area)} aria-label={label}><i aria-hidden="true">{icon}</i><span>{label}</span>{label === "Profile" && user?.public_username && <em>@{user.public_username}</em>}</button>)}
       <button type="button" className="fhv-theme" onClick={() => onThemeChange?.(theme === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}>{theme === "light" ? "☾" : "☼"}</button>
     </nav>
   </header>;

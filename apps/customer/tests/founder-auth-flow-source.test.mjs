@@ -16,6 +16,12 @@ test('Auth V3 exposes the approved eight screens and puts the experience at the 
   assert.match(entry, /legacyRequested.*legacy.*1/);
 });
 
+test('HMR reuses the mounted React root instead of creating a duplicate root', () => {
+  assert.match(entry, /const rootKey = '__howdiCustomerReactRoot__'/);
+  assert.match(entry, /window\[rootKey\] \|\| \(window\[rootKey\] = createRoot\(/);
+  assert.match(entry, /root\.render\(/);
+});
+
 test('the six canonical pillars retain their order and Spark is the fixed third dock item', () => {
   assert.match(flow, /HOWDI_PILLARS = Object\.freeze\(\["Connect", "Shop", "Spark", "Move", "Work", "Learn"\]\)/);
   assert.match(flow, /index === 2 \? "spark"/);

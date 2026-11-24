@@ -7,7 +7,7 @@ const connect = readFileSync(new URL('v8/connect/ConnectHomeV2.jsx', sourceRoot)
 const workflow = readFileSync(new URL('v8/founder-flow/FounderStoryWorkflow.jsx', sourceRoot), 'utf8');
 const story = readFileSync(new URL('v8/connect/StoryCreateV2.jsx', sourceRoot), 'utf8');
 
-test('Quick Send hands its private audience and idempotency state to the existing Story editor', () => {
+test('Quick Send hands private audience version and idempotency state to the existing Story editor', () => {
   assert.match(connect, /onEditStory=\{\(media, storyState = \{\}\) => setView\(\{ kind: "story-create"[\s\S]*initialAudience: storyState\.audience[\s\S]*initialAudienceList: storyState\.audienceList[\s\S]*initialPublishRequestKey: storyState\.clientRequestKey \|\| storyState\.requestKey/);
   assert.match(connect, /renderAudienceManager=\{\(props\) => <StoryAudienceManager api=\{api\} sessionScope=\{sessionScope\} selectedCode=\{props\.selectedCode\}/);
   assert.match(connect, /audience_list_code, audience_list_version, client_request_key/);
@@ -18,7 +18,8 @@ test('Quick Send hands its private audience and idempotency state to the existin
   assert.match(connect, /initialPublishRequestKey=\{view\.initialPublishRequestKey \|\| ""\}/);
   assert.match(workflow, /if \(!publishRequestKey\.current\) publishRequestKey\.current = newPublishRequestKey\(\)/);
   assert.match(workflow, /payload\.client_request_key = publishRequestKey\.current/);
-  assert.match(workflow, /payload\.audienceList = selected/);
+  assert.match(workflow, /payload\.audience_list_code = selected\.code/);
+  assert.match(workflow, /payload\.audience_list_version = selected\.version/);
   assert.match(workflow, /audience_summary/);
   assert.match(workflow, /audienceListDto\(suppliedAudienceList\)/);
   assert.match(workflow, /This Story will not be made public/);

@@ -34,10 +34,10 @@ const newPublishRequestKey = () => {
 };
 
 /**
- * Desktop/tablet Story creation frame. The host supplies the authenticated
- * audience manager, existing StoryCreateV2 handoff, and share callbacks. This
- * component owns layout and destination confirmation; it never publishes
- * media or invents a successful result by itself.
+ * Desktop/tablet Story creation frame. The host provides the existing
+ * StoryCreateV2 editor as `editor` and authenticated, contract-backed Quick
+ * Send callbacks. This component owns layout and destination confirmation;
+ * it never publishes media or invents a successful result by itself.
  */
 export default function FounderStoryWorkflow({
   mode: initialMode = "quick",
@@ -51,7 +51,6 @@ export default function FounderStoryWorkflow({
   audienceManagerState = "idle",
   audienceManagerMessage = "",
   onRetryAudienceManager,
-  onEditStory,
   onPickMedia,
   onQuickSend,
   onSaveDraft,
@@ -109,10 +108,6 @@ export default function FounderStoryWorkflow({
   useEffect(() => () => { if (objectUrl.current) URL.revokeObjectURL(objectUrl.current); }, []);
 
   const setWorkflowMode = (next) => {
-    if (next === "edit" && typeof onEditStory === "function") {
-      onEditStory(activeMedia, { audience, audienceList, requestKey: publishRequestKey.current, clientRequestKey: publishRequestKey.current });
-      return;
-    }
     setMode(next); setError(""); setStatus(""); onModeChange?.(next);
   };
 
@@ -188,10 +183,6 @@ export default function FounderStoryWorkflow({
           payload.audience_list_code = selected.code;
           payload.audience_list_version = selected.version;
           payload.client_request_key = publishRequestKey.current;
-          // Preserve the existing host callback contract while the request
-          // itself uses the explicit, server-validated fields above.
-          payload.audienceList = selected;
-          payload.requestKey = publishRequestKey.current;
         }
       }
       const result = await onQuickSend(payload);
@@ -205,7 +196,7 @@ export default function FounderStoryWorkflow({
       const audienceText = summary && audience === "Named list"
         ? `Shared to ${summary.emoji ? `${summary.emoji} ` : ""}${summary.name} · ${Number(summary.member_count ?? summary.memberCount)} included`
         : "HOWDI confirmed the share.";
-      setStatus(audience === "Named list" && summary ? audienceText : result.message || audienceText);
+      setStatus(result.message || audienceText);
       publishRequestKey.current = "";
     } catch (e) {
       setError(e?.message || "The share did not complete. Your selected media remains available to retry.");
@@ -225,8 +216,6 @@ export default function FounderStoryWorkflow({
           payload.audience_list_code = selected.code;
           payload.audience_list_version = selected.version;
           if (publishRequestKey.current) payload.client_request_key = publishRequestKey.current;
-          payload.audienceList = selected;
-          if (publishRequestKey.current) payload.requestKey = publishRequestKey.current;
         }
       }
       const result = await onSaveDraft(payload);

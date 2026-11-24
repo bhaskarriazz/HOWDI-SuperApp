@@ -24,8 +24,16 @@ const persistAccount = (data) => {
 };
 const nice = error => error?.message || 'Unable to complete this step. Try again.';
 const Logo = ({ size = 46 }) => <HowdiRibbonMark size={size} label="" />;
-const Companion = ({ color = 'blue', small = false, state = 'idle', className = 'hfv-companion' }) => <ShellCompanion aura={color} small={small} state={state} className={className} />;
+const Companion = ({ color = 'blue', small = false, state = 'idle', className = 'hfv-companion', onClick }) => <ShellCompanion aura={color} small={small} state={state} className={className} onClick={onClick} />;
 const BRAND_IDENTITY = 'One identity. Many opportunities.';
+const PILLAR_SUGGESTIONS = Object.freeze({
+  Connect: ['Find communities', 'Share a Story', 'Connect with creators'],
+  Shop: ['Handmade crochet', 'Local artisans', 'Creator storefronts'],
+  Spark: ['How does HOWDI work?', 'Guide me through pillars', 'One identity benefits'],
+  Move: ['Explore rides', 'Parcel delivery', 'City mobility'],
+  Work: ['Find electricians', 'Offer my skills', 'Browse local jobs'],
+  Learn: ['Skill courses', 'Vocational training', 'Interactive lessons'],
+});
 const PILLAR_DESC = Object.freeze({
   Connect: ['Social connections, creators & communities', 'Messaging, Stories and calls'],
   Shop: ['Products, local sellers & creators', 'Shopping and orders'],
@@ -352,11 +360,9 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setSparkGuide(null);
     reactCompanion(`pillar-${pillar.toLowerCase()}`);
   };
-  const submitSparkGuide = event => {
-    event.preventDefault();
-    if (sparkBusy) return;
-    const question = sparkQuery.trim();
-    if (!question) {
+  const triggerGuideForQuestion = question => {
+    const q = String(question || '').trim();
+    if (!q) {
       sparkInput.current?.focus();
       setSparkGuide({ kind: 'error', text: 'Type a question or choose one of the six HOWDI pillars.' });
       reactCompanion('error');
@@ -365,25 +371,24 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setSparkBusy(true);
     setSparkGuide(null);
     reactCompanion('send');
-    // This short local step resolves a navigation hint only. It never contacts an AI service.
     sparkTimer.current = window.setTimeout(() => {
       reactCompanion('thinking');
       sparkTimer.current = window.setTimeout(() => {
         try {
-          const pillar = sparkPillarFor(question);
+          const pillar = sparkPillarFor(q);
           if (pillar) {
             setSparkGuide({
               kind: 'suggestion',
               pillar,
-              question,
-              text: `${PILLAR_FEEDBACK[pillar]} This guide only suggests a destination; no action has been taken.`,
+              question: q,
+              text: `${PILLAR_FEEDBACK[pillar]} This guide suggests a destination; no account action has been taken.`,
             });
             setActivePillar(pillar);
             reactCompanion(`pillar-${pillar.toLowerCase()}`);
           } else {
             setSparkGuide({
               kind: 'unavailable',
-              question,
+              question: q,
               text: 'I have not sent this to a live AI service. Open Spark in HOWDI for the existing contextual assistant and navigation experience.',
             });
             reactCompanion('error');
@@ -397,6 +402,19 @@ export default function FounderOnboardingHome({ onOpenNative }) {
         }
       }, 180);
     }, 120);
+  };
+  const submitSparkGuide = event => {
+    event.preventDefault();
+    if (sparkBusy) return;
+    triggerGuideForQuestion(sparkQuery);
+  };
+  const chooseSuggestion = text => {
+    setSparkQuery(text);
+    triggerGuideForQuestion(text);
+  };
+  const clickCompanion = () => {
+    reactCompanion('greeting');
+    setNotice('🐦 HOWDI Guide: Tap any suggestion chip or pillar below to explore!');
   };
   const openSparkGuideDestination = () => {
     const pillar = sparkGuide?.pillar || 'Spark';
@@ -424,7 +442,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
         </section>}
         {route === FOUNDER_ROUTES.welcome && <section className="hfv-flow hfv-welcome-flow" aria-label="Explore HOWDI">
           <header className="hfv-inline-header"><Logo size={42}/><strong>howdi</strong><span className="hfv-brand-identity">{BRAND_IDENTITY}</span><button className="hfv-link" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in</button></header>
-          <div className="hfv-welcome-title"><span className="hfv-welcome-bubble hfv-compact-copy">Ready to explore? 🚀</span><Companion state={companionState}/><h1 className="hfv-wide-copy">Welcome to HOWDI</h1><p className="hfv-wide-copy">{BRAND_IDENTITY}</p><h1 className="hfv-tablet-copy">Welcome to HOWDI</h1><p className="hfv-tablet-copy">{BRAND_IDENTITY}</p></div>
+          <div className="hfv-welcome-title"><span className="hfv-welcome-bubble hfv-compact-copy">Ready to explore? 🚀</span><Companion state={companionState} onClick={clickCompanion}/><h1 className="hfv-wide-copy">Welcome to HOWDI</h1><p className="hfv-wide-copy">{BRAND_IDENTITY}</p><h1 className="hfv-tablet-copy">Welcome to HOWDI</h1><p className="hfv-tablet-copy">{BRAND_IDENTITY}</p></div>
           <div className="hfv-glass hfv-welcome-grid"><h1 className="hfv-compact-copy">Welcome to HOWDI</h1><p className="hfv-welcome-subtitle hfv-compact-copy">{BRAND_IDENTITY}</p><div className="hfv-pillar-grid">{PILLARS.map(x => <button type="button" key={x} aria-pressed={activePillar === x} onClick={() => choosePillar(x)} className={`hfv-pillar-tile ${activePillar === x ? 'selected' : ''}`}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong></button>)}</div><p className="hfv-preview"><b>{activePillar}</b> — {PILLAR_DESC[activePillar][0]}.</p><p className="hfv-pillar-feedback" role="status" aria-live="polite" aria-atomic="true">{PILLAR_FEEDBACK[activePillar]}</p><div className="hfv-welcome-mobile-actions hfv-compact-copy"><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.signup)}>Create your HOWDI account →</button><button className="hfv-btn glass" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in to existing account</button></div>
             <div className="hfv-spark-area">
               {sparkGuide && <div className={`hfv-spark-reply ${sparkGuide.kind}`} data-guide-state={sparkGuide.kind} role={sparkGuide.kind === 'error' ? 'alert' : 'status'} aria-live={sparkGuide.kind === 'error' ? 'assertive' : 'polite'} aria-atomic="true">
@@ -433,6 +451,14 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                 {(sparkGuide.pillar || sparkGuide.kind === 'unavailable') && <button type="button" className="hfv-spark-open" onClick={openSparkGuideDestination}>Open {sparkGuide.pillar || 'Spark'} in HOWDI <span aria-hidden="true">→</span></button>}
               </div>}
               {sparkBusy && <p className="hfv-spark-loading" role="status" aria-live="polite">Preparing a local navigation suggestion…</p>}
+              <div className="hfv-word-drops" role="group" aria-label="Quick suggestions">
+                <span className="hfv-word-drop-hint">💡 Suggestion:</span>
+                {(PILLAR_SUGGESTIONS[activePillar] || PILLAR_SUGGESTIONS.Spark).map(s => (
+                  <button key={s} type="button" className="hfv-word-chip" onClick={() => chooseSuggestion(s)} aria-label={`Ask: ${s}`}>
+                    {s}
+                  </button>
+                ))}
+              </div>
               <form className="hfv-spark-form" onSubmit={submitSparkGuide} aria-label="Ask the HOWDI guide" aria-busy={sparkBusy}>
                 <label htmlFor="hfv-spark-question">Ask Spark about HOWDI</label>
                 <div className="hfv-spark-input-wrap"><HowdiIcon name="spark" size={19}/><input ref={sparkInput} id="hfv-spark-question" type="text" autoComplete="off" value={sparkQuery} onFocus={() => reactCompanion('focus')} onBlur={() => { if (!sparkBusy) reactCompanion('idle'); }} onChange={event => { setSparkQuery(event.target.value); setSparkGuide(null); reactCompanion(event.target.value ? 'typing' : 'focus'); }} placeholder="Ask Spark about HOWDI…" aria-label="Ask Spark about HOWDI" aria-invalid={sparkGuide?.kind === 'error'} readOnly={sparkBusy}/><button type="submit" aria-label="Send question to HOWDI guide" aria-disabled={sparkBusy}>{sparkBusy ? '…' : '➤'}</button></div>

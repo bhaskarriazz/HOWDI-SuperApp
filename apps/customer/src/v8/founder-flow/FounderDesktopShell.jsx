@@ -14,10 +14,10 @@ export function HowdiMark({ size = 42 }) {
   return <HowdiRibbonMark size={size} label="" />;
 }
 
-export function Companion({ small = false, aura = "blue", className = "fhv-companion", state = "idle" }) {
+export function Companion({ small = false, aura = "blue", className = "fhv-companion", state = "idle", onClick }) {
   const id = useId().replace(/:/g, "");
   const stateLabel = ({ idle: "resting", greeting: "greeting you", focus: "looking toward the form", typing: "listening", privacy: "giving you privacy", send: "acknowledging your message", thinking: "considering your request", success: "happy to help", error: "ready to help you recover" })[state] || (state.startsWith("pillar-") ? `reacting to ${state.slice(7)}` : "ready to help");
-  return <div className={`${className} ${small ? "small" : ""} aura-${aura}`} data-state={state} role="img" aria-label={`HOWDI companion, ${stateLabel}`}>
+  return <div className={`${className} ${small ? "small" : ""} aura-${aura}`} data-state={state} role="img" aria-label={`HOWDI companion, ${stateLabel}`} onClick={onClick} style={onClick ? { cursor: "pointer" } : undefined}>
     <svg viewBox="0 0 200 230" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={`${id}-body`} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#8b5cf6"/><stop offset="50%" stopColor="#7c3aed"/><stop offset="100%" stopColor="#4c1d95"/></linearGradient>

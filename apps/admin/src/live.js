@@ -15,7 +15,7 @@ const unavailableResponse = (status, code, message) => ({ ok: false, status, kin
 const redirectFailure = (res) => unavailableResponse(res.status, "ADMIN_API_REDIRECT", "Reopen the protected Admin page and check your access.");
 
 // -> { ok, status, kind, data, code, message }
-//   kind: ok | denied (403 FORBIDDEN/UNCLASSIFIED) | money (403 MONEY_DISABLED) | expired (401) | unavailable (503/network) | invalid (400/404/409/422) | error
+//   kind: ok | denied (403 FORBIDDEN/UNCLASSIFIED) | money (403 MONEY_DISABLED) | expired (401) | unavailable (5xx/network) | invalid (400/404/409/422) | error
 export async function call(path, { method = "GET", body, auth = true, headers: extra } = {}) {
   const requestEpoch = sessionEpoch;
   const headers = { "content-type": "application/json", ...(extra || {}) };
@@ -38,7 +38,13 @@ export async function call(path, { method = "GET", body, auth = true, headers: e
   }
   if (res.status === 401 && auth) { onExpired(); return { ok: false, status: 401, kind: "expired", code, message }; }
   if (res.status === 403) return { ok: false, status: 403, kind: code === "MONEY_DISABLED" ? "money" : "denied", code, message };
-  if (res.status === 503) return { ok: false, status: 503, kind: "unavailable", code, message };
+  if (res.status >= 500) {
+    // A reverse proxy can return an HTML 502/504 when the backend is down. Never
+    // turn that infrastructure failure into the sign-in form's bad-password copy.
+    // Only the application's explicit 503 response carries a user-facing detail.
+    return unavailableResponse(res.status, res.status === 503 ? code : "ADMIN_SERVICE_UNAVAILABLE",
+      res.status === 503 && message ? message : "The Admin service is temporarily unavailable. Try again shortly.");
+  }
   if ([400, 404, 409, 422].includes(res.status)) return { ok: false, status: res.status, kind: "invalid", code, message };
   return { ok: false, status: res.status, kind: "error", code, message };
 }
@@ -68,7 +74,9 @@ export async function callBlob(path) {
   let data = null; try { data = await res.json(); } catch { /* binary or empty */ }
   if (requestEpoch !== sessionEpoch) return staleSession();
   if (res.status === 401) { onExpired(); return { ok: false, kind: "expired" }; }
-  return { ok: false, kind: res.status === 403 ? "denied" : res.status === 503 ? "unavailable" : "invalid", message: (data && data.message) || "" };
+  if (res.status >= 500) return unavailableResponse(res.status, res.status === 503 ? data?.code : "ADMIN_SERVICE_UNAVAILABLE",
+    res.status === 503 && data?.message ? data.message : "The Admin service is temporarily unavailable. Try again shortly.");
+  return { ok: false, kind: res.status === 403 ? "denied" : "invalid", message: (data && data.message) || "" };
 }
 
 // Bound clients retain only an epoch. Credentials remain exclusively in this transport.

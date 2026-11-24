@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PILLARS, OTP_LENGTH, authApiBase, createFounderAuthClient, normalizeIdentifier, sanitizePublicUser } from './founderAuthApi.mjs';
 import FounderDesktopHome from './FounderDesktopHome.jsx';
+import FounderMobileOnboarding from './FounderMobileOnboarding.jsx';
 import './FounderOnboardingHome.css';
 
 // Eight founder-reference screens, implemented as real routes rather than a debug stepper.
@@ -301,6 +302,58 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const selectedForRender = currentAccountPrefs ? selected : PILLARS.slice(0, 3);
   const auraForRender = currentAccountPrefs ? aura : 'blue';
   const nicknameForRender = currentAccountPrefs ? nickname : 'Ask HOWDI';
+
+  const [isMobileOrTablet, setIsMobileOrTablet] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    if (view === 'mobile' || view === 'tablet') return true;
+    if (view === 'desktop') return false;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return w < 1024 || (w <= 1280 && h <= 820);
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      const params = new URLSearchParams(window.location.search);
+      const view = params.get('view');
+      if (view === 'mobile' || view === 'tablet') { setIsMobileOrTablet(true); return; }
+      if (view === 'desktop') { setIsMobileOrTablet(false); return; }
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setIsMobileOrTablet(w < 1024 || (w <= 1280 && h <= 820));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  if (isMobileOrTablet) {
+    return (
+      <FounderMobileOnboarding
+        route={route}
+        go={go}
+        theme={theme}
+        setTheme={setTheme}
+        user={user}
+        token={token}
+        selected={selectedForRender}
+        setSelected={setSelected}
+        aura={auraForRender}
+        setAura={setAura}
+        nickname={nicknameForRender}
+        setNickname={setNickname}
+        onOpenNative={openNative}
+        api={api}
+        persistAccount={persistAccount}
+        clearAccount={clearAccount}
+        notice={notice}
+        setNotice={setNotice}
+        busy={busy}
+        setBusy={setBusy}
+      />
+    );
+  }
   return (
     <div className={`hfv-root ${theme}`} data-howdi-flow-version="3" data-howdi-screen={route}>
       <div className="hfv-mesh" aria-hidden="true" />

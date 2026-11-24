@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Companion, DESTINATIONS, FlowBackdrop, FounderDesktopHeader, FounderPillarDock, ICON, PILLARS } from "./FounderDesktopShell.jsx";
 const DESCRIPTIONS = Object.freeze({
   Connect: ["Friends, conversations and communities", "Posts, Stories, Vibe and trusted local circles"],
@@ -11,12 +11,48 @@ const DESCRIPTIONS = Object.freeze({
 
 export default function FounderDesktopHome({ user, theme = "light", selected = [], aura = "blue", nickname = "Ask HOWDI", onThemeChange, onOpenNative, onEditPreferences, onSignOut, notice = "", onDismissNotice }) {
   const [active, setActive] = useState("Connect");
+  const rootRef = useRef(null);
   const open = (area) => {
     const pillar = PILLARS.find((item) => DESTINATIONS[item] === area);
     if (pillar) setActive(pillar);
     onOpenNative?.(area);
   };
-  return <div className={`fhv-root ${theme === "dark" ? "dark" : ""}`} data-howdi-home-source="cw2-desktop-v3">
+  const handleRemoteNavigation = useCallback((event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      if (notice && typeof onDismissNotice === "function") {
+        event.preventDefault();
+        onDismissNotice();
+      }
+      return;
+    }
+    const directions = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    const direction = directions[event.key];
+    if (!direction) return;
+    const target = event.target;
+    if (target?.matches?.("input, textarea, select, video, audio, [role='slider'], [contenteditable='true']") || target?.closest?.("input, textarea, select, video, audio, [role='slider'], [contenteditable='true']")) return;
+    const root = rootRef.current;
+    const candidates = [...(root?.querySelectorAll("button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])") || [])]
+      .filter(item => item.getClientRects().length && getComputedStyle(item).visibility !== "hidden");
+    if (!candidates.length) return;
+    const currentIndex = candidates.indexOf(document.activeElement);
+    if (currentIndex < 0) { event.preventDefault(); candidates[0].focus({ preventScroll: true }); return; }
+    const current = candidates[currentIndex].getBoundingClientRect();
+    const cx = current.left + current.width / 2; const cy = current.top + current.height / 2;
+    let best = null; let bestScore = Infinity;
+    for (const candidate of candidates) {
+      if (candidate === document.activeElement) continue;
+      const rect = candidate.getBoundingClientRect(); const dx = rect.left + rect.width / 2 - cx; const dy = rect.top + rect.height / 2 - cy;
+      const forward = dx * direction[0] + dy * direction[1];
+      if (forward <= 1) continue;
+      const cross = Math.abs(dx * direction[1] - dy * direction[0]);
+      const score = forward + cross * 1.65;
+      if (score < bestScore) { best = candidate; bestScore = score; }
+    }
+    if (best) { event.preventDefault(); best.focus({ preventScroll: true }); }
+  }, [notice, onDismissNotice]);
+
+  return <div ref={rootRef} onKeyDown={handleRemoteNavigation} className={`fhv-root ${theme === "dark" ? "dark" : ""}`} data-howdi-home-source="cw2-desktop-v3">
     <FlowBackdrop/>
     <FounderDesktopHeader user={user} theme={theme} onThemeChange={onThemeChange} onOpenNative={open}/>
     <main className="fhv-content screen-home">

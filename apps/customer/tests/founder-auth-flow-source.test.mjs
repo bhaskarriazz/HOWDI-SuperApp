@@ -12,6 +12,11 @@ test('all 8 screens are defined; no developer stepper reaches production route',
   for(const route of ['/start','/welcome','/auth/signup','/auth/login','/onboarding/pillars','/onboarding/companion','/onboarding/pass','/home'])assert.ok(jsx.includes(route),route);
   assert.doesNotMatch(jsx,/HOWDI Flow: 1\.|1\. Splash|8\. Home|nav-pill/);
 });
+test('HMR reuses the mounted React root instead of creating a duplicate root', () => {
+  assert.match(entry, /const rootKey = '__howdiCustomerReactRoot__'/);
+  assert.match(entry, /window\[rootKey\] \|\| \(window\[rootKey\] = createRoot\(/);
+  assert.match(entry, /root\.render\(/);
+});
 test('exact eight utility items, in order, and only six global dock pillars',()=>{
   assert.match(jsx,/<FounderDesktopHome user=\{user\} theme=\{theme\}/);
   assert.match(shell,/const UTILITIES = Object\.freeze\(\[\["Search".*\["Profile", "profile", "●"\]\]\)/);

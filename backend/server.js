@@ -14482,36 +14482,14 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return {folder:safeUser,fileName,mime,size:raw.length,type:mime.startsWith("image/")?"image":"video"};
     }
 
-    function serveVibeStudioMedia(req,pathname,res){
-      const prefix="/media/vibes/";
-      if(!pathname.startsWith(prefix))return false;
-      let relative="";
-      try{relative=decodeURIComponent(pathname.slice(prefix.length));}catch{return false;}
-      const parts=relative.split("/").filter(Boolean);
-      if(parts.length!==2)return false;
-      const folder=parts[0].replace(/[^a-zA-Z0-9_-]/g,"");
-      const file=parts[1].replace(/[^a-zA-Z0-9._-]/g,"");
-      if(!folder||!file)return false;
-      const full=path.join(VIBE_MEDIA_DIR,folder,file);
-      const root=path.resolve(VIBE_MEDIA_DIR)+path.sep;
-      if(!path.resolve(full).startsWith(root)||!fs.existsSync(full)||!fs.statSync(full).isFile())return false;
-      const stat=fs.statSync(full),ext=path.extname(full).toLowerCase();
-      const type=ext===".png"?"image/png":ext===".webp"?"image/webp":ext===".mp4"?"video/mp4":ext===".webm"?"video/webm":ext===".mov"?"video/quicktime":"image/jpeg";
-      const range=String(req.headers.range||"");
-      const common={"Content-Type":type,"Accept-Ranges":"bytes","Cache-Control":"public, max-age=31536000, immutable","Access-Control-Allow-Origin":"*","X-Content-Type-Options":"nosniff"};
-      if(range&&type.startsWith("video/")){
-        const m=range.match(/bytes=(\d*)-(\d*)/);
-        if(m){
-          const start=m[1]?Math.max(0,Number(m[1])):0;
-          const end=m[2]?Math.min(stat.size-1,Number(m[2])):Math.min(stat.size-1,start+1024*1024-1);
-          if(Number.isFinite(start)&&Number.isFinite(end)&&start<=end&&start<stat.size){
-            res.writeHead(206,{...common,"Content-Range":`bytes ${start}-${end}/${stat.size}`,"Content-Length":end-start+1});
-            fs.createReadStream(full,{start,end}).pipe(res); return true;
-          }
-        }
-      }
-      res.writeHead(200,{...common,"Content-Length":stat.size});
-      fs.createReadStream(full).pipe(res); return true;
+    const vibeMediaSecurityInst = require("./vibe-media-security.cjs").createVibeMediaSecurity({
+      pool,
+      getVibeViewer: (req) => getVibeViewer(req),
+      VIBE_MEDIA_DIR,
+      sr04
+    });
+    async function serveVibeStudioMedia(req, pathname, res) {
+      return vibeMediaSecurityInst.serveVibeStudioMedia(req, pathname, res);
     }
 
     // HOWDI V14.0A — VIBE CORE DATABASE FOUNDATION
@@ -22260,8 +22238,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           try {
 
-            // HOWDI V14.0C public Vibe media.
-            if(serveVibeStudioMedia(req,pathname,res))return;
+            // HOWDI V14.0C public Vibe media (P0 secured).
+            if(await serveVibeStudioMedia(req,pathname,res))return;
 
 
             // =========================================================

@@ -12,7 +12,7 @@ export default function SignIn({ onSignedIn, expired, route }) {
   const [session, setSession] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [useRecovery, setUseRecovery] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const fail = (r, fallback) => { setErr(r.kind === "unavailable" ? "The server could not be reached. Try again shortly." : (r.message && r.status !== 401 ? r.message : fallback)); setBusy(false); };
+  const fail = (r, fallback) => { setErr(r.kind === "unavailable" ? (r.message || "The Admin service is temporarily unavailable. Try again shortly.") : (r.message && r.status !== 401 ? r.message : fallback)); setBusy(false); };
 
   const routeMfa = async (data) => {
     setPending(data.pending_token); setErr(""); setF((x) => ({ ...x, code: "", recovery: "" }));

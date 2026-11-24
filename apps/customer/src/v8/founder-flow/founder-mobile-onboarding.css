@@ -1,0 +1,561 @@
+/* HOWDI Mobile & Tablet Onboarding Flow — Exact Parity with howdi-onboarding-home-flow.html */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --fmo-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --fmo-bg-outer: radial-gradient(circle at 20% 20%, #dbeafe 0%, #eff6ff 45%, #e2e8f0 100%);
+  --fmo-mesh: linear-gradient(145deg, #f0f9ff 0%, #e0f2fe 35%, #f8fafc 70%, #eff6ff 100%);
+  --fmo-glass-card: rgba(255, 255, 255, 0.78);
+  --fmo-glass-border: rgba(255, 255, 255, 0.9);
+  --fmo-glass-shadow: 0 12px 32px -8px rgba(14, 116, 144, 0.12);
+  --fmo-glass-dark: rgba(15, 23, 42, 0.85);
+  --fmo-text-primary: #0f172a;
+  --fmo-text-secondary: #64748b;
+  --fmo-primary: linear-gradient(to right, #0ea5e9, #2563eb);
+  --fmo-primary-shadow: 0 10px 25px -5px rgba(37, 99, 235, 0.3);
+  --fmo-primary-text: #ffffff;
+  --fmo-accent-cyan: #38bdf8;
+  --fmo-accent-blue: #0284c7;
+  --fmo-radius-card: 28px;
+  --fmo-radius-btn: 18px;
+}
+
+.fmo-container.dark {
+  --fmo-bg-outer: radial-gradient(circle at 20% 20%, #0f172a 0%, #1e293b 50%, #020617 100%);
+  --fmo-mesh: linear-gradient(145deg, #0f172a 0%, #1e293b 40%, #090d16 100%);
+  --fmo-glass-card: rgba(30, 41, 59, 0.75);
+  --fmo-glass-border: rgba(255, 255, 255, 0.12);
+  --fmo-glass-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.4);
+  --fmo-text-primary: #f8fafc;
+  --fmo-text-secondary: #94a3b8;
+}
+
+/* Base Wrapper */
+.fmo-container {
+  font-family: var(--fmo-font);
+  background: var(--fmo-bg-outer);
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  color: var(--fmo-text-primary);
+  position: relative;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Ambient glow blobs */
+.fmo-glow-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(60px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.6;
+}
+.fmo-glow-1 {
+  width: 280px;
+  height: 280px;
+  top: 5%;
+  left: 10%;
+  background: rgba(56, 189, 248, 0.25);
+}
+.fmo-glow-2 {
+  width: 320px;
+  height: 320px;
+  bottom: 8%;
+  right: 10%;
+  background: rgba(129, 140, 248, 0.2);
+}
+
+/* Phone / Tablet Main Content Stage */
+.fmo-stage {
+  width: 100%;
+  max-width: 440px;
+  min-height: 100vh;
+  background: var(--fmo-mesh);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.2);
+}
+
+@media (min-width: 640px) {
+  .fmo-stage {
+    min-height: 844px;
+    height: auto;
+    border-radius: 44px;
+    margin: 20px auto;
+    border: 8px solid rgba(15, 23, 42, 0.9);
+    box-shadow: 0 30px 70px -15px rgba(15, 23, 42, 0.35);
+  }
+}
+
+@media (min-width: 1024px) and (orientation: landscape) {
+  .fmo-stage {
+    max-width: 1080px;
+    border-radius: 40px;
+  }
+}
+
+/* Screens */
+.fmo-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(16px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  animation: fmoFadeIn 0.28s ease-out;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+@keyframes fmoFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Glass Card */
+.fmo-glass-card {
+  background: var(--fmo-glass-card);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--fmo-glass-border);
+  box-shadow: var(--fmo-glass-shadow);
+  border-radius: var(--fmo-radius-card);
+}
+
+.fmo-glass-dark {
+  background: var(--fmo-glass-dark);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Mascot Animations */
+@keyframes fmoFloat {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(1.5deg); }
+}
+@keyframes fmoBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@keyframes fmoWave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-18deg); }
+  75% { transform: rotate(12deg); }
+}
+
+.fmo-mascot-float {
+  animation: fmoFloat 3.6s ease-in-out infinite;
+}
+.fmo-mascot-eye {
+  transform-origin: center;
+  animation: fmoBlink 4.2s infinite;
+}
+.fmo-mascot-arm {
+  transform-origin: 18px 18px;
+  animation: fmoWave 2.8s ease-in-out infinite;
+}
+
+/* Holographic ID Card */
+.fmo-holo-card {
+  background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 50%, #0f172a 100%);
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--fmo-radius-card);
+  color: #ffffff;
+  padding: 22px;
+  box-shadow: 0 20px 40px -10px rgba(14, 116, 144, 0.35);
+}
+.fmo-holo-card::after {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  background: linear-gradient(45deg, transparent 40%, rgba(255,255,255,0.22) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: fmoShimmer 4s infinite;
+}
+@keyframes fmoShimmer {
+  100% { transform: translateX(100%); }
+}
+
+/* Buttons */
+.fmo-btn-primary {
+  width: 100%;
+  padding: 15px 20px;
+  border-radius: var(--fmo-radius-btn);
+  background: var(--fmo-primary);
+  color: var(--fmo-primary-text);
+  font-family: var(--fmo-font);
+  font-weight: 750;
+  font-size: 14px;
+  border: 0;
+  box-shadow: var(--fmo-primary-shadow);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.fmo-btn-primary:active {
+  transform: scale(0.98);
+}
+.fmo-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.fmo-btn-secondary {
+  width: 100%;
+  padding: 13px 20px;
+  border-radius: var(--fmo-radius-btn);
+  background: var(--fmo-glass-card);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--fmo-text-primary);
+  font-family: var(--fmo-font);
+  font-weight: 750;
+  font-size: 13px;
+  border: 1px solid var(--fmo-glass-border);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s ease;
+}
+.fmo-btn-secondary:active {
+  transform: scale(0.98);
+}
+
+.fmo-btn-dark {
+  width: 100%;
+  padding: 14px 20px;
+  border-radius: var(--fmo-radius-btn);
+  background: #0f172a;
+  color: #ffffff;
+  font-family: var(--fmo-font);
+  font-weight: 750;
+  font-size: 14px;
+  border: 0;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s ease;
+}
+.fmo-btn-dark:active {
+  transform: scale(0.98);
+}
+
+.fmo-back-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--fmo-glass-card);
+  border: 1px solid var(--fmo-glass-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--fmo-text-primary);
+  cursor: pointer;
+}
+
+/* Inputs */
+.fmo-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #cbd5e1;
+  font-family: var(--fmo-font);
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.fmo-input:focus {
+  border-color: #0284c7;
+}
+
+/* OTP 4-Digit Inputs */
+.fmo-otp-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 6px 0;
+}
+.fmo-otp-box {
+  height: 48px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 850;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #7dd3fc;
+  color: #0f172a;
+  outline: none;
+}
+.fmo-otp-box:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+}
+
+/* Pillars Grid (3 columns on Welcome) */
+.fmo-pillar-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.fmo-pillar-btn {
+  padding: 10px 6px;
+  border-radius: 16px;
+  border: 1px solid rgba(14, 116, 144, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.85);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.fmo-pillar-btn:hover,
+.fmo-pillar-btn.active {
+  transform: scale(1.04);
+}
+.fmo-pillar-btn-icon {
+  font-size: 20px;
+}
+.fmo-pillar-btn-name {
+  font-size: 11px;
+  font-weight: 750;
+  color: #1e293b;
+}
+
+/* Pillars Selectable Grid (2 columns on Personalization) */
+.fmo-pillar-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.fmo-select-card {
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--fmo-glass-card);
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.fmo-select-card.selected {
+  border-color: #0284c7;
+  background: rgba(224, 242, 254, 0.7);
+}
+.fmo-check-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: #cbd5e1;
+  color: transparent;
+}
+.fmo-select-card.selected .fmo-check-badge {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* Locked Top Utility Bar on Home */
+.fmo-home-header {
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  flex-shrink: 0;
+}
+.fmo-home-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.fmo-home-h-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+}
+.fmo-home-brand-title {
+  font-weight: 850;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+.fmo-utility-scroll {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fmo-utility-scroll::-webkit-scrollbar {
+  display: none;
+}
+.fmo-util-btn {
+  height: 28px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 0;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.fmo-util-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+/* Floating Bottom 6-Pillar Dock */
+.fmo-dock {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  height: 64px;
+  border-radius: 28px;
+  background: var(--fmo-glass-dark);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+  z-index: 30;
+}
+.fmo-dock-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #cbd5e1;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.15s ease;
+}
+.fmo-dock-item.active {
+  color: #38bdf8;
+}
+.fmo-dock-icon {
+  font-size: 16px;
+}
+.fmo-dock-label {
+  font-size: 9px;
+  font-weight: 750;
+  margin-top: 2px;
+}
+.fmo-dock-spark {
+  margin-top: -20px;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fbbf24 0%, #0284c7 60%, #2563eb 100%);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.fmo-dock-spark:active {
+  transform: scale(0.95);
+}
+
+/* Toast Notice */
+.fmo-toast {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 750;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: fmoFadeIn 0.25s ease-out;
+}
+
+/* Tablet Landscape Adaptations (1024x768, 1280x800) */
+@media (min-width: 640px) and (orientation: landscape) {
+  .fmo-screen-landscape-split {
+    display: grid;
+    grid-template-columns: 1fr 1.25fr;
+    gap: 28px;
+    align-items: center;
+    padding: 24px 36px;
+  }
+}
+
+/* prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .fmo-mascot-float,
+  .fmo-mascot-eye,
+  .fmo-mascot-arm,
+  .fmo-holo-card::after,
+  .fmo-screen {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -75,8 +75,12 @@ const ZenHomeDev = import.meta.env.DEV ? lazy(() => import('./v8/zen/home/ZenHom
 const showMore = Boolean(ZenHomeDev) && new URLSearchParams(window.location.search).get('zen-more') === '1';
 const devCtx = { user: { full_name: 'Test User', phone: '9876543210', email: 'test@gmail.com' }, api: async () => { throw new Error('dev'); }, openArea: () => {}, openAccount: () => {}, openRoute: () => {}, openZen: () => {}, requireLogin: () => {}, headers: () => ({}), apiBase: '' };
 
-createRoot(document.getElementById('root')).render(
+// Vite may re-evaluate this entry during HMR. Reuse the existing React root
+// so development updates do not call createRoot twice for the same element.
+const rootKey = '__howdiCustomerReactRoot__';
+const root = window[rootKey] || (window[rootKey] = createRoot(document.getElementById('root')));
+root.render(
   <StrictMode>
-    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <FounderRouteSwitch />}
+    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <HowdiLaunchIntro><FounderRouteSwitch /></HowdiLaunchIntro>}
   </StrictMode>,
 );

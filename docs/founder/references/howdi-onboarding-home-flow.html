@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOWDI — One Identity. Many Opportunities.</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; box-sizing: border-box; }
+    body { background: radial-gradient(circle at 20% 20%, #dbeafe 0%, #eff6ff 45%, #e2e8f0 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; margin: 0; }
+    
+    /* Phone Shell */
+    .phone-frame {
+      width: 390px;
+      height: 844px;
+      border-radius: 48px;
+      background: #ffffff;
+      box-shadow: 0 30px 70px -15px rgba(15, 23, 42, 0.25), 0 0 0 10px #0f172a, 0 0 0 12px #334155;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Animated Mesh & Glass */
+    .mesh-bg {
+      background: linear-gradient(145deg, #f0f9ff 0%, #e0f2fe 35%, #f8fafc 70%, #eff6ff 100%);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 12px 32px -8px rgba(14, 116, 144, 0.12);
+    }
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* Mascot Animations */
+    @keyframes float {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-8px) rotate(1.5deg); }
+    }
+    @keyframes blink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.1); }
+    }
+    @keyframes wave {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(-18deg); }
+      75% { transform: rotate(12deg); }
+    }
+    .mascot-float { animation: float 3.6s ease-in-out infinite; }
+    .mascot-eye { transform-origin: center; animation: blink 4.2s infinite; }
+    .mascot-arm { transform-origin: 18px 18px; animation: wave 2.8s ease-in-out infinite; }
+
+    /* Holographic ID Card */
+    .holo-card {
+      background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 50%, #0f172a 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .holo-card::after {
+      content: "";
+      position: absolute;
+      inset: -50%;
+      background: linear-gradient(45deg, transparent 40%, rgba(255,255,255,0.22) 50%, transparent 60%);
+      transform: translateX(-100%);
+      animation: shimmer 4s infinite;
+    }
+    @keyframes shimmer {
+      100% { transform: translateX(100%); }
+    }
+
+    /* Hide Scrollbars */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Screen Transitions */
+    .screen { display: none; height: 100%; flex-direction: column; animation: fadeIn 0.28s ease-out; }
+    .screen.active { display: flex; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating Screen Stepper Bar (For Quick Review / Dev Testing) -->
+  <div class="fixed top-3 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 backdrop-blur-md text-white px-3 py-1.5 rounded-full shadow-xl flex items-center gap-1.5 text-xs border border-white/10">
+    <span class="font-bold text-sky-400 px-2">HOWDI Flow:</span>
+    <button onclick="goTo('splash')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="splash">1. Splash</button>
+    <button onclick="goTo('welcome')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="welcome">2. Welcome</button>
+    <button onclick="goTo('signup')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="signup">3. Sign Up</button>
+    <button onclick="goTo('login')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="login">4. Login</button>
+    <button onclick="goTo('onboard1')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="onboard1">5. Pillars</button>
+    <button onclick="goTo('onboard2')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="onboard2">6. Buddy</button>
+    <button onclick="goTo('onboard3')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="onboard3">7. ID Pass</button>
+    <button onclick="goTo('home')" class="nav-pill px-2.5 py-1 rounded-full hover:bg-white/15 transition" data-target="home">8. Home</button>
+  </div>
+
+  <!-- Mobile Viewport Frame (390x844) -->
+  <div class="phone-frame mesh-bg" id="app-shell">
+
+    <!-- Status Bar -->
+    <div class="h-11 px-7 pt-3 flex items-center justify-between text-xs font-bold text-slate-800 shrink-0 z-20">
+      <span>9:41</span>
+      <div class="w-28 h-6 bg-slate-950 rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <span class="tracking-tighter">5G</span>
+        <div class="w-5 h-2.5 border border-slate-800 rounded-sm p-0.5 flex items-center">
+          <div class="w-full h-full bg-slate-800 rounded-[1px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 1: BRAND LAUNCH SPLASH                             -->
+    <!-- ========================================================= -->
+    <section id="screen-splash" class="screen active justify-between px-7 pb-10 pt-8 text-center">
+      <div class="text-xs font-semibold tracking-widest uppercase text-sky-600/80">HOWDI Super-App</div>
+
+      <div class="flex flex-col items-center">
+        <!-- Glossy Blue Ribbon H Logo -->
+        <div class="w-28 h-28 rounded-[32px] shadow-2xl shadow-blue-500/30 flex items-center justify-center mb-6 relative overflow-hidden"
+             style="background: linear-gradient(135deg, #38bdf8 0%, #2563eb 55%, #1e3a8a 100%);">
+          <svg viewBox="0 0 120 120" class="w-20 h-20 drop-shadow-md">
+            <defs>
+              <linearGradient id="ribbonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="65%" stop-color="#e0f2fe"/>
+                <stop offset="100%" stop-color="#7dd3fc"/>
+              </linearGradient>
+            </defs>
+            <path d="M32 24 C32 16, 46 16, 46 24 L46 54 C62 46, 76 34, 84 22 C88 15, 100 20, 96 30 C88 50, 76 74, 76 96 C76 104, 62 104, 62 96 L62 66 C48 74, 36 86, 28 98 C24 104, 14 98, 18 88 C24 72, 32 52, 32 24 Z" fill="url(#ribbonGrad)"/>
+          </svg>
+        </div>
+
+        <h1 class="text-4xl font-extrabold tracking-tight text-slate-900 mb-2">howdi</h1>
+        <p class="text-sm font-semibold text-sky-700 bg-sky-100/80 px-4 py-1.5 rounded-full border border-sky-200/70">
+          One Identity. Many Opportunities.
+        </p>
+      </div>
+
+      <div class="space-y-3">
+        <button onclick="goTo('welcome')" class="w-full py-4 rounded-2xl bg-slate-900 text-white font-bold text-sm shadow-lg shadow-slate-900/20 active:scale-[0.98] transition">
+          Get Started
+        </button>
+        <button onclick="goTo('login')" class="w-full py-3.5 rounded-2xl glass-card text-slate-800 font-bold text-sm active:scale-[0.98] transition">
+          I already have a HOWDI ID
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 2: WELCOME & SIX PILLARS OVERVIEW                  -->
+    <!-- ========================================================= -->
+    <section id="screen-welcome" class="screen justify-between px-6 pb-8 pt-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-400">STEP 1 OF 4</span>
+        <button onclick="goTo('login')" class="text-xs font-bold text-sky-600">Sign In</button>
+      </div>
+
+      <!-- 3D Companion Mascot -->
+      <div class="flex flex-col items-center text-center my-1">
+        <div class="mascot-float relative w-32 h-32 flex items-center justify-center">
+          <div class="absolute inset-2 rounded-full bg-sky-400/25 blur-xl"></div>
+          <svg viewBox="0 0 140 140" class="w-32 h-32 relative z-10">
+            <defs>
+              <radialGradient id="bodyGrad" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#7dd3fc"/>
+                <stop offset="55%" stop-color="#0284c7"/>
+                <stop offset="100%" stop-color="#1e3a8a"/>
+              </radialGradient>
+            </defs>
+            <!-- Body -->
+            <rect x="30" y="24" width="80" height="88" rx="40" fill="url(#bodyGrad)"/>
+            <!-- Gloss highlight -->
+            <ellipse cx="52" cy="42" rx="14" ry="8" transform="rotate(-25 52 42)" fill="rgba(255,255,255,0.45)"/>
+            <!-- Face Visor -->
+            <rect x="42" y="48" width="56" height="32" rx="16" fill="#0f172a"/>
+            <!-- Eyes -->
+            <circle cx="58" cy="64" r="5" fill="#38bdf8" class="mascot-eye"/>
+            <circle cx="82" cy="64" r="5" fill="#38bdf8" class="mascot-eye"/>
+            <!-- Smile -->
+            <path d="M65 71 Q70 76 75 71" stroke="#7dd3fc" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <!-- Waving Arm -->
+            <g class="mascot-arm">
+              <rect x="14" y="62" width="16" height="28" rx="8" fill="#0284c7"/>
+            </g>
+            <rect x="110" y="66" width="16" height="26" rx="8" fill="#0284c7"/>
+          </svg>
+        </div>
+
+        <h2 class="text-2xl font-extrabold text-slate-900 leading-tight mt-1">
+          One Super-App.<br/>Six Worlds to Explore.
+        </h2>
+        <p class="text-xs text-slate-500 mt-1.5 max-w-[280px]">
+          Tap any pillar below to preview what your unified HOWDI account unlocks.
+        </p>
+      </div>
+
+      <!-- 6 Pillars Interactive Grid -->
+      <div class="glass-card rounded-3xl p-4">
+        <div class="grid grid-cols-3 gap-2.5" id="welcome-pillars">
+          <button onclick="previewPillar('Connect', 'Chat, communities, local updates & trusted circles.')" class="pillar-btn p-3 rounded-2xl bg-sky-50/90 border border-sky-200/80 flex flex-col items-center gap-1 hover:scale-105 transition">
+            <span class="text-lg">💬</span>
+            <span class="text-xs font-bold text-slate-800">Connect</span>
+          </button>
+          <button onclick="previewPillar('Shop', 'Grandma’s Handmade crochet, local stores & WebAR previews.')" class="pillar-btn p-3 rounded-2xl bg-indigo-50/90 border border-indigo-200/80 flex flex-col items-center gap-1 hover:scale-105 transition">
+            <span class="text-lg">🛍️</span>
+            <span class="text-xs font-bold text-slate-800">Shop</span>
+          </button>
+          <button onclick="previewPillar('Spark', 'Short stories, creative reels & local discovery feed.')" class="pillar-btn p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 flex flex-col items-center gap-1 hover:scale-105 transition">
+            <span class="text-lg">✨</span>
+            <span class="text-xs font-bold text-slate-800">Spark</span>
+          </button>
+          <button onclick="previewPillar('Move', 'Instant city rides, Women Special safety & trusted drivers.')" class="pillar-btn p-3 rounded-2xl bg-emerald-50/90 border border-emerald-200/80 flex flex-col items-center gap-1 hover:scale-105 transition">
+            <span class="text-lg">🛵</span>
+            <span class="text-xs font-bold text-slate-800">Move</span>
+          </button>
+          <button onclick="previewPillar('Work', 'Local services, skill bounties & micro-business tools.')" class="pillar-btn p-3 rounded-2xl bg-purple-50/90 border border-purple-200/80 flex flex-col items-center gap-1 hover:scale-105 transition">
+            <span class="text-lg">💼</span>
+            <span class="text-xs font-bold text-slate-800">Work</span>
+          </button>
+          <button onclick="previewPillar('Learn', 'Handmade courses, HOTS kids lessons & skill tracks.')" class="pillar-btn p-3 rounded-2xl bg-rose-50/90 border border-rose-200/80 flex flex-col items-center gap-1 hover:scale-105 transition">
+            <span class="text-lg">🎓</span>
+            <span class="text-xs font-bold text-slate-800">Learn</span>
+          </button>
+        </div>
+        <div id="pillar-preview-box" class="mt-3 px-3 py-2 rounded-xl bg-slate-900/5 text-center text-xs font-medium text-slate-700">
+          <strong class="text-sky-700">Connect:</strong> Chat, communities, local updates & trusted circles.
+        </div>
+      </div>
+
+      <button onclick="goTo('signup')" class="w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-sm shadow-lg shadow-blue-500/25 active:scale-[0.98] transition">
+        Create Unified Account →
+      </button>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 3: UNIFIED SIGN UP (MOBILE / EMAIL / USERNAME)     -->
+    <!-- ========================================================= -->
+    <section id="screen-signup" class="screen justify-between px-6 pb-8 pt-2">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="goTo('welcome')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-700 font-bold">←</button>
+          <span class="text-xs font-bold text-slate-400">STEP 2 OF 4</span>
+          <button onclick="goTo('login')" class="text-xs font-bold text-sky-600">Log In</button>
+        </div>
+
+        <!-- Mini Mascot that covers eyes on password focus -->
+        <div class="flex items-center gap-3 mb-4">
+          <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-md shrink-0 relative">
+            <div class="w-10 h-5 bg-slate-900 rounded-full flex items-center justify-around px-1.5" id="signup-visor">
+              <span class="w-2 h-2 rounded-full bg-sky-400 transition-all" id="signup-eye-l"></span>
+              <span class="w-2 h-2 rounded-full bg-sky-400 transition-all" id="signup-eye-r"></span>
+            </div>
+            <!-- Privacy Hands (Hidden until password focus) -->
+            <div id="privacy-hands" class="hidden absolute inset-0 items-center justify-center gap-1">
+              <span class="w-5 h-3.5 rounded-full bg-sky-200 border border-blue-800 shadow"></span>
+              <span class="w-5 h-3.5 rounded-full bg-sky-200 border border-blue-800 shadow"></span>
+            </div>
+          </div>
+          <div>
+            <h2 class="text-xl font-extrabold text-slate-900">Create HOWDI ID</h2>
+            <p class="text-xs text-slate-500" id="mascot-helper-text">One identity across all 6 pillars & HPay.</p>
+          </div>
+        </div>
+
+        <!-- Form Card -->
+        <div class="glass-card rounded-3xl p-4 space-y-3">
+          <div>
+            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Full Name</label>
+            <input id="input-name" type="text" value="Bhaskar" placeholder="Enter your name"
+              class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white/90 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:border-sky-500"/>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Mobile, Email, or @Username</label>
+            <input id="input-handle" type="text" value="@bhaskariazz" placeholder="+91 98765 43210 or @username"
+              class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white/90 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:border-sky-500"/>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center">
+              <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Create Passcode / Password</label>
+              <span id="strength-label" class="text-[11px] font-bold text-emerald-600">Strong</span>
+            </div>
+            <input id="input-pass" type="password" value="Howdi@2026"
+              onfocus="toggleMascotPrivacy(true)" onblur="toggleMascotPrivacy(false)" oninput="checkStrength(this.value)"
+              class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white/90 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:border-sky-500"/>
+            <div class="h-1.5 w-full bg-slate-200 rounded-full mt-2 overflow-hidden">
+              <div id="strength-bar" class="h-full w-4/5 bg-emerald-500 rounded-full transition-all"></div>
+            </div>
+          </div>
+
+          <!-- 4-Digit OTP Quick Toggle -->
+          <div class="pt-1 flex items-center justify-between text-xs">
+            <span class="text-slate-500 font-medium">Verify via 4-digit OTP:</span>
+            <div class="flex gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-bold">WhatsApp</span>
+              <span class="px-2 py-0.5 rounded-md bg-sky-100 text-sky-700 font-bold">SMS</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <button onclick="goTo('onboard1')" class="w-full py-3.5 rounded-2xl bg-slate-900 text-white font-bold text-sm shadow-lg active:scale-[0.98] transition">
+          Verify & Continue →
+        </button>
+        <button onclick="goTo('onboard1')" class="w-full py-3 rounded-2xl glass-card text-slate-700 font-bold text-xs flex items-center justify-center gap-2">
+          <span class="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-extrabold">G</span>
+          Continue with Google OAuth
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 4: UNIFIED LOG IN (OTP / PASSKEY / GOOGLE)         -->
+    <!-- ========================================================= -->
+    <section id="screen-login" class="screen justify-between px-6 pb-8 pt-2">
+      <div>
+        <div class="flex items-center justify-between mb-4">
+          <button onclick="goTo('welcome')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-700 font-bold">←</button>
+          <span class="text-xs font-bold text-sky-600">One Identity</span>
+          <button onclick="goTo('signup')" class="text-xs font-bold text-slate-500">New User?</button>
+        </div>
+
+        <div class="text-center mb-5">
+          <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-lg mb-3">
+            <span class="text-white text-2xl font-black">H</span>
+          </div>
+          <h2 class="text-2xl font-extrabold text-slate-900">Welcome Back</h2>
+          <p class="text-xs text-slate-500 mt-1">Sign in with Mobile, Email, @Username, or Passkey</p>
+        </div>
+
+        <div class="glass-card rounded-3xl p-4 space-y-3.5">
+          <div>
+            <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Identity</label>
+            <input type="text" value="@bhaskariazz"
+              class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white/90 border border-slate-200 text-sm font-semibold text-slate-800 focus:outline-none focus:border-sky-500"/>
+          </div>
+
+          <!-- 4-Digit OTP Boxes -->
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label class="text-[11px] font-bold uppercase tracking-wider text-slate-500">4-Digit Instant OTP</label>
+              <span class="text-[11px] font-bold text-sky-600 cursor-pointer">Resend Code</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2.5">
+              <input type="text" maxlength="1" value="4" class="h-12 text-center text-lg font-extrabold rounded-xl bg-white border border-sky-300 text-slate-900"/>
+              <input type="text" maxlength="1" value="8" class="h-12 text-center text-lg font-extrabold rounded-xl bg-white border border-sky-300 text-slate-900"/>
+              <input type="text" maxlength="1" value="2" class="h-12 text-center text-lg font-extrabold rounded-xl bg-white border border-sky-300 text-slate-900"/>
+              <input type="text" maxlength="1" value="9" class="h-12 text-center text-lg font-extrabold rounded-xl bg-white border border-sky-300 text-slate-900"/>
+            </div>
+          </div>
+
+          <button onclick="goTo('home')" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-sm shadow-md active:scale-[0.98] transition">
+            Unlock HOWDI Home →
+          </button>
+        </div>
+      </div>
+
+      <!-- Passkey & Google Sign-in -->
+      <div class="space-y-2.5">
+        <button onclick="goTo('home')" class="w-full py-3.5 rounded-2xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-2 shadow">
+          <span>🔐</span> Sign in with Device Passkey / Screen Lock
+        </button>
+        <button onclick="goTo('home')" class="w-full py-3 rounded-2xl glass-card text-slate-700 font-bold text-xs flex items-center justify-center gap-2">
+          <span class="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-extrabold">G</span>
+          Sign in with Google
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 5: ONBOARDING 1 — CHOOSE YOUR PRIMARY PILLARS      -->
+    <!-- ========================================================= -->
+    <section id="screen-onboard1" class="screen justify-between px-6 pb-8 pt-2">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="goTo('signup')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-700 font-bold">←</button>
+          <div class="flex gap-1.5">
+            <span class="w-6 h-1.5 rounded-full bg-sky-600"></span>
+            <span class="w-2 h-1.5 rounded-full bg-slate-300"></span>
+            <span class="w-2 h-1.5 rounded-full bg-slate-300"></span>
+          </div>
+          <button onclick="goTo('onboard2')" class="text-xs font-bold text-slate-400">Skip</button>
+        </div>
+
+        <h2 class="text-2xl font-extrabold text-slate-900">Personalize Your Feed</h2>
+        <p class="text-xs text-slate-500 mt-1">Select the pillars you want prioritized on your Home screen.</p>
+
+        <div class="grid grid-cols-2 gap-3 mt-4" id="pillar-select-grid">
+          <div onclick="toggleSelectCard(this)" class="select-card selected cursor-pointer p-3.5 rounded-2xl glass-card border-2 border-sky-500 bg-sky-50/70 transition">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xl">💬</span>
+              <span class="check-badge w-5 h-5 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900">Connect</div>
+            <div class="text-[11px] text-slate-500">Social & Communities</div>
+          </div>
+
+          <div onclick="toggleSelectCard(this)" class="select-card selected cursor-pointer p-3.5 rounded-2xl glass-card border-2 border-sky-500 bg-sky-50/70 transition">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xl">🛍️</span>
+              <span class="check-badge w-5 h-5 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900">Shop</div>
+            <div class="text-[11px] text-slate-500">Handmade & Local Stores</div>
+          </div>
+
+          <div onclick="toggleSelectCard(this)" class="select-card selected cursor-pointer p-3.5 rounded-2xl glass-card border-2 border-sky-500 bg-sky-50/70 transition">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xl">✨</span>
+              <span class="check-badge w-5 h-5 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900">Spark</div>
+            <div class="text-[11px] text-slate-500">VIBE Reels & Stories</div>
+          </div>
+
+          <div onclick="toggleSelectCard(this)" class="select-card cursor-pointer p-3.5 rounded-2xl glass-card border-2 border-transparent transition">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xl">🛵</span>
+              <span class="check-badge w-5 h-5 rounded-full bg-slate-200 text-transparent text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900">Move</div>
+            <div class="text-[11px] text-slate-500">Rides & Women Special</div>
+          </div>
+
+          <div onclick="toggleSelectCard(this)" class="select-card cursor-pointer p-3.5 rounded-2xl glass-card border-2 border-transparent transition">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xl">💼</span>
+              <span class="check-badge w-5 h-5 rounded-full bg-slate-200 text-transparent text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900">Work</div>
+            <div class="text-[11px] text-slate-500">Services & Bounties</div>
+          </div>
+
+          <div onclick="toggleSelectCard(this)" class="select-card selected cursor-pointer p-3.5 rounded-2xl glass-card border-2 border-sky-500 bg-sky-50/70 transition">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xl">🎓</span>
+              <span class="check-badge w-5 h-5 rounded-full bg-sky-600 text-white text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-bold text-sm text-slate-900">Learn</div>
+            <div class="text-[11px] text-slate-500">Courses & HOTS Kids</div>
+          </div>
+        </div>
+      </div>
+
+      <button onclick="goTo('onboard2')" class="w-full py-4 rounded-2xl bg-slate-900 text-white font-bold text-sm shadow-lg active:scale-[0.98] transition">
+        Next: Customize Ask HOWDI →
+      </button>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 6: ONBOARDING 2 — CUSTOMIZE COMPANION MASCOT       -->
+    <!-- ========================================================= -->
+    <section id="screen-onboard2" class="screen justify-between px-6 pb-8 pt-2 text-center">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="goTo('onboard1')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-700 font-bold">←</button>
+          <div class="flex gap-1.5">
+            <span class="w-2 h-1.5 rounded-full bg-sky-600"></span>
+            <span class="w-6 h-1.5 rounded-full bg-sky-600"></span>
+            <span class="w-2 h-1.5 rounded-full bg-slate-300"></span>
+          </div>
+          <span class="w-9"></span>
+        </div>
+
+        <h2 class="text-2xl font-extrabold text-slate-900">Meet Your Ask HOWDI</h2>
+        <p class="text-xs text-slate-500 mt-1">Pick an aura color for your AI assistant across every pillar.</p>
+
+        <!-- Dynamic Aura Mascot -->
+        <div class="my-6 flex flex-col items-center">
+          <div id="buddy-aura" class="mascot-float w-36 h-36 rounded-[44px] flex items-center justify-center shadow-2xl transition-all duration-300"
+               style="background: linear-gradient(135deg, #38bdf8, #1d4ed8);">
+            <div class="w-24 h-12 bg-slate-950 rounded-full flex items-center justify-around px-4">
+              <span class="w-4 h-4 rounded-full bg-sky-300 mascot-eye"></span>
+              <span class="w-4 h-4 rounded-full bg-sky-300 mascot-eye"></span>
+            </div>
+          </div>
+
+          <!-- Aura Color Swatches -->
+          <div class="flex items-center gap-3 mt-6">
+            <button onclick="setAura('#38bdf8', '#1d4ed8', 'Ocean Blue')" class="w-9 h-9 rounded-full bg-gradient-to-br from-sky-400 to-blue-700 ring-2 ring-offset-2 ring-sky-500"></button>
+            <button onclick="setAura('#34d399', '#047857', 'Emerald Mint')" class="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-700"></button>
+            <button onclick="setAura('#a78bfa', '#6d28d9', 'Royal Violet')" class="w-9 h-9 rounded-full bg-gradient-to-br from-purple-400 to-violet-700"></button>
+            <button onclick="setAura('#fbbf24', '#d97706', 'Solar Amber')" class="w-9 h-9 rounded-full bg-gradient-to-br from-amber-400 to-orange-600"></button>
+          </div>
+          <span id="aura-name" class="text-xs font-bold text-slate-600 mt-2">Aura: Ocean Blue</span>
+        </div>
+
+        <div class="glass-card rounded-2xl p-3 text-left">
+          <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assistant Nickname</label>
+          <input id="buddy-name-input" type="text" value="HOWDI Spark"
+            class="mt-0.5 w-full bg-transparent text-sm font-bold text-slate-800 focus:outline-none"/>
+        </div>
+      </div>
+
+      <button onclick="preparePass()" class="w-full py-4 rounded-2xl bg-slate-900 text-white font-bold text-sm shadow-lg active:scale-[0.98] transition">
+        Generate My HOWDI Pass →
+      </button>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 7: ONBOARDING 3 — ONE IDENTITY HOLOGRAPHIC PASS    -->
+    <!-- ========================================================= -->
+    <section id="screen-onboard3" class="screen justify-between px-6 pb-8 pt-2">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <button onclick="goTo('onboard2')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center text-slate-700 font-bold">←</button>
+          <div class="flex gap-1.5">
+            <span class="w-2 h-1.5 rounded-full bg-sky-600"></span>
+            <span class="w-2 h-1.5 rounded-full bg-sky-600"></span>
+            <span class="w-6 h-1.5 rounded-full bg-sky-600"></span>
+          </div>
+          <span class="w-9"></span>
+        </div>
+
+        <div class="text-center mb-5">
+          <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-extrabold">IDENTITY VERIFIED</span>
+          <h2 class="text-2xl font-extrabold text-slate-900 mt-2">Your Unified Pass</h2>
+          <p class="text-xs text-slate-500 mt-1">Single sign-on for Connect, Shop, Spark, Move, Work, Learn & HPay.</p>
+        </div>
+
+        <!-- Holographic Membership Card -->
+        <div class="holo-card rounded-3xl p-5 text-white shadow-2xl shadow-blue-900/30">
+          <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center font-black text-base">H</div>
+              <div>
+                <div class="text-xs font-extrabold tracking-wide">HOWDI PASS</div>
+                <div class="text-[10px] text-sky-200">One Identity. Many Opportunities.</div>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-white/15 text-[10px] font-bold">FOUNDER BETA</span>
+          </div>
+
+          <div class="mb-5">
+            <div id="pass-display-name" class="text-xl font-extrabold tracking-tight">Bhaskar</div>
+            <div id="pass-display-handle" class="text-xs text-sky-200 font-medium">@bhaskariazz</div>
+          </div>
+
+          <div class="flex items-center justify-between pt-3 border-t border-white/15 text-[11px]">
+            <div>
+              <span class="text-sky-200 block text-[9px] uppercase">HPay Wallet</span>
+              <span class="font-bold">UPI + Escrow Active</span>
+            </div>
+            <div class="text-right">
+              <span class="text-sky-200 block text-[9px] uppercase">6 Pillars</span>
+              <span class="font-bold">All Unlocked ✓</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button onclick="goTo('home')" class="w-full py-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold text-sm shadow-xl shadow-blue-500/30 active:scale-[0.98] transition">
+        Enter HOWDI Home →
+      </button>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SCREEN 8: LOCKED HOWDI CUSTOMER HOME SHELL                -->
+    <!-- ========================================================= -->
+    <section id="screen-home" class="screen justify-between pb-4 pt-1 relative">
+      
+      <!-- LOCKED TOP UTILITY BAR: HOWDI, Search, Ask HOWDI, Location, Notification, Cart, HPay, Profile -->
+      <header class="px-3.5 pt-1 pb-2 flex items-center justify-between gap-1.5 border-b border-slate-200/70 bg-white/75 backdrop-blur-md shrink-0">
+        <!-- Brand -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-400 to-blue-700 text-white font-black text-xs flex items-center justify-center shadow-sm">H</div>
+          <span class="font-extrabold text-sm tracking-tight text-slate-900">HOWDI</span>
+        </div>
+
+        <!-- Compact Utility Icons -->
+        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <button title="Search" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-sky-100 text-slate-700 text-xs flex items-center justify-center shrink-0">🔍</button>
+          <button title="Ask HOWDI" onclick="triggerAskHowdi()" class="px-2 h-7 rounded-full bg-sky-100 text-sky-700 text-[10px] font-extrabold flex items-center gap-1 shrink-0">
+            <span>✦</span>Ask
+          </button>
+          <button title="Location: Khammam" class="px-2 h-7 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold flex items-center gap-0.5 shrink-0">
+            <span>📍</span>Khammam
+          </button>
+          <button title="Notifications" class="w-7 h-7 rounded-full bg-slate-100 text-slate-700 text-xs flex items-center justify-center relative shrink-0">
+            🔔<span class="w-1.5 h-1.5 rounded-full bg-rose-500 absolute top-1.5 right-1.5"></span>
+          </button>
+          <button title="Cart" class="w-7 h-7 rounded-full bg-slate-100 text-slate-700 text-xs flex items-center justify-center shrink-0">🛒</button>
+          <button title="HPay UPI" class="px-2 h-7 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0">HPay</button>
+          <button title="My HOWDI Profile" onclick="goTo('onboard3')" class="w-7 h-7 rounded-full bg-slate-900 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">BB</button>
+        </div>
+      </header>
+
+      <!-- MAIN SCROLLABLE HOME FEED -->
+      <main class="flex-1 overflow-y-auto no-scrollbar px-4 pt-3 pb-24 space-y-3.5" id="home-feed-container">
+        
+        <!-- Greeting + Companion Hero Card -->
+        <div class="glass-card rounded-3xl p-4 flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-sky-600">One Identity • Khammam Pilot</span>
+            <h1 class="text-lg font-extrabold text-slate-900 mt-0.5">Namaste, <span id="home-user-name">Bhaskar</span> 👋</h1>
+            <p id="active-pillar-subtitle" class="text-xs text-slate-500 mt-0.5">Explore Connect, Grandma’s Handmade & local rides.</p>
+          </div>
+          <div class="mascot-float w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-700 flex items-center justify-center shadow-md shrink-0">
+            <div class="w-10 h-5 bg-slate-950 rounded-full flex items-center justify-around px-1.5">
+              <span class="w-2 h-2 rounded-full bg-sky-300 mascot-eye"></span>
+              <span class="w-2 h-2 rounded-full bg-sky-300 mascot-eye"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Pillar Content Area (Updates when 6-item dock is tapped) -->
+        <div id="pillar-dynamic-content" class="space-y-3">
+          
+          <!-- Featured Storefront Card (Shop: Grandma's Handmade with Love) -->
+          <div class="glass-card rounded-3xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">SHOP • FEATURED</span>
+              <span class="text-[11px] font-bold text-sky-600">WebAR Preview →</span>
+            </div>
+            <h3 class="font-extrabold text-sm text-slate-900">Grandma’s Handmade with Love 🧶</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Artisanal yarn crochet bags, baby booties & custom home decor.</p>
+            <div class="grid grid-cols-2 gap-2 mt-3">
+              <div class="p-2.5 rounded-2xl bg-white/80 border border-slate-100">
+                <div class="text-xs font-bold text-slate-800">Pastel Yarn Tote</div>
+                <div class="text-[11px] font-extrabold text-sky-700 mt-0.5">₹649 • In Stock</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/80 border border-slate-100">
+                <div class="text-xs font-bold text-slate-800">Crochet Starter Kit</div>
+                <div class="text-[11px] font-extrabold text-sky-700 mt-0.5">₹399 • Learn + Make</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Actions Across Pillars -->
+          <div class="grid grid-cols-2 gap-3">
+            <div onclick="switchHomePillar('Move')" class="cursor-pointer glass-card rounded-2xl p-3.5 hover:border-sky-300 transition">
+              <div class="flex items-center justify-between">
+                <span class="text-lg">🛵</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Women Special</span>
+              </div>
+              <div class="font-extrabold text-xs text-slate-900 mt-2">HOWDI Move</div>
+              <div class="text-[11px] text-slate-500">Verified rides in 3 mins</div>
+            </div>
+
+            <div onclick="switchHomePillar('Learn')" class="cursor-pointer glass-card rounded-2xl p-3.5 hover:border-sky-300 transition">
+              <div class="flex items-center justify-between">
+                <span class="text-lg">🎓</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">Ages 2–14</span>
+              </div>
+              <div class="font-extrabold text-xs text-slate-900 mt-2">Learn & Earn</div>
+              <div class="text-[11px] text-slate-500">HOTS & Crochet tracks</div>
+            </div>
+          </div>
+
+          <!-- HPay & Kisan / Local Work Strip -->
+          <div class="glass-card rounded-2xl p-3.5 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">HPay Escrow & BBPS Bills</div>
+              <div class="text-[11px] text-slate-500">Instant UPI • Zero-risk merchant escrow</div>
+            </div>
+            <button class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Pay / Scan</button>
+          </div>
+
+        </div>
+      </main>
+
+      <!-- LOCKED SIX-ITEM FLOATING BOTTOM DOCK: Connect, Shop, Spark (Center), Move, Work, Learn -->
+      <nav class="absolute bottom-3 left-3 right-3 h-16 rounded-[28px] glass-dark px-2 flex items-center justify-between shadow-2xl z-30">
+        <button onclick="switchHomePillar('Connect')" data-dock="Connect" class="dock-item flex-1 flex flex-col items-center justify-center text-sky-400 transition">
+          <span class="text-base">💬</span>
+          <span class="text-[10px] font-bold mt-0.5">Connect</span>
+        </button>
+
+        <button onclick="switchHomePillar('Shop')" data-dock="Shop" class="dock-item flex-1 flex flex-col items-center justify-center text-slate-300 hover:text-white transition">
+          <span class="text-base">🛍️</span>
+          <span class="text-[10px] font-bold mt-0.5">Shop</span>
+        </button>
+
+        <!-- Spark Fixed in Center -->
+        <button onclick="switchHomePillar('Spark')" data-dock="Spark" class="dock-item -mt-5 w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-400 via-sky-500 to-blue-600 text-white flex flex-col items-center justify-center shadow-lg shadow-sky-500/40 border-2 border-white/30 shrink-0 active:scale-95 transition">
+          <span class="text-lg">✨</span>
+          <span class="text-[9px] font-extrabold tracking-wide">Spark</span>
+        </button>
+
+        <button onclick="switchHomePillar('Move')" data-dock="Move" class="dock-item flex-1 flex flex-col items-center justify-center text-slate-300 hover:text-white transition">
+          <span class="text-base">🛵</span>
+          <span class="text-[10px] font-bold mt-0.5">Move</span>
+        </button>
+
+        <button onclick="switchHomePillar('Work')" data-dock="Work" class="dock-item flex-1 flex flex-col items-center justify-center text-slate-300 hover:text-white transition">
+          <span class="text-base">💼</span>
+          <span class="text-[10px] font-bold mt-0.5">Work</span>
+        </button>
+
+        <button onclick="switchHomePillar('Learn')" data-dock="Learn" class="dock-item flex-1 flex flex-col items-center justify-center text-slate-300 hover:text-white transition">
+          <span class="text-base">🎓</span>
+          <span class="text-[10px] font-bold mt-0.5">Learn</span>
+        </button>
+      </nav>
+
+    </section>
+
+  </div>
+
+  <script>
+    const pillarData = {
+      Connect: {
+        subtitle: "Your trusted social circles, Khammam community updates & direct messages.",
+        html: `
+          <div class="glass-card rounded-3xl p-4">
+            <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-extrabold">CONNECT • LIVE CIRCLES</span>
+            <h3 class="font-extrabold text-sm text-slate-900 mt-2">Khammam Makers & Crochet Circle</h3>
+            <p class="text-xs text-slate-500 mt-0.5">142 local members sharing patterns, orders & community news.</p>
+            <div class="mt-3 p-2.5 rounded-2xl bg-white/80 text-xs text-slate-700 font-medium">
+              💬 <strong>Grandma’s Studio:</strong> New cotton yarn batch arrived! Ready for custom orders.
+            </div>
+          </div>`
+      },
+      Shop: {
+        subtitle: "Handmade crochet storefronts, local merchants & WebAR 3D product previews.",
+        html: `
+          <div class="glass-card rounded-3xl p-4">
+            <div class="flex items-center justify-between mb-1">
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-extrabold">SHOP • GRANDMA'S HANDMADE</span>
+              <span class="text-[11px] font-bold text-sky-600">3D / WebAR View</span>
+            </div>
+            <h3 class="font-extrabold text-sm text-slate-900">Handcrafted Crochet Collection 🧶</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Zero-pharma verified marketplace with HPay escrow protection.</p>
+            <div class="grid grid-cols-2 gap-2 mt-3">
+              <div class="p-2.5 rounded-2xl bg-white/80">
+                <div class="text-xs font-bold text-slate-800">Boho Crochet Sling</div>
+                <div class="text-[11px] font-extrabold text-indigo-700 mt-0.5">₹799 • Free Delivery</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/80">
+                <div class="text-xs font-bold text-slate-800">Amigurumi Plushie</div>
+                <div class="text-[11px] font-extrabold text-indigo-700 mt-0.5">₹449 • Gift Ready</div>
+              </div>
+            </div>
+          </div>`
+      },
+      Spark: {
+        subtitle: "Short creative stories, VIBE audio-ducked reels & trending local discoveries.",
+        html: `
+          <div class="glass-card rounded-3xl p-4 bg-gradient-to-br from-amber-50/90 to-sky-50/90">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">SPARK • VIBE STORIES</span>
+            <h3 class="font-extrabold text-sm text-slate-900 mt-2">60s Crochet Timelapse & Founder Diaries ✨</h3>
+            <p class="text-xs text-slate-600 mt-0.5">Create stories with licensed music tracks & waveform scrubber.</p>
+            <div class="mt-3 flex gap-2">
+              <span class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">+ Create Spark</span>
+              <span class="px-3 py-1.5 rounded-xl bg-white text-slate-800 text-xs font-bold">Trending #HOWDI</span>
+            </div>
+          </div>`
+      },
+      Move: {
+        subtitle: "Instant rides with strict Women Special eligibility & verified local drivers.",
+        html: `
+          <div class="glass-card rounded-3xl p-4">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">MOVE • INSTANT DISPATCH</span>
+              <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Women Special Ready</span>
+            </div>
+            <h3 class="font-extrabold text-sm text-slate-900 mt-2">Where are you heading?</h3>
+            <div class="mt-2.5 space-y-2">
+              <div class="p-2.5 rounded-xl bg-white/90 text-xs font-semibold text-slate-700 flex justify-between">
+                <span>📍 Khammam Bus Stand → Wyra Road</span>
+                <span class="text-emerald-700 font-extrabold">₹65 • 4 min</span>
+              </div>
+              <div class="p-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-800">
+                🛡️ Women Special: Verified female drivers only (zero silent fallback).
+              </div>
+            </div>
+          </div>`
+      },
+      Work: {
+        subtitle: "Local skilled workers, Kisan agricultural tools & micro-business storefronts.",
+        html: `
+          <div class="glass-card rounded-3xl p-4">
+            <span class="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-extrabold">WORK • SERVICES & KISAN</span>
+            <h3 class="font-extrabold text-sm text-slate-900 mt-2">Hire Local Pros & Skill Bounties</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Verified electricians, weavers, Kisan mandi tools & instant HPay escrow.</p>
+            <div class="mt-3 p-2.5 rounded-2xl bg-white/80 flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">🌾 Kisan Agri-Tools & Mandi Rates</span>
+              <span class="text-xs font-extrabold text-purple-700">Open →</span>
+            </div>
+          </div>`
+      },
+      Learn: {
+        subtitle: "Grandma’s Handmade crochet courses & HOTS animated lessons (Ages 2–14).",
+        html: `
+          <div class="glass-card rounded-3xl p-4">
+            <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-extrabold">LEARN & EARN</span>
+            <h3 class="font-extrabold text-sm text-slate-900 mt-2">Grandma’s Handmade with Love Academy</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Master yarn crochet & sell directly on your HOWDI storefront.</p>
+            <div class="mt-3 p-2.5 rounded-2xl bg-white/80 flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800">🧠 HOTS Kids Interactive (Ages 2–14)</span>
+              <span class="text-xs font-extrabold text-rose-700">Start Lesson →</span>
+            </div>
+          </div>`
+      }
+    };
+
+    function goTo(screenId) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById('screen-' + screenId);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        if (btn.dataset.target === screenId) {
+          btn.classList.add('bg-sky-500', 'text-white', 'font-bold');
+        } else {
+          btn.classList.remove('bg-sky-500', 'text-white', 'font-bold');
+        }
+      });
+
+      if (screenId === 'home') {
+        const nameVal = document.getElementById('input-name')?.value || 'Bhaskar';
+        document.getElementById('home-user-name').textContent = nameVal;
+      }
+    }
+
+    function previewPillar(title, desc) {
+      document.getElementById('pillar-preview-box').innerHTML = `<strong class="text-sky-700">${title}:</strong> ${desc}`;
+    }
+
+    function toggleMascotPrivacy(isHiding) {
+      const hands = document.getElementById('privacy-hands');
+      const helper = document.getElementById('mascot-helper-text');
+      if (isHiding) {
+        hands.classList.remove('hidden');
+        hands.classList.add('flex');
+        helper.textContent = "I’m covering my eyes—your passcode is safe!";
+      } else {
+        hands.classList.add('hidden');
+        hands.classList.remove('flex');
+        helper.textContent = "One identity across all 6 pillars & HPay.";
+      }
+    }
+
+    function checkStrength(val) {
+      const bar = document.getElementById('strength-bar');
+      const label = document.getElementById('strength-label');
+      if (val.length < 5) {
+        bar.style.width = '30%';
+        bar.className = 'h-full bg-rose-500 rounded-full transition-all';
+        label.textContent = 'Weak';
+        label.className = 'text-[11px] font-bold text-rose-600';
+      } else if (val.length < 8) {
+        bar.style.width = '65%';
+        bar.className = 'h-full bg-amber-500 rounded-full transition-all';
+        label.textContent = 'Good';
+        label.className = 'text-[11px] font-bold text-amber-600';
+      } else {
+        bar.style.width = '95%';
+        bar.className = 'h-full bg-emerald-500 rounded-full transition-all';
+        label.textContent = 'Strong';
+        label.className = 'text-[11px] font-bold text-emerald-600';
+      }
+    }
+
+    function toggleSelectCard(el) {
+      el.classList.toggle('selected');
+      const isSelected = el.classList.contains('selected');
+      const badge = el.querySelector('.check-badge');
+      if (isSelected) {
+        el.classList.add('border-sky-500', 'bg-sky-50/70');
+        el.classList.remove('border-transparent');
+        badge.classList.add('bg-sky-600', 'text-white');
+        badge.classList.remove('bg-slate-200', 'text-transparent');
+      } else {
+        el.classList.remove('border-sky-500', 'bg-sky-50/70');
+        el.classList.add('border-transparent');
+        badge.classList.remove('bg-sky-600', 'text-white');
+        badge.classList.add('bg-slate-200', 'text-transparent');
+      }
+    }
+
+    function setAura(c1, c2, name) {
+      document.getElementById('buddy-aura').style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+      document.getElementById('aura-name').textContent = 'Aura: ' + name;
+    }
+
+    function preparePass() {
+      const name = document.getElementById('input-name').value || 'Bhaskar';
+      const handle = document.getElementById('input-handle').value || '@bhaskariazz';
+      document.getElementById('pass-display-name').textContent = name;
+      document.getElementById('pass-display-handle').textContent = handle.startsWith('@') ? handle : '@' + handle;
+      goTo('onboard3');
+    }
+
+    function switchHomePillar(pillar) {
+      const data = pillarData[pillar];
+      if (!data) return;
+      document.getElementById('active-pillar-subtitle').textContent = data.subtitle;
+      document.getElementById('pillar-dynamic-content').innerHTML = data.html;
+
+      document.querySelectorAll('.dock-item').forEach(btn => {
+        if (btn.dataset.dock === pillar && pillar !== 'Spark') {
+          btn.classList.remove('text-slate-300');
+          btn.classList.add('text-sky-400');
+        } else if (btn.dataset.dock !== 'Spark') {
+          btn.classList.remove('text-sky-400');
+          btn.classList.add('text-slate-300');
+        }
+      });
+    }
+
+    function triggerAskHowdi() {
+      const buddy = document.getElementById('buddy-name-input')?.value || 'Ask HOWDI';
+      document.getElementById('active-pillar-subtitle').textContent = `${buddy} is ready! Ask anything across Connect, Shop, Spark, Move, Work & Learn.`;
+    }
+
+    // Initialize active pill highlight
+    goTo('splash');
+  </script>
+</body>
+</html>

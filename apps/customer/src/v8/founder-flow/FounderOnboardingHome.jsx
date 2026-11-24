@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PILLARS, OTP_LENGTH, authApiBase, createFounderAuthClient, normalizeIdentifier, sanitizePublicUser } from './founderAuthApi.mjs';
 import FounderDesktopHome from './FounderDesktopHome.jsx';
+import HowdiIcon from '../../components/HowdiIcon.jsx';
+import HowdiRibbonMark from '../../components/HowdiRibbonMark.jsx';
+import { Companion as ShellCompanion } from './FounderDesktopShell.jsx';
 import './FounderOnboardingHome.css';
 
 // Eight founder-reference screens, implemented as real routes rather than a debug stepper.
@@ -20,19 +23,8 @@ const persistAccount = (data) => {
   return sanitizePublicUser(data.user);
 };
 const nice = error => error?.message || 'Unable to complete this step. Try again.';
-const Logo = ({ size = 46 }) => (
-  <span className="hfv-logo" style={{ width: size, height: size }} aria-hidden="true">
-    <svg viewBox="0 0 120 120" width={size * .74} height={size * .74}>
-      <defs><linearGradient id="hfv-ribbon" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff"/><stop offset=".65" stopColor="#e0f2fe"/><stop offset="1" stopColor="#7dd3fc"/></linearGradient></defs>
-      <path d="M32 24C32 16 46 16 46 24V54C62 46 76 34 84 22C88 15 100 20 96 30C88 50 76 74 76 96C76 104 62 104 62 96V66C48 74 36 86 28 98C24 104 14 98 18 88C24 72 32 52 32 24Z" fill="url(#hfv-ribbon)"/>
-    </svg>
-  </span>
-);
-const Companion = ({ color = 'blue', small = false }) => (
-  <div className={`hfv-companion ${small ? 'small' : ''} ${color}`} aria-label="HOWDI companion" role="img">
-    <span className="hfv-visor"><i/><i/></span>
-  </div>
-);
+const Logo = ({ size = 46 }) => <HowdiRibbonMark size={size} label="" />;
+const Companion = ({ color = 'blue', small = false }) => <ShellCompanion aura={color} small={small} className="hfv-companion" />;
 const PILLAR_DESC = Object.freeze({
   Connect: ['Friends, conversations & communities', 'Posts, Stories, Vibe and trusted local circles'],
   Shop: ["Grandma's Handmade with Love", 'Crochet makers and local merchants; no pharmacy products'],
@@ -41,7 +33,7 @@ const PILLAR_DESC = Object.freeze({
   Work: ['Find work and services', 'Local skilled workers and opportunities'],
   Learn: ['Courses and learning', "Crochet courses and HOTS animated lessons for ages 2–14"],
 });
-const ICON = { Connect: '♧', Shop: '▣', Spark: '✦', Move: '▤', Work: '▥', Learn: '♧' };
+const ICON = { Connect: 'connect', Shop: 'shop', Spark: 'spark', Move: 'move', Work: 'works', Learn: 'learn' };
 const Input = props => <input className="hfv-input" {...props} />;
 
 export default function FounderOnboardingHome({ onOpenNative }) {
@@ -306,19 +298,19 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       <div className="hfv-mesh" aria-hidden="true" />
       {!isHome && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
       <div className={`hfv-surface ${isHome ? 'home' : ''}`}>
-        {route === FOUNDER_ROUTES.splash && <section className="hfv-flow hfv-center" aria-label="HOWDI welcome">
-          <Logo size={104} /><h1 className="hfv-wordmark">HOWDI</h1><p className="hfv-tagline">One Identity. Many Opportunities.</p>
+        {route === FOUNDER_ROUTES.splash && <section className="hfv-flow hfv-center hfv-splash-flow" aria-label="HOWDI welcome">
+          <Logo size={104} /><h1 className="hfv-wordmark">howdi</h1><p className="hfv-tagline">One Identity. Many Opportunities.</p>
           <div className="hfv-space"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.welcome)}>Get Started</button>
           <button className="hfv-btn glass" onClick={() => go(FOUNDER_ROUTES.login)}>I already have a HOWDI ID</button>
         </section>}
-        {route === FOUNDER_ROUTES.welcome && <section className="hfv-flow" aria-label="Explore HOWDI">
-          <header className="hfv-inline-header"><Logo size={42}/><strong>HOWDI</strong><button className="hfv-link" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in</button></header>
+        {route === FOUNDER_ROUTES.welcome && <section className="hfv-flow hfv-welcome-flow" aria-label="Explore HOWDI">
+          <header className="hfv-inline-header"><Logo size={42}/><strong>howdi</strong><button className="hfv-link" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in</button></header>
           <div className="hfv-welcome-title"><Companion/><h1>One Super-App.<br/>Six Worlds to Explore.</h1><p>Discover what one HOWDI identity can do for you.</p></div>
-          <div className="hfv-glass hfv-welcome-grid"><div className="hfv-pillar-grid">{PILLARS.map(x => <button key={x} onClick={() => setActivePillar(x)} className={`hfv-pillar-tile ${activePillar === x ? 'selected' : ''}`}><span>{ICON[x]}</span><strong>{x}</strong></button>)}</div><p className="hfv-preview"><b>{activePillar}</b> — {PILLAR_DESC[activePillar][0]}.</p></div>
+          <div className="hfv-glass hfv-welcome-grid"><div className="hfv-pillar-grid">{PILLARS.map(x => <button key={x} onClick={() => setActivePillar(x)} className={`hfv-pillar-tile ${activePillar === x ? 'selected' : ''}`}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong></button>)}</div><p className="hfv-preview"><b>{activePillar}</b> — {PILLAR_DESC[activePillar][0]}.</p></div>
           <div className="hfv-space"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.signup)}>Create Unified Account</button>
           <button className="hfv-btn text" onClick={() => go(FOUNDER_ROUTES.login)}>Already a member? Log in</button>
         </section>}
-        {(route === FOUNDER_ROUTES.signup || route === FOUNDER_ROUTES.login) && <section className="hfv-flow" aria-label={route === FOUNDER_ROUTES.signup ? 'Create HOWDI ID' : 'Log in'}>
+        {(route === FOUNDER_ROUTES.signup || route === FOUNDER_ROUTES.login) && <section className={`hfv-flow hfv-auth-flow ${route === FOUNDER_ROUTES.signup ? 'signup' : 'login'}`} aria-label={route === FOUNDER_ROUTES.signup ? 'Create HOWDI ID' : 'Log in'}>
           <header className="hfv-inline-header"><button className="hfv-back" onClick={() => { setOtp(null); go(FOUNDER_ROUTES.welcome); }}>←</button><span className="hfv-auth-tab"><button className={route === FOUNDER_ROUTES.signup ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.signup); }}>Sign up</button><button className={route === FOUNDER_ROUTES.login ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.login); }}>Log in</button></span></header>
           <div className="hfv-intro"><Companion small/><h1>{route === FOUNDER_ROUTES.signup ? 'Create HOWDI ID' : 'Welcome Back'}</h1><p>One identity across all six pillars and HPay.</p></div>
           {otp ? otpInputs : <div className="hfv-glass hfv-auth-card">
@@ -340,7 +332,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
           <header className="hfv-inline-header"><Logo size={40}/><strong>Personalize your HOWDI</strong></header>
           <div className="hfv-intro"><h1>What brings you to HOWDI?</h1><p>Choose which worlds you want prioritized. All six remain available.</p></div>
           {!preferencesReady && <p className="hfv-helper" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
-          <div className="hfv-glass hfv-select-grid">{PILLARS.map(x => <button type="button" key={x} aria-pressed={selectedForRender.includes(x)} className={`hfv-choice ${selectedForRender.includes(x) ? 'selected' : ''}`} onClick={() => setSelected(prev => prev.includes(x) ? prev.filter(p => p !== x) : [...prev, x])}><span>{ICON[x]}</span><strong>{x}</strong><small>{PILLAR_DESC[x][0]}</small><i>{selectedForRender.includes(x) ? '✓' : '+'}</i></button>)}</div>
+          <div className="hfv-glass hfv-select-grid">{PILLARS.map(x => <button type="button" key={x} aria-pressed={selectedForRender.includes(x)} className={`hfv-choice ${selectedForRender.includes(x) ? 'selected' : ''}`} onClick={() => setSelected(prev => prev.includes(x) ? prev.filter(p => p !== x) : [...prev, x])}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong><small>{PILLAR_DESC[x][0]}</small><i>{selectedForRender.includes(x) ? '✓' : '+'}</i></button>)}</div>
           <label className="hfv-handle">Public username (shown instead of internal HOWDI IDs)<Input autoComplete="username" spellCheck="false" value={handle} placeholder="@yourname" onChange={e => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, '').slice(0, 31))}/></label>
           <div className="hfv-space"/><button className="hfv-btn primary" disabled={busy} onClick={continuePillars}>Next: Customize Ask HOWDI</button><button className="hfv-btn text" onClick={() => { if (user?.public_username) go(FOUNDER_ROUTES.companion); else setNotice('Choose your @username before continuing.'); }}>Skip interests</button>
         </section>}

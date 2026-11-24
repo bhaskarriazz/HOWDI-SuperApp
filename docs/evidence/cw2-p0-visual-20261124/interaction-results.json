@@ -1,0 +1,33 @@
+{
+  "checks": [
+    "Auth 390x844 light: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 390x844 dark: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 768x1024 light: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 768x1024 dark: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 1024x768 light: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 1024x768 dark: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 1440x900 light: Get Started → Welcome → Signup → Back → Forward passed",
+    "Auth 1440x900 dark: Get Started → Welcome → Signup → Back → Forward passed",
+    "Home 390x844 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 390x844 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 768x1024 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 768x1024 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 820x1180 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 820x1180 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1024x768 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1024x768 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1280x800 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1280x800 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1440x900 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1440x900 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1920x1080 light: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Home 1920x1080 dark: six dock pillars, seven utility actions plus theme, no overflow or panel overlap; visual-only invalid fixture",
+    "Native shell: Connect dock callback mounted Connect; current URL /; data/auth requests are unverified",
+    "Auth 1280x800: Welcome/Signup browser Back/Forward and light/dark views passed",
+    "Auth 1920x1080: Welcome/Signup browser Back/Forward and light/dark views passed",
+    "Signup controls at 1440: light-theme field contrast verified by computed border/background; theme toggle and dark screenshot passed",
+    "Native Messages at 1440: route opened; invalid local fixture received explicit sign-in fallback; no horizontal overflow",
+    "Native Messages at 390: route opened; invalid local fixture received explicit sign-in fallback; document width 390px, no horizontal overflow"
+  ],
+  "failures": []
+}

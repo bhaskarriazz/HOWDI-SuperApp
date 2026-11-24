@@ -106,3 +106,63 @@
 @media(max-height:690px){.hfv-root .hfv-flow{min-height:calc(100dvh - 24px);gap:10px;padding-top:12px;padding-bottom:14px}.hfv-root .hfv-companion{width:90px;height:90px;margin:5px}.hfv-root .hfv-welcome-title{padding:2px}.hfv-root .hfv-welcome-grid{padding:9px}.hfv-root .hfv-choice{padding:9px}.hfv-root .hfv-home-main{padding-bottom:95px}}
 @media(prefers-reduced-motion:reduce){.hfv-root .hfv-companion,.hfv-root .hfv-visor i{animation:none}.hfv-root *{scroll-behavior:auto!important;transition:none!important}}
 @keyframes hfv-float{50%{transform:translateY(-6px)}}@keyframes hfv-blink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.2)}}
+
+/* Founder-recorded companion art: preserve the original creature, with a soft configurable aura. */
+.hfv-root .hfv-companion,.fhv-root .fhv-companion{position:relative;isolation:isolate;display:grid;place-items:center;flex:none;width:158px;height:182px;margin:12px auto;background:transparent;border-radius:0;box-shadow:none;animation:howdi-companion-float 3.6s ease-in-out infinite;overflow:visible}
+.hfv-root .hfv-companion::before,.fhv-root .fhv-companion::before{content:"";position:absolute;z-index:-1;inset:18% 12%;border-radius:50%;background:var(--howdi-aura,rgba(56,189,248,.3));filter:blur(22px);pointer-events:none}
+.hfv-root .hfv-companion.aura-blue,.fhv-root .fhv-companion.aura-blue{--howdi-aura:rgba(56,189,248,.34)}
+.hfv-root .hfv-companion.aura-mint,.fhv-root .fhv-companion.aura-mint{--howdi-aura:rgba(45,212,191,.36)}
+.hfv-root .hfv-companion.aura-violet,.fhv-root .fhv-companion.aura-violet{--howdi-aura:rgba(139,92,246,.34)}
+.hfv-root .hfv-companion.aura-amber,.fhv-root .fhv-companion.aura-amber{--howdi-aura:rgba(251,191,36,.34)}
+.hfv-root .hfv-companion svg,.fhv-root .fhv-companion svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 12px 12px rgba(23,36,90,.2))}
+.hfv-root .hfv-companion.small,.fhv-root .fhv-companion.small{width:68px;height:78px;margin:0;flex:none}
+.hfv-root .hfv-companion.small::before,.fhv-root .fhv-companion.small::before{inset:22% 17%;filter:blur(11px)}
+.hfv-root .hfv-companion.small svg,.fhv-root .fhv-companion.small svg{filter:drop-shadow(0 5px 5px rgba(23,36,90,.22))}
+.hfv-root .howdi-mascot-frills{transform-box:fill-box;transform-origin:center;animation:howdi-companion-breathe 3s ease-in-out infinite}
+.hfv-root .howdi-mascot-hand-left{transform-box:fill-box;transform-origin:100% 50%;animation:howdi-companion-wave 2.8s ease-in-out infinite}
+.hfv-root .howdi-mascot-hand-right{transform-box:fill-box;transform-origin:0 50%;animation:howdi-companion-wave 2.8s ease-in-out infinite reverse}
+.hfv-root .hfv-pillar-tile .howdi-icon,.hfv-root .hfv-choice .howdi-icon{display:block;width:22px;height:22px}
+.hfv-root .hfv-auth-card .hfv-input{border-color:rgba(72,105,150,.34);background:rgba(245,249,255,.92)}
+.hfv-root.dark .hfv-auth-card .hfv-input{border-color:rgba(151,180,229,.38);background:rgba(7,16,37,.56)}
+.hfv-root .hfv-auth-card .hfv-input:focus-visible{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14)}
+.hfv-root .hfv-welcome-flow>.hfv-inline-header strong{font-size:22px;letter-spacing:-.06em}
+.hfv-root .hfv-splash-flow .hfv-wordmark{text-transform:lowercase}
+@media(min-width:900px){
+  .hfv-root .hfv-surface:not(.home){padding:26px clamp(28px,5vw,92px)}
+  .hfv-root .hfv-flow.hfv-splash-flow{width:min(560px,100%);min-height:min(740px,calc(100dvh - 52px));padding:clamp(34px,5vw,64px)}
+  .hfv-root .hfv-flow.hfv-welcome-flow{width:min(1120px,100%);min-height:min(760px,calc(100dvh - 52px));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.94fr);grid-template-rows:auto 1fr auto;align-items:center;column-gap:clamp(36px,6vw,84px);row-gap:22px;padding:clamp(32px,4.4vw,62px)}
+  .hfv-root .hfv-welcome-flow>.hfv-inline-header{grid-column:1/-1;grid-row:1}
+  .hfv-root .hfv-welcome-flow>.hfv-welcome-title{grid-column:1;grid-row:2;align-self:center;text-align:left;justify-items:start;padding:0}
+  .hfv-root .hfv-welcome-flow>.hfv-welcome-grid{grid-column:2;grid-row:2;width:100%;margin:0}
+  .hfv-root .hfv-welcome-flow>.hfv-space{display:none}
+  .hfv-root .hfv-welcome-flow>.hfv-btn.primary{grid-column:1;grid-row:3}
+  .hfv-root .hfv-welcome-flow>.hfv-btn.text{grid-column:2;grid-row:3}
+  .hfv-root .hfv-welcome-title .hfv-companion{margin:0 0 8px;width:164px;height:190px}
+  .hfv-root .hfv-welcome-title h1{max-width:500px;font-size:clamp(34px,4vw,54px)}
+  .hfv-root .hfv-welcome-title p{max-width:460px;font-size:16px}
+  .hfv-root .hfv-flow.hfv-auth-flow{width:min(1120px,100%);min-height:min(800px,calc(100dvh - 52px));display:grid;grid-template-columns:minmax(250px,.86fr) minmax(420px,1.14fr);grid-template-rows:auto 1fr auto;align-items:center;column-gap:clamp(36px,6vw,90px);row-gap:20px;padding:clamp(32px,4.4vw,62px)}
+  .hfv-root .hfv-auth-flow>.hfv-inline-header{grid-column:1/-1;grid-row:1}
+  .hfv-root .hfv-auth-flow>.hfv-intro{grid-column:1;grid-row:2;align-items:flex-start;text-align:left;padding:0}
+  .hfv-root .hfv-auth-flow>.hfv-glass{grid-column:2;grid-row:2;width:100%;align-self:center}
+  .hfv-root .hfv-auth-flow>.hfv-space{display:none}
+  .hfv-root .hfv-auth-flow>.hfv-legal{grid-column:1/-1;grid-row:3}
+  .hfv-root .hfv-auth-flow>.hfv-intro .hfv-companion{margin:0 0 10px;width:76px;height:88px}
+  .hfv-root .hfv-auth-flow>.hfv-intro h1{font-size:clamp(34px,4vw,50px)}
+}
+@media(max-width:899px){
+  .hfv-root .hfv-flow.hfv-welcome-flow,.hfv-root .hfv-flow.hfv-auth-flow{width:min(100%,560px)}
+}
+@media(max-width:599px){
+  .hfv-root .hfv-companion{width:142px;height:164px}
+  .hfv-root .hfv-welcome-title .hfv-companion{width:120px;height:138px}
+  .hfv-root .hfv-auth-flow>.hfv-intro .hfv-companion{width:58px;height:67px}
+  .hfv-root .hfv-flow.hfv-welcome-flow,.hfv-root .hfv-flow.hfv-auth-flow{display:flex;gap:16px}
+  .hfv-root .hfv-welcome-flow>.hfv-welcome-title{text-align:center;justify-items:center}
+  .hfv-root .hfv-welcome-flow>.hfv-btn.primary,.hfv-root .hfv-welcome-flow>.hfv-btn.text{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .hfv-root .hfv-companion,.fhv-root .fhv-companion,.hfv-root .howdi-mascot-frills,.hfv-root .howdi-mascot-hand{animation:none!important}
+}
+@keyframes howdi-companion-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes howdi-companion-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+@keyframes howdi-companion-wave{0%,100%{transform:rotate(0)}30%{transform:rotate(-12deg)}72%{transform:rotate(9deg)}}

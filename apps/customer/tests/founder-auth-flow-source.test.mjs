@@ -14,14 +14,17 @@ test('all 8 screens are defined; no developer stepper reaches production route',
 });
 test('exact eight utility items, in order, and only six global dock pillars',()=>{
   assert.match(jsx,/<FounderDesktopHome user=\{user\} theme=\{theme\}/);
-  assert.match(shell,/const UTILITIES = Object\.freeze\(\[\["Search".*\["Profile", "profile", "●"\]\]\)/);
+  assert.match(shell,/const UTILITIES = Object\.freeze\(\[\["Search", "search", "search"\].*\["Profile", "profile", "user"\]\]\)/);
   assert.match(shell,/UTILITIES\.map\(\(\[label, area, icon\]\)/);
   assert.match(shell,/className="fhv-brand"/);
+  assert.match(shell,/HowdiRibbonMark/);
+  assert.match(shell,/HowdiIcon name=\{ICON\[label\]\}/);
   assert.match(shell,/aria-label="HOWDI Home"/);
   assert.match(shell,/className="fhv-theme"/);
   assert.match(shell,/PILLARS\.map\(\(label, index\)/);
   assert.match(shell,/index === 2 \? "spark"/);
   assert.match(shell,/className="fhv-dock" aria-label="HOWDI pillars"/);
+  assert.doesNotMatch(shell,/Khammam|pilot/);
   assert.match(desktop,/FounderDesktopHeader/);
   assert.match(desktop,/FounderPillarDock/);
   assert.match(desktopCss,/\.fhv-dock\{position:fixed/);

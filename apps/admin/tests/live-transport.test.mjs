@@ -38,6 +38,28 @@ test('Access redirects and an HTML fallback cannot confirm an Admin read or writ
   assert.match(write.message, /could not be confirmed/);
 });
 
+test('proxy 5xx responses are service failures, never bad-password errors, and hide proxy bodies', async () => {
+  globalThis.fetch = async () => new Response('<html>upstream connection refused</html>', {
+    status: 502, headers: { 'content-type': 'text/html' },
+  });
+  const gateway = await call('/api/admin/staff/login', {
+    method: 'POST', auth: false, body: { email: 'synthetic@example.test', password: 'synthetic-only' },
+  });
+  assert.equal(gateway.kind, 'unavailable');
+  assert.equal(gateway.status, 502);
+  assert.equal(gateway.code, 'ADMIN_SERVICE_UNAVAILABLE');
+  assert.match(gateway.message, /Admin service is temporarily unavailable/);
+  assert.doesNotMatch(JSON.stringify(gateway), /upstream connection refused|synthetic-only/);
+
+  globalThis.fetch = async () => Response.json({
+    code: 'STAFF_AUTH_NOT_CONFIGURED', message: 'Staff sign-in is not configured on this server.',
+  }, { status: 503 });
+  const configured = await call('/api/admin/staff/mfa/enroll', { method: 'POST', auth: false, body: {} });
+  assert.equal(configured.kind, 'unavailable');
+  assert.equal(configured.code, 'STAFF_AUTH_NOT_CONFIGURED');
+  assert.equal(configured.message, 'Staff sign-in is not configured on this server.');
+});
+
 test('a delayed evidence rejection cannot expire the next staff session', async () => {
   setToken('synthetic-a');
   let settle;

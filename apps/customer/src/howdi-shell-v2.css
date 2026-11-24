@@ -223,3 +223,64 @@ html[data-theme="dark"] body .howdi-app .header .header-actions > button.howdi-g
 html[data-theme="dark"] body .howdi-app .header .header-actions > button.howdi-global-account .howdi-global-signin-ic { color: #0b1430 !important; }
 html[data-theme="dark"] .howdi-ai-header-search input { color: var(--v8-ink, #e8eeff); }
 html[data-theme="dark"] .howdi-ai-header-search input::placeholder { color: var(--v8-muted, #93a1c7); }
+
+/* =====================================================================================================================
+   HOWDI Founder Approved Unified Navigation Shell (Issue #131 / #136)
+   Applies the approved 8-item top header and 6-item floating dock across all pillar views (Connect, Shop, Move, etc.).
+   Suppresses the legacy header, master text rail, and duplicate navigation inside App.jsx.
+   ===================================================================================================================== */
+.howdi-founder-shell {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+}
+.howdi-founder-shell.dark {
+  background: #091626;
+  color: #eaf5ff;
+}
+
+/* Suppress legacy header, sidebar, mobile nav, and dock inside App.jsx */
+.howdi-founder-shell header.header,
+.howdi-founder-shell .howdi-master-sidebar,
+.howdi-founder-shell .howdi-mobile-nav,
+.howdi-founder-shell #howdi-main-nav,
+.howdi-founder-shell .howdi-dock-v2-root {
+  display: none !important;
+}
+
+/* Make FounderDesktopHeader sticky at top */
+.howdi-founder-shell > .fhv-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1000 !important;
+  width: 100% !important;
+}
+
+/* Make FounderPillarDock fixed at bottom */
+.howdi-founder-shell > .fhv-dock {
+  position: fixed !important;
+  z-index: 1000 !important;
+  left: 50% !important;
+  bottom: max(16px, env(safe-area-inset-bottom)) !important;
+  transform: translateX(-50%) !important;
+}
+
+/* Pillar host container clears the sticky top header and bottom floating dock */
+.howdi-founder-pillar-host {
+  position: relative;
+  width: 100%;
+  min-height: calc(100vh - 70px);
+  padding-bottom: 120px;
+}
+
+/* When App.jsx is mounted inside the founder shell, reset any legacy top offsets */
+.howdi-founder-pillar-host .howdi-app {
+  padding-top: 0 !important;
+}
+.howdi-founder-pillar-host .hc2-feed-layout,
+.howdi-founder-pillar-host .ch,
+.howdi-founder-pillar-host .zk-page {
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+}

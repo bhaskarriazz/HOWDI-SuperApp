@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Companion, DESTINATIONS, FlowBackdrop, FounderDesktopHeader, FounderPillarDock, ICON, PILLARS } from "./FounderDesktopShell.jsx";
 const DESCRIPTIONS = Object.freeze({
   Connect: ["Friends, conversations and communities", "Posts, Stories, Vibe and trusted local circles"],
@@ -51,6 +51,11 @@ export default function FounderDesktopHome({ user, theme = "light", selected = [
     }
     if (best) { event.preventDefault(); best.focus({ preventScroll: true }); }
   }, [notice, onDismissNotice]);
+
+  useEffect(() => {
+    window.addEventListener("keydown", handleRemoteNavigation);
+    return () => window.removeEventListener("keydown", handleRemoteNavigation);
+  }, [handleRemoteNavigation]);
 
   return <div ref={rootRef} onKeyDown={handleRemoteNavigation} className={`fhv-root ${theme === "dark" ? "dark" : ""}`} data-howdi-home-source="cw2-desktop-v3">
     <FlowBackdrop/>

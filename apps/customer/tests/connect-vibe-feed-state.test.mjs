@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import react from "@vitejs/plugin-react";
 import { vibeFeedViewState } from "../src/v8/connect/vibe-feed-state.mjs";
 
 let viteServer;
@@ -12,7 +13,8 @@ async function renderFeed(props = {}) {
   if (!viteServer) {
     viteServer = await createServer({
       root: fileURLToPath(new URL("..", import.meta.url)),
-      configFile: fileURLToPath(new URL("../vite.config.js", import.meta.url)),
+      configFile: false,
+      plugins: [react()],
       server: { middlewareMode: true },
       appType: "custom",
       logLevel: "error",

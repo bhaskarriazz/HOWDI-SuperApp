@@ -310,8 +310,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     if (view === 'mobile' || view === 'tablet') return true;
     if (view === 'desktop') return false;
     const w = window.innerWidth;
-    const h = window.innerHeight;
-    return w < 1024 || (w <= 1280 && h <= 820);
+    return w <= 1024;
   });
 
   useEffect(() => {
@@ -321,8 +320,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       if (view === 'mobile' || view === 'tablet') { setIsMobileOrTablet(true); return; }
       if (view === 'desktop') { setIsMobileOrTablet(false); return; }
       const w = window.innerWidth;
-      const h = window.innerHeight;
-      setIsMobileOrTablet(w < 1024 || (w <= 1280 && h <= 820));
+      setIsMobileOrTablet(w <= 1024);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);

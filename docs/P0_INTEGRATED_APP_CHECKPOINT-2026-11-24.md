@@ -1,6 +1,6 @@
 # P0 integrated app checkpoint — 2026-11-24
 
-Checkpoint reviewed: `aa30ca8f6ea513106825df169d493ed529eec572`  
+Checkpoint reviewed: `aa30ca8f6ea513106825df169d493ed529eec572`
 Review branch: `codex/founder-p0-review-20261124`
 
 ## Launch intro correction

@@ -1,7 +1,7 @@
 import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
 import { resolveCustomerApiBase } from "./customerApiBase.js";
 import { PREVIEW_REFERRALS_DISABLED, signupReferralCode } from "./previewReferrals.js";
-import { Component, Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Component, Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./App.css";
 import HowdiAuthPortal from "./components/HowdiAuthPortal";

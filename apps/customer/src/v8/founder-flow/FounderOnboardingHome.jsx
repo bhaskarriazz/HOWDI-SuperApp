@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PILLARS, OTP_LENGTH, authApiBase, createFounderAuthClient, normalizeIdentifier, sanitizePublicUser } from './founderAuthApi.mjs';
 import FounderDesktopHome from './FounderDesktopHome.jsx';
 import HowdiIcon from '../../components/HowdiIcon.jsx';
@@ -38,6 +38,7 @@ const Input = props => <input className="hfv-input" {...props} />;
 
 export default function FounderOnboardingHome({ onOpenNative }) {
   const [route, setRoute] = useState(() => window.location.pathname);
+  const [compactViewport, setCompactViewport] = useState(() => window.matchMedia?.('(max-width: 1280px)').matches ?? false);
   const [theme, setTheme] = useState(themeFromStorage);
   const [user, setUser] = useState(sessionUser);
   const [token, setToken] = useState(sessionToken);
@@ -76,6 +77,17 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, []);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1280px)');
+    const update = () => setCompactViewport(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  useLayoutEffect(() => {
+    // Start each onboarding screen at its header after button navigation or browser Back/Forward.
+    document.querySelector('.hfv-root[data-howdi-screen]')?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }, [route]);
   useEffect(() => {
     const refreshSession = () => {
       setToken(sessionToken()); setUser(sessionUser()); setPreferencesOwner(''); setPreferencesReady(false);
@@ -299,32 +311,32 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       {!isHome && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
       <div className={`hfv-surface ${isHome ? 'home' : ''}`}>
         {route === FOUNDER_ROUTES.splash && <section className="hfv-flow hfv-center hfv-splash-flow" aria-label="HOWDI welcome">
-          <Logo size={104} /><h1 className="hfv-wordmark">howdi</h1><p className="hfv-tagline">One Identity. Many Opportunities.</p>
-          <div className="hfv-space"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.welcome)}>Get Started</button>
-          <button className="hfv-btn glass" onClick={() => go(FOUNDER_ROUTES.login)}>I already have a HOWDI ID</button>
+          <Logo size={104} /><h1 className="hfv-wordmark">howdi</h1><p className="hfv-tagline"><span className="hfv-wide-copy">One Identity. Many Opportunities.</span><span className="hfv-compact-copy">ONE IDENTITY, MANY OPPORTUNITIES</span></p>
+          <div className="hfv-space"/><div className="hfv-splash-divider" aria-hidden="true"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.welcome)}><span className="hfv-wide-copy">Get Started</span><span className="hfv-compact-copy">Enter World →</span></button>
+          <button className="hfv-btn glass hfv-splash-existing" onClick={() => go(FOUNDER_ROUTES.login)}>I already have a HOWDI ID</button>
         </section>}
         {route === FOUNDER_ROUTES.welcome && <section className="hfv-flow hfv-welcome-flow" aria-label="Explore HOWDI">
-          <header className="hfv-inline-header"><Logo size={42}/><strong>howdi</strong><button className="hfv-link" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in</button></header>
-          <div className="hfv-welcome-title"><Companion/><h1>One Super-App.<br/>Six Worlds to Explore.</h1><p>Discover what one HOWDI identity can do for you.</p></div>
-          <div className="hfv-glass hfv-welcome-grid"><div className="hfv-pillar-grid">{PILLARS.map(x => <button key={x} onClick={() => setActivePillar(x)} className={`hfv-pillar-tile ${activePillar === x ? 'selected' : ''}`}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong></button>)}</div><p className="hfv-preview"><b>{activePillar}</b> — {PILLAR_DESC[activePillar][0]}.</p></div>
-          <div className="hfv-space"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.signup)}>Create Unified Account</button>
-          <button className="hfv-btn text" onClick={() => go(FOUNDER_ROUTES.login)}>Already a member? Log in</button>
+          <header className="hfv-inline-header"><Logo size={42}/><strong>howdi</strong><button className="hfv-link" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in</button><span className="hfv-welcome-tagline hfv-compact-copy">ONE IDENTITY, MANY OPPORTUNITIES</span></header>
+          <div className="hfv-welcome-title"><span className="hfv-welcome-bubble hfv-compact-copy">Ready to explore? 🚀</span><Companion/><h1 className="hfv-wide-copy">One Super-App.<br/>Six Worlds to Explore.</h1><p className="hfv-wide-copy">Discover what one HOWDI identity can do for you.</p><h1 className="hfv-tablet-copy">One Identity, Many Opportunities</h1><p className="hfv-tablet-copy">Explore all six HOWDI pillars with a single login.</p></div>
+          <div className="hfv-glass hfv-welcome-grid"><h1 className="hfv-compact-copy">One Identity, Many Opportunities</h1><p className="hfv-welcome-subtitle hfv-compact-copy">Explore all six HOWDI pillars with a single login.</p><div className="hfv-pillar-grid">{PILLARS.map(x => <button key={x} onClick={() => setActivePillar(x)} className={`hfv-pillar-tile ${activePillar === x ? 'selected' : ''}`}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong></button>)}</div><p className="hfv-preview"><b>{activePillar}</b> — {PILLAR_DESC[activePillar][0]}.</p><div className="hfv-welcome-mobile-actions hfv-compact-copy"><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.signup)}>Create Your One Identity →</button><button className="hfv-btn glass" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in to existing account</button></div></div>
+          <div className="hfv-space"/><button className="hfv-btn primary hfv-wide-copy" onClick={() => go(FOUNDER_ROUTES.signup)}>Create Unified Account</button>
+          <button className="hfv-btn text hfv-wide-copy" onClick={() => go(FOUNDER_ROUTES.login)}>Already a member? Log in</button>
         </section>}
         {(route === FOUNDER_ROUTES.signup || route === FOUNDER_ROUTES.login) && <section className={`hfv-flow hfv-auth-flow ${route === FOUNDER_ROUTES.signup ? 'signup' : 'login'}`} aria-label={route === FOUNDER_ROUTES.signup ? 'Create HOWDI ID' : 'Log in'}>
-          <header className="hfv-inline-header"><button className="hfv-back" onClick={() => { setOtp(null); go(FOUNDER_ROUTES.welcome); }}>←</button><span className="hfv-auth-tab"><button className={route === FOUNDER_ROUTES.signup ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.signup); }}>Sign up</button><button className={route === FOUNDER_ROUTES.login ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.login); }}>Log in</button></span></header>
-          <div className="hfv-intro"><Companion small/><h1>{route === FOUNDER_ROUTES.signup ? 'Create HOWDI ID' : 'Welcome Back'}</h1><p>One identity across all six pillars and HPay.</p></div>
+          <header className="hfv-inline-header"><button className="hfv-back" onClick={() => { setOtp(null); go(FOUNDER_ROUTES.welcome); }}>←</button><span className="hfv-auth-tab"><button className={route === FOUNDER_ROUTES.signup ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.signup); }}><span className="hfv-wide-copy">Sign up</span><span className="hfv-compact-copy">Sign Up</span></button><button className={route === FOUNDER_ROUTES.login ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.login); }}><span className="hfv-wide-copy">Log in</span><span className="hfv-compact-copy">Log In</span></button></span></header>
+          <div className="hfv-intro"><Companion small/><h1><span className="hfv-wide-copy">{route === FOUNDER_ROUTES.signup ? 'Create HOWDI ID' : 'Welcome Back'}</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'Create One Identity' : 'Welcome Back!'}</span></h1><p><span className="hfv-wide-copy">One identity across all six pillars and HPay.</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'Access Connect, Shop, Spark, Move, Work & Learn' : 'ONE IDENTITY, MANY OPPORTUNITIES'}</span></p></div>
           {otp ? otpInputs : <div className="hfv-glass hfv-auth-card">
+            <div className="hfv-auth-brand hfv-compact-copy"><Logo size={route === FOUNDER_ROUTES.signup ? 44 : 62}/><div><h2>{route === FOUNDER_ROUTES.signup ? 'Create One Identity' : 'Welcome Back!'}</h2><p>{route === FOUNDER_ROUTES.signup ? 'Access Connect, Shop, Spark, Move, Work & Learn' : 'ONE IDENTITY, MANY OPPORTUNITIES'}</p></div></div>
             <form className="hfv-form" onSubmit={route === FOUNDER_ROUTES.login ? loginPassword : e => startOtp(e, true)}>
-              {route === FOUNDER_ROUTES.signup && <label>Full name<Input required autoComplete="name" placeholder="Your name" value={name} onChange={e => setName(e.target.value)}/></label>}
-              <label>Mobile, email or @username<Input required autoCapitalize="none" autoComplete="username" placeholder="Mobile, email or @username" value={identifier} onChange={e => setIdentifier(e.target.value)}/></label>
-              <label>Password {route === FOUNDER_ROUTES.signup ? '(optional after OTP)' : ''}<div className="hfv-password"><Input type={passwordVisible ? 'text' : 'password'} autoComplete={route === FOUNDER_ROUTES.signup ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/><button type="button" onClick={() => setPasswordVisible(v => !v)}>{passwordVisible ? 'Hide' : 'Show'}</button></div></label>
+              {route === FOUNDER_ROUTES.signup && <label><span className="hfv-wide-copy">Full name</span><span className="hfv-compact-copy">NICKNAME / NAME</span><Input required autoComplete="name" placeholder="Your name" value={name} onChange={e => setName(e.target.value)}/></label>}
+              <label><span className="hfv-wide-copy">Mobile, email or @username</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'EMAIL ADDRESS' : 'EMAIL OR USERNAME'}</span><Input required autoCapitalize="none" autoComplete="username" placeholder={compactViewport ? (route === FOUNDER_ROUTES.signup ? 'Email address or mobile' : 'Email or mobile') : 'Mobile, email or @username'} value={identifier} onChange={e => setIdentifier(e.target.value)}/></label>
+              <div className="hfv-password-field"><div className="hfv-password-label"><label htmlFor="howdi-onboarding-password"><span className="hfv-wide-copy">Password {route === FOUNDER_ROUTES.signup ? '(optional after OTP)' : ''}</span><span className="hfv-compact-copy">PASSWORD</span></label>{route === FOUNDER_ROUTES.login && <button className="hfv-forgot hfv-compact-copy" type="button" disabled title="Password recovery is not available in this environment">Forgot?</button>}</div><div className="hfv-password"><Input id="howdi-onboarding-password" type={passwordVisible ? 'text' : 'password'} autoComplete={route === FOUNDER_ROUTES.signup ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password"/><button type="button" onClick={() => setPasswordVisible(v => !v)}>{passwordVisible ? 'Hide' : 'Show'}</button></div></div>
               {route === FOUNDER_ROUTES.signup && <p className="hfv-helper">New accounts require phone or email verification. Choose your @username after verification. A password is optional; if set, use 8+ characters with a letter and number.</p>}
-              <button type="submit" className="hfv-btn primary" disabled={busy}>{route === FOUNDER_ROUTES.login ? 'Sign in with password' : 'Verify & continue'}</button>
+              <button type="submit" className="hfv-btn primary" disabled={busy}><span className="hfv-wide-copy">{route === FOUNDER_ROUTES.login ? 'Sign in with password' : 'Verify & continue'}</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.login ? 'Sign In to Home →' : 'Continue to Setup →'}</span></button>
               {route === FOUNDER_ROUTES.login && <button type="button" className="hfv-btn glass" disabled={busy} onClick={e => startOtp(e, false)}>Send a four-digit code</button>}
             </form>
-            <div className="hfv-social"><button type="button" className="hfv-btn glass" disabled={busy} onClick={() => window.location.assign(api.googleUrl())}>Continue with Google</button>
-              {route === FOUNDER_ROUTES.login && <button type="button" className="hfv-btn glass" disabled={busy} onClick={startPasskey}>Sign in with device passkey</button>}
-              <small>Phone codes are offered only when the server confirms an approved SMS gateway. WhatsApp delivery is not connected on this environment.</small></div>
+            <div className="hfv-social"><div className="hfv-provider-row"><button type="button" className="hfv-btn glass hfv-apple-provider hfv-compact-copy" title="Apple sign-in is unavailable in this environment" onClick={() => setNotice('Apple sign-in isn’t connected yet. Use your mobile number, email or username.')}><svg className="hfv-provider-icon hfv-apple-mark" width="17" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2.1-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3.1-1.5z"/></svg>Apple</button><button type="button" className="hfv-btn glass hfv-google-provider" disabled={busy} onClick={() => window.location.assign(api.googleUrl())}><b className="hfv-provider-icon hfv-google-mark hfv-compact-copy" aria-hidden="true">G</b><span className="hfv-wide-copy">Continue with Google</span><span className="hfv-compact-copy">Google</span></button></div><p className="hfv-auth-divider hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'OR EMAIL' : 'OR LOGIN WITH'}</p></div>
+            <div className="hfv-social-extra">{route === FOUNDER_ROUTES.login && <button type="button" className="hfv-btn glass" disabled={busy} onClick={startPasskey}>Sign in with device passkey</button>}<small>Phone codes are offered only when the server confirms an approved SMS gateway. WhatsApp delivery is not connected on this environment.</small></div>
           </div>}
           <div className="hfv-space"/><p className="hfv-legal">By continuing, you agree to HOWDI's <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
         </section>}

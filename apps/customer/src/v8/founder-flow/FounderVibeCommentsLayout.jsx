@@ -50,8 +50,11 @@ function CommentRow({ row: raw, controller, onReply, onEdit, onChanged, isReply 
             : typeof result?.translation === "string" ? result.translation
               : typeof result?.translation?.text === "string" ? result.translation.text : "";
         if (!translated.trim()) throw new Error("The translation service did not return translated text.");
-        setTranslation(translated.trim()); setShowTranslation(true);
-      } else await onChanged?.({ result, action, row });
+        setTranslation(translated.trim());
+        setShowTranslation(true);
+      } else {
+        await onChanged?.({ result, action, row });
+      }
     }
     catch (error) { setRowError(error?.message || `Could not ${action} this comment.`); }
     finally { setBusy(false); setMenuOpen(false); }
@@ -86,7 +89,7 @@ function CommentRow({ row: raw, controller, onReply, onEdit, onChanged, isReply 
   </article>;
 }
 
-function CommentsPanel({ vibe, controller, onClose, count, mobile = false, tv = false, standalone = false, theme = "light" }) {
+function CommentsPanel({ vibe, controller, onClose, count, mobile = false, tv = false }) {
   const [sort, setSort] = useState("top");
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState({ hasMore: false, nextCursor: null });
@@ -204,7 +207,7 @@ function CommentsPanel({ vibe, controller, onClose, count, mobile = false, tv = 
     else if (action === "delete") setDisplayCount(null);
     await refresh();
   };
-  return <section ref={panelRef} className={`fvc-panel${mobile ? " mobile" : ""}${tv ? " tv" : ""}${standalone ? " standalone" : ""}${theme === "dark" ? " is-dark" : " is-light"}`} style={standalone ? { "--fvc-sheet-height": `${sheetHeight}dvh` } : mobile ? { "--fvc-sheet-height": `${sheetHeight}dvh` } : undefined} role={standalone ? "dialog" : undefined} aria-modal={standalone ? "true" : undefined} aria-label="Comments panel">
+  return <section ref={panelRef} className={`fvc-panel${mobile ? " mobile" : ""}${tv ? " tv" : ""}`} style={mobile ? { "--fvc-sheet-height": `${sheetHeight}dvh` } : undefined} aria-label="Comments panel">
     {mobile && <button className="fvc-drag-handle" type="button" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label="Resize comments panel" aria-valuemin="44" aria-valuemax="84" aria-valuenow={Math.round(sheetHeight)} onKeyDown={resizeByKey} onPointerDown={beginResize} onPointerMove={resize} onPointerUp={stopResize} onPointerCancel={stopResize}><span/></button>}
     <header className="fvc-panel-head"><div><p className="fvc-kicker">{vibe?.creator?.username ? `@${String(vibe.creator.username).replace(/^@/, "")}` : "HOWDI VIBE"}</p><h2>Comments {countLabel != null && <span>{countLabel}</span>}</h2></div><button type="button" aria-label="Close comments" onClick={onClose}>×</button></header>
     <div className="fvc-sort" role="group" aria-label="Sort comments">
@@ -315,4 +318,4 @@ export default function FounderVibeCommentsLayout({ vibe, player, controller, op
   </section>;
 }
 
-export function FounderVibeCommentsPanel(props) { return <CommentsPanel {...props} standalone />; }
+export { CommentsPanel as FounderVibeCommentsPanel };

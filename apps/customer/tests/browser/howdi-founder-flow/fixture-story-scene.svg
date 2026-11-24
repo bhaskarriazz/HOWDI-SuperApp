@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 960">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#429dd0"/><stop offset=".46" stop-color="#97d5dc"/><stop offset=".72" stop-color="#d8eac7"/><stop offset="1" stop-color="#86bc61"/></linearGradient>
+    <linearGradient id="field" x2="0" y2="1"><stop stop-color="#a5d25e"/><stop offset="1" stop-color="#558848"/></linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fff2bd" stop-opacity=".92"/><stop offset="1" stop-color="#fff2bd" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="540" height="960" fill="url(#sky)"/>
+  <circle cx="400" cy="235" r="165" fill="url(#sun)"/>
+  <circle cx="400" cy="235" r="56" fill="#fff0b3" opacity=".82"/>
+  <g fill="#f4fcff" opacity=".72">
+    <path d="M41 239c-3-20 12-34 31-34 8-28 49-31 60-3 22-6 38 9 39 30 15 6 17 25 4 34H57c-16-4-22-18-16-27Z"/>
+    <path d="M323 348c-3-15 8-26 23-26 6-21 36-23 45-2 16-4 29 8 29 22 11 5 13 19 3 26H335c-13-4-17-14-12-20Z" opacity=".55"/>
+  </g>
+  <path d="M0 593c98-69 171-67 277-20 94 41 170 25 263-22v409H0Z" fill="#99bc69"/>
+  <path d="M0 691c99-58 210-23 293 8 96 36 164-26 247-26v287H0Z" fill="url(#field)"/>
+  <path d="M0 853c104-36 208-11 285 10 90 25 172-2 255-15v112H0Z" fill="#56834e" opacity=".82"/>
+  <path d="M223 960c-11-77 5-122 41-169 34-43 51-83 49-126" fill="none" stroke="#e6d19d" stroke-width="17" stroke-linecap="round" opacity=".85"/>
+  <g fill="#47764f">
+    <path d="M83 574h11v83H83z"/><circle cx="88" cy="563" r="37"/>
+    <path d="M460 575h10v68h-10z"/><circle cx="465" cy="564" r="31"/>
+    <path d="M415 623h8v52h-8z"/><circle cx="419" cy="614" r="23"/>
+  </g>
+  <g transform="translate(311 630)">
+    <ellipse cx="0" cy="74" rx="33" ry="10" fill="#345943" opacity=".25"/>
+    <circle cy="0" r="18" fill="#edbd91"/>
+    <path d="M-20-5c2-25 39-28 42 0-8-8-27-9-42 0Z" fill="#384a52"/>
+    <path d="M-18 21q18-10 36 0l9 41-26 10-30-12z" fill="#f4f0e6"/>
+    <path d="m-10 69-10 34m34-34 10 32" stroke="#37515b" stroke-width="10" stroke-linecap="round"/>
+  </g>
+  <rect x="26" y="45" width="204" height="50" rx="25" fill="#10384a" fill-opacity=".64"/>
+  <text x="48" y="77" fill="white" font-family="Arial,sans-serif" font-size="20" font-weight="700" letter-spacing=".5">A QUIET WALK · SAMPLE</text>
+  <rect x="28" y="833" width="218" height="76" rx="16" fill="#ffffffd9"/>
+  <text x="50" y="865" fill="#19384c" font-family="Arial,sans-serif" font-size="18" font-weight="700">Morning light</text>
+  <text x="50" y="891" fill="#456278" font-family="Arial,sans-serif" font-size="14">A synthetic review scene</text>
+</svg>

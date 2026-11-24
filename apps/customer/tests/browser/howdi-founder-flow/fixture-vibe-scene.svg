@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#3d9fd1"/><stop offset=".55" stop-color="#94d4dd"/><stop offset="1" stop-color="#d8eee0"/></linearGradient>
+    <linearGradient id="hill" x2="0" y2="1"><stop stop-color="#a6d36e"/><stop offset="1" stop-color="#488a5d"/></linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fff7c8" stop-opacity=".95"/><stop offset="1" stop-color="#fff7c8" stop-opacity="0"/></radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="18"/></filter>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <circle cx="740" cy="165" r="135" fill="url(#sun)"/>
+  <circle cx="740" cy="165" r="48" fill="#fff4bd" opacity=".76"/>
+  <g fill="#f4fcff" opacity=".72">
+    <path d="M92 190c-3-23 15-41 38-41 9-34 59-37 73-4 27-7 48 12 48 37 19 8 22 32 6 43H112c-20-6-27-22-20-35Z"/>
+    <path d="M620 237c-4-16 9-30 25-30 7-25 43-26 53-3 20-4 34 10 34 29 14 5 15 23 3 31H635c-13-4-19-16-15-27Z" opacity=".6"/>
+  </g>
+  <path d="M0 342c105-63 220-60 330-18 102 39 186 31 294-15 118-50 217-37 336 17v214H0Z" fill="#90bd69"/>
+  <path d="M0 400c125-53 249-24 360 13 145 48 265-47 600-25v152H0Z" fill="url(#hill)"/>
+  <path d="M0 487c180-30 319-20 469 8 171 32 322-21 491-21v66H0Z" fill="#4d8058" opacity=".75"/>
+  <path d="M414 540c52-39 70-71 98-111 26-37 70-58 95-88" fill="none" stroke="#dfd09b" stroke-width="18" stroke-linecap="round" opacity=".78"/>
+  <g fill="#376f4e" opacity=".9">
+    <path d="M122 377h10v72h-10z"/><circle cx="127" cy="367" r="30"/>
+    <path d="M848 361h9v65h-9z"/><circle cx="852" cy="350" r="27"/>
+    <path d="M780 390h8v48h-8z"/><circle cx="784" cy="381" r="20"/>
+  </g>
+  <g transform="translate(535 330)">
+    <ellipse cx="0" cy="58" rx="27" ry="7" fill="#244e4c" opacity=".22" filter="url(#blur)"/>
+    <circle cy="0" r="15" fill="#efbd91"/>
+    <path d="M-17-3c1-20 32-22 35-1-7-6-22-7-35 1Z" fill="#354a4d"/>
+    <path d="M-15 18q15-8 30 0l8 32-22 8-25-9z" fill="#f5f4e9"/>
+    <path d="m-9 52-7 27m28-27 8 24" stroke="#364d55" stroke-width="8" stroke-linecap="round"/>
+    <path d="m-16 29-18 18m48-18 14 13" stroke="#efbd91" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <rect x="30" y="30" width="235" height="42" rx="21" fill="#10384a" fill-opacity=".66"/>
+  <text x="50" y="57" fill="white" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="1">SYNTHETIC VIBE SAMPLE</text>
+</svg>

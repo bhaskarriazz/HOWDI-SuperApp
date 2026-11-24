@@ -6,9 +6,9 @@ const src = new URL('../src/', import.meta.url);
 const main = readFileSync(new URL('main.jsx', src), 'utf8');
 const intro = readFileSync(new URL('components/HowdiLaunchIntro.jsx', src), 'utf8');
 
-test('launch intro surrounds both the Auth V3 routes and native application route switch', () => {
+test('launch intro surrounds Auth V3 and hands all native pillar routes to the existing application', () => {
   assert.match(main, /<HowdiLaunchIntro><FounderRouteSwitch\s*\/><\/HowdiLaunchIntro>/);
-  assert.match(main, /if \(founderPath\) return <FounderOnboardingHome onOpenNative=\{openNative\} \/>/);
+  assert.match(main, /if \(founderScreen\) return <FounderAuthV3Adapter/);
   assert.match(main, /hasSession \? FOUNDER_ROUTES\.home : seen \? FOUNDER_ROUTES\.login : FOUNDER_ROUTES\.splash/);
   assert.match(main, /<App \/>\s*<HowdiDockV2 fixedPillars \/>\s*<ConnectionBanner \/>/);
   assert.match(main, /window\.history\.pushState\(\{\}, '', `\/\?howdiTo=\$\{encodeURIComponent\(destination\)\}`\)/);

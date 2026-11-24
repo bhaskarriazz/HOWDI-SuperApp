@@ -1,54 +1,58 @@
-# HOWDI mobile and tablet onboarding — CW2 handoff
+# HOWDI onboarding interaction corrections — CW2 handoff
 
-**Status:** Implemented and locally tested; authenticated acceptance remains blocked.
+**Status:** Implemented and locally verified in the mounted Customer React application. Authenticated/backend acceptance remains blocked.
 
 ## Source lineage
 
 - Branch: `cw2/mobile-tablet-onboarding-20261124`
-- Base: `ddd469454400a1704e9113873bee3434894cc9a9`
-- Base parent/checkpoint: `aa30ca8f6ea513106825df169d493ed529eec572`
-- The supplied `ddd4694…` correction is a local Git object and was not found on the GitHub remote. The supplied Auth V3 SHA `70cedf888e9fe096f34c77008e317be2896181be` could not be resolved either; Auth V3 source is present on the checkpoint. Antigravity must reconcile these local-only source refs before integration.
-- The final isolated commit SHA is reported in the CW2 handoff message; no push or merge was performed.
+- Requested baseline: `ddd469454400a1704e9113873bee3434894cc9a9`, parent/checkpoint `aa30ca8f6ea513106825df169d493ed529eec572`.
+- Current branch began at local source commit `8c5e9bf8118ea70ba2b3638255b476d820baa95a`.
+- The supplied `ddd4694…` correction and Auth V3 SHA `70cedf888e9fe096f34c77008e317be2896181be` were not resolvable from the GitHub remote during the baseline check. Their source is represented in the local parent history. Gemini should reconcile these refs before integration.
+- Final isolated commit SHA is provided in the CW2 handoff message. No push, merge or deployment was performed.
 
-## Changed source files
+## Changed source and test files
 
-1. `apps/customer/src/v8/founder-flow/FounderOnboardingHome.css`
-2. `apps/customer/src/v8/founder-flow/FounderOnboardingHome.jsx`
+1. `apps/customer/src/v8/founder-flow/FounderOnboardingHome.jsx`
+2. `apps/customer/src/v8/founder-flow/FounderOnboardingHome.css`
+3. `apps/customer/src/v8/founder-flow/FounderDesktopShell.jsx`
+4. `apps/customer/src/v8/founder-flow/FounderDesktopHome.jsx`
+5. `apps/customer/tests/founder-auth-flow-source.test.mjs`
 
-The remaining artifacts in this folder are implementation evidence and repeatable browser scripts. Desktop styling above 1280px was visually compared with the existing 1440px review captures and retained; no desktop-specific behavior was changed.
+The desktop source changes only add the specifically requested Spark welcome control, companion states, official identity label and accurate pillar descriptions. No host router, shared service or Auth V3 API was changed. The source test was updated to reject the stale inaccurate descriptions rather than require them.
 
-## Implementation
+## Implemented corrections
 
-- Reworked splash and welcome on mobile/tablet to follow the supplied video: ribbon logo, sky/meadow scene, companion, six-pillar presentation, headline, tagline and CTAs.
-- Added responsive signup/login card hierarchy, matching the video’s titles, divider, labels and calls to action. Tablet uses a two-column composition; phones use a single-column flow. Landscape and short viewports scroll instead of clipping the onboarding root.
-- Kept real Auth V3 callbacks and native route behavior. Empty required signup fields stop submission before any auth request. No sample name/email, seeded password, fake success, or internal ID is rendered.
-- Apple sign-in and “Forgot?” remain clearly unavailable: Apple shows a “not connected” notice, and password recovery is disabled because no recovery contract is connected. Google retains the real existing OAuth redirect.
-- Reset the onboarding scroll position on route changes and browser Back/Forward.
-- Added minimum touch-control sizing, visible focus treatment, reduced-motion behavior, dark styling and CSS safe-area padding.
+- Preserved the approved sky/meadow, HOWDI ribbon, purple/teal companion, frosted cards, six pillars and existing signup/login layout.
+- Standardized the official identity as **HOWDI — One Identity, Many Opportunities** and replaced outdated pillar copy across onboarding and Home. Move describes mobility, rides, transport and parcel journeys.
+- All six welcome and personalization pillar controls now update a `role=status` / `aria-live` announcement, an emoji reaction and a companion expression.
+- Added the requested “Ask Spark about HOWDI…” entry and send button to the bottom of the welcome card. The local guide can suggest a canonical pillar destination and calls the existing `onOpenNative` host route only after the user chooses Open. It does not send text to an AI service or take account, purchase, booking or other consequential actions. Unmatched queries say that live AI was not contacted and offer the existing Spark route. Empty input has an accessible error; a short local-resolution state is announced.
+- Companion states now cover idle, greeting, focus, typing, privacy, send, thinking, success, error and each pillar. Password privacy is driven only by focus/blur; the animation code never checks password contents. Reduced motion disables animation while retaining the static pose.
+- Spark submission keeps keyboard focus during the local loading/result state. TV-style keyboard focus can reach the text entry and suggested route action.
+- Auth V3 callbacks, session handling, native Home handoff, signup validation, account boundaries and provider availability notices were preserved.
 
 ## Evidence
 
-- `screenshots/`: 41 screenshots from the mounted Customer React application at 360×800, 390×844, 430×932, 768×1024, 820×1180, 1024×768, 1280×800, plus 844×390 and 932×430 landscape. Includes light/dark and keyboard-space captures.
-- `recordings/phone-390x844.webm`: signup/login navigation, pillar selection, required-field validation, Back navigation and theme change.
-- `recordings/tablet-768x1024.webm`: same mounted flow at tablet portrait size.
-- `recording-results.json`: both clips ended at login, with no session created and no auth request submitted.
-- `reference/`: contact sheets and frames extracted from the latest supplied WhatsApp video for design comparison.
-- `verify-responsive.mjs` and `record-onboarding-walkthrough.mjs`: repeatable Playwright evidence scripts.
-- `responsive-results.json`: 110 passed browser/layout checks, 0 failures, 41 screenshots. Checks include no horizontal overflow, all six pillars, reference copy, 36×44 CSS-pixel visible button minimum, empty form validation, Apple unavailability reporting, Back/Forward scroll reset, mobile landscape scrolling, focus outline, reduced motion, and safe-area CSS padding.
-
-The browser ran the real React app locally with the Auth V3 route flag enabled. It did not use a valid account, issue authenticated API calls, or establish backend acceptance. Safe-area behavior was checked through CSS environment values and minimum spacing; hardware cutouts and a real mobile keyboard were not emulated.
+- `screenshots/corrections/`: mounted-app screenshots for splash, welcome, Spark suggestion, signup and login across 360×800, 390×844, 430×932, 768×1024, 820×1180, 1024×768, 1280×800, 1440×900 and 1920×1080. Includes light/dark views and 390×520 keyboard-reduced view.
+- `recordings/companion-pillars-spark-phone-390x844.webm`: phone greeting, six pillar reactions, Spark typing and guided suggestion.
+- `recordings/companion-pillars-tablet-820x1180.webm`: tablet pillar and Spark interactions.
+- `recordings/privacy-keyboard-fit-phone-390x844.webm`: signup typing, focus and privacy pose. The clip uses sample text only and does not submit the form.
+- `recordings/spark-remote-focus-tv-1920x1080.webm`: TV-sized keyboard navigation to Spark, text entry and the existing host route action.
+- `verify-corrections.mjs` and `correction-results.json`: repeatable responsive/interaction checks and exact pass/fail output.
+- `record-corrections-walkthrough.mjs` and `correction-recording-results.json`: repeatable recording script and clip inventory.
+- `verify-responsive.mjs` and `responsive-results.json`: the retained baseline regression run, **110 passed, 0 failed** across mobile/tablet plus landscape viewports.
+- Earlier baseline screenshots, reference frames and clips remain under `screenshots/`, `reference/` and the original `recordings/` files.
 
 ## Verification
 
-- Customer production build: passed; 429 modules transformed. Existing Vite warning remains for large bundles (main JS about 2.29 MB; CSS about 1.60 MB).
-- Focused existing Node suites: 20 passed, 0 failed.
-- Responsive browser checks: 103 passed, 0 failed.
-- Interaction recordings: phone and tablet flow both recorded; native required-field validation prevented submission.
+- Customer production build: passed, 429 modules transformed. Vite reports existing large CSS/JS bundle warnings (about 1.61 MB CSS and 2.30 MB main JS).
+- Focused Auth V3, onboarding-source, Story and Vibe Node suites: **20 passed, 0 failed** with `node --test apps/customer/tests/founder-auth-flow-source.test.mjs apps/customer/tests/founder-auth-api.test.mjs apps/customer/tests/founder-story-workflow-source.test.mjs apps/customer/tests/founder-vibe-comments-source.test.mjs`.
+- `correction-results.json`: **297 passed, 0 failed, 74 screenshots** across the nine requested viewports, with checks for light/dark screens, splash, welcome, all pillar reactions, Spark loading/error/suggestions, signup/login, focus, touch targets, keyboard-reduced layout, reduced motion and TV-style keyboard routing.
+- Browser checks used local Vite/Chromium with no valid user session. They did not establish authenticated signup/login, OAuth completion or backend acceptance.
 
-## Blockers and next owners
+## Dependencies and limits
 
-- Authenticated signup/login, Google OAuth completion, saved account preferences, pillar personalization, companion saving, HOWDI Pass and transition into authenticated Home require valid backend credentials and an approved test account. These screens were not browser-accepted with a synthetic session.
-- Apple OAuth and password-recovery endpoints are unavailable; those controls are disabled/non-interactive.
-- Real device keyboard, iOS/Android safe-area behavior, and founder visual acceptance remain open.
-- Codex/ML Code retains auth and backend contracts. Gemini Antigravity should reconcile the local-only base, mount/verify this branch in its integration environment, and host only after the required approvals.
-- No remote push, merge, deployment, database migration or payment change was made.
+- Live Spark AI is not connected by this correction. The onboarding guide intentionally provides local destination suggestions only. To use authenticated Spark responses, Gemini/Codex must supply an approved Spark controller/service prop that returns a response and supported destination; do not infer AI availability from this local guide.
+- Authenticated signup/login, preferences persistence, personalization saves, HOWDI Pass and Home with a real account still require an approved test account and backend environment.
+- The TV route recording confirms the existing `onOpenNative` handoff was invoked. After the host mounted, the local app logged `HOWDI MOST PURCHASED ERROR: Failed to fetch` from `apps/customer/src/App.jsx`; Gemini/Codex should recheck the destination with the backend available. This does not count as authenticated route acceptance.
+- Phone keyboard behavior was represented by reducing the browser viewport; physical mobile keyboards, hardware safe areas and assistive hardware were not emulated. TV remote behavior used keyboard Tab/Shift+Tab and text entry, not a physical remote.
+- No production database changes, migration, payment operation, push, merge or deployment was performed. Founder visual acceptance and Gemini integration verification remain separate gates.

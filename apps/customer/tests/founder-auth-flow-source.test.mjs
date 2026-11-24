@@ -30,12 +30,12 @@ test('exact eight utility items, in order, and only six global dock pillars',()=
   assert.match(desktopCss,/\.fhv-dock\{position:fixed/);
   assert.doesNotMatch(desktopCss,/\.fhv-rail|left-sidebar|desktop-pillar-bar/);
 });
-test('cash wallet, verified badge, drug sales and cryptocurrency are not mocked active',()=>{
+test('cash wallet, verified badge, drug sales and cryptocurrency stay unavailable; pillar descriptions match HOWDI',()=>{
   assert.doesNotMatch(jsx,/Escrow Active|All Unlocked|IDENTITY VERIFIED|Crypto Wallet|\\bBitcoin\\b/);
   assert.match(jsx,/HPay payments disabled in beta/);
-  assert.match(jsx,/Women Special is unavailable until the backend can verify eligible female drivers; no fallback is offered/);
-  assert.match(jsx,/no pharmacy products/);
-  assert.match(jsx,/HOTS animated lessons for ages 2–14/);
+  assert.match(jsx,/HOWDI — One Identity, Many Opportunities/);
+  assert.match(jsx,/Move: \['Mobility, rides and transport', 'Parcel journeys and delivery'\]/);
+  assert.doesNotMatch(jsx,/Women Special is unavailable|no pharmacy products|HOTS animated lessons for ages 2–14/);
 });
 test('account preferences use the authenticated server and fail closed while storage is unavailable',()=>{
   assert.match(jsx,/api\.getHomePreferences\(requestToken/);

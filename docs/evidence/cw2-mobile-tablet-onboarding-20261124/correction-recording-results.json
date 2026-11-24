@@ -1,0 +1,41 @@
+{
+  "recordedAt": "2026-11-24",
+  "recordings": [
+    {
+      "name": "companion-pillars-spark-phone-390x844",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "recordings/companion-pillars-spark-phone-390x844.webm",
+      "source": "Mounted Customer React app; unauthenticated visual interaction recording"
+    },
+    {
+      "name": "companion-pillars-tablet-820x1180",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "recordings/companion-pillars-tablet-820x1180.webm",
+      "source": "Mounted Customer React app; unauthenticated visual interaction recording"
+    },
+    {
+      "name": "privacy-keyboard-fit-phone-390x844",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "recordings/privacy-keyboard-fit-phone-390x844.webm",
+      "source": "Mounted Customer React app; unauthenticated visual interaction recording"
+    },
+    {
+      "name": "spark-remote-focus-tv-1920x1080",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "file": "recordings/spark-remote-focus-tv-1920x1080.webm",
+      "source": "Mounted Customer React app; unauthenticated visual interaction recording"
+    }
+  ]
+}

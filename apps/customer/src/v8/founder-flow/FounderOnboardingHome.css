@@ -121,8 +121,10 @@
 .hfv-root .hfv-companion.small::before,.fhv-root .fhv-companion.small::before{inset:22% 17%;filter:blur(11px)}
 .hfv-root .hfv-companion.small svg,.fhv-root .fhv-companion.small svg{filter:drop-shadow(0 5px 5px rgba(23,36,90,.22))}
 .hfv-root .howdi-mascot-frills{transform-box:fill-box;transform-origin:center;animation:howdi-companion-breathe 3s ease-in-out infinite}
-.hfv-root .howdi-mascot-hand-left{transform-box:fill-box;transform-origin:100% 50%;animation:howdi-companion-wave 2.8s ease-in-out infinite}
-.hfv-root .howdi-mascot-hand-right{transform-box:fill-box;transform-origin:0 50%;animation:howdi-companion-wave 2.8s ease-in-out infinite reverse}
+.hfv-root .howdi-mascot-hand-left{transform-box:fill-box;transform-origin:100% 50%}
+.hfv-root .howdi-mascot-hand-right{transform-box:fill-box;transform-origin:0 50%}
+.hfv-root .howdi-mascot-eyes{transform-box:fill-box;transform-origin:center;animation:howdi-companion-blink 5.2s ease-in-out infinite}
+.hfv-root .howdi-mascot-cover{opacity:0;transition:opacity .16s ease;pointer-events:none}
 .hfv-root .hfv-pillar-tile .howdi-icon,.hfv-root .hfv-choice .howdi-icon{display:block;width:22px;height:22px}
 .hfv-root .hfv-auth-card .hfv-input{border-color:rgba(72,105,150,.34);background:rgba(245,249,255,.92)}
 .hfv-root.dark .hfv-auth-card .hfv-input{border-color:rgba(151,180,229,.38);background:rgba(7,16,37,.56)}
@@ -168,6 +170,89 @@
 @keyframes howdi-companion-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 @keyframes howdi-companion-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
 @keyframes howdi-companion-wave{0%,100%{transform:rotate(0)}30%{transform:rotate(-12deg)}72%{transform:rotate(9deg)}}
+
+/* Interaction states: motion is short and tied to a user action; idle remains gentle. */
+.hfv-root .hfv-companion[data-state="greeting"] .howdi-mascot-hand-left{animation:howdi-companion-wave .72s ease-in-out 2}
+.hfv-root .hfv-companion[data-state="focus"] .howdi-mascot-eyes,
+.hfv-root .hfv-companion[data-state="typing"] .howdi-mascot-eyes{transform:translateX(4px);animation-duration:2.8s}
+.hfv-root .hfv-companion[data-state="privacy"] .howdi-mascot-eyes{opacity:0}
+.hfv-root .hfv-companion[data-state="privacy"] .howdi-mascot-cover{opacity:1}
+.hfv-root .hfv-companion[data-state="thinking"] .howdi-mascot-frills{animation-duration:1.5s}
+.hfv-root .hfv-companion[data-state="success"]{animation:howdi-companion-celebrate .68s ease-in-out 2}
+.hfv-root .hfv-companion[data-state="error"]{animation:howdi-companion-empathy .38s ease-in-out 2}
+.hfv-root .hfv-companion[data-state^="pillar-"] .howdi-mascot-eyes{transform:translateY(-2px);animation-duration:3s}
+.hfv-root .hfv-companion[data-state="greeting"]::after,
+.hfv-root .hfv-companion[data-state="focus"]::after,
+.hfv-root .hfv-companion[data-state="typing"]::after,
+.hfv-root .hfv-companion[data-state="privacy"]::after,
+.hfv-root .hfv-companion[data-state="send"]::after,
+.hfv-root .hfv-companion[data-state="thinking"]::after,
+.hfv-root .hfv-companion[data-state="success"]::after,
+.hfv-root .hfv-companion[data-state="error"]::after,
+.hfv-root .hfv-companion[data-state^="pillar-"]::after{position:absolute;right:0;top:3px;display:grid;place-items:center;width:29px;height:29px;border:1px solid rgba(255,255,255,.9);border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 5px 13px rgba(31,69,105,.14);font-size:15px;line-height:1}
+.hfv-root .hfv-companion[data-state="greeting"]::after{content:"👋"}
+.hfv-root .hfv-companion[data-state="focus"]::after{content:"👀"}
+.hfv-root .hfv-companion[data-state="typing"]::after{content:"💬"}
+.hfv-root .hfv-companion[data-state="privacy"]::after{content:"🙈"}
+.hfv-root .hfv-companion[data-state="send"]::after{content:"📨"}
+.hfv-root .hfv-companion[data-state="thinking"]::after{content:"💭"}
+.hfv-root .hfv-companion[data-state="success"]::after{content:"✨"}
+.hfv-root .hfv-companion[data-state="error"]::after{content:"💛"}
+.hfv-root .hfv-companion[data-state="pillar-connect"]::after{content:"👋"}
+.hfv-root .hfv-companion[data-state="pillar-shop"]::after{content:"🛍️"}
+.hfv-root .hfv-companion[data-state="pillar-spark"]::after{content:"✨"}
+.hfv-root .hfv-companion[data-state="pillar-move"]::after{content:"🚗"}
+.hfv-root .hfv-companion[data-state="pillar-work"]::after{content:"🧰"}
+.hfv-root .hfv-companion[data-state="pillar-learn"]::after{content:"📚"}
+@keyframes howdi-companion-blink{0%,91%,100%{transform:scaleY(1)}94%{transform:scaleY(.12)}}
+@keyframes howdi-companion-celebrate{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-9px) rotate(-2deg)}70%{transform:translateY(-4px) rotate(2deg)}}
+@keyframes howdi-companion-empathy{0%,100%{transform:translateX(0)}35%{transform:translateX(-3px)}70%{transform:translateX(3px)}}
+
+.hfv-root .hfv-brand-identity{margin-left:clamp(8px,2vw,28px);color:var(--hfv-muted);font-size:clamp(10px,1vw,13px);font-weight:800;letter-spacing:.01em}
+.hfv-root .hfv-pillar-feedback{margin:7px 2px 0;color:var(--hfv-ink);font-size:12px;font-weight:750;line-height:1.45}
+.hfv-root .hfv-spark-area{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(68,105,151,.17)}
+.hfv-root .hfv-spark-form{display:grid;gap:6px}
+.hfv-root .hfv-spark-form>label{color:var(--hfv-ink);font-size:11px;font-weight:850;letter-spacing:.02em}
+.hfv-root .hfv-spark-input-wrap{display:flex;align-items:center;gap:8px;min-width:0;min-height:54px;padding:4px 5px 4px 12px;border:1px solid rgba(67,110,161,.28);border-radius:999px;background:rgba(248,252,255,.78);color:var(--hfv-cobalt);box-shadow:0 8px 18px rgba(26,73,119,.08)}
+.hfv-root.dark .hfv-spark-input-wrap{background:rgba(7,16,37,.76);border-color:rgba(151,180,229,.38)}
+.hfv-root .hfv-spark-input-wrap input{flex:1;min-width:0;height:42px;border:0;outline:none;background:transparent;color:var(--hfv-ink);font-size:13px;box-shadow:none}
+.hfv-root .hfv-spark-input-wrap:focus-within{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.2),0 8px 18px rgba(26,73,119,.08)}
+.hfv-root .hfv-spark-input-wrap input:focus-visible{outline:none;box-shadow:none}
+.hfv-root .hfv-spark-input-wrap input::placeholder{color:var(--hfv-muted);opacity:1}
+.hfv-root .hfv-spark-input-wrap button{width:44px;height:44px;min-width:44px;min-height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:#101a3a;color:white;font-size:19px;font-weight:900}
+.hfv-root .hfv-spark-input-wrap button:disabled{opacity:.55}
+.hfv-root .hfv-spark-input-wrap button[aria-disabled="true"]{opacity:.58;cursor:progress}
+.hfv-root .hfv-spark-form small{color:var(--hfv-muted);font-size:10px;line-height:1.35}
+.hfv-root .hfv-spark-loading,.hfv-root .hfv-spark-reply{padding:11px 13px;border:1px solid rgba(77,124,175,.18);border-radius:16px;background:rgba(255,255,255,.5);color:var(--hfv-ink);font-size:12px;line-height:1.45}
+.hfv-root.dark .hfv-spark-loading,.hfv-root.dark .hfv-spark-reply{background:rgba(7,16,37,.58)}
+.hfv-root .hfv-spark-guide-label{display:block;margin-bottom:4px;color:var(--hfv-cobalt);font-size:9px;font-weight:900;letter-spacing:.035em;text-transform:uppercase}
+.hfv-root .hfv-spark-reply p{color:var(--hfv-ink);font-size:12px;line-height:1.45}
+.hfv-root .hfv-spark-reply.error{border-color:rgba(190,40,67,.38)}
+.hfv-root .hfv-spark-open{min-height:40px;margin-top:8px;padding:8px 11px;border:0;border-radius:999px;background:var(--hfv-pale);color:var(--hfv-cobalt);font-size:11px;font-weight:850}
+.hfv-root .hfv-pillar-tile:focus-visible,.hfv-root .hfv-spark-open:focus-visible,.hfv-root .hfv-spark-input-wrap button:focus-visible{outline:3px solid #0b4daa;outline-offset:3px}
+.hfv-root .hfv-auth-flow .hfv-intro p{max-width:460px}
+.hfv-root .hfv-password-companion{display:none}
+@media(max-width:1280px){
+  .hfv-root .hfv-brand-identity{margin-left:0;max-width:100%;font-size:9px;line-height:1.2;text-align:center}
+  .hfv-root .hfv-welcome-flow>.hfv-inline-header{flex-wrap:wrap}
+  .hfv-root .hfv-welcome-flow>.hfv-inline-header .hfv-brand-identity{flex-basis:100%;order:3}
+  .hfv-root .hfv-welcome-flow>.hfv-inline-header .hfv-link{margin-left:auto}
+  .hfv-root .hfv-spark-area{margin-top:11px}
+}
+@media(max-width:599px){
+  .hfv-root .hfv-password-companion{display:grid;width:42px;height:48px;margin:0;flex:none}
+  .hfv-root .hfv-password-companion::after{width:24px;height:24px;right:-3px;top:-3px;font-size:12px}
+  .hfv-root .hfv-welcome-flow>.hfv-inline-header .hfv-brand-identity{display:none}
+  .hfv-root .hfv-spark-area{gap:7px;margin-top:10px;padding-top:9px}
+  .hfv-root .hfv-spark-input-wrap{min-height:52px}
+  .hfv-root .hfv-spark-form>label{font-size:10px}
+  .hfv-root .hfv-spark-form small{font-size:9px}
+  .hfv-root .hfv-pillar-feedback{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  .hfv-root .hfv-companion,.hfv-root .howdi-mascot-eyes,.hfv-root .howdi-mascot-frills,.hfv-root .howdi-mascot-hand-left,.hfv-root .howdi-mascot-hand-right{animation:none!important}
+  .hfv-root .howdi-mascot-cover{transition:none!important}
+}
 
 /* Keep the founder video copy and component order on phone/tablet while leaving the frozen desktop copy alone. */
 .hfv-root .hfv-compact-copy { display: none; }

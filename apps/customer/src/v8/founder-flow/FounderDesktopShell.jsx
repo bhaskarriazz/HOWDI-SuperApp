@@ -14,9 +14,10 @@ export function HowdiMark({ size = 42 }) {
   return <HowdiRibbonMark size={size} label="" />;
 }
 
-export function Companion({ small = false, aura = "blue", className = "fhv-companion" }) {
+export function Companion({ small = false, aura = "blue", className = "fhv-companion", state = "idle" }) {
   const id = useId().replace(/:/g, "");
-  return <div className={`${className} ${small ? "small" : ""} aura-${aura}`} role="img" aria-label="HOWDI companion">
+  const stateLabel = ({ idle: "resting", greeting: "greeting you", focus: "looking toward the form", typing: "listening", privacy: "giving you privacy", send: "acknowledging your message", thinking: "considering your request", success: "happy to help", error: "ready to help you recover" })[state] || (state.startsWith("pillar-") ? `reacting to ${state.slice(7)}` : "ready to help");
+  return <div className={`${className} ${small ? "small" : ""} aura-${aura}`} data-state={state} role="img" aria-label={`HOWDI companion, ${stateLabel}`}>
     <svg viewBox="0 0 200 230" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id={`${id}-body`} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#8b5cf6"/><stop offset="50%" stopColor="#7c3aed"/><stop offset="100%" stopColor="#4c1d95"/></linearGradient>
@@ -37,6 +38,7 @@ export function Companion({ small = false, aura = "blue", className = "fhv-compa
         <ellipse cx="73" cy="85" rx="8" ry="5" fill="#fb7185" opacity=".8"/><ellipse cx="127" cy="85" rx="8" ry="5" fill="#fb7185" opacity=".8"/>
         <g className="howdi-mascot-eyes"><circle cx="82" cy="74" r="8" fill="#0f172a"/><circle cx="84" cy="72" r="3" fill="#fff"/><circle cx="118" cy="74" r="8" fill="#0f172a"/><circle cx="120" cy="72" r="3" fill="#fff"/></g>
         <path d="M94 84q6 6 12 0" fill="none" stroke="#0f172a" strokeWidth="2.5" strokeLinecap="round"/>
+        <g className="howdi-mascot-cover" aria-hidden="true"><path d="M65 70q13-19 30-4l-4 18q-14-2-21 9-8-9-5-23Z" fill={`url(#${id}-body)`}/><path d="M135 70q-13-19-30-4l4 18q14-2 21 9 8-9 5-23Z" fill={`url(#${id}-body)`}/><circle cx="75" cy="76" r="5" fill="#a78bfa"/><circle cx="125" cy="76" r="5" fill="#a78bfa"/></g>
         <g className="howdi-mascot-hand howdi-mascot-hand-left"><path d="M56 115c-16 3-26 20-18 35 6 2 16-8 20-20Z" fill={`url(#${id}-body)`}/></g>
         <g className="howdi-mascot-hand howdi-mascot-hand-right"><path d="M144 115c16 3 26 20 18 35-6 2-16-8-20-20Z" fill={`url(#${id}-body)`}/></g>
       </g>

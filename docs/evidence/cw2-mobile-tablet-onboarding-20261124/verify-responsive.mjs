@@ -25,7 +25,7 @@ for (const [width,height] of sizes) {
   await page.goto('http://127.0.0.1:5174/start', { waitUntil: 'networkidle' });
   await capture(page, `splash-${size}-light.png`);
   record(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${size} splash: no horizontal overflow`);
-  record((await page.locator('.hfv-tagline').innerText()).includes('ONE IDENTITY, MANY OPPORTUNITIES') && await page.getByRole('button', { name: 'Enter World →' }).count() === 1, `${size} splash keeps founder-video copy`);
+  record((await page.locator('.hfv-tagline').innerText()).toLocaleUpperCase().includes('ONE IDENTITY, MANY OPPORTUNITIES') && await page.getByRole('button', { name: 'Enter World →' }).count() === 1, `${size} splash keeps founder-video identity copy`);
   await page.getByRole('button', { name: 'Enter World →' }).click();
   await page.waitForURL('**/welcome');
   await capture(page, `welcome-${size}-light.png`);

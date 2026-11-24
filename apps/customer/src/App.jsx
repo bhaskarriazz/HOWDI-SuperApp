@@ -13475,16 +13475,23 @@ const removeNotification = async (notificationId) => {
   const [myHowdiCopyNotice,setMyHowdiCopyNotice]=useState("");
   const howdiDockNavRef=useRef(null);
   howdiDockNavRef.current=(destination)=>{
-    switch(String(destination||"")){
+    const key = String(destination||"").toLowerCase();
+    switch(key){
       case "home": openNavigationOSArea("howdihome"); return true;
       case "connect": openNavigationOSArea("connect","home"); return true;
       case "shop": openNavigationOSArea("shop","catalogue"); return true;
+      case "works":
       case "work": openNavigationOSArea("works","find"); return true;   // Works stays its own pillar
       case "learn": openNavigationOSArea("learn","discover"); return true;
+      case "spark":
+        if(ZEN_ON){openZen("spark","SP01");return true;}
+        openNavigationOSArea("spark","home"); return true;
+      case "profile":
+        if(ZEN_ON){openZen("home","G05");return true;}
+        openHowdiAccount("profile"); return true;
       case "messages": openNavigationOSArea("connect","messages"); return true;
       case "vibe": openNavigationOSArea("connect","vibe"); return true;
       case "hpay": openNavigationOSArea("hpay","home"); return true;
-      case "profile": openMyHowdiMenu(); return true;
       case "search": if(ZEN_ON){openZen("spark","SP01");return true;} focusHowdiSearch(); return true; // R3 N3: Spark sheet "Ask HOWDI" → Zen SP01 (legacy: global search)
       case "move":
         if(ZEN_ON){openNavigationOSArea("move","home");return true;}
@@ -13643,7 +13650,11 @@ const removeNotification = async (notificationId) => {
                   const L=connectHomeLoading;
                   const loggedIn=Boolean(currentUser);
                   // K5A PHASE 1: cards render public DTOs only — public codes, @usernames and server-built routes.
-                  const handle=(a)=>a&&a.public_username?`@${a.public_username}`:"HOWDI member";
+                  const handle=(a)=>{
+                    const u = a?.public_username || a?.username;
+                    if (u && u !== "undefined" && u !== "null") return `@${String(u).replace(/^@/,"")}`;
+                    return a?.display_name || a?.name || a?.full_name || "HOWDI member";
+                  };
                   const initial=(a)=>String(a?.display_name||a?.public_username||"H").replace(/^@/,"").slice(0,1).toUpperCase();
                   const Avatar=({a,className="hc-home-avatar"})=><span className={className}>{a&&a.avatar_url?<img src={a.avatar_url} alt="" width="48" height="48"/>:initial(a)}</span>;
                   const Skeleton=({rows=1,kind="rows"})=><div className={`hc-home-skel hc-home-skel-${kind}`} aria-busy="true" aria-label="Loading">{Array.from({length:rows}).map((_,i)=><div key={i} className="hc-home-skel-row" />)}</div>;
@@ -13794,9 +13805,9 @@ const removeNotification = async (notificationId) => {
                       <h4>Recommended Creators</h4>
                       {S.recommendedCreators?.error?<SectionError onRetry={()=>loadConnectHomeSections(["recommendedCreators"])}/>:pending(S.recommendedCreators)?<Skeleton rows={2}/>:S.recommendedCreators.items.length?(
                         <Rail label="Recommended Creators" className="hc-home-people-row">
-                          {S.recommendedCreators.items.map(p=><div key={p.public_username} className="hc-home-person-card" onClick={()=>openPersonProfile(p)}>
+                          {S.recommendedCreators.items.map((p, i)=><div key={p.public_username || p.id || p.public_key || i} className="hc-home-person-card" onClick={()=>openPersonProfile(p)}>
                             <Avatar a={p}/>
-                            <b>@{p.public_username}</b>
+                            <b>{handle(p)}</b>
                             <small>{p.headline||"Creator"}</small>
                             {followBtn(p)}
                           </div>)}
@@ -13809,9 +13820,9 @@ const removeNotification = async (notificationId) => {
                       <h4>Suggested People</h4>
                       {S.suggestedPeople?.error?<SectionError onRetry={()=>loadConnectHomeSections(["suggestedPeople"])}/>:pending(S.suggestedPeople)?<Skeleton rows={2}/>:S.suggestedPeople.items.length?(
                         <Rail label="Suggested People" className="hc-home-people-row">
-                          {S.suggestedPeople.items.map(p=><div key={p.public_username} className="hc-home-person-card" onClick={()=>openPersonProfile(p)}>
+                          {S.suggestedPeople.items.map((p, i)=><div key={p.public_username || p.id || p.public_key || i} className="hc-home-person-card" onClick={()=>openPersonProfile(p)}>
                             <Avatar a={p}/>
-                            <b>@{p.public_username}</b>
+                            <b>{handle(p)}</b>
                             <small>{p.headline||"HOWDI member"}</small>
                             {followBtn(p)}
                           </div>)}
@@ -20657,7 +20668,10 @@ const removeNotification = async (notificationId) => {
                 <button type="button" title="My HOWDI" onClick={openMyHowdiMenu}><i>◎</i><span>My HOWDI</span></button>
               </div>
 
-              <div className="hc2-me"><div>{customerDisplayName.slice(0,1).toUpperCase()}</div><span><b>{customerDisplayName}</b><small>{connectSocialSummary?.profile?.public_username?`@${connectSocialSummary.profile.public_username}`:"HOWDI member"}</small></span></div>
+              <div className="hc2-me"><div>{customerDisplayName.slice(0,1).toUpperCase()}</div><span><b>{customerDisplayName}</b><small>{(() => {
+                const h = (connectSocialSummary?.profile?.public_username && connectSocialSummary.profile.public_username !== "undefined") ? connectSocialSummary.profile.public_username : (currentUser?.public_username && currentUser.public_username !== "undefined" ? currentUser.public_username : "");
+                return h ? `@${h.replace(/^@/, '')}` : "HOWDI member";
+              })()}</small></span></div>
             </aside>
 
             <div className="hc2-main">

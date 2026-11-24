@@ -256,21 +256,82 @@ html[data-theme="dark"] .howdi-ai-header-search input::placeholder { color: var(
   width: 100% !important;
 }
 
-/* Make FounderPillarDock fixed at bottom */
-.howdi-founder-shell > .fhv-dock {
-  position: fixed !important;
-  z-index: 1000 !important;
-  left: 50% !important;
-  bottom: max(16px, env(safe-area-inset-bottom)) !important;
-  transform: translateX(-50%) !important;
+/* Founder layout: mobile/tablet (<1024px) has floating bottom dock; desktop (>=1024px) has 78px left vertical dock */
+@media (max-width: 1023px) {
+  .howdi-founder-shell > .fhv-dock {
+    position: fixed !important;
+    z-index: 1000 !important;
+    left: 50% !important;
+    bottom: max(16px, env(safe-area-inset-bottom)) !important;
+    transform: translateX(-50%) !important;
+  }
+  .howdi-founder-pillar-host {
+    position: relative;
+    width: 100%;
+    min-height: calc(100vh - 70px);
+    padding-bottom: 120px;
+  }
 }
 
-/* Pillar host container clears the sticky top header and bottom floating dock */
-.howdi-founder-pillar-host {
-  position: relative;
-  width: 100%;
-  min-height: calc(100vh - 70px);
-  padding-bottom: 120px;
+@media (min-width: 1024px) {
+  .howdi-founder-shell > .fhv-dock {
+    position: fixed !important;
+    top: 70px !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    transform: none !important;
+    width: 78px !important;
+    min-width: 78px !important;
+    max-width: 78px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    padding: 16px 4px !important;
+    border: 0 !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.6) !important;
+    border-radius: 0 !important;
+    background: #edf8fff5 !important;
+    backdrop-filter: blur(20px) !important;
+    box-shadow: 2px 0 16px rgba(22, 58, 85, 0.08) !important;
+    z-index: 1000 !important;
+  }
+  .howdi-founder-shell.dark > .fhv-dock {
+    border-right-color: #334c62 !important;
+    background: #142337f5 !important;
+  }
+  .howdi-founder-shell > .fhv-dock button {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    width: 68px !important;
+    min-height: 58px !important;
+    padding: 6px 2px !important;
+    border-radius: 12px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    text-align: center !important;
+    line-height: 1.2 !important;
+  }
+  .howdi-founder-shell > .fhv-dock button .howdi-icon {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  .howdi-founder-shell > .fhv-dock button.spark {
+    transform: none !important;
+    min-height: 58px !important;
+  }
+  .howdi-founder-pillar-host {
+    position: relative;
+    margin-left: 78px !important;
+    width: calc(100% - 78px) !important;
+    min-height: calc(100vh - 70px);
+    padding-bottom: 24px !important;
+  }
 }
 
 /* When App.jsx is mounted inside the founder shell, reset any legacy top offsets */

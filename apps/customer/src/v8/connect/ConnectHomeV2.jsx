@@ -113,11 +113,14 @@ function useAuthorInfo(api, handle) {
   return info || {};
 }
 function Author({ p, onOpen, api }) {
-  const a = useAuthorInfo(api, p.public_username);
+  const username = p.public_username || p.author?.public_username || p.username || p.author?.username || "";
+  const cleanHandle = username && username !== "undefined" && username !== "null" ? String(username).replace(/^@/, "") : "";
+  const fullName = p.full_name || p.author?.full_name || p.name || p.author?.name || (cleanHandle ? `@${cleanHandle}` : "HOWDI member");
+  const a = useAuthorInfo(api, cleanHandle);
   return (
-    <button type="button" className="ch-author" onClick={() => p.public_username && onOpen?.(p.public_username)}>
-      <span className="ch-ava">{isImg(p.profile_image) ? <img src={p.profile_image} alt="" /> : initial(p.full_name || p.public_username)}</span>
-      <span className="g"><b>{first(p.full_name) || `@${p.public_username}`}</b><small>{[a.profession || (p.public_username ? `@${p.public_username}` : ""), p.location_name || p.local_city || a.area || "", ago(p.created_at)].filter(Boolean).join(" · ")}</small></span>
+    <button type="button" className="ch-author" onClick={() => cleanHandle && onOpen?.(cleanHandle)}>
+      <span className="ch-ava">{isImg(p.profile_image) ? <img src={p.profile_image} alt="" /> : initial(fullName || cleanHandle || "H")}</span>
+      <span className="g"><b>{first(fullName) || (cleanHandle ? `@${cleanHandle}` : "HOWDI member")}</b><small>{[a.profession || (cleanHandle ? `@${cleanHandle}` : ""), p.location_name || p.local_city || a.area || "", ago(p.created_at)].filter(Boolean).join(" · ")}</small></span>
     </button>);
 }
 
@@ -281,10 +284,22 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(""), 2600); return () => clearTimeout(t); }, [toast]);
 
   // stories grouped by author (oldest first inside a ring); your own first
-  const rings = useMemo(() => { const m = new Map();
-    for (const s of [...stories].filter((x) => !muted.some((m) => m.handle === x.public_username)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) { const k = s.public_username || `u${s.full_name}`; if (!m.has(k)) m.set(k, { key: k, name: s.full_name, handle: s.public_username, mine: Boolean(s.mine), items: [] }); m.get(k).items.push(s); }
+  const rings = useMemo(() => {
+    const m = new Map();
+    for (const s of [...stories].filter((x) => {
+      const u = x.public_username || x.author?.public_username;
+      return !muted.some((m) => m.handle === u);
+    }).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) {
+      const u = s.public_username || s.author?.public_username;
+      const cleanU = u && u !== "undefined" && u !== "null" ? String(u).replace(/^@/, "") : "";
+      const fn = s.full_name || s.author?.full_name || s.author?.name || s.name || (cleanU ? `@${cleanU}` : "Story");
+      const k = cleanU || `s_${s.id || fn}`;
+      if (!m.has(k)) m.set(k, { key: k, name: fn, handle: cleanU, mine: Boolean(s.mine), items: [] });
+      m.get(k).items.push(s);
+    }
     const list = [...m.values()].map((r) => ({ ...r, unseen: r.items.some((s) => !seen.has(String(s.id))) }));
-    return [...list.filter((r) => r.mine), ...list.filter((r) => !r.mine).sort((a, b) => Number(b.unseen) - Number(a.unseen))]; }, [stories, seen, muted]);
+    return [...list.filter((r) => r.mine), ...list.filter((r) => !r.mine).sort((a, b) => Number(b.unseen) - Number(a.unseen))];
+  }, [stories, seen, muted]);
   const openRing = (r) => { setView({ kind: "journey", items: r.items, name: r.name, area: r.items[0]?.service_area || "" });
     const next = new Set(seen); r.items.forEach((s) => next.add(String(s.id))); setSeen(next); if (boundary) writeSeen(boundary, next); };
 
@@ -481,8 +496,15 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         <button type="button" className="ch-story" onClick={() => (user ? setView({ kind: "story-create" }) : onRequireLogin?.())}><span className="ring add">{I.plus}</span><span className="l">Your story</span></button>
         <button type="button" className="ch-story" onClick={() => (user ? setView({ kind: "quick-send" }) : onRequireLogin?.())}><span className="ring add">{I.send}</span><span className="l wrap">Quick send</span></button>
         <button type="button" className="ch-story" aria-label="Join the Vibe" onClick={() => setHub({ n: Date.now() })}><span className="ring vibe">{PI.waveL}</span><span className="l wrap">Join the Vibe</span></button>
-        {rings.map((r) => <button type="button" key={r.key} className="ch-story" onClick={() => openRing(r)}>
-          <span className={`ring${r.unseen ? " new" : ""}`}><span className="in">{initial(r.name || r.handle)}</span></span><span className="l">{r.mine ? "You" : first(r.name) || `@${r.handle}`}</span></button>)}
+        {rings.map((r) => {
+          const displayLabel = r.mine ? "You" : (first(r.name) || (r.handle && r.handle !== "undefined" && r.handle !== "null" ? `@${r.handle}` : "Story"));
+          return (
+            <button type="button" key={r.key} className="ch-story" onClick={() => openRing(r)}>
+              <span className={`ring${r.unseen ? " new" : ""}`}><span className="in">{initial(r.name || r.handle || "H")}</span></span>
+              <span className="l">{displayLabel}</span>
+            </button>
+          );
+        })}
         {muted.length > 0 && <button type="button" className="ch-story" onClick={() => setMutedOpen(true)}><span className="ring"><span className="in soft">{PI.mute || "·"}</span></span><span className="l wrap">Muted · {muted.length}</span></button>}
         {groups.slice(0, 6).map((g) => <button type="button" key={`g${g.id}`} className="ch-story" onClick={() => onOpenGroup?.(g)}>
           <span className="ring new"><span className="in soft">{I.group}</span></span><span className="l ell">{g.name}</span></button>)}

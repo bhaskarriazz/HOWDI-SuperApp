@@ -545,10 +545,10 @@ export default function FounderMobileOnboarding({
             <div style={{ textAlign: 'center', margin: '4px 0' }}>
               <CompanionMascot aura={aura} size={128} />
               <h2 style={{ fontSize: 22, fontWeight: 850, lineHeight: 1.25, margin: '8px 0 4px', color: 'var(--fmo-text-primary)' }}>
-                One Super-App.<br />Six Worlds to Explore.
+                Welcome to HOWDI
               </h2>
               <p style={{ fontSize: 12, color: 'var(--fmo-text-secondary)', margin: 0 }}>
-                Tap any pillar below to preview what your unified HOWDI account unlocks.
+                One identity. Many opportunities.
               </p>
             </div>
 
@@ -590,7 +590,7 @@ export default function FounderMobileOnboarding({
             </div>
 
             <button type="button" className="fmo-btn-primary" onClick={() => go(FOUNDER_ROUTES.signup)}>
-              <span>Create Unified Account</span>
+              <span>Create your HOWDI account</span>
               <span>→</span>
             </button>
           </section>
@@ -621,12 +621,12 @@ export default function FounderMobileOnboarding({
                 <MiniMascotPrivacy isShy={isPasswordFocused} />
                 <div>
                   <h2 style={{ fontSize: 19, fontWeight: 850, margin: 0, color: 'var(--fmo-text-primary)' }}>
-                    Create HOWDI ID
+                    Create your HOWDI account
                   </h2>
                   <p style={{ fontSize: 11, color: 'var(--fmo-text-secondary)', margin: '2px 0 0' }}>
                     {isPasswordFocused
                       ? 'Your passcode is private & safe with me! 🙈'
-                      : 'One identity across all 6 pillars & HPay.'}
+                      : 'One identity. Many opportunities.'}
                   </p>
                 </div>
               </div>
@@ -731,12 +731,12 @@ export default function FounderMobileOnboarding({
               <button
                 type="button"
                 className="fmo-btn-secondary"
-                onClick={() => window.location.assign(api.googleUrl())}
+                onClick={() => setNotice('Google sign-in is not connected in this local preview environment. Use your mobile number, email or password.')}
               >
                 <span style={{ width: 16, height: 16, borderRadius: '50%', background: '#2563eb', color: '#fff', fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900 }}>
                   G
                 </span>
-                Continue with Google OAuth
+                Continue with Google
               </button>
             </div>
           </section>
@@ -752,7 +752,7 @@ export default function FounderMobileOnboarding({
                 <button type="button" className="fmo-back-btn" onClick={() => go(FOUNDER_ROUTES.welcome)} aria-label="Back">
                   ←
                 </button>
-                <span style={{ fontSize: 11, fontWeight: 800, color: '#0284c7' }}>One Identity</span>
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#0284c7' }}>HOWDI</span>
                 <button
                   type="button"
                   onClick={() => go(FOUNDER_ROUTES.signup)}

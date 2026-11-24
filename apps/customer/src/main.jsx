@@ -44,16 +44,19 @@ function FounderRouteSwitch() {
     try { return localStorage.getItem('howdiThemeV3') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
   const [activePillar, setActivePillar] = useState(() => {
-    const dest = new URLSearchParams(window.location.search).get('howdiTo') || (typeof window !== 'undefined' && window.__howdiActiveDestination) || 'connect';
-    const entry = Object.entries(DESTINATIONS).find(([k, v]) => v === dest.toLowerCase());
-    return entry ? entry[0] : 'Connect';
+    const dest = (new URLSearchParams(window.location.search).get('howdiTo') || (typeof window !== 'undefined' && window.__howdiActiveDestination) || 'connect').toLowerCase();
+    const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest);
+    return entry ? entry[0] : (dest === 'spark' ? 'Spark' : 'Connect');
   });
 
   useEffect(() => {
     const onPop = () => {
-      const hasHowdiTo = Boolean(new URLSearchParams(window.location.search).get('howdiTo'));
-      if (hasHowdiTo) {
+      const dest = new URLSearchParams(window.location.search).get('howdiTo');
+      if (dest) {
         setFounderPath(false);
+        const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest.toLowerCase());
+        setActivePillar(entry ? entry[0] : (dest.toLowerCase() === 'spark' ? 'Spark' : ''));
+        requestHowdiDestination(dest.toLowerCase());
       } else {
         setFounderPath(isFounderRoute(window.location.pathname) || window.location.pathname === '/');
       }
@@ -64,9 +67,11 @@ function FounderRouteSwitch() {
 
   useEffect(() => {
     const onActive = (event) => {
-      const dest = String(event.detail?.destination || '');
-      const entry = Object.entries(DESTINATIONS).find(([k, v]) => v === dest.toLowerCase());
+      const dest = String(event.detail?.destination || '').toLowerCase();
+      const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest);
       if (entry) setActivePillar(entry[0]);
+      else if (dest === 'spark') setActivePillar('Spark');
+      else if (dest === 'profile') setActivePillar('');
     };
     window.addEventListener('howdi:active', onActive);
     return () => window.removeEventListener('howdi:active', onActive);
@@ -76,12 +81,13 @@ function FounderRouteSwitch() {
     if (founderPath) return undefined;
     const destination = new URLSearchParams(window.location.search).get('howdiTo');
     if (!destination) return undefined;
+    const destKey = destination.toLowerCase();
     let attempts = 0;
     const timer = window.setInterval(() => {
       attempts += 1;
-      if (requestHowdiDestination(destination.toLowerCase())) {
+      if (requestHowdiDestination(destKey)) {
         window.clearInterval(timer);
-        window.history.replaceState({}, '', `/?howdiTo=${encodeURIComponent(destination.toLowerCase())}`);
+        window.history.replaceState({}, '', `/?howdiTo=${encodeURIComponent(destKey)}`);
       } else if (attempts >= 18) {
         window.clearInterval(timer);
         setUnavailable(`This HOWDI destination is not available on the current build: ${destination}`);
@@ -91,17 +97,19 @@ function FounderRouteSwitch() {
   }, [founderPath]);
 
   const openNative = destination => {
-    if (destination === 'home') {
+    const rawDest = String(destination || '').toLowerCase();
+    if (rawDest === 'home') {
       window.history.pushState({}, '', FOUNDER_ROUTES.home);
       setUnavailable('');
       setFounderPath(true);
       return;
     }
-    const entry = Object.entries(DESTINATIONS).find(([k, v]) => v === destination.toLowerCase());
-    if (entry) setActivePillar(entry[0]);
-    window.history.pushState({}, '', `/?howdiTo=${encodeURIComponent(destination)}`);
+    const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === rawDest);
+    setActivePillar(entry ? entry[0] : (rawDest === 'spark' ? 'Spark' : ''));
+    window.history.pushState({}, '', `/?howdiTo=${encodeURIComponent(rawDest)}`);
     setUnavailable('');
     setFounderPath(false);
+    requestHowdiDestination(rawDest);
   };
 
   const handleThemeChange = (th) => {

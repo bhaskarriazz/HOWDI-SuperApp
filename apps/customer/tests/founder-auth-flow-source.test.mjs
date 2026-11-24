@@ -38,7 +38,7 @@ test('exact eight utility items, in order, and only six global dock pillars',()=
 test('cash wallet, verified badge, drug sales and cryptocurrency stay unavailable; pillar descriptions match HOWDI',()=>{
   assert.doesNotMatch(jsx,/Escrow Active|All Unlocked|IDENTITY VERIFIED|Crypto Wallet|\\bBitcoin\\b/);
   assert.match(jsx,/HPay payments disabled in beta/);
-  assert.match(jsx,/HOWDI — One Identity, Many Opportunities/);
+  assert.match(jsx,/One identity\. Many opportunities\./i);
   assert.match(jsx,/Move: \['Mobility, rides and transport', 'Parcel journeys and delivery'\]/);
   assert.doesNotMatch(jsx,/Women Special is unavailable|no pharmacy products|HOTS animated lessons for ages 2–14/);
 });

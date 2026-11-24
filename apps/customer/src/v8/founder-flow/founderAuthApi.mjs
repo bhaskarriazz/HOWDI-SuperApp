@@ -181,9 +181,13 @@ export function createFounderAuthClient({ baseUrl, fetchImpl = globalThis.fetch 
 
 export function sanitizePublicUser(user) {
   if (!user || typeof user !== 'object') return { name: 'HOWDI member', public_username: '' };
+  const rawUsername = user.public_username || user.username || '';
+  const cleanUsername = (rawUsername && rawUsername !== 'undefined' && rawUsername !== 'null')
+    ? String(rawUsername).replace(/^@/, '').slice(0, 30)
+    : '';
   return {
     name: String(user.full_name || user.name || 'HOWDI member').slice(0, 80),
-    public_username: String(user.public_username || user.username || '').replace(/^@/, '').slice(0, 30),
+    public_username: cleanUsername,
     email: String(user.email || '').slice(0, 254), phone: String(user.phone || '').slice(0, 18),
   };
 }

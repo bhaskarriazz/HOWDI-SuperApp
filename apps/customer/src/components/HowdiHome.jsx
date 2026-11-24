@@ -288,7 +288,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
                     <article key={it.public_key}>
                       <div className="v8-person">
                         <Ava src={it.author?.avatar_url} name={it.author?.display_name} />
-                        <span><b>{it.author?.display_name || `@${it.author?.public_username}`}</b><small>@{it.author?.public_username}{it.published_at ? ` · ${since(it.published_at)}` : ""}</small></span>
+                        <span><b>{it.author?.display_name || (it.author?.public_username && it.author.public_username !== "undefined" ? `@${it.author.public_username}` : "HOWDI member")}</b><small>{it.author?.public_username && it.author.public_username !== "undefined" ? `@${it.author.public_username}` : "HOWDI member"}{it.published_at ? ` · ${since(it.published_at)}` : ""}</small></span>
                       </div>
                       <p className="v8-post-text">{it.content?.title ? <strong>{it.content.title}. </strong> : null}{it.content?.text_excerpt}</p>
                       <div className="v8-counts">
@@ -387,7 +387,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
                   {hype.items.slice(0, 3).map((c) => (
                     <li key={c.public_username}>
                       <Ava src={c.avatar_url} name={c.display_name} small />
-                      <div className="v8-person"><span><b>{c.display_name || `@${c.public_username}`}</b><small>{c.headline || `@${c.public_username}`}</small></span></div>
+                      <div className="v8-person"><span><b>{c.display_name || (c.public_username && c.public_username !== "undefined" ? `@${c.public_username}` : "Creator")}</b><small>{c.headline || (c.public_username && c.public_username !== "undefined" ? `@${c.public_username}` : "")}</small></span></div>
                     </li>
                   ))}
                 </ul>
@@ -402,7 +402,7 @@ export default function HowdiHome({ apiBase, getAuthHeaders, user, displayName, 
                 <div style={{ display: "grid", gap: 6 }}>
                   {safeImg(tip.cover_url) ? <img className="v8-media" src={tip.cover_url} alt="" loading="lazy" /> : null}
                   <b style={{ fontSize: 16, fontWeight: 600, color: "var(--v8-ink)" }}>{tip.content?.title || tip.content?.text_excerpt}</b>
-                  <span className="v8-muted" style={{ fontSize: 13 }}>By {tip.author?.display_name || `@${tip.author?.public_username}`}</span>
+                  <span className="v8-muted" style={{ fontSize: 13 }}>By {tip.author?.display_name || (tip.author?.public_username && tip.author.public_username !== "undefined" ? `@${tip.author.public_username}` : "HOWDI member")}</span>
                 </div>
               ) : null}
             </Tile>

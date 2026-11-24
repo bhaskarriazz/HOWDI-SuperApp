@@ -65,7 +65,8 @@ function FounderRouteSwitch() {
   };
   if (founderPath) return <FounderOnboardingHome onOpenNative={openNative} />;
   return <>
-    <HowdiLaunchIntro><App /><HowdiDockV2 fixedPillars /></HowdiLaunchIntro>
+    <App />
+    <HowdiDockV2 fixedPillars />
     <ConnectionBanner />
     {unavailable && <div role="alert" className="hfv-native-route-note">{unavailable}<button type="button" onClick={() => setUnavailable('')}>Dismiss</button></div>}
   </>;
@@ -77,6 +78,6 @@ const devCtx = { user: { full_name: 'Test User', phone: '9876543210', email: 'te
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <FounderRouteSwitch />}
+    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <HowdiLaunchIntro><FounderRouteSwitch /></HowdiLaunchIntro>}
   </StrictMode>,
 );

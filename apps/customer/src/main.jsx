@@ -2,7 +2,6 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import HowdiDockV2, { requestHowdiDestination } from './components/HowdiDockV2.jsx';
-import HowdiLaunchIntro from './components/HowdiLaunchIntro.jsx';
 import { ConnectionBanner } from './v8/lifecycle/LifecycleStatus.jsx';
 import FounderOnboardingHome, { FOUNDER_ROUTES, isFounderRoute } from './v8/founder-flow/FounderOnboardingHome.jsx';
 import { FounderDesktopHeader, FounderPillarDock, DESTINATIONS } from './v8/founder-flow/FounderDesktopShell.jsx';
@@ -162,6 +161,6 @@ const rootKey = '__howdiCustomerReactRoot__';
 const root = window[rootKey] || (window[rootKey] = createRoot(document.getElementById('root')));
 root.render(
   <StrictMode>
-    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <HowdiLaunchIntro><FounderRouteSwitch /></HowdiLaunchIntro>}
+    {showMore ? <Suspense fallback={null}><ZenHomeDev ctx={devCtx} /></Suspense> : showStates ? <Suspense fallback={null}><MessagingStates /></Suspense> : <FounderRouteSwitch />}
   </StrictMode>,
 );

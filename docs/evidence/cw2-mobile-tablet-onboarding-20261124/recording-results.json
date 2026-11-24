@@ -1,0 +1,24 @@
+[
+  {
+    "label": "phone-390x844",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "endRoute": "/auth/login",
+    "validationBlocked": true,
+    "sessionCreated": false,
+    "apiAuthSubmitted": false
+  },
+  {
+    "label": "tablet-768x1024",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "endRoute": "/auth/login",
+    "validationBlocked": true,
+    "sessionCreated": false,
+    "apiAuthSubmitted": false
+  }
+]

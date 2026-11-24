@@ -22,6 +22,7 @@ import { loadMuted, setMuted, syncMute, pullMuted, draftOwnerOf, saveDraft } fro
 import "./prompts-v2.css";
 import StoryCreateV2 from "./StoryCreateV2.jsx";
 import FounderStoryWorkflow from "../founder-flow/FounderStoryWorkflow.jsx";
+import StoryAudienceManager from "./StoryAudienceManager.jsx";
 import { PostBar } from "./PostActions.jsx";
 import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
@@ -381,9 +382,11 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
       reader.readAsDataURL(file);
     });
   };
-  const sendQuick = async ({ media, destination, recipient, audience, audienceList, requestKey }) => {
+  const sendQuick = async ({ media, destination, recipient, audience, audienceList, requestKey, audience_list_code, audience_list_version, client_request_key }) => {
     const requestBoundary = boundaryRef.current;
     if (!user || !sessionScope?.isCurrent?.() || !requestBoundary) throw new Error("Sign in again before sharing.");
+    const selectedAudience = audienceList || (audience_list_code ? { code: audience_list_code, version: audience_list_version } : null);
+    const publishRequestKey = requestKey || client_request_key || "";
     let mediaData;
     try { mediaData = await quickDataFor(media); }
     catch (error) { throw error; }
@@ -398,8 +401,8 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
       if (destination === "story") {
         const body = { content: "", media_data: mediaData, media_type: mime, audience: audience || "Everyone" };
         if (audience === "Named list") {
-          if (!audienceList?.code || !Number.isSafeInteger(Number(audienceList.version)) || Number(audienceList.version) < 1 || !requestKey) throw new Error("Choose the saved private list again. This Story will not be shared publicly.");
-          body.audience_list_code = audienceList.code; body.audience_list_version = Number(audienceList.version); body.client_request_key = requestKey;
+          if (!selectedAudience?.code || !Number.isSafeInteger(Number(selectedAudience.version)) || Number(selectedAudience.version) < 1 || !publishRequestKey) throw new Error("Choose the saved private list again. This Story will not be shared publicly.");
+          body.audience_list_code = selectedAudience.code; body.audience_list_version = Number(selectedAudience.version); body.client_request_key = publishRequestKey;
         }
         result = await api("/api/connect/stories", { method: "POST", body: JSON.stringify(body) });
         if (!quickScopeCurrent(requestBoundary)) return { outcomeUnknown: true };
@@ -433,19 +436,21 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         if (!result?.message?.id) return { outcomeUnknown: true, message: "HOWDI returned no group message confirmation. Check the group before trying again." };
         setToast(`HOWDI confirmed the share to ${target.name}.`);
       } else throw new Error("Choose an available destination.");
-      return { ok: true, message: "HOWDI confirmed the share." };
+      return { ...result, ok: true, message: "HOWDI confirmed the share." };
     } catch (error) {
       if (uncertain(error)) return { outcomeUnknown: true, message: "HOWDI could not confirm delivery. Check the destination before trying again; duplicate protection is active." };
       throw error;
     }
   };
-  const saveQuickDraft = async ({ media, audience, audienceList, requestKey }) => {
+  const saveQuickDraft = async ({ media, audience, audienceList, requestKey, audience_list_code, audience_list_version, client_request_key }) => {
     const requestBoundary = boundaryRef.current;
     if (!user || !quickScopeCurrent(requestBoundary)) throw new Error("Sign in again before saving a Story draft.");
+    const selectedAudience = audienceList || (audience_list_code ? { code: audience_list_code, version: audience_list_version } : null);
+    const publishRequestKey = requestKey || client_request_key || "";
     let data = "";
     if (media) data = await quickDataFor(media);
     if (!quickScopeCurrent(requestBoundary)) throw new Error("Your account changed. The draft was not saved.");
-    const saved = saveDraft(draftOwnerOf(user), { text: "", audience: audience || "Everyone", audienceListCode: audienceList?.code || "", audienceListSummary: audienceList || null, publishRequestKey: requestKey || "", media: data ? { data, type: media.type || media.file?.type || "", name: media.name || media.file?.name || "" } : null });
+    const saved = saveDraft(draftOwnerOf(user), { text: "", audience: audience || "Everyone", audienceListCode: selectedAudience?.code || "", audienceListSummary: audienceList || null, publishRequestKey, media: data ? { data, type: media.type || media.file?.type || "", name: media.name || media.file?.name || "" } : null });
     if (!saved.ok) return { ok: false, message: "HOWDI could not save this draft on this device." };
     return { ok: true, message: saved.mediaDropped ? "Draft saved. This media is too large for device storage; choose it again when you resume." : "Draft saved on this device." };
   };
@@ -552,7 +557,8 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         onShared={() => { setView(null); setToast("Your story is live for 24 hours."); load(); }} />, document.body)}
       {view?.kind === "quick-send" && createPortal(<FounderStoryWorkflow api={api} sessionScope={sessionScope} owner={draftOwnerOf(user)} recipients={quickTargets.recipients || []} groups={quickTargets.groups || []} sessionReady={Boolean(user && sessionScope?.isCurrent?.())} theme={document.documentElement.classList.contains("dark") ? "dark" : "light"}
         onCancel={() => setView(null)} onQuickSend={sendQuick} onSaveDraft={saveQuickDraft}
-        onEditStory={(media, storyState = {}) => setView({ kind: "story-create", initialMedia: media?.data ? { data: media.data, type: media.type || media.file?.type || "", name: media.name || media.file?.name || "" } : null, initialAudience: storyState.audience || "Everyone", initialAudienceList: storyState.audienceList || null, initialPublishRequestKey: storyState.requestKey || "" })} />, document.body)}
+        renderAudienceManager={(props) => <StoryAudienceManager api={api} sessionScope={sessionScope} selectedCode={props.selectedCode} onClose={props.onClose} onSelect={props.onSelect} onArchive={props.onArchive} />}
+        onEditStory={(media, storyState = {}) => setView({ kind: "story-create", initialMedia: media?.data ? { data: media.data, type: media.type || media.file?.type || "", name: media.name || media.file?.name || "" } : media?.file ? { file: media.file, type: media.type || media.file.type || "", name: media.name || media.file.name || "" } : null, initialAudience: storyState.audience || "Everyone", initialAudienceList: storyState.audienceList || null, initialPublishRequestKey: storyState.clientRequestKey || storyState.requestKey || "" })} />, document.body)}
       {hub && createPortal(<PromptsHub api={api} user={user} me={me} top={top} startId={hub.startId || null} onClose={() => setHub(null)} onRequireLogin={onRequireLogin} setToast={setToast}
         onJoin={(p) => { setHub(null); setView({ kind: "story-create", prompt: p }); }} onStart={() => { setHub(null); setCreating(true); }}
         onOpenStories={({ items, index, prompt }) => setView({ kind: "journey", items: items.map((x) => ({ ...x, prompt: x.prompt || prompt })), name: items[index]?.full_name || "", area: items[index]?.service_area || "", start: index })}

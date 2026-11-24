@@ -32,6 +32,8 @@ function CommentRow({ row: raw, controller, onReply, onEdit, onChanged, isReply 
   const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rowError, setRowError] = useState("");
+  const [translation, setTranslation] = useState("");
+  const [showTranslation, setShowTranslation] = useState(false);
   const reportable = typeof controller?.reportComment === "function";
   const blockable = typeof controller?.blockAuthor === "function" && row.public_username;
   const translationLanguage = controller?.preferredLanguage || "te";
@@ -40,7 +42,17 @@ function CommentRow({ row: raw, controller, onReply, onEdit, onChanged, isReply 
   const run = async (fn, action) => {
     if (!fn || busy) return;
     setBusy(true); setRowError("");
-    try { const result = await fn(); await onChanged?.({ result, action, row }); }
+    try {
+      const result = await fn();
+      if (action === "translate") {
+        const translated = typeof result?.translated_text === "string" ? result.translated_text
+          : typeof result?.translatedText === "string" ? result.translatedText
+            : typeof result?.translation === "string" ? result.translation
+              : typeof result?.translation?.text === "string" ? result.translation.text : "";
+        if (!translated.trim()) throw new Error("The translation service did not return translated text.");
+        setTranslation(translated.trim()); setShowTranslation(true);
+      } else await onChanged?.({ result, action, row });
+    }
     catch (error) { setRowError(error?.message || `Could not ${action} this comment.`); }
     finally { setBusy(false); setMenuOpen(false); }
   };
@@ -49,10 +61,13 @@ function CommentRow({ row: raw, controller, onReply, onEdit, onChanged, isReply 
     <div className="fvc-avatar" aria-hidden="true">{row.profile_image ? <img src={row.profile_image} alt=""/> : String(row.full_name || "H").trim().slice(0, 1).toUpperCase()}</div>
     <div className="fvc-comment-body">
       <header className="fvc-comment-meta"><strong>{row.full_name}</strong><span>{authorHandle(row)}</span><time>{row.created_at ? new Date(row.created_at).toLocaleString() : ""}</time></header>
-      <p>{row.content}</p>
+      <p>{showTranslation && translation ? translation : row.content}</p>
       {controller?.supportsTranslation && typeof controller.translateComment === "function"
-        ? <button className="fvc-text-action" type="button" onClick={() => run(() => controller.translateComment(row.id, translationLanguage), "translate")}>Translate to {translationLabel}</button>
+        ? <button className="fvc-text-action" type="button" disabled={busy} onClick={() => translation ? setShowTranslation(value => !value) : run(() => controller.translateComment(row.id, translationLanguage), "translate")}>
+          {busy ? `Translating to ${translationLabel}…` : translation ? showTranslation ? "Show original" : `Show ${translationLabel}` : `Translate to ${translationLabel}`}
+        </button>
         : <small className="fvc-contract-note">Translation unavailable</small>}
+      {showTranslation && translation && <small className="fvc-translation-result" role="status">Service translation · {translationLabel}</small>}
       <div className="fvc-comment-actions">
         {typeof controller?.likeComment === "function" && <button type="button" aria-pressed={row.liked_by_viewer} disabled={busy} onClick={() => run(() => controller.likeComment(row), "update")}>{row.liked_by_viewer ? "Liked" : "Like"}{row.like_count ? ` · ${row.like_count}` : ""}</button>}
         {typeof controller?.createComment === "function" && <button type="button" disabled={busy} onClick={() => onReply(row)}>Reply</button>}

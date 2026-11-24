@@ -86,11 +86,34 @@ function StoryCreateV2({ api: send, sessionScope, onClose, onShared, onSaved, on
     setRestored({ mediaDropped: d.mediaDropped }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!initialMedia?.data || !sessionScope.isCurrent()) return;
-    const type = String(initialMedia.type || "");
-    const maxLength = type.startsWith("video/") ? MAX_VID : MAX_IMG;
-    if (!(type.startsWith("image/") || type.startsWith("video/")) || String(initialMedia.data).length > maxLength) return;
-    setMedia({ data: String(initialMedia.data), type, name: String(initialMedia.name || "").slice(0, 200) });
+    if (!initialMedia || !sessionScope.isCurrent()) return;
+    let cancelled = false;
+    const acceptData = (data, type, name = "") => {
+      const maxLength = type.startsWith("video/") ? MAX_VID : MAX_IMG;
+      if (cancelled || !sessionScope.isCurrent()) return;
+      if (!(type.startsWith("image/") || type.startsWith("video/")) || String(data || "").length > maxLength) {
+        setNote({ kind: "err", t: "The selected media is not supported by the Story editor. Choose a smaller photo or video." });
+        return;
+      }
+      setMedia({ data: String(data), type, name: String(name || "").slice(0, 200) });
+    };
+    const type = String(initialMedia.type || initialMedia.file?.type || "");
+    if (typeof initialMedia.data === "string") {
+      acceptData(initialMedia.data, type, initialMedia.name);
+      return () => { cancelled = true; };
+    }
+    if (initialMedia.file instanceof Blob) {
+      if (initialMedia.file.size > (type.startsWith("video/") ? MAX_VID : MAX_IMG)) {
+        setNote({ kind: "err", t: "The selected media exceeds the Story editor size limit. Choose a smaller photo or video." });
+        return () => { cancelled = true; };
+      }
+      const reader = new FileReader();
+      reader.onload = () => acceptData(String(reader.result || ""), type, initialMedia.name || initialMedia.file.name);
+      reader.onerror = () => { if (!cancelled && sessionScope.isCurrent()) setNote({ kind: "err", t: "The selected media could not be read. Choose it again." }); };
+      reader.readAsDataURL(initialMedia.file);
+      return () => { cancelled = true; reader.abort?.(); };
+    }
+    return () => { cancelled = true; };
   }, [initialMedia, sessionScope]);
   useEffect(() => {
     if (!initialAudience || !sessionScope.isCurrent()) return;

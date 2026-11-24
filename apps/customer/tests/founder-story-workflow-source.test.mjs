@@ -8,17 +8,39 @@ const workflow = readFileSync(new URL('v8/founder-flow/FounderStoryWorkflow.jsx'
 const story = readFileSync(new URL('v8/connect/StoryCreateV2.jsx', sourceRoot), 'utf8');
 
 test('Quick Send hands its private audience and idempotency state to the existing Story editor', () => {
-  assert.match(connect, /onEditStory=\{\(media, storyState = \{\}\) => setView\(\{ kind: "story-create"[\s\S]*initialAudience: storyState\.audience[\s\S]*initialAudienceList: storyState\.audienceList[\s\S]*initialPublishRequestKey: storyState\.requestKey/);
+  assert.match(connect, /onEditStory=\{\(media, storyState = \{\}\) => setView\(\{ kind: "story-create"[\s\S]*initialAudience: storyState\.audience[\s\S]*initialAudienceList: storyState\.audienceList[\s\S]*initialPublishRequestKey: storyState\.clientRequestKey \|\| storyState\.requestKey/);
+  assert.match(connect, /renderAudienceManager=\{\(props\) => <StoryAudienceManager api=\{api\} sessionScope=\{sessionScope\} selectedCode=\{props\.selectedCode\}/);
+  assert.match(connect, /audience_list_code, audience_list_version, client_request_key/);
+  assert.match(connect, /const selectedAudience = audienceList \|\| \(audience_list_code/);
+  assert.match(connect, /return \{ \.\.\.result, ok: true, message: "HOWDI confirmed the share\." \}/);
   assert.match(connect, /initialAudience=\{view\.initialAudience \|\| null\}/);
   assert.match(connect, /initialAudienceList=\{view\.initialAudienceList \|\| null\}/);
   assert.match(connect, /initialPublishRequestKey=\{view\.initialPublishRequestKey \|\| ""\}/);
-  assert.match(workflow, /audience === "Named list" && !requestKey\.current[\s\S]*requestKey\.current = newRequestKey\(\)/);
+  assert.match(workflow, /if \(!publishRequestKey\.current\) publishRequestKey\.current = newPublishRequestKey\(\)/);
+  assert.match(workflow, /payload\.client_request_key = publishRequestKey\.current/);
+  assert.match(workflow, /payload\.audienceList = selected/);
+  assert.match(workflow, /audience_summary/);
+  assert.match(workflow, /audienceListDto\(suppliedAudienceList\)/);
+  assert.match(workflow, /This Story will not be made public/);
+});
+
+test('Quick Send uses stable authorized recipient IDs and delegates the audience panel to the host', () => {
+  assert.match(workflow, /const recipientKey = \(item, destination\)/);
+  assert.match(workflow, /to\.find\(item => recipientKey\(item, destination\) === recipient\)/);
+  assert.match(workflow, /renderAudienceManager\(audienceManagerProps\)/);
+  assert.match(workflow, /audienceManagerState === "error"/);
+  assert.match(connect, /body\.audience_list_code = selectedAudience\.code/);
+  assert.match(connect, /body\.client_request_key = publishRequestKey/);
+  assert.match(connect, /audienceListSummary: audienceList \|\| null/);
 });
 
 test('Story editor rejects a missing or unsupported private audience instead of publishing publicly', () => {
   assert.match(story, /if \(!initialAudience \|\| !sessionScope\.isCurrent\(\)\) return/);
   assert.match(story, /The selected private audience could not be restored[\s\S]*this Story will not be made public/);
   assert.match(story, /Choose a saved private audience again before sharing\. This Story will not be made public/);
-  assert.ok(workflow.includes('audienceList.version < 1'), 'Quick Send requires a valid saved-list version');
+  assert.match(workflow, /Number\.isSafeInteger\(version\) \|\| version < 1/);
+  assert.match(workflow, /audienceListDto\(audienceList\)/);
   assert.match(workflow, /this Story will not be made public/);
+  assert.match(story, /initialMedia\.file instanceof Blob/);
+  assert.match(story, /!sessionScope\.isCurrent\(\)/);
 });

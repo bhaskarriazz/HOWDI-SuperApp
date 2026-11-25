@@ -62143,6 +62143,7 @@ console.log("[HOWDI] V16.5A Cross-Pillar Integration 60+ Pack active");
 // Storefront remains a Shop surface, not an account type or top-level pillar.
 // =====================================================
 const HOWDI_PUBLIC_ROLE_ORDER = ['CUSTOMER','CREATOR','VENDOR','WORKER','LEARNER','TEACHER'];
+const myHowdiRoleApplicationPolicy = require('./my-howdi-role-application-policy.cjs');
 const HOWDI_ROLE_CENTER_CONFIG = {
   CUSTOMER:{label:'Customer',description:'Shop, book services, learn and participate across HOWDI.',mode:'BASE',publicBadge:false},
   CREATOR:{label:'Creator',description:'Publish Vibes, Stories, Articles and build a public creator presence.',mode:'INSTANT',publicBadge:true},
@@ -62189,7 +62190,12 @@ async function getHowdiRoleCenter(userId){
       status=verified?'ACTIVE':x==='rejected'?'REJECTED':['new','in_review','under_review','submitted','approved'].includes(x)?'PENDING':status;
       rejectionReason=workerApplication.review_note||rejectionReason;onboardingState=status==='ACTIVE'?'COMPLETE':x==='approved'?'VERIFICATION':'SUBMITTED';
     }
-    if(code==='TEACHER'&&teacherProfile){const x=String(teacherProfile.application_status||'').toUpperCase();status=x==='APPROVED'?'ACTIVE':x==='REJECTED'?'REJECTED':['SUBMITTED','UNDER_REVIEW','CHANGES_REQUIRED'].includes(x)?'PENDING':status;rejectionReason=teacherProfile.rejection_reason||rejectionReason;onboardingState=status==='ACTIVE'?'COMPLETE':x;}
+    if(code==='TEACHER'){
+      const profileStatus=String(teacherProfile?.application_status||'').toUpperCase();
+      status=myHowdiRoleApplicationPolicy.teacherRoleCenterStatus(profileStatus,row.role_status);
+      rejectionReason=teacherProfile?.rejection_reason||rejectionReason;
+      onboardingState=status==='ACTIVE'?'COMPLETE':profileStatus||row.onboarding_state||null;
+    }
     const next=code==='CREATOR'?{area:'connect',view:'vibe'}:
       code==='VENDOR'?{area:'shop',view:'vendor'}:
       code==='WORKER'?{area:'works',view:'become'}:
@@ -62252,20 +62258,10 @@ app.post('/api/my-howdi/roles/:role/apply',async(req,res)=>{
   const user=await getSessionUserFromRequest(req);
   if(!user)return res.status(401).json({status:'error',message:'Please sign in to apply for a role.'});
   const code=String(req.params.role||'').trim().toUpperCase();
-  const cfg=HOWDI_ROLE_CENTER_CONFIG[code]||{label:code.charAt(0)+code.slice(1).toLowerCase(),description:'HOWDI role'};
-  const body=await getBody(req).catch(()=>({}));
-  let role=(await pool.query(`SELECT id FROM roles WHERE code=$1 LIMIT 1`,[code])).rows[0];
-  if(!role){
-    role=(await pool.query(`INSERT INTO roles(code, name, is_active) VALUES($1, $2, TRUE) ON CONFLICT (code) DO UPDATE SET is_active=TRUE RETURNING id`, [code, cfg.label || code])).rows[0];
-  }
-  await pool.query(`
-    INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,onboarding_state,role_metadata)
-    VALUES($1,$2,FALSE,'PENDING',NOW(),'SUBMITTED',$3::jsonb)
-    ON CONFLICT(user_id,role_id) DO UPDATE SET
-      role_status='PENDING',requested_at=NOW(),onboarding_state='SUBMITTED',
-      role_metadata=EXCLUDED.role_metadata,rejection_reason=NULL,updated_at=NOW()
-  `,[user.id,role.id,JSON.stringify({documentName:body.documentName||body.fileName||null,note:body.note||null,appliedAt:new Date().toISOString()})]);
-  return res.status(200).json({status:'success',message:`Application for ${cfg.label} submitted for review.`,roles:await getHowdiRoleCenter(user.id)});
+  // Role Center is not allowed to invent role codes or manufacture a PENDING grant.
+  // Domain-owned application routes persist their own evidence and approval lifecycle.
+  const decision=myHowdiRoleApplicationPolicy.resolveApplicationRequest(code,HOWDI_ROLE_CENTER_CONFIG);
+  return res.status(decision.status).json(decision.body);
 });
 
 // HOWDI V16.5B — UNIFIED CUSTOMER JOURNEY + MY HOWDI — 60+ FEATURE PACK

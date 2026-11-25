@@ -12,7 +12,7 @@
 //   POST /api/me/identity/duplicates/check { phone?, email? }  does another HOWDI identity hold this phone/e-mail? (own values only)
 //   POST /api/me/identity/link-requests   { phone|email, note? }  ask for two identities to be reviewed for linking (no merge)
 //   GET  /api/me/identity/link-requests
-const { PERSONAS: BASE_PERSONAS, RULES: BASE_RULES } = require('./onboarding-personas.cjs');
+const { PERSONAS: BASE_PERSONAS, RULES: BASE_RULES, PUBLIC_CAPABILITY_CODES } = require('./onboarding-personas.cjs');
 
 // Individual account-creation matrix. `next` = the domain flow that gives the persona its capability (never the persona itself).
 // Every entry is a persona of the SAME identity; none creates a separate account or identity table.
@@ -68,7 +68,8 @@ async function identityView(pool, userId, { orgPool } = {}) {
   const handle = (await pool.query(`SELECT public_username FROM howdi_connect_profiles WHERE user_id = $1`, [userId]).catch(() => ({ rows: [] }))).rows[0]?.public_username || null;
   const ob = (await pool.query(`SELECT primary_persona, state FROM user_onboarding WHERE user_id = $1`, [userId])).rows[0];
   const personas = (await pool.query(`SELECT persona, status, created_at FROM user_personas WHERE user_id = $1 ORDER BY persona`, [userId])).rows;
-  const roles = (await pool.query(`SELECT r.code, COALESCE(ur.role_status, 'ACTIVE') AS status FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY r.code`, [userId])).rows;
+  const roles = (await pool.query(`SELECT r.code, COALESCE(ur.role_status, 'ACTIVE') AS status FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+    WHERE ur.user_id = $1 AND r.code = ANY($2::varchar[]) ORDER BY r.code`, [userId, PUBLIC_CAPABILITY_CODES])).rows;
   const profiles = {};
   const probe = async (key, t, sql, params) => { if (await exists(pool, t)) { const r = (await pool.query(sql, params).catch(() => ({ rows: [] }))).rows[0]; if (r) profiles[key] = r; } };
   await probe('professional', 'howdi_connect_profiles', `SELECT public_username, profile_type, professional_category, profession_title, organization_name, education_focus, expertise, interests, portfolio_url, professional_mode,

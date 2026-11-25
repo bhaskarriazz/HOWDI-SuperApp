@@ -9,6 +9,12 @@
 // Initial role-selection list; identity-core.cjs widens the same identity table for Add Role personas, including PROFESSIONAL.
 const PERSONAS = ['PERSONAL', 'SELLER', 'WORKER', 'TEACHER', 'STUDENT', 'KISAN', 'ORGANISATION', 'GUARDIAN', 'CREATOR', 'RIDER', 'EMPLOYEE'];
 
+// Capability codes that may be represented in Customer identity/onboarding DTOs.
+// Platform staff authority uses howdi_staff + grants, never these customer responses.
+const PUBLIC_CAPABILITY_CODES = Object.freeze([
+  'CUSTOMER', 'CREATOR', 'VENDOR', 'WORKER', 'LEARNER', 'TEACHER', 'INSTITUTE', 'STARTUP',
+]);
+
 // status: ACTIVE (no verification needed) | PENDING_VERIFICATION (application awaiting checks) |
 //         PROFILE_CREATED (domain profile, no protected capability) | DRAFT (organisation registration not built yet)
 const RULES = {
@@ -75,7 +81,9 @@ async function readState(pool, userId) {
   const personas = (await pool.query(
     `SELECT persona, status FROM user_personas WHERE user_id = $1 ORDER BY persona`, [userId])).rows;
   const capabilities = (await pool.query(
-    `SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = $1 ORDER BY r.code`, [userId])).rows.map((r) => r.code);
+    `SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+     WHERE ur.user_id = $1 AND r.code = ANY($2::varchar[])
+       AND ur.role_status = 'ACTIVE' AND r.is_active = TRUE ORDER BY r.code`, [userId, PUBLIC_CAPABILITY_CODES])).rows.map((r) => r.code);
   return {
     primary_persona: ob?.primary_persona || null,
     onboarding_state: ob?.state || 'NOT_STARTED',
@@ -168,4 +176,4 @@ async function handle(req, res, pathname, deps) {
   return false;
 }
 
-module.exports = { ensureSchema, handle, readState, PERSONAS, RULES };
+module.exports = { ensureSchema, handle, readState, PERSONAS, RULES, PUBLIC_CAPABILITY_CODES };

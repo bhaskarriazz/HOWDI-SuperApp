@@ -1,6 +1,6 @@
 # SCHED-01 Connect scheduled posts
 
-The isolated `backend/connect-scheduled-post-policy.cjs` supplies command normalization and final eligibility checks for a limited, plain-text Connect Post release. It performs no writes and exposes no routes.
+The isolated `backend/connect-scheduled-post-policy.cjs` supplies command normalization and final eligibility checks for a limited, plain-text Connect Post release. The unmounted `backend/connect-scheduled-post-edit.cjs` specifies and unit-tests the transactional owner edit. Its SQL requires the storage contract below. No route, schema or worker is active.
 
 ## Source and immediate blocker
 
@@ -12,7 +12,32 @@ Reconcile these current visibility paths before enabling automated scheduling: `
 
 Use a versioned action on an existing Connect Post and its current typed `PST-` key. Proposed `POST /api/connect/posts/:public_key/schedule` accepts `{ action, expected_revision, scheduled_for? }` and a single `Idempotency-Key`. The adapter separates `action` before calling `normalizeScheduleCommand`. Schedule and reschedule require a valid future offset-bearing date-time. Cancel has no `scheduled_for`. Normalize to UTC, retaining an instant through browser timezone changes. For an explicit edit, present the selected region/disambiguation in the caller before converting to an instant. Never infer a timezone from an offset-free string. The verified Customer session supplies the actor. Resolve the typed post reference and lock/verify the row by its owner. Do not accept an account ID in the DTO.
 
-Successful owner DTO: `{ public_key, post_status, revision, scheduled_for, published_at }`. No internal user or post IDs. Return 401 for no session, uniform 404 for wrong owner/missing post, 409 for stale revision/changed command replay or incompatible status, 400 for invalid inputs, 428 for missing key, and 503 for missing schema or unavailable clock/eligibility service. Review held integration with the successful result unavailable in the client until a mounted authorized route passes.
+The isolated edit adapter implements `cancel` and `reschedule`. Initial `schedule` remains unmounted. On success return HTTP 200 with `{status:"success", action, replayed, post:{public_key,post_status,revision,scheduled_for,published_at}}`. The nested object is the recorded mutation result, so after a replay refresh current state. A later publish does not rewrite an earlier cancel or reschedule receipt. No internal user or post IDs.
+
+| Outcome | HTTP and code |
+| --- | --- |
+| Session absent or rejected | 401 `SIGN_IN_REQUIRED` |
+| Missing post, deleted post or wrong owner | 404 `POST_NOT_FOUND` |
+| Publication has committed or status is already `PUBLISHED` | 409 `POST_ALREADY_PUBLISHED`. Keep the published post. The client offers the ordinary separate owner controls if available. |
+| Legacy record outside the reviewed schedule lifecycle | 409 `SCHEDULE_NOT_MANAGED` |
+| No longer pending | 409 `SCHEDULE_NOT_PENDING` |
+| Stale revision or last-moment change | 409 `SCHEDULE_VERSION_CONFLICT` or `SCHEDULE_WRITE_CONFLICT`. Refresh and confirm before a new operation. |
+| Same key with different command | 409 `IDEMPOTENCY_KEY_COLLISION` |
+| Invalid command/date or missing key | 400, or 428 `IDEMPOTENCY_REQUIRED` |
+| Storage, receipt or clock unavailable | 503. Retry an uncertain request using the original key and command. |
+
+## Atomic cancellation and rescheduling
+
+- Cancel applies only to a managed, still-unpublished `SCHEDULED` post at the expected revision. It returns the same post to `DRAFT`, clears `scheduled_for` and increments the revision. It retains the post, its public ref, content and attachments. There is no delete, soft delete or unpublish operation in this path.
+- Reschedule has the same owner, state and revision checks. It replaces `scheduled_for` using a future UTC instant and increments the revision. The target time is checked against the database clock after locking and again in the update. Old approval no longer matches the new revision.
+- Use the same authoritative post row lock for publish, cancel, reschedule and content changes that invalidate eligibility. If publication commits first, cancel and reschedule return `409 POST_ALREADY_PUBLISHED` without changing the post. If cancel commits first, the publisher sees a draft. If reschedule commits first, the publisher rechecks the new revision, due time and approval. Neither can proceed from a snapshot read before taking the lock.
+- The adapter locks the authenticated owner’s row through its typed ref before looking up the replay receipt. The write checks owner, expected revision, managed state, scheduled status and absence of actual publication in SQL. The receipt is claimed and finalized in the same transaction as the state change. A failed finalization rolls back both. An uncertain commit is resolved by retrying the same key and payload.
+
+### Required storage review
+
+- The proposed authoritative post-row fields used by the adapter are `schedule_managed BOOLEAN`, positive `schedule_revision INTEGER` and nullable `schedule_published_at TIMESTAMPTZ`. The managing workflow must persist these fields, bump revision on every relevant edit, and preserve actual publication evidence even when a later operation changes status. Legacy rows are not automatically enrolled. A legacy row whose due time made it visible through the old read paths needs a separate disposition before any rollout.
+- The proposed `public.howdi_connect_schedule_operations` stores `owner_user_id`, `key_sha256`, `payload_sha256`, `result_status`, `result_revision`, `result_scheduled_for` and `completed_at`. Use a unique key on `(owner_user_id,key_sha256)` and constrain the all-pending versus completed receipt shapes. Completed cancellation has state `DRAFT` and no scheduled time. Completed rescheduling has state `SCHEDULED` and a scheduled time. Define the retention window before pruning receipts so uncertain commits remain replayable. Existing Connect create receipts do not store a scheduled edit response.
+- The owner and worker must use reviewed privileges and a compatible lock order where both need account and post locks. Schema constraints, revision invalidation, eligibility, old-row visibility and native race proof remain the release gates. The proposed storage has not been applied.
 
 ## Required transaction and protections
 
@@ -25,4 +50,4 @@ Successful owner DTO: `{ public_key, post_status, revision, scheduled_for, publi
 
 Required disposable PostgreSQL acceptance includes authorized writes and reads, old or wrong owner denial, two concurrent workers, cancellation/reschedule races, content edits invalidating approval, uncertain commit recovery, stable replay after a due time, author deactivation, and no public visibility before commit across all four read paths. Story expiry stays unchanged. A future Story worker must use one single actual-publication timestamp and an expiry 24 hours later in the same transaction.
 
-Focused policy verification uses `node --test backend/tests/connect-scheduled-post-policy.test.cjs`. Mounted API, database and scheduler acceptance require the reviewed eligibility storage and role contract, publication schema, read-path migration plan and verified disposable database.
+Focused edit verification uses `node --test backend/tests/connect-scheduled-post-edit.test.cjs` with simulated transactions. The baseline command policy tests are in `backend/tests/connect-scheduled-post-policy.test.cjs`. For disposable PostgreSQL acceptance, exercise both lock acquisition orders with two actual sessions, verify the published row and content survive a late cancel, verify rollback of an edit with a failed receipt finalize, and verify exact replay after a lost response. Mounted API, database and scheduler acceptance require the reviewed eligibility storage and role contract, publication schema, read-path migration plan and verified disposable database.

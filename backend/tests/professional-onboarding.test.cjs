@@ -63,7 +63,10 @@ test('customer identity and onboarding capability DTOs exclude internal staff ro
   const pool = { query: async (sql, params = []) => {
     calls.push({ sql, params });
     if (/FROM users WHERE id/.test(sql)) return { rows: [{ identity_uuid: 'abcdef12-3456', full_name: 'Test', phone: null, email: null, password_enabled: true, account_status: 'ACTIVE', created_at: new Date('2026-01-01T00:00:00Z') }] };
-    if (/FROM user_roles ur JOIN roles r/.test(sql)) return { rows: roleRows.filter((r) => params[1].includes(r.code)) };
+    if (/FROM user_roles ur JOIN roles r/.test(sql)) {
+      const allowed = roleRows.filter((r) => params[1].includes(r.code));
+      return { rows: /ur\.role_status = 'ACTIVE' AND r\.is_active = TRUE/.test(sql) ? allowed.filter((r) => r.status === 'ACTIVE') : allowed };
+    }
     if (/FROM user_onboarding/.test(sql)) return { rows: [{ primary_persona: 'PERSONAL', state: 'COMPLETE' }] };
     if (/FROM user_personas/.test(sql)) return { rows: [] };
     if (/to_regclass/.test(sql)) return { rows: [{ ok: false }] };
@@ -74,11 +77,13 @@ test('customer identity and onboarding capability DTOs exclude internal staff ro
     { code: 'CUSTOMER', status: 'ACTIVE' }, { code: 'TEACHER', status: 'PENDING' },
   ]);
   const state = await readState(pool, 42);
-  assert.deepEqual(state.capabilities, ['CUSTOMER', 'TEACHER']);
+  assert.deepEqual(state.capabilities, ['CUSTOMER'], 'pending role rows are applications, not granted capabilities');
   for (const call of calls.filter((x) => /FROM user_roles ur JOIN roles r/.test(x.sql))) {
     assert.match(call.sql, /r\.code = ANY\(\$2::varchar\[\]\)/);
     assert.deepEqual(call.params[1], PUBLIC_CAPABILITY_CODES);
   }
+  assert.match(calls.find((x) => /SELECT r\.code FROM user_roles ur JOIN roles r/.test(x.sql)).sql,
+    /ur\.role_status = 'ACTIVE' AND r\.is_active = TRUE/);
   assert.doesNotMatch(JSON.stringify(identity), /ADMIN|FINANCE|CUSTOMER_SUPPORT/);
 });
 

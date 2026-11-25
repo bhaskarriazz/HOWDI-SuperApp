@@ -82,7 +82,8 @@ async function readState(pool, userId) {
     `SELECT persona, status FROM user_personas WHERE user_id = $1 ORDER BY persona`, [userId])).rows;
   const capabilities = (await pool.query(
     `SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-     WHERE ur.user_id = $1 AND r.code = ANY($2::varchar[]) ORDER BY r.code`, [userId, PUBLIC_CAPABILITY_CODES])).rows.map((r) => r.code);
+     WHERE ur.user_id = $1 AND r.code = ANY($2::varchar[])
+       AND ur.role_status = 'ACTIVE' AND r.is_active = TRUE ORDER BY r.code`, [userId, PUBLIC_CAPABILITY_CODES])).rows.map((r) => r.code);
   return {
     primary_persona: ob?.primary_persona || null,
     onboarding_state: ob?.state || 'NOT_STARTED',

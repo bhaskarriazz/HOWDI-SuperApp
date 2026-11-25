@@ -8,6 +8,7 @@ const CURSOR_TTL_MS = 30 * 60 * 1000;
 const KIND = Object.freeze({ 1: 'authored', 2: 'liked', 3: 'saved' });
 const CODE_RE = { article: /^ART-[0-9A-F]{12}$/, post: /^PST-[0-9A-F]{12}$/ };
 const INTEGER_ID = /^[1-9]\d{0,18}$/;
+const SESSION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 function activityQuery(connectPostVisibleSql) {
@@ -57,7 +58,12 @@ function createPrivateSocialHistory({
   const fail = (res, status, code, message) => sendJSON(res, status, { status: 'error', code, message });
   const noSession = (res) => fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to view your activity.');
   const unavailable = (res) => fail(res, 503, 'SOCIAL_HISTORY_UNAVAILABLE', 'Social activity is temporarily unavailable.');
-  const sessionId = async (req) => String((await getSessionUserFromRequest(req))?.id ?? '');
+  async function requestSession(req) {
+    const user = await getSessionUserFromRequest(req);
+    const account = String(user?.id ?? '');
+    const session = String(user?.__sr04SessionId ?? '');
+    return INTEGER_ID.test(account) && SESSION_ID.test(session) ? { account, session } : null;
+  }
 
   async function queryPage(params) {
     const db = await pool.connect();
@@ -66,6 +72,7 @@ function createPrivateSocialHistory({
       await db.query('BEGIN READ ONLY');
       await db.query("SET LOCAL statement_timeout = '4s'");
       await db.query("SET LOCAL lock_timeout = '1s'");
+      await db.query('SET LOCAL search_path = pg_catalog, public, pg_temp');
       const { rows } = await db.query(sql, params);
       await db.query('COMMIT');
       return rows;
@@ -83,10 +90,16 @@ function createPrivateSocialHistory({
     res.setHeader('Vary', 'Authorization');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     try {
-      const owner = await sessionId(req);
-      if (!INTEGER_ID.test(owner)) { noSession(res); return true; }
-      if (req.method !== 'GET') { fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.'); return true; }
+      // The held route does not consult native sessions or storage.
       if (!enabled() || !sql || !cursor) { unavailable(res); return true; }
+      const session = await requestSession(req);
+      if (!session) { noSession(res); return true; }
+      if (req.method !== 'GET') {
+        res.setHeader('Allow', 'GET');
+        fail(res, 405, 'METHOD_NOT_ALLOWED', 'Use GET.');
+        return true;
+      }
+      const owner = session.account;
       const params = url.searchParams;
       const limitText = params.get('limit') ?? '15';
       const invalidParams = [...params.keys()].some((key) => key !== 'cursor' && key !== 'limit')
@@ -94,7 +107,7 @@ function createPrivateSocialHistory({
         || !/^(?:[1-9]|[12][0-9]|30)$/.test(limitText);
       if (invalidParams) { fail(res, 400, 'INVALID_SOCIAL_HISTORY_PARAMETER', 'Check the activity filters.'); return true; }
 
-      const viewer = cursor.viewerKey(owner).slice(0, 32);
+      const viewer = cursor.viewerKey([owner, session.session].join(':')).slice(0, 32);
       const token = params.get('cursor');
       const clock = now();
       const page = token === null ? { snapshot: clock } : cursor.open(token);
@@ -128,7 +141,8 @@ function createPrivateSocialHistory({
       }
       // Resolve the same request session again before sending account-private data.
       // The consumer still must discard an obsolete response when its account changes.
-      if (await sessionId(req) !== owner) { noSession(res); return true; }
+      const current = await requestSession(req);
+      if (current?.account !== owner || current.session !== session.session) { noSession(res); return true; }
       sendJSON(res, 200, { status: 'success', items, nextCursor, historyWindowDays: WINDOW_DAYS });
     } catch {
       unavailable(res);

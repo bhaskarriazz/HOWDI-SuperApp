@@ -115,3 +115,45 @@ test('Feed timestamp, order and both services are wired through one verified sta
   assert.match(feed, /NULL::timestamptz AS scheduled_for/);
   assert.doesNotMatch(server, /createScheduledPostWorker|scheduled-publications\//);
 });
+
+
+test('typed Article drilldown uses the selected timestamp variant and still denies invisible targets', async () => {
+  const code = 'ART-0123456789AB';
+  const legacy = '2026-11-20T08:30:00.000Z';
+  const committed = '2026-11-25T10:15:00.000Z';
+  const row = {
+    post_type: 'ARTICLE', post_status: 'PUBLISHED', public_username: 'howdi_writer',
+    audience_scope: 'FOLLOWERS', is_active: true, account_status: 'ACTIVE', full_content: 'An article',
+  };
+  const app = createConnectHomeK5A({
+    ...deps, env: { NODE_ENV: 'test' }, logger: { warn() {}, error(error) { assert.fail(error); } },
+    getSessionUserFromRequest: async (req) => ({ id: req.viewer, is_active: true, account_status: 'ACTIVE' }),
+    sendJSON(res, status, body) { Object.assign(res, { status, body }); },
+    pool: { async query(sql, params) {
+      if (sql.startsWith('SELECT entity_type, entity_key')) {
+        assert.deepEqual(params, [code]);
+        return { rows: [{ entity_type: 'ARTICLE', entity_key: '4101' }] };
+      }
+      assert.match(sql, /p\.post_status='PUBLISHED'/);
+      assert.match(sql, /viewer_may_read\(p, \$1::bigint\)/);
+      assert.equal(params[1], '4101');
+      if (params[0] !== 61) return { rows: [] };
+      return { rows: [{ ...row, published_at: sql.includes('p.schedule_published_at') ? committed : legacy }] };
+    } },
+  });
+  async function open(viewer) {
+    const res = { setHeader() {} };
+    assert.equal(await app.handle({ method: 'GET', viewer }, res,
+      new URL('/api/connect/posts/by-code/' + code, 'http://local')), true);
+    return res;
+  }
+  const original = await open(61);
+  assert.equal(original.status, 200);
+  assert.equal(original.body.item.published_at, legacy);
+  app.enableCommittedPublicationTime();
+  const published = await open(61);
+  assert.equal(published.status, 200);
+  assert.equal(published.body.item.published_at, committed);
+  assert.equal(published.body.item.public_key, code);
+  assert.equal((await open(62)).status, 404);
+});

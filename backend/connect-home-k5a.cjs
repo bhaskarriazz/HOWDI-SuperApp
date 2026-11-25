@@ -202,6 +202,7 @@ function createConnectHomeK5A(deps) {
         +CASE WHEN ${publicationTime}>NOW()-INTERVAL '72 hours' THEN 10 ELSE 0 END) DESC, ${publicationTime} DESC, p.id DESC
       LIMIT $2`,
     postsByKeys: `SELECT ${postColumns(publicationTime)} ${POST_FROM} WHERE p.id=ANY($2::bigint[]) AND ${POST_WHERE}`,
+    postByCode: `SELECT ${postColumns(publicationTime)}, p.content AS full_content, p.media_data, COALESCE(NULLIF(p.article_cover_url,''),'') AS cover ${POST_FROM} WHERE p.id=$2::bigint AND ${POST_WHERE}`,
     heroFallback: `SELECT ${postColumns(publicationTime)} ${POST_FROM} WHERE ${POST_WHERE}
       ORDER BY ((SELECT COUNT(*) FROM howdi_community_reactions r WHERE r.post_id=p.id)*3+(SELECT COUNT(*) FROM howdi_connect_post_views v WHERE v.post_id=p.id)
         +CASE WHEN ${publicationTime}>NOW()-INTERVAL '48 hours' THEN 25 ELSE 0 END) DESC, ${publicationTime} DESC, p.id DESC LIMIT 1`,
@@ -558,7 +559,7 @@ function createConnectHomeK5A(deps) {
     const ref = await resolveRef(code, ['POST', 'ARTICLE']);
     const notFound = () => fail(res, 404, 'NOT_FOUND', 'This content is not available.');
     if (!ref || !/^\d{1,18}$/.test(ref.entity_key)) return notFound();
-    const rows = (await pool.query(`SELECT ${postColumns(publicationTime)}, p.content AS full_content, p.media_data, COALESCE(NULLIF(p.article_cover_url,''),'') AS cover ${POST_FROM} WHERE p.id=$2::bigint AND ${POST_WHERE}`, [viewerId, ref.entity_key])).rows;
+    const rows = (await pool.query(SQL.postByCode, [viewerId, ref.entity_key])).rows;
     const r = rows[0];
     if (!r || !postOk(r, viewerId) || (String(r.post_type || '').toUpperCase() === 'ARTICLE' ? 'ARTICLE' : 'POST') !== ref.entity_type) return notFound();
     const dto = feedItemDto(r, code);

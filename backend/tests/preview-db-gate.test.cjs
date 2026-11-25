@@ -33,6 +33,20 @@ test('feature opening requires the explicit feature flag, sandbox flag and non-p
   assert.equal(G.previewFeatureEnabled({ ...env, HOWDI_RIDES_PREVIEW: '1' }, db, 'HOWDI_RIDES_PREVIEW'), true);
 });
 
+test('Active Days and Today Preferences require their own flag plus the fully approved Customer preview gate', () => {
+  const db = 'howdi_test_preview';
+  const base = { ...BASE, HOWDI_PREVIEW_DB_ALLOWLIST: db, HOWDI_V8_CUSTOMER_PREVIEW: '1' };
+  for (const flag of ['HOWDI_ACTIVE_DAYS', 'HOWDI_TODAY_PREFS']) {
+    assert.equal(G.previewSubfeatureEnabled(base, db, flag), false, `${flag} is not opened by the general V8 preview flag alone`);
+    assert.equal(G.previewSubfeatureEnabled({ ...BASE, [flag]: '1' }, db, flag), false, `${flag} alone is insufficient`);
+    const on = { ...base, [flag]: '1' };
+    assert.equal(G.previewSubfeatureEnabled(on, db, flag), true);
+    assert.equal(G.previewSubfeatureEnabled({ ...on, NODE_ENV: 'production' }, db, flag), false);
+    assert.equal(G.previewSubfeatureEnabled({ ...on, HOWDI_PREVIEW_DB_ALLOWLIST: 'howdi_other_preview' }, db, flag), false);
+  }
+  assert.equal(G.previewSubfeatureEnabled({ ...base, HOWDI_ACTIVE_DAYS: '1' }, db, 'HOWDI_TODAY_PREFS'), false);
+});
+
 test('the customer preview environment flag alone cannot open account-scoped side routes', async () => {
   const { createActiveDays } = require('../active-days.cjs');
   const { createTodayPrefs } = require('../today-prefs.cjs');
@@ -62,6 +76,26 @@ test('the customer preview environment flag alone cannot open account-scoped sid
     if (oldActive === undefined) delete process.env.HOWDI_ACTIVE_DAYS; else process.env.HOWDI_ACTIVE_DAYS = oldActive;
     if (oldToday === undefined) delete process.env.HOWDI_TODAY_PREFS; else process.env.HOWDI_TODAY_PREFS = oldToday;
   }
+});
+
+test('enabled Active Days and Today Preferences still reject signed-out requests before database access', async () => {
+  const { createActiveDays } = require('../active-days.cjs');
+  const { createTodayPrefs } = require('../today-prefs.cjs');
+  const response = () => ({ setHeader() {}, status: 0, body: null });
+  const sendJSON = (res, status, body) => { res.status = status; res.body = body; };
+  const pool = { query() { throw new Error('signed-out request must not touch the database'); } };
+
+  const active = createActiveDays({ pool, sendJSON, getSessionUserFromRequest: async () => null, enabled: () => true });
+  const activeRes = response();
+  await active.handle({ method: 'GET' }, activeRes, { pathname: '/api/v8/me/active-week' });
+  assert.equal(activeRes.status, 401);
+  assert.equal(activeRes.body.code, 'SIGN_IN_REQUIRED');
+
+  const today = createTodayPrefs({ pool, sendJSON, getBody: async () => ({}), getSessionUserFromRequest: async () => null, enabled: () => true });
+  const todayRes = response();
+  await today.handle({ method: 'GET' }, todayRes, { pathname: '/api/v8/me/today-prefs' });
+  assert.equal(todayRes.status, 401);
+  assert.equal(todayRes.body.code, 'SIGN_IN_REQUIRED');
 });
 
 test('Rides schema setup obeys the caller allowlist gate instead of a database suffix alone', async () => {

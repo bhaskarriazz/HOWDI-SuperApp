@@ -4,6 +4,7 @@
 // A `_preview` suffix alone is not sufficient: persistent and paused HOWDI preview DBs
 // also use that suffix. Configure HOWDI_PREVIEW_DB_ALLOWLIST with exact DB names.
 const PREVIEW_FLAG_NAMES = new Set(['HOWDI_WORKS_PREVIEW', 'HOWDI_V8_CUSTOMER_PREVIEW', 'HOWDI_RIDES_PREVIEW']);
+const PREVIEW_SUBFEATURE_FLAGS = new Set(['HOWDI_ACTIVE_DAYS', 'HOWDI_TODAY_PREFS']);
 const NON_PRODUCTION_ENVS = new Set(['development', 'test', 'staging']);
 const NEVER_PREVIEW_DATABASES = new Set([
   'howdi_b0_preview',
@@ -29,4 +30,11 @@ function previewFeatureEnabled(env, dbName, featureFlag) {
     && isApprovedDisposablePreviewDatabase(e, dbName);
 }
 
-module.exports = { isApprovedDisposablePreviewDatabase, previewFeatureEnabled };
+function previewSubfeatureEnabled(env, dbName, featureFlag) {
+  const e = env || {};
+  return PREVIEW_SUBFEATURE_FLAGS.has(String(featureFlag || ''))
+    && e[featureFlag] === '1'
+    && previewFeatureEnabled(e, dbName, 'HOWDI_V8_CUSTOMER_PREVIEW');
+}
+
+module.exports = { isApprovedDisposablePreviewDatabase, previewFeatureEnabled, previewSubfeatureEnabled };

@@ -8,11 +8,11 @@ const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
 const freePort=()=>new Promise((ok,bad)=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>ok(p));});s.on('error',bad);});
 let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300));}};
 (async()=>{
-  const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_tdp_${process.pid}`;
+  const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_tdp_${process.pid}_preview`;
   await admin.query(`CREATE DATABASE "${db}"`);
   const pool=new Pool({connectionString:withDb(db)});
   const port=await freePort();const base='http://127.0.0.1:'+port;let log='';
-  const srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env:{...process.env,DATABASE_URL:withDb(db),PORT:String(port),HOST:'127.0.0.1',NODE_ENV:'test',HOWDI_TODAY_PREFS:'1',HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME:'sf-shared',ADMIN_PASSWORD:'sf-pw-'+crypto.randomBytes(6).toString('hex')},stdio:['ignore','pipe','pipe']});
+  const srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env:{...process.env,DATABASE_URL:withDb(db),PORT:String(port),HOST:'127.0.0.1',NODE_ENV:'test',HOWDI_TODAY_PREFS:'1',HOWDI_V8_CUSTOMER_PREVIEW:'1',HOWDI_PREVIEW_SANDBOX:'1',HOWDI_PREVIEW_DB_ALLOWLIST:db,HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME:'sf-shared',ADMIN_PASSWORD:'sf-pw-'+crypto.randomBytes(6).toString('hex')},stdio:['ignore','pipe','pipe']});
   srv.stdout.on('data',(d)=>{log+=d;});srv.stderr.on('data',(d)=>{log+=d;});
   let up=false;for(let i=0;i<120&&srv.exitCode===null;i++){await sleep(1000);try{if((await fetch(base+'/api/health')).ok){await sleep(3000);up=true;break;}}catch{}}
   t('server up',up,log.slice(-300));

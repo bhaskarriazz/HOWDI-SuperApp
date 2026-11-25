@@ -19,6 +19,7 @@
     const connectHighlights = require("./connect-highlights.cjs");
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
+    const vibeMediaSecurity = require("./vibe-media-security.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
     const adminPlatformControlWrite = require("./admin-platform-control-write.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
@@ -163,6 +164,7 @@
     let activeDaysInst = null;
     let todayPrefsInst = null;
     let v8CustomerPreviewOn = false;
+    let v8CustomerPreviewDbName = "";
     let connectPromptsInst = null; // CB-01 A — Join the Vibe prompts
     let storyReshareInst = null; // Q-005 Story Reshare
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
@@ -14460,12 +14462,12 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
 
     // =========================================================
     // HOWDI V14.0C — VIBE CREATOR STUDIO MEDIA STORAGE
-    // Public local-development media storage. Production can later
-    // swap this implementation for object storage/CDN without changing
-    // the Vibe API response contract.
+    // Media bytes are served only through the session/audience gate below.
     // =========================================================
     const VIBE_MEDIA_DIR=path.join(DATA_DIR,"vibe_media_public");
     if(!fs.existsSync(VIBE_MEDIA_DIR))fs.mkdirSync(VIBE_MEDIA_DIR,{recursive:true});
+    const VIBE_MEDIA_FOLDER_SECRET=String(process.env.HOWDI_CONNECT_REF_SECRET||(process.env.NODE_ENV==="production"?"":process.env.DATABASE_URL||""));
+    const VIBE_MEDIA_ALLOWED_ORIGINS=new Set(String(process.env.HOWDI_ALLOWED_ORIGINS||"http://localhost:5173,http://localhost:5174").split(",").map(x=>x.trim()).filter(Boolean));
 
     function saveVibeStudioMedia(userId,file,kind="media"){
       if(!file||!file.dataUrl)throw new Error("Choose a photo or video first");
@@ -14479,46 +14481,43 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       const max=kind==="cover"?5*1024*1024:isVideo?35*1024*1024:8*1024*1024;
       if(raw.length>max)throw new Error(kind==="cover"?"Vibe cover must be 5 MB or smaller":isVideo?"Vibe video must be 35 MB or smaller in this build":"Vibe image must be 8 MB or smaller in this build");
       const ext=mime==="image/png"?".png":mime==="image/webp"?".webp":mime==="video/webm"?".webm":mime==="video/quicktime"?".mov":mime==="video/mp4"?".mp4":".jpg";
-      const safeUser=String(userId||"creator").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,60)||"creator";
+      const safeUser=vibeMediaSecurity.opaqueFolderForUser(userId,VIBE_MEDIA_FOLDER_SECRET);
       const userDir=path.join(VIBE_MEDIA_DIR,safeUser);
       if(!fs.existsSync(userDir))fs.mkdirSync(userDir,{recursive:true});
-      const base=String(file.name||kind).replace(/\.[^.]+$/g,"").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,60)||kind;
-      const fileName=`${Date.now()}_${crypto.randomBytes(6).toString("hex")}_${base}${ext}`;
+      const fileName=`${Date.now()}_${crypto.randomBytes(12).toString("hex")}${ext}`;
       fs.writeFileSync(path.join(userDir,fileName),raw);
       return {folder:safeUser,fileName,mime,size:raw.length,type:mime.startsWith("image/")?"image":"video"};
     }
 
-    function serveVibeStudioMedia(req,pathname,res){
-      const prefix="/media/vibes/";
-      if(!pathname.startsWith(prefix))return false;
-      let relative="";
-      try{relative=decodeURIComponent(pathname.slice(prefix.length));}catch{return false;}
-      const parts=relative.split("/").filter(Boolean);
-      if(parts.length!==2)return false;
-      const folder=parts[0].replace(/[^a-zA-Z0-9_-]/g,"");
-      const file=parts[1].replace(/[^a-zA-Z0-9._-]/g,"");
-      if(!folder||!file)return false;
-      const full=path.join(VIBE_MEDIA_DIR,folder,file);
-      const root=path.resolve(VIBE_MEDIA_DIR)+path.sep;
-      if(!path.resolve(full).startsWith(root)||!fs.existsSync(full)||!fs.statSync(full).isFile())return false;
-      const stat=fs.statSync(full),ext=path.extname(full).toLowerCase();
-      const type=ext===".png"?"image/png":ext===".webp"?"image/webp":ext===".mp4"?"video/mp4":ext===".webm"?"video/webm":ext===".mov"?"video/quicktime":"image/jpeg";
-      const range=String(req.headers.range||"");
-      const common={"Content-Type":type,"Accept-Ranges":"bytes","Cache-Control":"public, max-age=31536000, immutable","Access-Control-Allow-Origin":"*","X-Content-Type-Options":"nosniff"};
-      if(range&&type.startsWith("video/")){
-        const m=range.match(/bytes=(\d*)-(\d*)/);
-        if(m){
-          const start=m[1]?Math.max(0,Number(m[1])):0;
-          const end=m[2]?Math.min(stat.size-1,Number(m[2])):Math.min(stat.size-1,start+1024*1024-1);
-          if(Number.isFinite(start)&&Number.isFinite(end)&&start<=end&&start<stat.size){
-            res.writeHead(206,{...common,"Content-Range":`bytes ${start}-${end}/${stat.size}`,"Content-Length":end-start+1});
-            fs.createReadStream(full,{start,end}).pipe(res); return true;
-          }
-        }
-      }
-      res.writeHead(200,{...common,"Content-Length":stat.size});
-      fs.createReadStream(full).pipe(res); return true;
-    }
+    const serveVibeStudioMedia = vibeMediaSecurity.createVibeMediaHandler({
+      rootDir: VIBE_MEDIA_DIR,
+      mediaFolderSecret: VIBE_MEDIA_FOLDER_SECRET,
+      allowedOrigins: VIBE_MEDIA_ALLOWED_ORIGINS,
+      getViewer: getVibeViewer,
+      findAccessRows: async (mediaPath, viewerId) => (await pool.query(`
+        SELECT v.creator_user_id,v.status,v.visibility,v.deleted_at,
+          COALESCE(m.processing_status,'ready') AS processing_status,
+          (u.is_active IS TRUE AND UPPER(TRIM(COALESCE(u.account_status,'')))='ACTIVE') AS creator_active,
+          CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
+            SELECT 1 FROM vibe_follows vf WHERE vf.follower_user_id=$2 AND vf.creator_user_id=v.creator_user_id
+          ) END AS is_follower,
+          CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
+            SELECT 1 FROM vibe_creator_blocks vb WHERE
+              (vb.blocker_user_id=$2 AND vb.blocked_creator_user_id=v.creator_user_id) OR
+              (vb.blocker_user_id=v.creator_user_id AND vb.blocked_creator_user_id=$2)
+          ) END AS vibe_blocked,
+          CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
+            SELECT 1 FROM howdi_connect_profile_blocks cb WHERE
+              (cb.blocker_user_id::text=$2 AND cb.blocked_user_id::text=v.creator_user_id) OR
+              (cb.blocker_user_id::text=v.creator_user_id AND cb.blocked_user_id::text=$2)
+          ) END AS connect_blocked
+        FROM vibes v
+        JOIN users u ON u.id::text=v.creator_user_id
+        LEFT JOIN vibe_media m ON m.vibe_id=v.id AND RIGHT(m.media_url,CHAR_LENGTH($1))=$1
+        WHERE m.id IS NOT NULL OR RIGHT(COALESCE(v.cover_url,''),CHAR_LENGTH($1))=$1
+        ORDER BY v.created_at DESC LIMIT 50
+      `,[mediaPath,viewerId])).rows,
+    });
 
     // HOWDI V14.0A — VIBE CORE DATABASE FOUNDATION
     // Added on top of the existing HOWDI backend. Do not remove
@@ -21792,9 +21791,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const sandboxCheckoutCatalogue = Object.freeze([{ sku: "HOWDI-SYNTHETIC-TEST-ITEM", name: "HOWDI Synthetic Test Item", unit_paise: 100 }]);
     const sandboxPaymentProvidersInst = require("./sandbox-payment-providers.cjs").createSandboxPaymentProviders({ pool, getBody, getSessionUserFromRequest, sendJSON: (...a) => sendJSON(...a), catalogue: sandboxCheckoutCatalogue });
     todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest,
-      enabled: () => process.env.HOWDI_TODAY_PREFS === "1" || v8CustomerPreviewOn });
+      enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_TODAY_PREFS") });
     activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest,
-      enabled: () => process.env.HOWDI_ACTIVE_DAYS === "1" || v8CustomerPreviewOn });
+      enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_ACTIVE_DAYS") });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
@@ -21882,6 +21881,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       resolveHandle: (h) => (orgFindUser.byHandle ? orgFindUser.byHandle(h) : null), resolveHandles: (ids) => (orgFindUser.handlesOf ? orgFindUser.handlesOf(ids) : new Map()) }) };
     async function ensureV8CustomerPreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
+      v8CustomerPreviewDbName = dbName;
       v8CustomerPreviewOn = v8CustomerGate.previewEnabled(process.env, dbName);
       if (!v8CustomerPreviewOn) return; // normal mode: no schema; Learn/roles answer 404 V8_CUSTOMER_PREVIEW_DISABLED
       console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; payments switched off`);
@@ -22278,15 +22278,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // Older customer/logistics routes use `parsedUrl`; keep one request-scoped alias.
           const parsedUrl = url;
 
-          console.log(
-            `${req.method} ${req.url}`
-          );
+          if (String(url.pathname || "").startsWith("/media/vibes/")) console.log(`[Vibe media] ${req.method} request`);
+          else console.log(`${req.method} ${req.url}`);
 
 
           try {
 
-            // HOWDI V14.0C public Vibe media.
-            if(serveVibeStudioMedia(req,pathname,res))return;
+            // HOWDI V14.0C Vibe media. Access is checked against the current session and
+            // persisted audience/blocks before any bytes are streamed.
+            if(await serveVibeStudioMedia(req,pathname,res))return;
 
 
             // =========================================================

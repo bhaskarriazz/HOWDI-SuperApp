@@ -12,6 +12,9 @@ const MODS = {
   spark: lazy(() => import("./spark/ZenSpark.jsx")),
   roles: lazy(() => import("./roles/ZenRoles.jsx")),
 };
+// Preload the home module eagerly so the first My HOWDI click is instant (no blank Suspense window).
+// import() is idempotent — Vite/webpack caches the chunk after the first call.
+import("./home/ZenHome.jsx").catch(() => {});
 
 class MoveModuleBoundary extends Component {
   state = { failed: false };
@@ -31,6 +34,9 @@ class MoveModuleBoundary extends Component {
 
 function MoveModuleLoading() {
   return <main role="status" aria-live="polite" className="zen-host" data-zen-area="move">Loading Move…</main>;
+}
+function HomeModuleLoading() {
+  return <main role="status" aria-live="polite" className="zen-host" data-zen-area="home" />;
 }
 export const ZEN_MODULES = Object.keys(MODS);
 export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea, openAccount, requireLogin, openZen, openThemeStudio, openRoute, signOut, entry, entryParams, resume, exit, authPhase, sessionBoundary, authEpoch, authReason, isCurrentBoundary, isGuestRevoked, openProfileEditor }) {
@@ -170,7 +176,8 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
     };
   }, [apiBase, user, entry, resume, name, Boolean(exit), sessionBoundary, authEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!M) return null;
-  const module = <Suspense fallback={name === "move" ? <MoveModuleLoading /> : null}><M ctx={ctx} /></Suspense>;
+  const fallback = name === "move" ? <MoveModuleLoading /> : name === "home" ? <HomeModuleLoading /> : null;
+  const module = <Suspense fallback={fallback}><M ctx={ctx} /></Suspense>;
   return name === "move" ? <MoveModuleBoundary>{module}</MoveModuleBoundary> : module;
 }
 

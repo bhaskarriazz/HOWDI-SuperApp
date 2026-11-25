@@ -1,0 +1,5 @@
+PASS Walking validation, server-free save and reload, duplicate date protection
+PASS Walking edit, rest-day history and weekly totals
+PASS Walking account isolation, deletion, and read-only summary
+PASS My Time logout, account switch and re-login in the same mounted React tree
+PASS No API requests or page errors

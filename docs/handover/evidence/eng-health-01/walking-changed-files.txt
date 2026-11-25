@@ -1,0 +1,5 @@
+A	apps/customer/src/v8/zen/move/WalkingWellnessPanel.jsx
+A	apps/customer/src/v8/zen/move/walkingLog.mjs
+M	apps/customer/tests/fixtures/r48-monday/main.jsx
+A	apps/customer/tests/walking-wellness.browser.mjs
+A	docs/handover/ENG-HEALTH-01-CW2-20261125.md

@@ -1,8 +1,8 @@
 # HOWDI Global My HOWDI — CW2 review package
 
-**Directive:** `HOWDI-CW2-MYHOWDI-GLOBAL-01`  
-**Branch:** `cw2/global-myhowdi-completion-20261126`  
-**Reviewed source base:** `b14ff1eb2825c52f7f32966c0e2825b7d00b06b1`  
+**Directive:** `HOWDI-CW2-MYHOWDI-GLOBAL-01`
+**Branch:** `cw2/global-myhowdi-completion-20261126`
+**Reviewed source base:** `b14ff1eb2825c52f7f32966c0e2825b7d00b06b1`
 **Scope:** global user My HOWDI only; role-specific authorization/business logic remains Codex-owned.
 
 ## Contents

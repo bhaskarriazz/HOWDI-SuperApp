@@ -62190,7 +62190,12 @@ async function getHowdiRoleCenter(userId){
       status=verified?'ACTIVE':x==='rejected'?'REJECTED':['new','in_review','under_review','submitted','approved'].includes(x)?'PENDING':status;
       rejectionReason=workerApplication.review_note||rejectionReason;onboardingState=status==='ACTIVE'?'COMPLETE':x==='approved'?'VERIFICATION':'SUBMITTED';
     }
-    if(code==='TEACHER'&&teacherProfile){const x=String(teacherProfile.application_status||'').toUpperCase();status=x==='APPROVED'?'ACTIVE':x==='REJECTED'?'REJECTED':['SUBMITTED','UNDER_REVIEW','CHANGES_REQUIRED'].includes(x)?'PENDING':status;rejectionReason=teacherProfile.rejection_reason||rejectionReason;onboardingState=status==='ACTIVE'?'COMPLETE':x;}
+    if(code==='TEACHER'){
+      const profileStatus=String(teacherProfile?.application_status||'').toUpperCase();
+      status=myHowdiRoleApplicationPolicy.teacherRoleCenterStatus(profileStatus,row.role_status);
+      rejectionReason=teacherProfile?.rejection_reason||rejectionReason;
+      onboardingState=status==='ACTIVE'?'COMPLETE':profileStatus||row.onboarding_state||null;
+    }
     const next=code==='CREATOR'?{area:'connect',view:'vibe'}:
       code==='VENDOR'?{area:'shop',view:'vendor'}:
       code==='WORKER'?{area:'works',view:'become'}:

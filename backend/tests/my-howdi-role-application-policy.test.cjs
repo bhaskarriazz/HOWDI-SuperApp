@@ -66,3 +66,21 @@ test('mounted Role Center apply route returns the policy before reading body or 
   assert.match(route, /return res\.status\(decision\.status\)\.json\(decision\.body\)/);
   assert.doesNotMatch(route, /getBody\(|INSERT INTO roles|INSERT INTO user_roles|UPDATE user_roles/);
 });
+
+test('teacher Role Center status requires both an approved profile and an active role grant', () => {
+  const status = policy.teacherRoleCenterStatus;
+  assert.equal(status('APPROVED', 'ACTIVE'), 'ACTIVE');
+  assert.equal(status('APPROVED', 'PENDING'), 'PENDING', 'approved form without an active grant is not active');
+  assert.equal(status('SUBMITTED', 'ACTIVE'), 'PENDING', 'an active grant cannot override an unapproved application');
+  assert.equal(status('SUSPENDED', 'ACTIVE'), 'SUSPENDED', 'staff suspension is visible and never presented as active');
+  assert.equal(status('REJECTED', 'ACTIVE'), 'REJECTED', 'profile rejection wins over an inconsistent active grant');
+  assert.equal(status(null, 'ACTIVE'), 'AVAILABLE', 'a missing teacher profile cannot make a role appear active');
+  assert.equal(status('DRAFT', 'PENDING'), 'PENDING');
+});
+
+test('teacher Role Center consumes the same conjunctive status policy as its backend guard', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
+  const gate = fs.readFileSync(path.join(__dirname, '..', 'teacher-gate.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(source, /teacherRoleCenterStatus\(profileStatus,row\.role_status\)/);
+  assert.match(gate, /p\.application_status='APPROVED'[\s\S]*?ur\.role_status='ACTIVE'/);
+});

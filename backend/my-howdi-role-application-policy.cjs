@@ -53,4 +53,22 @@ function resolveApplicationRequest(roleCode, roleConfig) {
   };
 }
 
-module.exports = { APPLICATION_PATHS, resolveApplicationRequest };
+function teacherRoleCenterStatus(profileStatus, roleStatus) {
+  const profile = String(profileStatus || '').trim().toUpperCase();
+  const grant = String(roleStatus || '').trim().toUpperCase();
+
+  if (profile === 'SUSPENDED' || grant === 'SUSPENDED') return 'SUSPENDED';
+  if (profile === 'REJECTED' || grant === 'REJECTED') return 'REJECTED';
+  if (grant === 'REVOKED' || grant === 'EXPIRED') return grant;
+  if (profile === 'APPROVED') return grant === 'ACTIVE' ? 'ACTIVE' : 'PENDING';
+  if (['SUBMITTED', 'UNDER_REVIEW', 'CHANGES_REQUIRED'].includes(profile)) return 'PENDING';
+  if (profile === 'DRAFT') return grant === 'PENDING' ? 'PENDING' : 'AVAILABLE';
+
+  // An active role row alone is insufficient: teacher-gate.cjs requires the
+  // approved profile as well. Missing/unknown profile state must not be shown
+  // as an active teaching capability.
+  if (grant === 'ACTIVE') return 'AVAILABLE';
+  return grant || 'AVAILABLE';
+}
+
+module.exports = { APPLICATION_PATHS, resolveApplicationRequest, teacherRoleCenterStatus };

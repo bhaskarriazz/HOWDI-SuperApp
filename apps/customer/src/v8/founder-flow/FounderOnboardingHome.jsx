@@ -526,7 +526,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
             <header className="hos-header">
               <div className="hos-header-left">
                 <button className="hos-brand" type="button" onClick={() => go(FOUNDER_ROUTES.welcome)} aria-label="HOWDI Welcome">
-                  <span className="hos-approved-mark" aria-hidden="true" />
+                  <HowdiRibbonMark size={32} label="" />
                   <span>HOWDI</span>
                 </button>
                 <span className="hos-step-pill">Step 1 of 3</span>
@@ -539,7 +539,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
               <div className="hos-story">
                 <span className="hos-eyebrow">Personalize your HOWDI</span>
                 <h1>What brings you to HOWDI?</h1>
-                <p className="hos-subtitle">Choose what brings you to HOWDI, and we’ll personalize your experience.</p>
+                <p className="hos-subtitle">Choose what matters most to you, and we’ll personalize your HOWDI experience.</p>
                 <HowdiStoryPillarScene selected={selectedForRender} activePillar={activePillar} />
                 <p className="hos-feedback" role="status" aria-live="polite" aria-atomic="true">
                   {buildPersonalizedSummary(selectedForRender, 'pillars')}
@@ -576,7 +576,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                     placeholder="@yourname"
                     onChange={e => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, '').slice(0, 31))}
                   />
-                  <span className="hos-field-hint">Shown across HOWDI instead of private account IDs. All six pillars stay available anytime.</span>
+                  <span className="hos-field-hint">Shown publicly instead of internal account IDs.</span>
                 </div>
                 <button className="hos-primary" type="button" disabled={busy} onClick={continuePillars}>Continue to Ask HOWDI →</button>
                 <button
@@ -652,19 +652,19 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                     placeholder="Ask HOWDI"
                     onChange={e => setNickname(e.target.value)}
                   />
-                  <span className="hos-field-hint">Defaults to Ask HOWDI. Next, we’ll create your personalized HOWDI Pass.</span>
+                  <span className="hos-field-hint">Defaults to Ask HOWDI. Next, we’ll create your personalized HOWDI identity.</span>
                 </div>
-                <button className="hos-primary" type="button" onClick={continueCompanion} disabled={busy || !preferencesReady}>Create My HOWDI Pass →</button>
+                <button className="hos-primary" type="button" onClick={continueCompanion} disabled={busy || !preferencesReady}>Create My HOWDI Identity →</button>
               </div>
             </div>
           </section>
         )}
         {route === FOUNDER_ROUTES.pass && signedIn && (
-          <section className="hos-card" aria-label="Your HOWDI Pass is Ready">
+          <section className="hos-card" aria-label="Your HOWDI Identity is Ready">
             <header className="hos-header">
               <div className="hos-header-left">
                 <button type="button" className="hos-back" onClick={() => go(FOUNDER_ROUTES.companion)} aria-label="Back to Ask HOWDI style">← Back</button>
-                <span className="hos-step-pill">Step 3 of 3 · Pass Ready</span>
+                <span className="hos-step-pill">Step 3 of 3 · Identity Ready</span>
               </div>
               <div className="hos-header-actions">
                 <button type="button" className="hos-theme" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? 'Dark' : 'Light'}</button>
@@ -672,9 +672,9 @@ export default function FounderOnboardingHome({ onOpenNative }) {
             </header>
             <div className="hos-grid">
               <div className="hos-story">
-                <span className="hos-congrats-pill">🎉 Congratulations!</span>
-                <h1>Your HOWDI Pass is Ready</h1>
-                <p className="hos-subtitle">One identity. Many opportunities. Your HOWDI journey starts now.</p>
+                <span className="hos-congrats-pill">Congratulations!</span>
+                <h1>Your HOWDI Identity is Ready</h1>
+                <p className="hos-subtitle">One identity. Many opportunities. Your HOWDI journey starts here.</p>
                 <HowdiPassCelebrationScene styleKey={auraForRender} selected={selectedForRender} />
                 <p className="hos-feedback">{buildPersonalizedSummary(selectedForRender, 'pass')}</p>
               </div>
@@ -682,9 +682,11 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                 {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
                 <div className={`hos-pass-card theme-${auraForRender} finish-${passFinish}`}>
                   <div className="hos-pass-top">
-                    <span className="hos-approved-mark" aria-hidden="true" />
-                    <strong>HOWDI PASS</strong>
-                    <span className="hos-pass-badge">HOWDI Member</span>
+                    <span className="hos-card-logo">
+                      <HowdiRibbonMark size={34} label="" />
+                    </span>
+                    <strong>HOWDI</strong>
+                    <span className="hos-pass-badge">Member</span>
                   </div>
                   <div className="hos-pass-identity">
                     <h2>{user.name}</h2>
@@ -692,7 +694,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                   </div>
                   <div className="hos-pass-meta">
                     <div className="hos-pass-meta-row">
-                      <span className="hos-pass-meta-label">Joined on:</span>
+                      <span className="hos-pass-meta-label">Joined:</span>
                       <span className="hos-pass-meta-value">{formatJoinedTimestamp(user?.created_at) || 'Verified member'}</span>
                     </div>
                     <div className="hos-pass-meta-row">
@@ -715,7 +717,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                   aria-expanded={customizePassOpen}
                   onClick={() => setCustomizePassOpen((open) => !open)}
                 >
-                  {customizePassOpen ? 'Hide pass customization' : 'Customize pass look'}
+                  {customizePassOpen ? 'Hide card customization' : 'Customize card look'}
                 </button>
                 {customizePassOpen && (
                   <div className="hos-customize-box">
@@ -750,8 +752,8 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                     </div>
                   </div>
                 )}
-                <p className="hos-field-hint">Your HOWDI Pass displays only your public @username and never exposes internal identity IDs. Verification badges require a separate identity review.</p>
-                <button className="hos-secondary" type="button" onClick={enrollPasskey} disabled={busy}>Secure this account with a device passkey (optional)</button>
+                <p className="hos-field-hint">Your HOWDI identity shows only your public @username and never displays your internal identity ID. Verification badges require separate review.</p>
+                <button className="hos-secondary" type="button" onClick={enrollPasskey} disabled={busy}>Secure your account with a device passkey (optional)</button>
                 <button className="hos-primary" type="button" onClick={() => go(FOUNDER_ROUTES.home)}>Open My HOWDI Home →</button>
               </div>
             </div>

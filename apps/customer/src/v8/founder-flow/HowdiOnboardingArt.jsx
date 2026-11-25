@@ -41,8 +41,8 @@ export function buildPersonalizedSummary(selected = [], variant = 'pass') {
   const ordered = PILLARS.filter((p) => selected.includes(p));
   if (!ordered.length) {
     return variant === 'pillars'
-      ? 'I’ll help you explore HOWDI based on what matters most to you.'
-      : 'Your HOWDI world is ready — explore communities, stores, guidance, mobility, work, and learning anytime.';
+      ? 'All six pillars stay available — your HOWDI space is simply tuned to your interests.'
+      : 'Your space is ready — explore communities, stores, guidance, mobility, work, and learning anytime.';
   }
   const has = (p) => ordered.includes(p);
   if (ordered.length === 2) {
@@ -52,21 +52,21 @@ export function buildPersonalizedSummary(selected = [], variant = 'pass') {
   }
   if (ordered.length === 1) {
     const single = {
-      Connect: 'You’re ready to meet people, share moments, and stay close to communities across HOWDI.',
-      Shop: 'You’re ready to explore local makers, curated products, and creator storefronts across HOWDI.',
-      Spark: 'Ask HOWDI is ready to guide you to the right area, answer questions, and spark ideas.',
-      Move: 'You’re set up to discover smoother rides, routes, and parcel journeys on HOWDI.',
-      Work: 'Your HOWDI journey is ready to help you showcase skills, offer services, and find work.',
-      Learn: 'You’re ready to explore courses, teachers, and fresh ways to build skills on HOWDI.',
+      Connect: 'All six pillars stay available — your space is tuned first for meeting people, sharing stories, and communities.',
+      Shop: 'All six pillars stay available — your space is tuned first for discovering local makers, products, and stores.',
+      Spark: 'All six pillars stay available — Ask HOWDI is tuned to help you navigate and find what matters most.',
+      Move: 'All six pillars stay available — your space is tuned first for rides, routes, and parcel journeys.',
+      Work: 'All six pillars stay available — your space is tuned first for showcasing skills and finding work.',
+      Learn: 'All six pillars stay available — your space is tuned first for courses, teachers, and new skills.',
     }[ordered[0]];
     if (single) return single;
   }
   if (ordered.length === PILLARS.length) {
-    return 'All six pillars are prioritized — your HOWDI space is tuned for connecting, shopping, guidance, mobility, work, and learning.';
+    return 'All six pillars are prioritized — your HOWDI space is tuned for connection, shopping, guidance, mobility, work, and learning.';
   }
   const phrases = ordered.map((p) => PILLAR_PHRASE[p]);
   return variant === 'pillars'
-    ? `I’ll help you ${joinNatural(phrases)} across HOWDI.`
+    ? `All six pillars stay available — your space is tuned to help you ${joinNatural(phrases)}.`
     : `You’re all set to ${joinNatural(phrases)} across HOWDI.`;
 }
 
@@ -411,7 +411,7 @@ export function HowdiPassCelebrationScene({ styleKey = 'blue', selected = [] }) 
         {/* Subtle personalized pill on banner */}
         <rect x="165" y="16" width="130" height="24" rx="12" fill="#ffffff" stroke={meta.crest} strokeWidth="1.5" />
         <text x="230" y="32" textAnchor="middle" fontSize="11" fontWeight="800" fill={meta.accent} fontFamily="system-ui, sans-serif">
-          {count ? `${count} area${count === 1 ? '' : 's'} ready` : 'Identity Ready'}
+          Identity Ready
         </text>
       </svg>
     </div>

@@ -75,13 +75,9 @@ function canReadVibeMedia({ rows, viewerId, folder, mediaFolderSecret }) {
       return visibility === "followers" && viewer != null && row.is_follower === true;
     });
   }
-  // Upload previews are not linked to a Vibe until the creator publishes/saves a draft.
-  // New unlinked uploads use an opaque HMAC folder. Do not allow the legacy
-  // sanitized account folder here: distinct account IDs can sanitize to the
-  // same path. Legacy published/draft media remains available only when a
-  // persisted Vibe row above proves ownership and audience.
-  if (!viewer) return false;
-  try { return opaqueFolderForUser(viewer, mediaFolderSecret) === folder; } catch { return false; }
+  // A folder name cannot prove that an unbound file is an active upload rather
+  // than an orphan left after removal. The composer can preview its local File.
+  return false;
 }
 
 function resolveInsideRoot(rootDir, folder, file, fsImpl = fs) {

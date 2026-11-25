@@ -65,7 +65,7 @@ test("audience policy permits public media, gates followers/private, and denies 
     rows: [active(), active({ visibility: "private" })], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET,
   }), false, "reusing an object cannot make its private binding public");
   assert.equal(canReadVibeMedia({ rows: [active()], viewerId: null, folder: "1002", mediaFolderSecret: SECRET }), false);
-  assert.equal(canReadVibeMedia({ rows: [], viewerId: "1001", folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), true, "authenticated owner may preview an unlinked upload");
+  assert.equal(canReadVibeMedia({ rows: [], viewerId: "1001", folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false, "a missing binding cannot distinguish a pending upload from a removed asset");
   assert.equal(canReadVibeMedia({ rows: [], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false, "unlinked upload is never public");
   assert.equal(canReadVibeMedia({ rows: [], viewerId: "a/b", folder: "a_b", mediaFolderSecret: SECRET }), false, "legacy sanitized folder collisions cannot authorize an unlinked upload");
   assert.equal(opaqueFolderForUser("1001", SECRET, { production: true }), OWNER_FOLDER);
@@ -154,6 +154,11 @@ test("HTTP media handler enforces session/audience and implements GET, HEAD, 200
   const anonymousHead = await fetch(base, { method: "HEAD" });
   assert.equal(anonymousHead.status, 404);
   assert.equal(await anonymousHead.text(), "", "HEAD error responses contain no body");
+
+  row = active({ status: "draft", publication_live: false });
+  const draftOwner = await fetch(base, { headers: { Authorization: "Bearer owner" } });
+  assert.equal(draftOwner.status, 200);
+  await draftOwner.arrayBuffer();
 
   row = active({ visibility: "public" });
   const publicAnonymous = await fetch(base);

@@ -14524,9 +14524,11 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
         FROM vibes v
         JOIN users u ON u.id::text=v.creator_user_id
         LEFT JOIN vibe_media m ON m.vibe_id=v.id AND (
-          RIGHT(m.media_url,CHAR_LENGTH($1))=$1 OR RIGHT(COALESCE(m.thumbnail_url,''),CHAR_LENGTH($1))=$1
+          RIGHT(SPLIT_PART(SPLIT_PART(m.media_url,'#',1),'?',1),CHAR_LENGTH($1))=$1
+          OR RIGHT(SPLIT_PART(SPLIT_PART(m.thumbnail_url,'#',1),'?',1),CHAR_LENGTH($1))=$1
         )
-        WHERE m.id IS NOT NULL OR RIGHT(COALESCE(v.cover_url,''),CHAR_LENGTH($1))=$1
+        WHERE m.id IS NOT NULL
+          OR RIGHT(SPLIT_PART(SPLIT_PART(v.cover_url,'#',1),'?',1),CHAR_LENGTH($1))=$1
       `,[mediaPath,viewerId])).rows,
     });
 

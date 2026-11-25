@@ -35,7 +35,7 @@ function k5aFragments({connectPostVisibleSql,k5ePrivateProfileOkSql}){
   const AUTHOR_FLOOR=(u,cp,owner)=>`(${cp}.public_username IS NOT NULL AND ${cp}.public_username<>'' AND COALESCE(${cp}.discoverable,TRUE)=TRUE
       AND ${ACTIVE_USER(u)} AND (${owner}=$1::bigint OR ${NOT_BLOCKED(owner)})
       AND (COALESCE(${cp}.private_profile,FALSE)=FALSE OR ($1::bigint>0 AND ${k5ePrivateProfileOkSql(owner,'$1::bigint')})))`;
-  const POST_VISIBLE=(p)=>`((${p}.post_status='PUBLISHED' OR (${p}.post_status='SCHEDULED' AND ${p}.scheduled_for IS NOT NULL AND ${p}.scheduled_for<=NOW()))
+  const POST_VISIBLE=(p)=>`(${p}.post_status='PUBLISHED'
       AND COALESCE(${p}.subscribers_only,FALSE)=FALSE AND COALESCE(${p}.subscriber_only,FALSE)=FALSE
       AND (($1::bigint=0 AND COALESCE(${p}.audience_scope,'EVERYONE')='EVERYONE') OR ($1::bigint>0 AND ${connectPostVisibleSql(p,'$1::bigint')})))`;
   const AVATAR=(cp,ps)=>`COALESCE(NULLIF(${cp}.avatar_data,''),NULLIF(${ps}.profile_image,''),'')`;
@@ -73,7 +73,6 @@ function searchSql(deps, { dated = false } = {}){
   const {AUTHOR_FLOOR,AVATAR,POST_WHERE,VIBE_WHERE,SPACE_WHERE,SHOP_CREATOR,SHOP_FROM,SHOP_WHERE,WORKS_FROM,WORKS_WHERE,LEARN_TEACHER_FROM,LEARN_TEACHER_WHERE}=k5aFragments(deps);
   const CREATOR=`(${SHOP_CREATOR})`;
   const EQ=(c)=>`LOWER(${c})=$4`,PRE=(c)=>`LOWER(${c}) LIKE $2||'%' ESCAPE '\\'`,HAS=(c)=>`LOWER(COALESCE(${c},'')) LIKE '%'||$2||'%' ESCAPE '\\'`;
-  const PUBLISHED=`COALESCE(CASE WHEN p.post_status='SCHEDULED' THEN p.scheduled_for END,p.created_at)`;
   const POST_SELECT=`SELECT p.id AS internal_key,p.post_type,p.content,p.post_status,p.audience_scope,p.subscribers_only,p.subscriber_only,
       (COALESCE(p.media_data,'')<>'' OR jsonb_array_length(CASE WHEN jsonb_typeof(p.media_gallery)='array' THEN p.media_gallery ELSE '[]'::jsonb END)>0) AS has_media,
       u.full_name AS display_name,cp.public_username,u.is_active,u.account_status,cp.discoverable`;
@@ -162,11 +161,11 @@ function searchSql(deps, { dated = false } = {}){
     posts:`${POST_SELECT} ${POST_FROM}
       WHERE UPPER(COALESCE(p.post_type,''))<>'ARTICLE' AND ${POST_WHERE}
         AND (${EQ('cp.public_username')} OR ${PRE('cp.public_username')} OR ${HAS('p.content')})
-      ORDER BY CASE WHEN ${EQ('cp.public_username')} THEN 0 WHEN ${PRE('cp.public_username')} THEN 1 ELSE 2 END,${PUBLISHED} DESC,p.id DESC LIMIT $3`,
+      ORDER BY CASE WHEN ${EQ('cp.public_username')} THEN 0 WHEN ${PRE('cp.public_username')} THEN 1 ELSE 2 END,p.created_at DESC,p.id DESC LIMIT $3`,
     articles:`${POST_SELECT},p.article_title,p.article_excerpt,COALESCE(NULLIF(p.article_cover_url,''),'') AS cover ${POST_FROM}
       WHERE UPPER(COALESCE(p.post_type,''))='ARTICLE' AND ${POST_WHERE}
         AND (${EQ('cp.public_username')} OR ${PRE('cp.public_username')} OR ${HAS('p.article_title')} OR ${HAS('p.article_excerpt')} OR ${HAS('p.content')})
-      ORDER BY CASE WHEN ${EQ('cp.public_username')} OR ${EQ(TITLE)} THEN 0 WHEN ${PRE('cp.public_username')} OR ${PRE(TITLE)} THEN 1 ELSE 2 END,${PUBLISHED} DESC,p.id DESC LIMIT $3`,
+      ORDER BY CASE WHEN ${EQ('cp.public_username')} OR ${EQ(TITLE)} THEN 0 WHEN ${PRE('cp.public_username')} OR ${PRE(TITLE)} THEN 1 ELSE 2 END,p.created_at DESC,p.id DESC LIMIT $3`,
     vibes:`SELECT v.vibe_code,v.caption,v.cover_url,u.full_name AS display_name,cp.public_username,u.is_active,u.account_status,cp.discoverable
       FROM vibes v JOIN users u ON u.id::text=v.creator_user_id JOIN howdi_connect_profiles cp ON cp.user_id=u.id
       WHERE ${VIBE_WHERE}
@@ -239,7 +238,7 @@ function createGlobalSearchK5B({pool,getSessionUserFromRequest,sendJSON,k5ePriva
   // JS re-checks (same rules as K5A authorOk/postOk); the SQL is never trusted alone.
   const userOk=(r)=>__mayAct(r);
   const authorOk=(r)=>isPublicUsername(r.public_username)&&r.discoverable!==false&&userOk(r);
-  const postOk=(r,vid)=>authorOk(r)&&r.subscribers_only!==true&&r.subscriber_only!==true&&(r.post_status==='PUBLISHED'||r.post_status==='SCHEDULED')&&(vid>0||String(r.audience_scope||'EVERYONE')==='EVERYONE');
+  const postOk=(r,vid)=>authorOk(r)&&r.subscribers_only!==true&&r.subscriber_only!==true&&r.post_status==='PUBLISHED'&&(vid>0||String(r.audience_scope||'EVERYONE')==='EVERYONE');
   const isArticle=(r)=>String(r.post_type||'').toUpperCase()==='ARTICLE';
   const name=(r)=>excerpt(r.display_name||r.public_username,80);
   const count=(v)=>{const n=Math.floor(Number(v));return Number.isFinite(n)&&n>=0?n:0;};

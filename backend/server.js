@@ -9716,8 +9716,11 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return `(${owner}=${viewer} OR NOT EXISTS(SELECT 1 FROM howdi_connect_profiles ppr WHERE ppr.user_id=${owner} AND COALESCE(ppr.private_profile,FALSE)=TRUE)
           OR EXISTS(SELECT 1 FROM howdi_connect_follows ppf WHERE ppf.follower_user_id=${viewer} AND ppf.following_user_id=${owner}))`;
     }
-    function connectPostVisibleSql(alias, viewer) {
-      return `((${alias}.post_status='PUBLISHED' OR (${alias}.post_status='SCHEDULED' AND ${alias}.scheduled_for IS NOT NULL AND ${alias}.scheduled_for<=NOW()) OR ${alias}.user_id=${viewer})
+    function connectPostVisibleSql(alias, viewer, { ownerDraftPreview = false } = {}) {
+      const ownerDraft = ownerDraftPreview
+        ? ` OR (${viewer}>0 AND ${alias}.user_id=${viewer} AND ${alias}.post_status IN ('DRAFT','SCHEDULED'))`
+        : "";
+      return `((${alias}.post_status='PUBLISHED'${ownerDraft})
         AND (COALESCE(${alias}.audience_scope,'EVERYONE')='EVERYONE' OR ${alias}.user_id=${viewer}
           OR (${alias}.audience_scope='FOLLOWERS' AND EXISTS(SELECT 1 FROM howdi_connect_follows vaf WHERE vaf.follower_user_id=${viewer} AND vaf.following_user_id=${alias}.user_id))
           OR (${alias}.audience_scope='CLOSE_FRIENDS' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends vcf WHERE vcf.user_id=${alias}.user_id AND vcf.friend_user_id=${viewer})))
@@ -47236,7 +47239,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     p.intent_expires_at,
                     p.subscribers_only,
                     p.post_type,p.media_gallery,p.article_title,p.topics,p.location_name,p.knowledge_domain,p.difficulty_level,p.target_audience,
-                    p.source_url,p.resource_title,p.resource_url,p.collaboration_status,p.post_status,p.scheduled_for,
+                    p.source_url,p.resource_title,p.resource_url,p.collaboration_status,p.post_status,NULL::timestamptz AS scheduled_for,
                     p.audience_scope,p.allow_comments,p.allow_repost,
                     p.learning_objective,p.key_takeaway,p.subject_name,p.class_level,p.source_kind,p.series_id,p.series_part,
                     (to_jsonb(p)->>'parent_post_id') AS parent_post_id,
@@ -47333,7 +47336,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   LEFT JOIN user_profile_settings ps ON ps.user_id = p.user_id
                   LEFT JOIN howdi_community_reactions r ON r.post_id = p.id
                   LEFT JOIN howdi_community_comments c ON c.post_id = p.id
-                  WHERE (p.post_status='PUBLISHED' OR (p.post_status='SCHEDULED' AND p.scheduled_for IS NOT NULL AND p.scheduled_for<=NOW()))
+                  WHERE p.post_status='PUBLISHED'
                     AND ($2='' OR p.post_type=$2)
                     AND ($3='' OR p.knowledge_domain=$3)
                     AND ($4='' OR p.target_audience=$4)
@@ -47356,7 +47359,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     p.id, p.user_id, p.content, p.category, p.visibility, p.subscribers_only,
                     p.created_at, p.updated_at,
                     u.full_name, cp.public_username, ps.profile_image,cu.full_name,ccp.public_username
-                  ORDER BY COALESCE(p.scheduled_for,p.created_at) DESC
+                  ORDER BY p.created_at DESC, p.id DESC
                   LIMIT 100
                 `,
                 [Number.isInteger(viewerId) && viewerId > 0 ? viewerId : 0,typeFilter,knowledgeFilter,audienceFilter]
@@ -47443,8 +47446,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // K5E: a collaborator must be a real member the author is not blocked with (never an FK error / block bypass).
               if(collaboratorUserId===userId)collaboratorUserId=null;
               if(collaboratorUserId&&!(await pool.query(`SELECT 1 FROM users cu WHERE cu.id=$1 AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","cu.id")}`,[collaboratorUserId,userId])).rows[0])return sendJSON(res,404,{status:"error",message:"Collaborator not found"});
-              const postStatus=["PUBLISHED","DRAFT","SCHEDULED"].includes(String(body.post_status??body.postStatus??"PUBLISHED").toUpperCase())?String(body.post_status??body.postStatus??"PUBLISHED").toUpperCase():"PUBLISHED";
-              let scheduledFor=null;if(body.scheduled_for??body.scheduledFor){const d=new Date(body.scheduled_for??body.scheduledFor);if(!Number.isNaN(d.getTime()))scheduledFor=d.toISOString();}
+              const postStatus=String(body.post_status??body.postStatus??"PUBLISHED").trim().toUpperCase();
+              if(postStatus==="SCHEDULED"||String(body.scheduled_for??body.scheduledFor??"").trim())return sendJSON(res,503,{status:"error",code:"SCHEDULED_PUBLICATION_UNAVAILABLE",message:"Scheduling is unavailable. Keep your draft and try again later."});
+              if(!["DRAFT","PUBLISHED"].includes(postStatus))return sendJSON(res,400,{status:"error",code:"INVALID_POST_STATUS",message:"Choose Draft or Publish."});
               const allowComments=body.allow_comments===undefined&&body.allowComments===undefined?true:Boolean(body.allow_comments??body.allowComments);
               const allowRepost=body.allow_repost===undefined&&body.allowRepost===undefined?true:Boolean(body.allow_repost??body.allowRepost);
               const learningObjective=clean(body.learning_objective??body.learningObjective??"").trim().slice(0,3000);
@@ -47534,7 +47538,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 `,
                 [userId, content, category, mediaData || null, mediaType || null, intentType, intentExpiresHours, subscribersOnly,
                  postType,JSON.stringify(mediaGallery),articleTitle,topics,locationName,knowledgeDomain,difficultyLevel,targetAudience,sourceUrl,resourceTitle,resourceUrl,
-                 collaboratorUserId,postStatus,postStatus==='SCHEDULED'?scheduledFor:null,audienceScope,allowComments,allowRepost,
+                 collaboratorUserId,postStatus,null,audienceScope,allowComments,allowRepost,
                  learningObjective,keyTakeaway,subjectName,classLevel,sourceKind,seriesId,seriesPart,quizQuestion,JSON.stringify(quizOptions),quizCorrectIndex,quizExplanation,
                  parentPostId,chainLabel,languageCode,localCity,opportunityType,opportunityLocation]
               );
@@ -47554,7 +47558,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if (!postDto) return sendJSON(res, 503, { status: "error", code: "POST_PUBLIC_REFERENCE_PENDING", message: "The post was saved, but its public reference is still being prepared. Retry with the same operation identity." });
               return sendJSON(res, 201, {
                 status: "success",
-                message: postStatus==="DRAFT"?"Draft saved":postStatus==="SCHEDULED"?"Post scheduled":"Community post published successfully",
+                message: postStatus==="DRAFT"?"Draft saved":"Community post published successfully",
                 post: postDto,
                 operation_id: operationId,
                 idempotent_replay: false,
@@ -52343,6 +52347,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!content && (body.coverData || body.coverUrl)) { content = "Shared a photo with the HOWDI community."; if(!title) title = "Community Photo"; }
               if(!userId||title.length<1||content.length<1)return sendJSON(res,400,{status:"error",message:"Title or content is required to post"});
               const status=String(body.status||'DRAFT').toUpperCase();if(!['DRAFT','PUBLISHED','SCHEDULED'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid article status"});
+              if(status==="SCHEDULED")return sendJSON(res,503,{status:"error",code:"SCHEDULED_PUBLICATION_UNAVAILABLE",message:"Scheduling is unavailable. Keep your draft and try again later."});
               let coverData=null;
               if(body.coverData){
                 const embeddedMime=String(body.coverData).match(/^data:([^;]+);base64,/i)?.[1];
@@ -52359,17 +52364,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
               const id=Number(pathname.match(/articles\/(\d+)/)?.[1]);const body=await getBody(req);const userId=Number(sessionUser.id);const own=(await pool.query(`SELECT * FROM howdi_community_posts WHERE id=$1 AND user_id=$2 AND post_type='ARTICLE'`,[id,userId])).rows[0];if(!own)return sendJSON(res,404,{status:"error",message:"Article not found"});
               const content=String(body.content??own.content),words=content.split(/\s+/).filter(Boolean).length,status=String(body.status??own.post_status).toUpperCase();
+              if(status==="SCHEDULED")return sendJSON(res,503,{status:"error",code:"SCHEDULED_PUBLICATION_UNAVAILABLE",message:"Scheduling is unavailable. Keep your draft and try again later."});
               let coverData=own.article_cover_data;
               if(body.coverData){const embeddedMime=String(body.coverData).match(/^data:([^;]+);base64,/i)?.[1];if(String(body.coverData).startsWith('data:')&&embeddedMime!==body.coverMime)return sendJSON(res,400,{status:"error",message:"Cover MIME type must match its image data"});const check=validateHowdiAttachment('IMAGE',body.coverMime,body.coverData);if(!check.ok)return sendJSON(res,400,{status:"error",message:check.message});coverData=String(body.coverData).startsWith('data:')?String(body.coverData):`data:${body.coverMime};base64,${body.coverData}`;}
               else if(body.clearCoverData||Object.prototype.hasOwnProperty.call(body,"coverUrl"))coverData=null;
               const row=(await pool.query(`UPDATE howdi_community_posts SET article_title=$3,article_excerpt=$4,article_cover_url=$5,article_cover_data=$6,article_category=$7,content=$8,topics=$9,article_read_minutes=$10,post_status=$11,scheduled_for=$12,updated_at=NOW() WHERE id=$1 AND user_id=$2 RETURNING id,article_title,post_status,updated_at`,[id,userId,String(body.title??own.article_title).slice(0,240),String(body.excerpt??own.article_excerpt).slice(0,500),String(body.coverUrl??own.article_cover_url).slice(0,3000),coverData,String(body.category??own.article_category).toUpperCase().slice(0,80),content,String(body.topics??own.topics).slice(0,600),Math.max(1,Math.ceil(words/220)),status,body.scheduledFor??own.scheduled_for])).rows[0];return sendJSON(res,200,{status:"success",article:row});
             }
             if(req.method==="GET"&&/^\/api\/connect\/articles\/\d+\/?$/.test(pathname)){
-              const id=Number(pathname.match(/articles\/(\d+)/)?.[1]),viewerId=Number(url.searchParams.get("userId")||0);const a=(await pool.query(`SELECT p.id,p.article_title,p.article_excerpt,p.article_cover_url,p.article_cover_data,p.article_category,p.article_read_minutes,p.content,p.topics,p.created_at,p.updated_at,p.user_id,u.full_name,cp.public_username,COALESCE(cp.profile_image,'') profile_image,
+              const id=Number(pathname.match(/articles\/(\d+)/)?.[1]),viewerId=Number((await getSessionUserFromRequest(req))?.id || 0);
+              const a=(await pool.query(`SELECT p.id,p.article_title,p.article_excerpt,p.article_cover_url,p.article_cover_data,p.article_category,p.article_read_minutes,p.content,p.topics,p.created_at,p.updated_at,p.user_id,u.full_name,cp.public_username,COALESCE(cp.profile_image,'') profile_image,
                 (SELECT COUNT(*)::int FROM howdi_community_reactions r WHERE r.post_id=p.id) like_count,(SELECT COUNT(*)::int FROM howdi_community_comments cm WHERE cm.post_id=p.id) comment_count,(SELECT COUNT(*)::int FROM howdi_connect_post_saves s WHERE s.post_id=p.id) save_count,(SELECT COUNT(*)::int FROM howdi_connect_shares sh WHERE sh.post_id=p.id) share_count,
                 CASE WHEN $2>0 AND EXISTS(SELECT 1 FROM howdi_community_reactions r WHERE r.post_id=p.id AND r.user_id=$2) THEN TRUE ELSE FALSE END liked_by_viewer,
                 CASE WHEN $2>0 AND EXISTS(SELECT 1 FROM howdi_connect_post_saves s WHERE s.post_id=p.id AND s.user_id=$2) THEN TRUE ELSE FALSE END saved_by_viewer
-                FROM howdi_community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id WHERE p.id=$1 AND p.post_type='ARTICLE' AND ${connectPostVisibleSql("p","$2::bigint")}`,[id,viewerId])).rows[0];if(!a)return sendJSON(res,404,{status:"error",message:"Article not found"});delete a.user_id;return sendJSON(res,200,{status:"success",article:a});
+                FROM howdi_community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id WHERE p.id=$1 AND p.post_type='ARTICLE' AND ${connectPostVisibleSql("p","$2::bigint",{ownerDraftPreview:true})}`,[id,viewerId])).rows[0];if(!a)return sendJSON(res,404,{status:"error",message:"Article not found"});delete a.user_id;return sendJSON(res,200,{status:"success",article:a});
             }
             if(req.method==="POST"&&/^\/api\/connect\/articles\/\d+\/history\/?$/.test(pathname)){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});

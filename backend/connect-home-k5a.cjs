@@ -176,14 +176,14 @@ function createConnectHomeK5A(deps) {
   const AUTHOR_FLOOR = (u, cp, owner) => `(${cp}.public_username IS NOT NULL AND ${cp}.public_username<>'' AND COALESCE(${cp}.discoverable,TRUE)=TRUE
       AND ${ACTIVE_USER(u)} AND (${owner}=$1::bigint OR ${NOT_BLOCKED(owner)})
       AND (COALESCE(${cp}.private_profile,FALSE)=FALSE OR ($1::bigint>0 AND ${k5ePrivateProfileOkSql(owner, '$1::bigint')})))`;
-  // Posts / articles: published (or a due scheduled post), audience rules, never subscriber-only content on Home.
-  const POST_VISIBLE = (p) => `((${p}.post_status='PUBLISHED' OR (${p}.post_status='SCHEDULED' AND ${p}.scheduled_for IS NOT NULL AND ${p}.scheduled_for<=NOW()))
+  // A due schedule remains private until the publication transaction commits.
+  const POST_VISIBLE = (p) => `(${p}.post_status='PUBLISHED'
       AND COALESCE(${p}.subscribers_only,FALSE)=FALSE AND COALESCE(${p}.subscriber_only,FALSE)=FALSE
       AND (($1::bigint=0 AND COALESCE(${p}.audience_scope,'EVERYONE')='EVERYONE') OR ($1::bigint>0 AND ${connectPostVisibleSql(p, '$1::bigint')})))`;
   const AVATAR = (cp, ps) => `COALESCE(NULLIF(${cp}.avatar_data,''),NULLIF(${ps}.profile_image,''),'')`;
   const POST_COLUMNS = `p.id AS internal_key, p.post_type, p.content, p.article_title, p.article_excerpt, p.media_type,
       (COALESCE(p.media_data,'')<>'' OR jsonb_array_length(CASE WHEN jsonb_typeof(p.media_gallery)='array' THEN p.media_gallery ELSE '[]'::jsonb END)>0) AS has_media,
-      COALESCE(CASE WHEN p.post_status='SCHEDULED' THEN p.scheduled_for END,p.created_at) AS published_at, p.post_status, p.audience_scope, p.subscribers_only, p.subscriber_only,
+      p.created_at AS published_at, p.post_status, p.audience_scope, p.subscribers_only, p.subscriber_only,
       u.full_name AS display_name, cp.public_username, ${AVATAR('cp', 'ps')} AS avatar, u.is_active, u.account_status, cp.discoverable,
       (SELECT COUNT(*)::int FROM howdi_community_reactions r WHERE r.post_id=p.id) AS reaction_count,
       (SELECT COUNT(*)::int FROM howdi_community_comments c WHERE c.post_id=p.id) AS comment_count,
@@ -306,7 +306,7 @@ function createConnectHomeK5A(deps) {
     return true;
   };
   const postOk = (r, viewerId) => authorOk(r) && r.subscribers_only !== true && r.subscriber_only !== true
-    && (r.post_status === 'PUBLISHED' || r.post_status === 'SCHEDULED')
+    && r.post_status === 'PUBLISHED'
     && (viewerId > 0 || String(r.audience_scope || 'EVERYONE') === 'EVERYONE');
 
   // ---------------- public references (issued only after visibility checks passed)

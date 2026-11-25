@@ -1,0 +1,61 @@
+{
+  "backend": "Real local backend/server.js and isolated PostgreSQL",
+  "database": "howdi_r48_school_disposable_preview",
+  "features": [
+    {
+      "id": "EDU004",
+      "checks": [
+        "invalid date rejected before HTTP",
+        "confirmed year activation persisted"
+      ],
+      "screenshot": "edu004-390.png"
+    },
+    {
+      "id": "EDU005",
+      "checks": [
+        "empty catalogue",
+        "code normalization and year-scoped create"
+      ],
+      "screenshot": "edu005-390.png"
+    },
+    {
+      "id": "EDU006",
+      "checks": [
+        "empty classes",
+        "year-scoped class and class-picker section real writes"
+      ],
+      "screenshot": "edu006-390.png"
+    },
+    {
+      "id": "INS003",
+      "checks": [
+        "empty schedule",
+        "year-scoped write and refreshed schedule"
+      ],
+      "screenshot": "ins003-390.png"
+    },
+    {
+      "id": "INS008",
+      "checks": [
+        "reversed range rejected",
+        "real date-range query and genuine empty result"
+      ],
+      "screenshot": "ins008-390.png"
+    },
+    {
+      "id": "STU007",
+      "checks": [
+        "assigned teacher's scoped empty state",
+        "year-scoped note persisted and displayed"
+      ],
+      "screenshot": "stu007-390.png"
+    }
+  ],
+  "pageErrors": [],
+  "branch": "cw2/r48-school-workflows-20261125",
+  "baseSha": "aa30ca8f6ea513106825df169d493ed529eec572",
+  "app": "Customer Vite app on loopback",
+  "api": "backend/server.js on loopback",
+  "moneyDisabled": true,
+  "fixtureAccounts": "Disposable random .example.test accounts; no real users"
+}

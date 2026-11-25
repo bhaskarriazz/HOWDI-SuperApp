@@ -1,0 +1,63 @@
+
+> howdi-customer@16.6.0 build
+> vite build --outDir /workspace/scratch/howdi-r48-school-build-20261125 --emptyOutDir
+
+vite v8.2.2 building client environment for production...
+transforming...
+✓ 429 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../scratch/howdi-r48-school-build-20261125/learn-earn.html                             0.56 kB │ gzip:   0.34 kB
+../../../../scratch/howdi-r48-school-build-20261125/index.html                                  1.57 kB │ gzip:   0.60 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/onb-v2-icon-DtaBhM3W.png            10.08 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/howdi-intro-poster-BP5k5wph.jpg     18.72 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/onb-v2-3-CldMH-fA.jpg               58.65 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/onb-v2-2-CVesA53Q.jpg               78.81 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/onb-v2-1-BGZUiSRn.jpg               88.36 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/howdi-ribbon-C9HRjml5.png           94.52 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/howdi-intro-CGQUkQas.webm          580.25 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/howdi-intro-CmUEF1_E.mp4           779.90 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/LifecycleStatus-ClycRyL2.css         6.06 kB │ gzip:   1.75 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/learn-B-vISddF.css                   8.87 kB │ gzip:   2.35 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/zrKit-CFaAPOix.css                   9.76 kB │ gzip:   2.31 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/homeShared-CGAwA-fN.css             11.36 kB │ gzip:   2.45 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenLearn-DiK30PVA.css               13.35 kB │ gzip:   2.83 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenWork-DWducihT.css                13.96 kB │ gzip:   2.90 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenHome-boPrD342.css                13.98 kB │ gzip:   3.18 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenMove-Da-UMhXE.css                15.56 kB │ gzip:   3.25 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenKit-CYNWFz3-.css                 17.06 kB │ gzip:   3.93 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/rolesShared-BYHx-66x.css            18.73 kB │ gzip:   3.47 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenSpark-D1noMCOI.css               60.35 kB │ gzip:  11.40 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/main-Cjk2FQgG.css                1,554.47 kB │ gzip: 254.52 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/sessionRequest-CQPE4QrI.js           0.95 kB │ gzip:   0.58 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/homeShared-Vceh9Qo4.js               2.45 kB │ gzip:   1.19 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ContentReport-Cf-va8Yb.js            2.74 kB │ gzip:   1.40 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/common--HTMoEXF.js                   3.62 kB │ gzip:   1.79 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/sparkChat-uuEVTcAu.js                6.26 kB │ gzip:   2.96 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/zrKit-CYqR3qzs.js                    6.66 kB │ gzip:   2.64 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/rolesShared-BhvJalBb.js              7.44 kB │ gzip:   2.85 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/connection-Dc9qxR4k.js               7.50 kB │ gzip:   2.63 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/LifecycleStatus-DW560kqu.js          9.59 kB │ gzip:   3.12 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/V8System-DSiXqaQA.js                13.50 kB │ gzip:   5.70 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/BecomeWorker-Cw4ZM5Id.js            14.33 kB │ gzip:   4.46 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/learn-DEvXuYO9.js                   18.89 kB │ gzip:   5.58 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/WorkerDesk-Cxky1ybP.js              21.99 kB │ gzip:   6.10 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenKit-2ho-9zky.js                  23.15 kB │ gzip:   7.16 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/learnTeach-CgvR9_WF.js              24.13 kB │ gzip:   6.73 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenRoles-BP0JZM3_.js                35.27 kB │ gzip:  10.45 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenBizB-9F31kd4h.js                 58.95 kB │ gzip:  17.49 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenShop-BAFcak5Q.js                102.04 kB │ gzip:  30.41 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenWork-B9D5se9x.js                105.05 kB │ gzip:  30.77 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenMove-CyKG1_Xi.js                116.91 kB │ gzip:  34.46 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenSpark-Dt9O7g67.js               130.35 kB │ gzip:  36.52 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenLearn-C_4vItj1.js               181.42 kB │ gzip:  50.00 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/jsx-runtime-DxSuz0Xk.js            191.06 kB │ gzip:  60.27 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/ZenHome-BCGCstEX.js                524.19 kB │ gzip: 132.93 kB
+../../../../scratch/howdi-r48-school-build-20261125/assets/main-BMjzV5ry.js                 2,250.49 kB │ gzip: 547.81 kB
+
+✓ built in 2.81s
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

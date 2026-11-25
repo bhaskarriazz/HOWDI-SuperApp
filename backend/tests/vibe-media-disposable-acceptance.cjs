@@ -3,11 +3,11 @@
 // This runner reads operator-prepared synthetic records. It never provisions fixtures.
 const { previewFeatureEnabled } = require("../preview-db-gate.cjs");
 const { parseMediaPath } = require("../vibe-media-security.cjs");
+const { hashSessionToken, plausibleToken } = require("../security-sr04.cjs");
 
 const CLUSTER = "7707858779484052080";
 const OWNER = "howdi_b0_dba";
 const RUNTIME = "howdi_b0_runtime";
-const RESERVED = new Set(["howdi_org_q004_preview"]);
 const CASES = ["private", "followers", "blocked", "deleted", "draft"];
 const ACTORS = ["owner", "follower", "stranger", "revoked"];
 const TABLES = [
@@ -22,7 +22,7 @@ function guard(condition, code) {
 function readTarget(env) {
   const database = env.HOWDI_VIBE_ACCEPTANCE_DB;
   guard(typeof database === "string" && /^howdi_[a-z0-9_]+_preview$/.test(database)
-    && database.length <= 63 && !RESERVED.has(database)
+    && database.length <= 63
     && previewFeatureEnabled(env, database, "HOWDI_V8_CUSTOMER_PREVIEW"), "DISPOSABLE_DATABASE_NOT_APPROVED");
   const oid = env.HOWDI_VIBE_ACCEPTANCE_DB_OID;
   guard(typeof oid === "string" && /^[1-9][0-9]{0,9}$/.test(oid), "DISPOSABLE_DATABASE_OID_REQUIRED");
@@ -42,7 +42,7 @@ function validateCatalog(target, row) {
     && row.restricted === true && row.can_read === true, "DISPOSABLE_DATABASE_RUNTIME_MISMATCH");
 }
 
-async function preflight(client, target) {
+async function preflight(client, target, fixture) {
   await client.query("BEGIN READ ONLY");
   try {
     const { rows: [row] } = await client.query(`
@@ -59,9 +59,63 @@ async function preflight(client, target) {
       WHERE d.datname=current_database()
     `, [TABLES]);
     validateCatalog(target, row);
+    if (fixture) await proveFixtures(client, fixture);
   } finally {
     await client.query("ROLLBACK");
   }
+}
+
+async function proveFixtures(client, { fixtures, sessions }) {
+  const { rows: sessionRows } = await client.query(`
+    SELECT e.slot::int, u.id::text actor, s.is_active IS FALSE revoked,
+      (s.is_active AND s.expires_at > NOW() AND u.is_active IS TRUE
+        AND UPPER(TRIM(COALESCE(u.account_status,'')))='ACTIVE') live
+    FROM unnest($1::text[]) WITH ORDINALITY AS e(hash,slot)
+    JOIN public.user_sessions s ON s.session_token_hash=e.hash
+    JOIN public.users u ON u.id=s.user_id
+    ORDER BY e.slot
+  `, [ACTORS.map((key) => hashSessionToken(sessions[key]))]);
+  const [owner, follower, stranger, revoked] = sessionRows;
+  guard(sessionRows.length === ACTORS.length && sessionRows.every((row, index) => row.slot === index + 1)
+    && [owner, follower, stranger].every((row) => row.live === true)
+    && new Set([owner.actor, follower.actor, stranger.actor]).size === 3
+    && revoked.revoked === true && revoked.actor === owner.actor, "SYNTHETIC_SESSION_PROOF_MISMATCH");
+
+  const { rows: mediaRows } = await client.query(`
+    SELECT e.slot::int, v.creator_user_id owner, v.status, v.visibility, v.deleted_at IS NOT NULL deleted,
+      EXISTS (SELECT 1 FROM public.vibe_follows f
+        WHERE f.follower_user_id=$2 AND f.creator_user_id=v.creator_user_id) follows,
+      EXISTS (SELECT 1 FROM public.vibe_follows f
+        WHERE f.follower_user_id=$3 AND f.creator_user_id=v.creator_user_id) stranger_follows,
+      EXISTS (
+        SELECT 1 FROM public.vibe_creator_blocks b
+        WHERE (b.blocker_user_id=$2 AND b.blocked_creator_user_id=v.creator_user_id)
+           OR (b.blocked_creator_user_id=$2 AND b.blocker_user_id=v.creator_user_id)
+        UNION ALL
+        SELECT 1 FROM public.vibe_block_relationships b
+        WHERE (b.blocker_user_id=$2 AND b.blocked_user_id=v.creator_user_id)
+           OR (b.blocked_user_id=$2 AND b.blocker_user_id=v.creator_user_id)
+        UNION ALL
+        SELECT 1 FROM public.howdi_connect_profile_blocks b
+        WHERE (b.blocker_user_id::text=$2 AND b.blocked_user_id::text=v.creator_user_id)
+           OR (b.blocked_user_id::text=$2 AND b.blocker_user_id::text=v.creator_user_id)
+      ) blocked
+    FROM unnest($1::text[]) WITH ORDINALITY AS e(path,slot)
+    JOIN public.vibes v ON EXISTS (SELECT 1 FROM public.vibe_media m
+      WHERE m.vibe_id=v.id AND RIGHT(SPLIT_PART(SPLIT_PART(m.media_url,'#',1),'?',1),CHAR_LENGTH(e.path))=e.path)
+    ORDER BY e.slot
+  `, [CASES.map((key) => fixtures[key]), follower.actor, stranger.actor]);
+  const [privateMedia, followerMedia, blockedMedia, deletedMedia, draftMedia] = mediaRows;
+  const published = (row, audience) => row.status === "published" && row.visibility === audience && row.deleted === false;
+  guard(mediaRows.length === CASES.length && mediaRows.every((row, index) => row.slot === index + 1)
+    && privateMedia.owner === owner.actor && published(privateMedia, "private")
+    && followerMedia.owner === owner.actor && published(followerMedia, "followers") && followerMedia.follows === true
+    && followerMedia.stranger_follows === false && followerMedia.blocked === false
+    && blockedMedia.owner !== owner.actor && published(blockedMedia, "followers")
+    && blockedMedia.follows === true && blockedMedia.blocked === true
+    && deletedMedia.owner === owner.actor && deletedMedia.deleted === true
+    && draftMedia.owner === owner.actor && draftMedia.deleted === false && draftMedia.status === "draft",
+  "SYNTHETIC_MEDIA_PROOF_MISMATCH");
 }
 
 function readFixtureConfig(env) {
@@ -81,7 +135,7 @@ function readFixtureConfig(env) {
     const value = fixtures[key];
     return typeof value === "string" && parseMediaPath(value)?.suffix === value;
   }) && new Set(CASES.map((key) => fixtures[key])).size === CASES.length, "SYNTHETIC_MEDIA_PATHS_REQUIRED");
-  guard(sessions && ACTORS.every((key) => typeof sessions[key] === "string" && /^[!-~]{16,256}$/.test(sessions[key]))
+  guard(sessions && ACTORS.every((key) => plausibleToken(sessions[key]) && sessions[key].length >= 16)
     && new Set(ACTORS.map((key) => sessions[key])).size === ACTORS.length, "DISTINCT_NATIVE_SESSIONS_REQUIRED");
   return { origin, fixtures, sessions };
 }
@@ -100,6 +154,7 @@ async function verifyMedia({ origin, fixtures, sessions }, report) {
     ["non-follower", "followers", "stranger", "GET", undefined, 404],
     ["blocked-follower", "blocked", "follower", "GET", "bytes=0-1", 404],
     ["deleted", "deleted", "owner", "GET", undefined, 404],
+    ["draft-owner", "draft", "owner", "GET", undefined, 200],
     ["draft-follower", "draft", "follower", "HEAD", undefined, 404],
   ];
   let failed = false;
@@ -135,7 +190,7 @@ async function main(env = process.env) {
   });
   try {
     await client.connect();
-    await preflight(client, target);
+    await preflight(client, target, fixture);
   } finally {
     await client.end();
   }

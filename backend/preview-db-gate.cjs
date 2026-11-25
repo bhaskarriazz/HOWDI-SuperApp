@@ -8,6 +8,7 @@ const PREVIEW_SUBFEATURE_FLAGS = new Set(['HOWDI_ACTIVE_DAYS', 'HOWDI_TODAY_PREF
 const NON_PRODUCTION_ENVS = new Set(['development', 'test', 'staging']);
 const NEVER_PREVIEW_DATABASES = new Set([
   'howdi_b0_preview',
+  'howdi_org_q004_preview',
   'cw2_q004_wave5_20261115_preview',
   'cw2_q004_wave5_org_20261115_preview',
 ]);

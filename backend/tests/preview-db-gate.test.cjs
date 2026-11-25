@@ -13,7 +13,7 @@ test('requires an exact operator allowlist entry and a preview suffix', () => {
 });
 
 test('hard-blocks persistent and preserved Wave 5 preview databases even if listed', () => {
-  for (const db of ['howdi_b0_preview', 'cw2_q004_wave5_20261115_preview', 'cw2_q004_wave5_org_20261115_preview']) {
+  for (const db of ['howdi_b0_preview', 'howdi_org_q004_preview', 'cw2_q004_wave5_20261115_preview', 'cw2_q004_wave5_org_20261115_preview']) {
     assert.equal(G.isApprovedDisposablePreviewDatabase({ ...BASE, HOWDI_PREVIEW_DB_ALLOWLIST: db }, db), false, db);
   }
 });

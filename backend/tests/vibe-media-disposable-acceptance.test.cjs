@@ -58,6 +58,39 @@ test("preflight rolls back on success and mismatch", async () => {
   }
 });
 
+test("a denied case needs a known restricted fixture rather than an absent row", async () => {
+  const tokens = Object.fromEntries(["owner", "follower", "stranger", "revoked"].map((key) => [key, `unit-only-session-${key}`]));
+  const fixtures = Object.fromEntries(["private", "followers", "blocked", "deleted", "draft"].map((key) => [key, `/media/vibes/folder/${key}.mp4`]));
+  const sessionRows = [
+    { slot: 1, actor: "1", live: true }, { slot: 2, actor: "2", live: true },
+    { slot: 3, actor: "3", live: true }, { slot: 4, actor: "1", revoked: true },
+  ];
+  const mediaRows = [
+    { slot: 1, owner: "1", status: "published", visibility: "private", deleted: false },
+    { slot: 2, owner: "1", status: "published", visibility: "followers", deleted: false, follows: true, stranger_follows: false, blocked: false },
+    { slot: 3, owner: "8", status: "published", visibility: "followers", deleted: false, follows: true, blocked: true },
+    { slot: 4, owner: "1", deleted: true },
+    { slot: 5, owner: "1", status: "draft", deleted: false },
+  ];
+  for (const valid of [true, false]) {
+    let calls = 0;
+    const client = { async query(sql, args) {
+      calls++;
+      if (/pg_control_system/.test(sql)) return { rows: [row] };
+      if (/session_token_hash/.test(sql)) {
+        assert.ok(args[0].every((value) => /^[0-9a-f]{64}$/.test(value)));
+        return { rows: sessionRows };
+      }
+      if (/FROM public.vibe_media/.test(sql)) return { rows: valid ? mediaRows : mediaRows.slice(0, -1) };
+      return {};
+    } };
+    const probe = preflight(client, readTarget(base), { fixtures, sessions: tokens });
+    if (valid) await probe;
+    else await assert.rejects(probe, /SYNTHETIC_MEDIA_PROOF_MISMATCH/);
+    assert.equal(calls, 5);
+  }
+});
+
 test("fixture probe refuses public destinations and existing service ports", () => {
   const cfg = {
     HOWDI_VIBE_ACCEPTANCE_FIXTURES: JSON.stringify(Object.fromEntries(

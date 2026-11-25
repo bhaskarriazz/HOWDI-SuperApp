@@ -55,7 +55,7 @@ function parseBody(b) {
   return { ok: true, op };
 }
 
-function createTodayPrefs({ pool, sendJSON, getBody, getSessionUserFromRequest, enabled = () => process.env.HOWDI_TODAY_PREFS === '1' || process.env.HOWDI_V8_CUSTOMER_PREVIEW === '1' }) {
+function createTodayPrefs({ pool, sendJSON, getBody, getSessionUserFromRequest, enabled = () => process.env.HOWDI_TODAY_PREFS === '1' }) {
   let ready = null;
   const ensure = () => ready || (ready = pool.query(`CREATE TABLE IF NOT EXISTS howdi_today_prefs(user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, paused BOOLEAN NOT NULL DEFAULT FALSE, personalised BOOLEAN NOT NULL DEFAULT TRUE, hidden_topics TEXT[] NOT NULL DEFAULT '{}', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`).then(() => pool.query(`ALTER TABLE howdi_today_prefs ADD COLUMN IF NOT EXISTS moments TEXT[] NOT NULL DEFAULT '{}'`)).catch((e) => { ready = null; throw e; }));
   const send = (res, status, body) => { res.setHeader('Cache-Control', 'no-store'); sendJSON(res, status, body); };

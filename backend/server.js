@@ -19,6 +19,7 @@
     const connectHighlights = require("./connect-highlights.cjs");
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
+    const vibeMediaSecurity = require("./vibe-media-security.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
     const adminPlatformControlWrite = require("./admin-platform-control-write.cjs");
     const adminLearningIncidents = require("./admin-learning-incidents.cjs");
@@ -105,8 +106,6 @@
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const { createCustomerAuthRoutes } = require("./customer-auth-routes.cjs"); // Customer Beta: Google OAuth & Email verification
     let customerAuthHandler = null;
-    const { createFounderHomePreferences } = require("./founder-home-preferences.cjs");
-    let founderHomePreferencesHandler = null;
     let customerPasskeyHandler = null;
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
@@ -164,9 +163,9 @@
     let customerSafetyInst = null;
     let activeDaysInst = null;
     let todayPrefsInst = null;
+    let v8CustomerPreviewOn = false;
+    let v8CustomerPreviewDbName = "";
     let connectPromptsInst = null; // CB-01 A — Join the Vibe prompts
-    let connectStoryAudiencesInst = null; // Named private Story audiences; schema is reviewed/applied separately.
-    let connectStoryAudienceSchemaReady = false; // Read-only readiness probe; never bootstraps these tables.
     let storyReshareInst = null; // Q-005 Story Reshare
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
     const HOWDI_BACKEND_BUILD = "HOWDI-BACKEND-V19.29-DISPUTE-ANALYTICS-CONVERSATIONS-20260913";
@@ -8586,7 +8585,10 @@
             "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
           "Access-Control-Allow-Headers":
-            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
+            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key, If-Match",
+
+          "Access-Control-Expose-Headers":
+            "ETag",
         }
       );
 
@@ -9666,7 +9668,6 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       /^\/api\/connect\/profiles\/\d+\/(?:public-knowledge-dna|trust-trail|skill-passport)\/?$/,
       /^\/api\/connect\/learning-circles\/\d+\/messages\/?$/,
       /^\/api\/connect\/(?:story-reshares(?:\/\d+)?|messages\/\d+\/commerce-projection)\/?$/,
-      /^\/api\/connect\/story-audiences(?:\/contacts|\/aud_[A-Za-z0-9_-]{20,80})?\/?$/,
       /^\/api\/connect\/knowledge\/preferences\/?$/, // Batch 0: owner-only preferences (handler already required a session)
     ];
     async function k5eConnectGuard(req, res, url) {
@@ -9719,8 +9720,11 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       return `(${owner}=${viewer} OR NOT EXISTS(SELECT 1 FROM howdi_connect_profiles ppr WHERE ppr.user_id=${owner} AND COALESCE(ppr.private_profile,FALSE)=TRUE)
           OR EXISTS(SELECT 1 FROM howdi_connect_follows ppf WHERE ppf.follower_user_id=${viewer} AND ppf.following_user_id=${owner}))`;
     }
-    function connectPostVisibleSql(alias, viewer) {
-      return `((${alias}.post_status='PUBLISHED' OR (${alias}.post_status='SCHEDULED' AND ${alias}.scheduled_for IS NOT NULL AND ${alias}.scheduled_for<=NOW()) OR ${alias}.user_id=${viewer})
+    function connectPostVisibleSql(alias, viewer, { ownerDraftPreview = false } = {}) {
+      const ownerDraft = ownerDraftPreview
+        ? ` OR (${viewer}>0 AND ${alias}.user_id=${viewer} AND ${alias}.post_status IN ('DRAFT','SCHEDULED'))`
+        : "";
+      return `((${alias}.post_status='PUBLISHED'${ownerDraft})
         AND (COALESCE(${alias}.audience_scope,'EVERYONE')='EVERYONE' OR ${alias}.user_id=${viewer}
           OR (${alias}.audience_scope='FOLLOWERS' AND EXISTS(SELECT 1 FROM howdi_connect_follows vaf WHERE vaf.follower_user_id=${viewer} AND vaf.following_user_id=${alias}.user_id))
           OR (${alias}.audience_scope='CLOSE_FRIENDS' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends vcf WHERE vcf.user_id=${alias}.user_id AND vcf.friend_user_id=${viewer})))
@@ -9747,17 +9751,13 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     // K5E: "this member may see this story": unexpired, audience-matched (Everyone / mutual Friends / Close friends / own),
     // and never across a profile block. Used by the story list and by every story interaction (view/react/reply/share).
     function connectStoryVisibleSql(alias, viewer) {
-      const namedAudience = connectStoryAudienceSchemaReady
-        ? `OR (${viewer}>0 AND ${alias}.audience='Named list' AND public.howdi_connect_story_audience_allows(${alias}.id,${viewer}::bigint))`
-        : '';
       return `(${alias}.expires_at>NOW() AND (
           ${alias}.audience='Everyone' OR (${viewer}>0 AND ${alias}.user_id=${viewer})
           OR (${viewer}>0 AND ${alias}.audience='Friends'
               AND EXISTS(SELECT 1 FROM howdi_connect_follows sf1 WHERE sf1.follower_user_id=${viewer} AND sf1.following_user_id=${alias}.user_id)
               AND EXISTS(SELECT 1 FROM howdi_connect_follows sf2 WHERE sf2.follower_user_id=${alias}.user_id AND sf2.following_user_id=${viewer}))
           OR (${viewer}>0 AND ${alias}.audience='Close friends'
-              AND EXISTS(SELECT 1 FROM howdi_connect_close_friends scf WHERE scf.user_id=${alias}.user_id AND scf.friend_user_id=${viewer}))
-          ${namedAudience})
+              AND EXISTS(SELECT 1 FROM howdi_connect_close_friends scf WHERE scf.user_id=${alias}.user_id AND scf.friend_user_id=${viewer})))
         AND (${viewer}=0 OR ${alias}.user_id=${viewer} OR NOT ${K5E_BLOCKED_BETWEEN_SQL(viewer, alias + ".user_id")})
         AND ${k5ePrivateProfileOkSql(alias + ".user_id", viewer)})`;
     }
@@ -9966,6 +9966,19 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       sendJSON: (...args) => sendJSON(...args),
       audit: (...args) => auditAdminSecurity(...args),
     });
+    // Issue #73 Contact Us remains fail-closed until a reviewed durable queue,
+    // distributed limiter, retention policy, privacy notice and redacted audit adapter are configured.
+    const contactUsInst = require("./contact-us.cjs").createContactUsRoutes({
+      getBody: (...args) => getBody(...args),
+      sendJSON: (...args) => sendJSON(...args),
+      config: require("./contact-us.cjs").contactUsConfigFromEnv(process.env),
+      getIdentity: async (req) => {
+        const user = await getSessionUserFromRequest(req);
+        return user?.id == null ? null : { customerId: String(user.id) };
+      },
+      // Do not wire an ephemeral store or pretend an email send is a durable acknowledgement.
+      // A separately reviewed persistent ticket adapter and audit contract are still required.
+    });
     const hpayLegacyDetailInst = require("./hpay-legacy-detail-routes.cjs").createHpayLegacyDetailRoutes({
       sendJSON: (...args) => sendJSON(...args),
     });
@@ -9988,6 +10001,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     }
     function requiresAdminSessionForAppRouteR2(method,pathname){
       if(securityBatch1.isAdminApiPath(pathname)) return !securityBatch1.isAdminLoginRequest(method,pathname);
+      if(pathname.startsWith("/api/push/v1/admin/")) return true;
       if(method==="GET" && pathname==="/api/hpay/v164a/admin/review-queue") return true;
       if(pathname==="/api/shop/v162d/admin/queues") return true;
       if(method==="PATCH" && /^\/api\/hpay\/v164a\/escrow\/[^/]+\/status\/?$/.test(pathname)) return true;
@@ -14455,12 +14469,12 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
 
     // =========================================================
     // HOWDI V14.0C — VIBE CREATOR STUDIO MEDIA STORAGE
-    // Public local-development media storage. Production can later
-    // swap this implementation for object storage/CDN without changing
-    // the Vibe API response contract.
+    // Media bytes are served only through the session/audience gate below.
     // =========================================================
     const VIBE_MEDIA_DIR=path.join(DATA_DIR,"vibe_media_public");
     if(!fs.existsSync(VIBE_MEDIA_DIR))fs.mkdirSync(VIBE_MEDIA_DIR,{recursive:true});
+    const VIBE_MEDIA_FOLDER_SECRET=String(process.env.HOWDI_CONNECT_REF_SECRET||(process.env.NODE_ENV==="production"?"":process.env.DATABASE_URL||""));
+    const VIBE_MEDIA_ALLOWED_ORIGINS=new Set(String(process.env.HOWDI_ALLOWED_ORIGINS||"http://localhost:5173,http://localhost:5174").split(",").map(x=>x.trim()).filter(Boolean));
 
     function saveVibeStudioMedia(userId,file,kind="media"){
       if(!file||!file.dataUrl)throw new Error("Choose a photo or video first");
@@ -14474,24 +14488,56 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       const max=kind==="cover"?5*1024*1024:isVideo?35*1024*1024:8*1024*1024;
       if(raw.length>max)throw new Error(kind==="cover"?"Vibe cover must be 5 MB or smaller":isVideo?"Vibe video must be 35 MB or smaller in this build":"Vibe image must be 8 MB or smaller in this build");
       const ext=mime==="image/png"?".png":mime==="image/webp"?".webp":mime==="video/webm"?".webm":mime==="video/quicktime"?".mov":mime==="video/mp4"?".mp4":".jpg";
-      const safeUser=String(userId||"creator").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,60)||"creator";
+      const safeUser=vibeMediaSecurity.opaqueFolderForUser(userId,VIBE_MEDIA_FOLDER_SECRET);
       const userDir=path.join(VIBE_MEDIA_DIR,safeUser);
       if(!fs.existsSync(userDir))fs.mkdirSync(userDir,{recursive:true});
-      const base=String(file.name||kind).replace(/\.[^.]+$/g,"").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,60)||kind;
-      const fileName=`${Date.now()}_${crypto.randomBytes(6).toString("hex")}_${base}${ext}`;
+      const fileName=`${Date.now()}_${crypto.randomBytes(12).toString("hex")}${ext}`;
       fs.writeFileSync(path.join(userDir,fileName),raw);
       return {folder:safeUser,fileName,mime,size:raw.length,type:mime.startsWith("image/")?"image":"video"};
     }
 
-    const vibeMediaSecurityInst = require("./vibe-media-security.cjs").createVibeMediaSecurity({
-      pool,
-      getVibeViewer: (req) => getVibeViewer(req),
-      VIBE_MEDIA_DIR,
-      sr04
+    const serveVibeStudioMedia = vibeMediaSecurity.createVibeMediaHandler({
+      rootDir: VIBE_MEDIA_DIR,
+      mediaFolderSecret: VIBE_MEDIA_FOLDER_SECRET,
+      allowedOrigins: VIBE_MEDIA_ALLOWED_ORIGINS,
+      getViewer: getSessionUserFromRequest,
+      findAccessRows: async (mediaPath, viewerId) => (await pool.query(`
+        SELECT v.creator_user_id,v.status,v.visibility,v.deleted_at,
+          CASE WHEN m.id IS NULL THEN 'ready' ELSE m.processing_status END AS processing_status,
+          (v.published_at IS NOT NULL AND v.published_at <= NOW()) AS publication_live,
+          (v.age_restricted IS TRUE OR v.age_min > 0) AS age_restricted,
+          (v.moderation_status='clear' AND v.manual_review_required IS FALSE AND NOT EXISTS(
+            SELECT 1 FROM vibe_content_safety_state s
+            WHERE LOWER(s.entity_type)='vibe' AND s.entity_id=v.id::text AND s.moderation_status IS DISTINCT FROM 'ACTIVE'
+          )) AS moderation_clear,
+          (u.is_active IS TRUE AND UPPER(TRIM(COALESCE(u.account_status,'')))='ACTIVE') AS creator_active,
+          CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
+            SELECT 1 FROM vibe_follows vf WHERE vf.follower_user_id=$2 AND vf.creator_user_id=v.creator_user_id
+          ) END AS is_follower,
+          CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
+            SELECT 1 FROM vibe_creator_blocks vb WHERE
+              (vb.blocker_user_id=$2 AND vb.blocked_creator_user_id=v.creator_user_id) OR
+              (vb.blocker_user_id=v.creator_user_id AND vb.blocked_creator_user_id=$2)
+            UNION ALL
+            SELECT 1 FROM vibe_block_relationships vb WHERE
+              (vb.blocker_user_id=$2 AND vb.blocked_user_id=v.creator_user_id) OR
+              (vb.blocker_user_id=v.creator_user_id AND vb.blocked_user_id=$2)
+          ) END AS vibe_blocked,
+          CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
+            SELECT 1 FROM howdi_connect_profile_blocks cb WHERE
+              (cb.blocker_user_id::text=$2 AND cb.blocked_user_id::text=v.creator_user_id) OR
+              (cb.blocker_user_id::text=v.creator_user_id AND cb.blocked_user_id::text=$2)
+          ) END AS connect_blocked
+        FROM vibes v
+        JOIN users u ON u.id::text=v.creator_user_id
+        LEFT JOIN vibe_media m ON m.vibe_id=v.id AND (
+          RIGHT(SPLIT_PART(SPLIT_PART(m.media_url,'#',1),'?',1),CHAR_LENGTH($1))=$1
+          OR RIGHT(SPLIT_PART(SPLIT_PART(m.thumbnail_url,'#',1),'?',1),CHAR_LENGTH($1))=$1
+        )
+        WHERE m.id IS NOT NULL
+          OR RIGHT(SPLIT_PART(SPLIT_PART(v.cover_url,'#',1),'?',1),CHAR_LENGTH($1))=$1
+      `,[mediaPath,viewerId])).rows,
     });
-    async function serveVibeStudioMedia(req, pathname, res) {
-      return vibeMediaSecurityInst.serveVibeStudioMedia(req, pathname, res);
-    }
 
     // HOWDI V14.0A — VIBE CORE DATABASE FOUNDATION
     // Added on top of the existing HOWDI backend. Do not remove
@@ -14817,7 +14863,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     async function getVibeCommentIdentity(userId,viewerId){
       const q=await pool.query(`SELECT COALESCE(NULLIF(p.display_name,''),NULLIF(u.full_name,''),'HOWDI Creator') AS name,p.public_username AS username,NULLIF(p.avatar_url,'') AS avatar,p.verified_status,p.verified_label FROM users u LEFT JOIN vibe_creator_profiles p ON p.user_id=u.id::text WHERE u.id::text=$1 LIMIT 1`,[String(userId)]).catch(()=>({rows:[]}));
       const r=q.rows[0]||{};
-      return {name:r.name||'HOWDI Creator',username:r.username||'',avatar:r.avatar||'',verified:['verified','official','trusted'].includes(String(r.verified_status||'').toLowerCase()),verifiedLabel:r.verified_label||null,isSelf:Boolean(viewerId&&String(viewerId)===String(userId))};
+      return {userId:String(userId),name:r.name||'HOWDI Creator',username:r.username||'',avatar:r.avatar||'',verified:['verified','official','trusted'].includes(String(r.verified_status||'').toLowerCase()),verifiedLabel:r.verified_label||null,isSelf:Boolean(viewerId&&String(viewerId)===String(userId))};
     }
 
     async function nextVibeCode(){
@@ -21565,6 +21611,27 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     require("./admin-cases.cjs").createAdminCases({
       pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args), getRequestIp,
     }).register(app);
+    require("./admin-runtime-incidents.cjs").createAdminRuntimeIncidents({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    }).register(app);
+    require("./admin-notification-summary.cjs").createAdminNotificationSummary({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+    }).register(app);
+    require("./admin-feature-flag-approval.cjs").createAdminFeatureFlagApproval({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      getBody: (...args) => getBody(...args), getRequestIp,
+    }).register(app);
+    require("./admin-finance-exceptions-read.cjs").createAdminFinanceExceptionsRead({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args), env: process.env,
+    }).register(app);
+    require("./hpay-read-only-export.cjs").createHpayReadOnlyExport({
+      pool, authz: adminAuthzInst, sendJSON: (...args) => sendJSON(...args),
+      audit: (...args) => auditAdminSecurity(...args),
+      getOverview: (db) => require("./hpay-read-only-overview.cjs").getHpayReadOnlyOverview(db),
+    }).register(app);
 
     // SmartView uses the existing app-route dispatcher and resolves identity
     // from the same signed customer session used by the other private APIs.
@@ -21701,27 +21768,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     const connectHomeK5A = require("./connect-home-k5a.cjs").createConnectHomeK5A({
       pool, getSessionUserFromRequest, sendJSON, connectPostVisibleSql, k5ePrivateProfileOkSql,
-      rateLimit: vibeRateLimitV151B, getRequestIp, isStoryAudienceSchemaReady: () => connectStoryAudienceSchemaReady,
+      rateLimit: vibeRateLimitV151B, getRequestIp,
     });
     const globalSearchK5B = require("./global-search-k5b.cjs").createGlobalSearchK5B({ pool, getSessionUserFromRequest, sendJSON, k5ePrivateProfileOkSql, connectPostVisibleSql, issueRefs: connectHomeK5A._internal.issueRefs });
-    const readCustomerSession = (req) => getSessionUserFromRequest(req, { readOnly: true });
-    const customerAccountStorageScope = require("./customer-account-storage-scope.cjs").createCustomerAccountStorageScope({
-      getSessionUserFromRequest: readCustomerSession, sendJSON, secret: process.env.HOWDI_CUSTOMER_STORAGE_SCOPE_KEY,
-    });
-    const privateSocialHistory = require("./private-social-history.cjs").createPrivateSocialHistory({
-      pool, getSessionUserFromRequest: readCustomerSession, sendJSON, connectPostVisibleSql,
-      cursorKey: process.env.HOWDI_HOME_CURSOR_KEY,
-      // SHIST-01 stays off in the serving server pending authorized disposable acceptance and release review.
-      enabled: () => false,
-    });
+    const { postPublicationTimeSql, verifyScheduledPublicationReads } = require("./connect-post-publication-time.cjs");
+    let committedConnectPublicationReads = false;
 
     // =====================================================
     // MOVE PHASE 0 — rides preview (Founder-approved scoped integration, 2026-10-10).
     // ./rides-v8.cjs and ./rides-v8.sql are reused byte-for-byte from codex/shop-backend-reconciled @ c967dd1.
     // The three helpers below implement the same contract rides-v8 took from connect-v8._internal, and
     // ridesSandboxEnabled() is the access-v8 preview-sandbox rule — without importing either module.
-    // Everything stays closed unless HOWDI_RIDES_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production
-    // AND the connected database name ends in "_preview"; on the normal dev database no schema is created and
+    // Everything stays closed unless HOWDI_RIDES_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, an explicit non-production NODE_ENV,
+    // AND the exact disposable database is allowlisted; on an unlisted database no preview route is enabled and
     // every /api/v8/rides route answers 404 PREVIEW_DISABLED. Production gate stays CLOSED inside rides-v8.
     // =====================================================
     const RIDES_FORBIDDEN_KEY_RE = /^(id|_id|pk|uuid|.*_id|.*Id|.*_uuid|.*Uuid|howdi_?id|master_?id|email|e_?mail|phone|mobile|address.*|pincode|lat|lng|session.*|token.*|password.*|internal.*)$/i;
@@ -21743,24 +21802,46 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       ok(res, body, http = 200) { res.setHeader("Cache-Control", "no-store"); sendJSON(res, http, { status: "success", ...ridesStripInternal(body) }); },
       fail(res, http, code, message) { res.setHeader("Cache-Control", "no-store"); sendJSON(res, http, { status: "error", code, message }); },
     };
-    let ridesSandboxOn = false; // access-v8 rule: HOWDI_PREVIEW_SANDBOX=1 on a *_preview database only
+    let ridesSandboxOn = false; // explicit non-production HOWDI_RIDES_PREVIEW + sandbox + allowlisted DB gate
     const ridesSandboxEnabled = () => ridesSandboxOn;
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     const movePreviewWorkflow = require("./move-preview-workflow.cjs").createMovePreviewWorkflow({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     // SPARK GATEWAY Phase 1 — authenticated, mock-provider-only (no real AI, no keys, no paid calls). See spark-gateway.cjs.
     customerSafetyInst = require("./customer-safety.cjs").createCustomerSafety({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
-    connectStoryAudiencesInst = require("./connect-story-audiences.cjs").createConnectStoryAudiences({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, rateLimit: vibeRateLimitV151B });
     connectPromptsInst = require("./connect-prompts.cjs").createConnectPrompts({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, clean: (v) => clean(v), storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL, privateOkSql: k5ePrivateProfileOkSql }); // CB-01 A
     storyReshareInst = require("./connect-story-reshare.cjs").createStoryReshareService({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL, privateOkSql: k5ePrivateProfileOkSql });
     const sandboxCheckoutCatalogue = Object.freeze([{ sku: "HOWDI-SYNTHETIC-TEST-ITEM", name: "HOWDI Synthetic Test Item", unit_paise: 100 }]);
     const sandboxPaymentProvidersInst = require("./sandbox-payment-providers.cjs").createSandboxPaymentProviders({ pool, getBody, getSessionUserFromRequest, sendJSON: (...a) => sendJSON(...a), catalogue: sandboxCheckoutCatalogue });
-    todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
-    activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest });
+    todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest,
+      enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_TODAY_PREFS") });
+    activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest,
+      enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_ACTIVE_DAYS") });
+    const personalGoals = require("./personal-goals.cjs").createPersonalGoals({
+      pool, sendJSON, getBody, getSessionUserFromRequest,
+      enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_PERSONAL_GOALS"),
+    });
+    const celebrateOwner = require("./celebrate-owner.cjs").createCelebrateOwner({
+      pool, sendJSON, getBody, getSessionUserFromRequest,
+      idempotencySecret: process.env.HOWDI_CELEBRATE_OWNER_IDEMPOTENCY_KEY,
+      // Deliberately hard-held. The unapplied proposal is not serving storage;
+      // no general preview flag or environment variable can activate writes.
+      enabled: () => false,
+    });
+    const readCustomerSession = (req) => getSessionUserFromRequest(req, { readOnly: true });
+    const customerAccountStorageScope = require("./customer-account-storage-scope.cjs").createCustomerAccountStorageScope({
+      getSessionUserFromRequest: readCustomerSession, sendJSON, secret: process.env.HOWDI_CUSTOMER_STORAGE_SCOPE_KEY,
+    });
+    const privateSocialHistory = require("./private-social-history.cjs").createPrivateSocialHistory({
+      pool, getSessionUserFromRequest: readCustomerSession, sendJSON, connectPostVisibleSql,
+      cursorKey: process.env.HOWDI_HOME_CURSOR_KEY,
+      // SHIST-01 stays off in the serving server pending authorized disposable acceptance and release review.
+      enabled: () => false,
+    });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
-      ridesSandboxOn = process.env.HOWDI_PREVIEW_SANDBOX === "1" && /_preview$/.test(dbName);
+      ridesSandboxOn = require("./preview-db-gate.cjs").previewFeatureEnabled(process.env, dbName, "HOWDI_RIDES_PREVIEW");
       if (ridesSandboxOn) console.log(`[Move preview] sandbox ON (database ${dbName}) — rides preview routes enabled, production gate CLOSED`);
       if (HOWDI_PREVIEW_SCHEMA_READY) ridesV8.markSchemaReady(dbName);
       else await ridesV8.ensureSchema(); // schema is prepared separately when the runtime role is read-only
@@ -21772,13 +21853,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // ./works-v8.cjs and ./works-v8-onboarding.cjs are reused byte-for-byte from codex/shop-backend-reconciled @ c967dd1;
     // ./works-v8-support.cjs carries verbatim copies of the helper/notify/wallet contracts they expect, so no Connect V8,
     // Messages, Community, Rooms or Access V8 module is imported. Routes are served and schema is created ONLY when
-    // HOWDI_WORKS_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production AND the database name ends in "_preview".
+    // HOWDI_WORKS_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production AND the exact disposable DB is allowlisted.
     // In normal mode every /api/v8/works* and /api/admin/v8/works* request answers 404 WORKS_PREVIEW_DISABLED and no
     // table is created. Money is the sandbox wallet table only (seeded 2000 in sandbox, absent otherwise); no provider.
     // Private worker documents live under DATA_DIR/v8-private, outside both static media roots, and are read back only
     // through the authenticated, admin-audited document route.
     // =====================================================
     let worksV8PreviewOn = false;
+    const previewDbGate = require('./preview-db-gate.cjs');
     const worksV8Support = require("./works-v8-support.cjs").createWorksV8Support({
       pool, sendJSON, getBody, getSessionUserFromRequest, rateLimit: vibeRateLimitV151B, mediaDir: DATA_DIR,
       sandboxEnabled: () => worksV8PreviewOn,
@@ -21793,7 +21875,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const isWorksV8Path = (p) => p === "/api/v8/works" || p.startsWith("/api/v8/works/") || p === "/api/admin/v8/works" || p.startsWith("/api/admin/v8/works/");
     async function ensureWorksV8PreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
-      worksV8PreviewOn = process.env.HOWDI_WORKS_PREVIEW === "1" && process.env.HOWDI_PREVIEW_SANDBOX === "1" && process.env.NODE_ENV !== "production" && /_preview$/.test(dbName);
+      worksV8PreviewOn = previewDbGate.previewFeatureEnabled(process.env, dbName, 'HOWDI_WORKS_PREVIEW');
       if (!worksV8PreviewOn) return; // normal mode: no Works V8 schema, routes answer 404 WORKS_PREVIEW_DISABLED
       console.log(`[Works preview] sandbox ON (database ${dbName}) — Works V8 preview routes enabled; wallet is sandbox-only`);
       if (HOWDI_PREVIEW_SCHEMA_READY) return;
@@ -21808,12 +21890,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // helper/notify contracts through its own instance of ./works-v8-support.cjs (no Connect/Messages/Rooms/Access V8
     // import) with wallet() always null, so every paid action answers 503 PAYMENT_PROVIDER_REQUIRED.
     // Route policy (./v8-customer-gate.cjs): /api/v8/learn/* and /api/v8/roles/* are served and schema is created ONLY
-    // when HOWDI_V8_CUSTOMER_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production AND the database name ends in
-    // "_preview"; otherwise they answer 404 V8_CUSTOMER_PREVIEW_DISABLED and no table is created. /api/v8/hpay/* always
+    // when HOWDI_V8_CUSTOMER_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV is explicitly non-production, and the exact
+    // disposable DB is allowlisted; otherwise they answer 404 V8_CUSTOMER_PREVIEW_DISABLED and no table is created. /api/v8/hpay/* always
     // answers 503 HPAY_UNAVAILABLE. Admin role decisions (/api/admin/v8/roles/*) are not routed.
     // =====================================================
     const v8CustomerGate = require("./v8-customer-gate.cjs");
-    let v8CustomerPreviewOn = false;
     const v8CustomerSupport = require("./v8-customer-support.cjs").createV8CustomerSupport({
       pool, sendJSON, getBody, getSessionUserFromRequest, rateLimit: vibeRateLimitV151B, mediaDir: DATA_DIR,
     });
@@ -21821,7 +21902,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const gatedNotify = require("./notify-gate.cjs").createNotifyGate({ pool, notify: v8CustomerSupport.notify });
     // FCM Push Notifications — free tier, zero external SDK deps (HTTP v1 API via built-in https + RS256 JWT).
     // Credentials are optional at boot; routes degrade gracefully when HOWDI_FCM_* env vars are absent.
-    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequireRoleV166C, sendJSON });
+    require("./fcm-push-routes.cjs").createFcmPushRoutes({ app, pool, getSessionUserFromRequest, sendJSON });
     require("./org/org-notify.cjs").setNotifier(gatedNotify);
     const sportsV8 = require("./sports-v8.cjs").createSports({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
     const studioV8 = require("./studio-v8.cjs").createStudio({ pool, getBody, getSessionUserFromRequest, sendJSON, notify: gatedNotify });
@@ -21843,6 +21924,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       resolveHandle: (h) => (orgFindUser.byHandle ? orgFindUser.byHandle(h) : null), resolveHandles: (ids) => (orgFindUser.handlesOf ? orgFindUser.handlesOf(ids) : new Map()) }) };
     async function ensureV8CustomerPreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
+      v8CustomerPreviewDbName = dbName;
       v8CustomerPreviewOn = v8CustomerGate.previewEnabled(process.env, dbName);
       if (!v8CustomerPreviewOn) return; // normal mode: no schema; Learn/roles answer 404 V8_CUSTOMER_PREVIEW_DISABLED
       console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; payments switched off`);
@@ -21932,6 +22014,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           res
         ) => {
 
+          // Media preflights and byte requests share one access policy and never log the URL.
+          let requestPath;
+          try { requestPath = requestURL(req).pathname; } catch { requestPath = ""; }
+          if (requestPath.startsWith(vibeMediaSecurity.PREFIX)) {
+            try { await serveVibeStudioMedia(req, requestPath, res); }
+            catch {
+              if (res.headersSent) res.destroy();
+              else {
+                res.writeHead(503, { "Cache-Control": "private, no-store" });
+                res.end();
+              }
+            }
+            return;
+          }
+
           // =====================================================
           // CORS
           // =====================================================
@@ -21950,7 +22047,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
                 "Access-Control-Allow-Headers":
-                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
+                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key"
+                  + (/^\/api\/v8\/me\/personal-goals(?:\/|$)/.test(requestPath) ? ", If-Match" : ""),
               }
             );
 
@@ -22019,10 +22117,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // K5E: session-derived actor + private/guest gating for every /api/connect request.
           if (await k5eConnectGuard(req, res, url)) return;
-          if (/^\/api\/connect\/(?:home(?:\/feed)?|stories(?:\/|$)|story-reshares(?:\/|$)|prompts(?:\/|$)|story-audiences(?:\/|$))/.test(url.pathname)) {
-            connectStoryAudienceSchemaReady = await connectStoryAudiencesInst.refreshSchemaReadiness();
-          }
-          if (await connectStoryAudiencesInst.handle(req, res, url)) return;
           if (await k5eLegacyNotificationGuard(req, res, url)) return;
           // K5A Phase 1: Connect Home manifest, For You feed and by-code reads (guest-safe, session-authoritative).
           if (await connectHomeK5A.handle(req, res, url)) return;
@@ -22048,6 +22142,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(adminStaffInst && !(await adminStaffInst.routeGate(req,res,pathname,adminSession))) return;
           }
 
+          if (await contactUsInst.handle(req, res, url)) return;
           if (await hpaySandboxInst.handle(req, res, url)) return;
           if (await hpayLegacyDetailInst.handle(req, res, url)) return;
 
@@ -22084,6 +22179,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (await customerSafetyInst.handle(req, res, url)) return;
             if (await activeDaysInst.handle(req, res, url)) return;
             if (await todayPrefsInst.handle(req, res, url)) return;
+            if (await personalGoals.handle(req, res, url)) return;
+            if (await celebrateOwner.handle(req, res, url)) return;
             if (await connectPromptsInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);
@@ -22248,10 +22345,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
 
           try {
-
-            // HOWDI V14.0C public Vibe media (P0 secured).
-            if(await serveVibeStudioMedia(req,pathname,res))return;
-
 
             // =========================================================
             // HOWDI V15.0A — VIBE COMMERCE API
@@ -24281,10 +24374,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             const vibeCommentsMatch=pathname.match(/^\/api\/v1\/vibes\/([0-9a-f-]+)\/comments\/?$/i);
             if(vibeCommentsMatch && req.method==='GET'){
               const viewer=await getVibeViewer(req); const u=requestURL(req); const sort=String(u.searchParams.get('sort')||'top').toLowerCase();
-              const requestedLimit=Number(u.searchParams.get('limit')||50),limit=Number.isFinite(requestedLimit)?Math.max(1,Math.min(80,Math.trunc(requestedLimit))):50;
-              const parentCommentId=String(u.searchParams.get('parentCommentId')||'').trim()||null,topLevelOnly=u.searchParams.get('topLevelOnly')==='true';
-              if(parentCommentId&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentCommentId))return sendJSON(res,400,{status:'error',message:'Reply thread is invalid.'});
-              if(parentCommentId&&topLevelOnly)return sendJSON(res,400,{status:'error',message:'Choose either a comment thread or top-level comments.'});
+              const limit=Math.max(1,Math.min(80,Number(u.searchParams.get('limit')||50)));
               const vibe=(await pool.query(`SELECT id,creator_user_id,allow_comments FROM vibes WHERE id=$1 AND deleted_at IS NULL LIMIT 1`,[vibeCommentsMatch[1]])).rows[0];
               if(!vibe)return sendJSON(res,404,{status:'error',message:'Vibe not found.'});
               const order=sort==='latest'?'c.created_at DESC':'like_count DESC, reply_count DESC, c.created_at DESC';
@@ -24292,15 +24382,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 (SELECT COUNT(*)::int FROM vibe_comment_likes l WHERE l.comment_id=c.id) AS like_count,
                 (SELECT COUNT(*)::int FROM vibe_comments r WHERE r.parent_comment_id=c.id AND r.status='active') AS reply_count,
                 EXISTS(SELECT 1 FROM vibe_comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2) AS viewer_liked
-                FROM vibe_comments c WHERE c.vibe_id=$1 AND c.status='active'
-                  AND ($4::boolean=FALSE OR c.parent_comment_id IS NULL)
-                  AND ($5::uuid IS NULL OR c.parent_comment_id=$5::uuid)
-                ORDER BY ${order} LIMIT $3`,[vibeCommentsMatch[1],viewer?.id?String(viewer.id):'',limit,topLevelOnly,parentCommentId])).rows;
-              const {toPublicVibeComment}=require('./vibe-comment-public-dto.cjs');
+                FROM vibe_comments c WHERE c.vibe_id=$1 AND c.status='active' ORDER BY ${order} LIMIT $3`,[vibeCommentsMatch[1],viewer?.id?String(viewer.id):'',limit])).rows;
               const comments=[];
-              for(const row of rows){comments.push(toPublicVibeComment(row,{creator:await getVibeCommentIdentity(row.user_id,viewer?.id),canDelete:Boolean(viewer?.id&&(String(viewer.id)===String(row.user_id)||String(viewer.id)===String(vibe.creator_user_id)))}));}
-              const commentCount=Number((await pool.query(`SELECT COUNT(*)::int AS count FROM vibe_comments WHERE vibe_id=$1 AND status='active'`,[vibeCommentsMatch[1]])).rows[0]?.count||0);
-              return sendJSON(res,200,{status:'success',allowComments:Boolean(vibe.allow_comments),comments,commentCount});
+              for(const row of rows){comments.push({...row,creator:await getVibeCommentIdentity(row.user_id,viewer?.id),canDelete:Boolean(viewer?.id&&(String(viewer.id)===String(row.user_id)||String(viewer.id)===String(vibe.creator_user_id)))});}
+              return sendJSON(res,200,{status:'success',allowComments:Boolean(vibe.allow_comments),comments});
             }
             if(vibeCommentsMatch && req.method==='POST'){
               const viewer=await getVibeViewer(req); if(!viewer)return sendJSON(res,401,{status:'error',message:'Sign in to comment.'});
@@ -24312,12 +24397,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!vibe.allow_comments)return sendJSON(res,403,{status:'error',message:'Comments are turned off for this Vibe.'});
               let parent=null;
               if(body.parentCommentId){parent=(await pool.query(`SELECT id,user_id FROM vibe_comments WHERE id=$1 AND vibe_id=$2 AND status='active' LIMIT 1`,[body.parentCommentId,vibe.id])).rows[0];if(!parent)return sendJSON(res,400,{status:'error',message:'Reply target is unavailable.'});}
-              const row=(await pool.query(`INSERT INTO vibe_comments(vibe_id,user_id,parent_comment_id,comment_text) VALUES($1,$2,$3,$4) RETURNING id,user_id,parent_comment_id,comment_text,edited_at,created_at`,[vibe.id,String(viewer.id),parent?.id||null,text])).rows[0];
+              const row=(await pool.query(`INSERT INTO vibe_comments(vibe_id,user_id,parent_comment_id,comment_text) VALUES($1,$2,$3,$4) RETURNING *`,[vibe.id,String(viewer.id),parent?.id||null,text])).rows[0];
               await pool.query(`UPDATE vibe_stats SET comments=(SELECT COUNT(*) FROM vibe_comments WHERE vibe_id=$1 AND status='active'),updated_at=NOW() WHERE vibe_id=$1`,[vibe.id]);
               await createVibeEngagementNotification({recipientUserId:parent?.user_id||vibe.creator_user_id,actorUserId:viewer.id,type:parent?'comment_reply':'comment',vibeId:vibe.id,commentId:row.id,message:parent?'replied to your comment':'commented on your Vibe'});
-              const commentCount=Number((await pool.query(`SELECT COUNT(*)::int AS count FROM vibe_comments WHERE vibe_id=$1 AND status='active'`,[vibe.id])).rows[0]?.count||0);
-              const {toPublicVibeComment}=require('./vibe-comment-public-dto.cjs');
-              return sendJSON(res,201,{status:'success',comment:toPublicVibeComment(row,{creator:await getVibeCommentIdentity(viewer.id,viewer.id),canDelete:true}),commentCount});
+              return sendJSON(res,201,{status:'success',comment:{...row,like_count:0,reply_count:0,viewer_liked:false,creator:await getVibeCommentIdentity(viewer.id,viewer.id),canDelete:true}});
             }
 
             const vibeCommentLikeMatch=pathname.match(/^\/api\/v1\/vibes\/([0-9a-f-]+)\/comments\/([0-9a-f-]+)\/like\/?$/i);
@@ -24340,8 +24423,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(String(viewer.id)!==String(comment.user_id)&&String(viewer.id)!==String(comment.creator_user_id))return sendJSON(res,403,{status:'error',message:'You cannot remove this comment.'});
               await pool.query(`UPDATE vibe_comments SET status='deleted',comment_text='[deleted]',updated_at=NOW() WHERE id=$1`,[comment.id]);
               await pool.query(`UPDATE vibe_stats SET comments=(SELECT COUNT(*) FROM vibe_comments WHERE vibe_id=$1 AND status='active'),updated_at=NOW() WHERE vibe_id=$1`,[vibeCommentDeleteMatch[1]]);
-              const commentCount=Number((await pool.query(`SELECT COUNT(*)::int AS count FROM vibe_comments WHERE vibe_id=$1 AND status='active'`,[vibeCommentDeleteMatch[1]])).rows[0]?.count||0);
-              return sendJSON(res,200,{status:'success',commentCount});
+              return sendJSON(res,200,{status:'success'});
             }
 
             if(pathname==='/api/v1/vibes/save-collections' && req.method==='GET'){
@@ -33739,15 +33821,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // Customer Beta Auth: Google OAuth, Email Verification & Public Handle Setup
     // ===========================================================================
-    if (pathname === "/api/customer/home-preferences") {
-      if (!founderHomePreferencesHandler) {
-        founderHomePreferencesHandler = createFounderHomePreferences({
-          pool, getSessionUserFromRequest, sendJSON, getBody,
-        });
-      }
-      if (await founderHomePreferencesHandler(req, res)) return;
-    }
-
     if (pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/auth/email/") || pathname === "/api/auth/username") {
       if (!customerAuthHandler) {
         customerAuthHandler = createCustomerAuthRoutes({
@@ -33760,6 +33833,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           masterIdentityIdFromUserId,
           clean,
           config: process.env,
+          getSessionUserFromRequest,
         });
       }
       if (await customerAuthHandler(req, res, pathname)) return;
@@ -47176,6 +47250,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const typeFilter=clean(url.searchParams.get("type")||"").toUpperCase();
               const knowledgeFilter=clean(url.searchParams.get("knowledge")||"").toUpperCase();
               const audienceFilter=clean(url.searchParams.get("audience")||"").toUpperCase();
+              const publicationTime = postPublicationTimeSql(committedConnectPublicationReads);
 
               const result = await pool.query(
                 `
@@ -47191,7 +47266,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     p.intent_expires_at,
                     p.subscribers_only,
                     p.post_type,p.media_gallery,p.article_title,p.topics,p.location_name,p.knowledge_domain,p.difficulty_level,p.target_audience,
-                    p.source_url,p.resource_title,p.resource_url,p.collaboration_status,p.post_status,p.scheduled_for,
+                    p.source_url,p.resource_title,p.resource_url,p.collaboration_status,p.post_status,NULL::timestamptz AS scheduled_for,
                     p.audience_scope,p.allow_comments,p.allow_repost,
                     p.learning_objective,p.key_takeaway,p.subject_name,p.class_level,p.source_kind,p.series_id,p.series_part,
                     (to_jsonb(p)->>'parent_post_id') AS parent_post_id,
@@ -47214,6 +47289,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     COALESCE(to_jsonb(p)->>'opportunity_type','') AS opportunity_type,
                     COALESCE(to_jsonb(p)->>'opportunity_location','') AS opportunity_location,
                     p.created_at,
+                    ${publicationTime} AS published_at,
                     p.updated_at,
                     u.full_name,
                     cp.public_username,
@@ -47288,7 +47364,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   LEFT JOIN user_profile_settings ps ON ps.user_id = p.user_id
                   LEFT JOIN howdi_community_reactions r ON r.post_id = p.id
                   LEFT JOIN howdi_community_comments c ON c.post_id = p.id
-                  WHERE (p.post_status='PUBLISHED' OR (p.post_status='SCHEDULED' AND p.scheduled_for IS NOT NULL AND p.scheduled_for<=NOW()))
+                  WHERE p.post_status='PUBLISHED'
                     AND ($2='' OR p.post_type=$2)
                     AND ($3='' OR p.knowledge_domain=$3)
                     AND ($4='' OR p.target_audience=$4)
@@ -47311,7 +47387,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     p.id, p.user_id, p.content, p.category, p.visibility, p.subscribers_only,
                     p.created_at, p.updated_at,
                     u.full_name, cp.public_username, ps.profile_image,cu.full_name,ccp.public_username
-                  ORDER BY COALESCE(p.scheduled_for,p.created_at) DESC
+                  ORDER BY ${publicationTime} DESC, p.id DESC
                   LIMIT 100
                 `,
                 [Number.isInteger(viewerId) && viewerId > 0 ? viewerId : 0,typeFilter,knowledgeFilter,audienceFilter]
@@ -47398,8 +47474,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               // K5E: a collaborator must be a real member the author is not blocked with (never an FK error / block bypass).
               if(collaboratorUserId===userId)collaboratorUserId=null;
               if(collaboratorUserId&&!(await pool.query(`SELECT 1 FROM users cu WHERE cu.id=$1 AND NOT ${K5E_BLOCKED_BETWEEN_SQL("$2::bigint","cu.id")}`,[collaboratorUserId,userId])).rows[0])return sendJSON(res,404,{status:"error",message:"Collaborator not found"});
-              const postStatus=["PUBLISHED","DRAFT","SCHEDULED"].includes(String(body.post_status??body.postStatus??"PUBLISHED").toUpperCase())?String(body.post_status??body.postStatus??"PUBLISHED").toUpperCase():"PUBLISHED";
-              let scheduledFor=null;if(body.scheduled_for??body.scheduledFor){const d=new Date(body.scheduled_for??body.scheduledFor);if(!Number.isNaN(d.getTime()))scheduledFor=d.toISOString();}
+              const postStatus=String(body.post_status??body.postStatus??"PUBLISHED").trim().toUpperCase();
+              if(postStatus==="SCHEDULED"||String(body.scheduled_for??body.scheduledFor??"").trim())return sendJSON(res,503,{status:"error",code:"SCHEDULED_PUBLICATION_UNAVAILABLE",message:"Scheduling is unavailable. Keep your draft and try again later."});
+              if(!["DRAFT","PUBLISHED"].includes(postStatus))return sendJSON(res,400,{status:"error",code:"INVALID_POST_STATUS",message:"Choose Draft or Publish."});
               const allowComments=body.allow_comments===undefined&&body.allowComments===undefined?true:Boolean(body.allow_comments??body.allowComments);
               const allowRepost=body.allow_repost===undefined&&body.allowRepost===undefined?true:Boolean(body.allow_repost??body.allowRepost);
               const learningObjective=clean(body.learning_objective??body.learningObjective??"").trim().slice(0,3000);
@@ -47489,7 +47566,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 `,
                 [userId, content, category, mediaData || null, mediaType || null, intentType, intentExpiresHours, subscribersOnly,
                  postType,JSON.stringify(mediaGallery),articleTitle,topics,locationName,knowledgeDomain,difficultyLevel,targetAudience,sourceUrl,resourceTitle,resourceUrl,
-                 collaboratorUserId,postStatus,postStatus==='SCHEDULED'?scheduledFor:null,audienceScope,allowComments,allowRepost,
+                 collaboratorUserId,postStatus,null,audienceScope,allowComments,allowRepost,
                  learningObjective,keyTakeaway,subjectName,classLevel,sourceKind,seriesId,seriesPart,quizQuestion,JSON.stringify(quizOptions),quizCorrectIndex,quizExplanation,
                  parentPostId,chainLabel,languageCode,localCity,opportunityType,opportunityLocation]
               );
@@ -47509,7 +47586,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if (!postDto) return sendJSON(res, 503, { status: "error", code: "POST_PUBLIC_REFERENCE_PENDING", message: "The post was saved, but its public reference is still being prepared. Retry with the same operation identity." });
               return sendJSON(res, 201, {
                 status: "success",
-                message: postStatus==="DRAFT"?"Draft saved":postStatus==="SCHEDULED"?"Post scheduled":"Community post published successfully",
+                message: postStatus==="DRAFT"?"Draft saved":"Community post published successfully",
                 post: postDto,
                 operation_id: operationId,
                 idempotent_replay: false,
@@ -51875,14 +51952,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const requestedFilter=String(body.filter_name??body.filterName??"None");
               const filterName=["None","Warm","Cool","Mono","Vintage","Vivid"].includes(requestedFilter)?requestedFilter:"None";
               const requested=String(body.audience||"Everyone");
-              const audience=["Everyone","Friends","Close friends","Only me","Named list"].includes(requested)?requested:null;
-              const audienceListCode=String(body.audience_list_code??body.audienceListCode??"").trim();
-              if(!audience)return sendJSON(res,400,{status:"error",code:"INVALID_STORY_AUDIENCE",message:"Choose a supported Story audience. Your selection was not changed."});
-              if(audience==="Named list"&&!/^aud_[A-Za-z0-9_-]{32}$/.test(audienceListCode))return sendJSON(res,400,{status:"error",code:"INVALID_STORY_AUDIENCE",message:"Choose a saved private audience before publishing. Your Story was not made public."});
-              if(audience!=="Named list"&&audienceListCode)return sendJSON(res,400,{status:"error",code:"INVALID_STORY_AUDIENCE",message:"Remove the saved audience selection or choose its named audience explicitly."});
-              const publishRequestKey=String(body.client_request_key??"").trim();
-              const audienceListVersion=Number(body.audience_list_version);
-              if(audience==="Named list"&&(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(publishRequestKey)||!Number.isSafeInteger(audienceListVersion)||audienceListVersion<1))return sendJSON(res,400,{status:"error",code:"INVALID_STORY_PUBLISH_KEY",message:"Review the saved audience and retry this private Story."});
+              const audience=["Everyone","Friends","Close friends","Only me"].includes(requested)?requested:"Everyone";
               if((!content&&!mediaData)||content.length>1000)return sendJSON(res,400,{status:"error",message:"Add story text or an image before sharing"});
               if(mediaData){
                 const isImage=mediaData.startsWith("data:image/");
@@ -51900,21 +51970,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!joined.ok)return sendJSON(res,joined.http,{status:"error",code:joined.code,message:joined.message});
                 promptId=joined.id;
               }
-              const insertStory=async(client)=> (await client.query(`
+              const row=(await pool.query(`
                 INSERT INTO howdi_connect_stories(user_id,content,media_data,media_type,music_track,filter_name,audience,prompt_id)
                 VALUES($1,$2,$3,$4,$5,$6,$7,$8)
                 RETURNING id,content,media_data,media_type,music_track,filter_name,audience,created_at,expires_at,prompt_id
               `,[userId,content,mediaData||null,mediaType||null,musicTrack,filterName,audience,promptId])).rows[0];
-              let row, audienceSummary=null, publishReplayed=false;
-              if(audience==="Named list"){
-                const payloadFingerprint=crypto.createHash("sha256").update(JSON.stringify({userId,content,mediaData,mediaType,musicTrack,filterName,audience,audienceListCode,audienceListVersion,promptId})).digest("hex");
-                const published=await connectStoryAudiencesInst.preparePublish(userId,audienceListCode,insertStory,{requestKey:publishRequestKey,payloadFingerprint,expectedVersion:audienceListVersion});
-                if(!published.ok)return sendJSON(res,published.status,{status:"error",code:published.code,message:published.message});
-                row=published.story.created;
-                publishReplayed=published.story.replayed===true;
-                audienceSummary={name:published.story.list.name,emoji:published.story.list.emoji||"",member_count:published.story.recipientCount};
-              }else row=await insertStory(pool);
-              return sendJSON(res,publishReplayed?200:201,{status:"success",message:"Story shared successfully",story:{...row,prompt_id:row.prompt_id==null?null:String(row.prompt_id),mine:true},...(audienceSummary?{audience_summary:audienceSummary}:{})});
+              return sendJSON(res,201,{status:"success",message:"Story shared successfully",story:{...row,prompt_id:row.prompt_id==null?null:String(row.prompt_id),mine:true}});
             }
 
             if(req.method==="POST"&&/^\/api\/connect\/stories\/\d+\/view\/?$/.test(pathname)){
@@ -52314,6 +52375,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!content && (body.coverData || body.coverUrl)) { content = "Shared a photo with the HOWDI community."; if(!title) title = "Community Photo"; }
               if(!userId||title.length<1||content.length<1)return sendJSON(res,400,{status:"error",message:"Title or content is required to post"});
               const status=String(body.status||'DRAFT').toUpperCase();if(!['DRAFT','PUBLISHED','SCHEDULED'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid article status"});
+              if(status==="SCHEDULED")return sendJSON(res,503,{status:"error",code:"SCHEDULED_PUBLICATION_UNAVAILABLE",message:"Scheduling is unavailable. Keep your draft and try again later."});
               let coverData=null;
               if(body.coverData){
                 const embeddedMime=String(body.coverData).match(/^data:([^;]+);base64,/i)?.[1];
@@ -52330,17 +52392,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
               const id=Number(pathname.match(/articles\/(\d+)/)?.[1]);const body=await getBody(req);const userId=Number(sessionUser.id);const own=(await pool.query(`SELECT * FROM howdi_community_posts WHERE id=$1 AND user_id=$2 AND post_type='ARTICLE'`,[id,userId])).rows[0];if(!own)return sendJSON(res,404,{status:"error",message:"Article not found"});
               const content=String(body.content??own.content),words=content.split(/\s+/).filter(Boolean).length,status=String(body.status??own.post_status).toUpperCase();
+              if(status==="SCHEDULED")return sendJSON(res,503,{status:"error",code:"SCHEDULED_PUBLICATION_UNAVAILABLE",message:"Scheduling is unavailable. Keep your draft and try again later."});
               let coverData=own.article_cover_data;
               if(body.coverData){const embeddedMime=String(body.coverData).match(/^data:([^;]+);base64,/i)?.[1];if(String(body.coverData).startsWith('data:')&&embeddedMime!==body.coverMime)return sendJSON(res,400,{status:"error",message:"Cover MIME type must match its image data"});const check=validateHowdiAttachment('IMAGE',body.coverMime,body.coverData);if(!check.ok)return sendJSON(res,400,{status:"error",message:check.message});coverData=String(body.coverData).startsWith('data:')?String(body.coverData):`data:${body.coverMime};base64,${body.coverData}`;}
               else if(body.clearCoverData||Object.prototype.hasOwnProperty.call(body,"coverUrl"))coverData=null;
               const row=(await pool.query(`UPDATE howdi_community_posts SET article_title=$3,article_excerpt=$4,article_cover_url=$5,article_cover_data=$6,article_category=$7,content=$8,topics=$9,article_read_minutes=$10,post_status=$11,scheduled_for=$12,updated_at=NOW() WHERE id=$1 AND user_id=$2 RETURNING id,article_title,post_status,updated_at`,[id,userId,String(body.title??own.article_title).slice(0,240),String(body.excerpt??own.article_excerpt).slice(0,500),String(body.coverUrl??own.article_cover_url).slice(0,3000),coverData,String(body.category??own.article_category).toUpperCase().slice(0,80),content,String(body.topics??own.topics).slice(0,600),Math.max(1,Math.ceil(words/220)),status,body.scheduledFor??own.scheduled_for])).rows[0];return sendJSON(res,200,{status:"success",article:row});
             }
             if(req.method==="GET"&&/^\/api\/connect\/articles\/\d+\/?$/.test(pathname)){
-              const id=Number(pathname.match(/articles\/(\d+)/)?.[1]),viewerId=Number(url.searchParams.get("userId")||0);const a=(await pool.query(`SELECT p.id,p.article_title,p.article_excerpt,p.article_cover_url,p.article_cover_data,p.article_category,p.article_read_minutes,p.content,p.topics,p.created_at,p.updated_at,p.user_id,u.full_name,cp.public_username,COALESCE(cp.profile_image,'') profile_image,
+              const id=Number(pathname.match(/articles\/(\d+)/)?.[1]),viewerId=Number((await getSessionUserFromRequest(req))?.id || 0);
+              const a=(await pool.query(`SELECT p.id,p.article_title,p.article_excerpt,p.article_cover_url,p.article_cover_data,p.article_category,p.article_read_minutes,p.content,p.topics,p.created_at,p.updated_at,p.user_id,u.full_name,cp.public_username,COALESCE(cp.profile_image,'') profile_image,
                 (SELECT COUNT(*)::int FROM howdi_community_reactions r WHERE r.post_id=p.id) like_count,(SELECT COUNT(*)::int FROM howdi_community_comments cm WHERE cm.post_id=p.id) comment_count,(SELECT COUNT(*)::int FROM howdi_connect_post_saves s WHERE s.post_id=p.id) save_count,(SELECT COUNT(*)::int FROM howdi_connect_shares sh WHERE sh.post_id=p.id) share_count,
                 CASE WHEN $2>0 AND EXISTS(SELECT 1 FROM howdi_community_reactions r WHERE r.post_id=p.id AND r.user_id=$2) THEN TRUE ELSE FALSE END liked_by_viewer,
                 CASE WHEN $2>0 AND EXISTS(SELECT 1 FROM howdi_connect_post_saves s WHERE s.post_id=p.id AND s.user_id=$2) THEN TRUE ELSE FALSE END saved_by_viewer
-                FROM howdi_community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id WHERE p.id=$1 AND p.post_type='ARTICLE' AND ${connectPostVisibleSql("p","$2::bigint")}`,[id,viewerId])).rows[0];if(!a)return sendJSON(res,404,{status:"error",message:"Article not found"});delete a.user_id;return sendJSON(res,200,{status:"success",article:a});
+                FROM howdi_community_posts p JOIN users u ON u.id=p.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id WHERE p.id=$1 AND p.post_type='ARTICLE' AND ${connectPostVisibleSql("p","$2::bigint",{ownerDraftPreview:true})}`,[id,viewerId])).rows[0];if(!a)return sendJSON(res,404,{status:"error",message:"Article not found"});delete a.user_id;return sendJSON(res,200,{status:"success",article:a});
             }
             if(req.method==="POST"&&/^\/api\/connect\/articles\/\d+\/history\/?$/.test(pathname)){
               const sessionUser=await getSessionUserFromRequest(req);if(!sessionUser)return sendJSON(res,401,{status:"error",message:"Login required"});
@@ -59369,6 +59433,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await ensureRidesV8PreviewSchema();
         await ensureWorksV8PreviewSchema();
         await ensureV8CustomerPreviewSchema();
+        committedConnectPublicationReads = await verifyScheduledPublicationReads(pool);
+        if (committedConnectPublicationReads) {
+          connectHomeK5A.enableCommittedPublicationTime();
+          globalSearchK5B.enableCommittedPublicationTime();
+        }
       }
 
       console.log("✅ HOWDI Works Booking + Availability Fix V35 loaded");

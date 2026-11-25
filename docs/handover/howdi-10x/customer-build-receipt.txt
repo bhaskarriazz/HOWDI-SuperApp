@@ -1,0 +1,10 @@
+dist/assets/jsx-runtime-B2aZPS6z.js                191.10 kB │ gzip:  60.29 kB
+dist/assets/ZenHome-DkoVI0eO.js                    538.16 kB │ gzip: 137.28 kB
+dist/assets/main-Cz7PVaEB.js                     2,383.42 kB │ gzip: 583.30 kB
+
+✓ built in 2.62s
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

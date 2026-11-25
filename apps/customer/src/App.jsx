@@ -2827,9 +2827,16 @@ function App() {
 
   // Founder board 23 Oct: first open shows 02–04 once (after the logo animation), then 05 Sign in. An onboarding that was
   // interrupted (app closed between 09 and 11) resumes for the same account on the next launch.
+  // Legacy WelcomeIntro overlay must never intercept fresh-entry dock navigation when Founder flow or destination routing is active.
   const [showWelcome, setShowWelcome] = useState(() => {
     try {
-      if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("auth")) return false;
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("auth") || params.get("howdiTo")) return false;
+        if (localStorage.getItem("howdiFounderWelcomeSeen") === "1" || localStorage.getItem("howdiWelcomeSeen") === "1") return false;
+      }
+      // When Founder Auth V3 is the active onboarding controller, suppress legacy WelcomeIntro overlay to protect frozen dock navigation
+      if (import.meta.env.VITE_FOUNDER_AUTH_V3 !== '0') return false;
       return !welcomeSeen() && !localStorage.getItem("howdiSessionToken");
     } catch { return false; }
   });

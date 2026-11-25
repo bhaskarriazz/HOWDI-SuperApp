@@ -163,7 +163,7 @@ function resolveCursorKey(env) {
 
 // ------------------------------------------------------------------ service
 function createConnectHomeK5A(deps) {
-  const { pool, getSessionUserFromRequest, sendJSON, connectPostVisibleSql, k5ePrivateProfileOkSql, rateLimit, getRequestIp, isStoryAudienceSchemaReady = () => false, env = process.env, logger = console } = deps;
+  const { pool, getSessionUserFromRequest, sendJSON, connectPostVisibleSql, k5ePrivateProfileOkSql, rateLimit, getRequestIp, env = process.env, logger = console } = deps;
   const keyInfo = resolveCursorKey(env);
   if (keyInfo.mode === 'missing') logger.error('[K5A home] FATAL CONFIG: HOWDI_HOME_CURSOR_KEY (32+ chars) is required outside development. The For You feed is disabled until it is set.');
   else if (keyInfo.mode === 'ephemeral-dev') logger.warn('[K5A home] HOWDI_HOME_CURSOR_KEY not set: using a random per-process development key (cursors reset on restart).');
@@ -176,14 +176,15 @@ function createConnectHomeK5A(deps) {
   const AUTHOR_FLOOR = (u, cp, owner) => `(${cp}.public_username IS NOT NULL AND ${cp}.public_username<>'' AND COALESCE(${cp}.discoverable,TRUE)=TRUE
       AND ${ACTIVE_USER(u)} AND (${owner}=$1::bigint OR ${NOT_BLOCKED(owner)})
       AND (COALESCE(${cp}.private_profile,FALSE)=FALSE OR ($1::bigint>0 AND ${k5ePrivateProfileOkSql(owner, '$1::bigint')})))`;
-  // Posts / articles: published (or a due scheduled post), audience rules, never subscriber-only content on Home.
-  const POST_VISIBLE = (p) => `((${p}.post_status='PUBLISHED' OR (${p}.post_status='SCHEDULED' AND ${p}.scheduled_for IS NOT NULL AND ${p}.scheduled_for<=NOW()))
+  // A due schedule remains private until the publication transaction commits.
+  const POST_VISIBLE = (p) => `(${p}.post_status='PUBLISHED'
       AND COALESCE(${p}.subscribers_only,FALSE)=FALSE AND COALESCE(${p}.subscriber_only,FALSE)=FALSE
       AND (($1::bigint=0 AND COALESCE(${p}.audience_scope,'EVERYONE')='EVERYONE') OR ($1::bigint>0 AND ${connectPostVisibleSql(p, '$1::bigint')})))`;
   const AVATAR = (cp, ps) => `COALESCE(NULLIF(${cp}.avatar_data,''),NULLIF(${ps}.profile_image,''),'')`;
-  const POST_COLUMNS = `p.id AS internal_key, p.post_type, p.content, p.article_title, p.article_excerpt, p.media_type,
+  const { postPublicationTimeSql } = require('./connect-post-publication-time.cjs');
+  const postColumns = (publicationTime) => `p.id AS internal_key, p.post_type, p.content, p.article_title, p.article_excerpt, p.media_type,
       (COALESCE(p.media_data,'')<>'' OR jsonb_array_length(CASE WHEN jsonb_typeof(p.media_gallery)='array' THEN p.media_gallery ELSE '[]'::jsonb END)>0) AS has_media,
-      COALESCE(CASE WHEN p.post_status='SCHEDULED' THEN p.scheduled_for END,p.created_at) AS published_at, p.post_status, p.audience_scope, p.subscribers_only, p.subscriber_only,
+      ${publicationTime} AS published_at, p.post_status, p.audience_scope, p.subscribers_only, p.subscriber_only,
       u.full_name AS display_name, cp.public_username, ${AVATAR('cp', 'ps')} AS avatar, u.is_active, u.account_status, cp.discoverable,
       (SELECT COUNT(*)::int FROM howdi_community_reactions r WHERE r.post_id=p.id) AS reaction_count,
       (SELECT COUNT(*)::int FROM howdi_community_comments c WHERE c.post_id=p.id) AS comment_count,
@@ -191,30 +192,34 @@ function createConnectHomeK5A(deps) {
   const POST_FROM = `FROM howdi_community_posts p JOIN users u ON u.id=p.user_id JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id LEFT JOIN user_profile_settings ps ON ps.user_id=p.user_id`;
   const POST_WHERE = `${POST_VISIBLE('p')} AND ${AUTHOR_FLOOR('u', 'cp', 'p.user_id')}`;
 
-  const SQL = {
+  const buildPostReads = (publicationTime) => ({
     feedCandidates: `
       SELECT p.id AS internal_key FROM howdi_community_posts p JOIN users u ON u.id=p.user_id JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id
       WHERE ${POST_WHERE}
       ORDER BY (CASE WHEN $1::bigint>0 AND EXISTS(SELECT 1 FROM howdi_connect_follows f WHERE f.follower_user_id=$1::bigint AND f.following_user_id=p.user_id) THEN 20 ELSE 0 END
         +(SELECT COUNT(*) FROM howdi_community_reactions r WHERE r.post_id=p.id)*2
         +(SELECT COUNT(*) FROM howdi_community_comments c WHERE c.post_id=p.id)*3
-        +CASE WHEN p.created_at>NOW()-INTERVAL '72 hours' THEN 10 ELSE 0 END) DESC, p.created_at DESC, p.id DESC
+        +CASE WHEN ${publicationTime}>NOW()-INTERVAL '72 hours' THEN 10 ELSE 0 END) DESC, ${publicationTime} DESC, p.id DESC
       LIMIT $2`,
-    postsByKeys: `SELECT ${POST_COLUMNS} ${POST_FROM} WHERE p.id=ANY($2::bigint[]) AND ${POST_WHERE}`,
-    heroFallback: `SELECT ${POST_COLUMNS} ${POST_FROM} WHERE ${POST_WHERE}
+    postsByKeys: `SELECT ${postColumns(publicationTime)} ${POST_FROM} WHERE p.id=ANY($2::bigint[]) AND ${POST_WHERE}`,
+    postByCode: `SELECT ${postColumns(publicationTime)}, p.content AS full_content, p.media_data, COALESCE(NULLIF(p.article_cover_url,''),'') AS cover ${POST_FROM} WHERE p.id=$2::bigint AND ${POST_WHERE}`,
+    heroFallback: `SELECT ${postColumns(publicationTime)} ${POST_FROM} WHERE ${POST_WHERE}
       ORDER BY ((SELECT COUNT(*) FROM howdi_community_reactions r WHERE r.post_id=p.id)*3+(SELECT COUNT(*) FROM howdi_connect_post_views v WHERE v.post_id=p.id)
-        +CASE WHEN p.created_at>NOW()-INTERVAL '48 hours' THEN 25 ELSE 0 END) DESC, p.created_at DESC, p.id DESC LIMIT 1`,
-    trendingArticles: `SELECT ${POST_COLUMNS}, COALESCE(NULLIF(p.article_cover_url,''),'') AS cover,
+        +CASE WHEN ${publicationTime}>NOW()-INTERVAL '48 hours' THEN 25 ELSE 0 END) DESC, ${publicationTime} DESC, p.id DESC LIMIT 1`,
+    trendingArticles: `SELECT ${postColumns(publicationTime)}, COALESCE(NULLIF(p.article_cover_url,''),'') AS cover,
         (SELECT COUNT(*)::int FROM howdi_connect_post_views v WHERE v.post_id=p.id) AS view_count
       ${POST_FROM} WHERE UPPER(COALESCE(p.post_type,''))='ARTICLE' AND ${POST_WHERE}
-      ORDER BY ((SELECT COUNT(*) FROM howdi_connect_post_views v WHERE v.post_id=p.id)+(SELECT COUNT(*) FROM howdi_community_reactions r WHERE r.post_id=p.id)*3) DESC, p.created_at DESC, p.id DESC LIMIT 8`,
+      ORDER BY ((SELECT COUNT(*) FROM howdi_connect_post_views v WHERE v.post_id=p.id)+(SELECT COUNT(*) FROM howdi_community_reactions r WHERE r.post_id=p.id)*3) DESC, ${publicationTime} DESC, p.id DESC LIMIT 8`,
+  });
+  const SQL = {
+    ...buildPostReads(postPublicationTimeSql()),
     special: `SELECT title,subtitle,cta_label,cta_url,media_url,media_type FROM howdi_connect_home_specials
       WHERE status='ACTIVE' AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW()) AND audience IN ('ALL','CONNECT')
       ORDER BY sort_order ASC, created_at DESC, id DESC LIMIT 1`,
     heroAdmin: `SELECT title,body_text,media_url,media_type,cta_label,cta_url FROM howdi_connect_home_hero
       WHERE status='ACTIVE' AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())
       ORDER BY sort_order ASC, created_at DESC, id DESC LIMIT 1`,
-    stories: (withNamedAudience = false) => `SELECT s.id AS internal_key, s.media_type, s.created_at, s.expires_at, s.audience, (s.user_id=$1::bigint) AS mine,
+    stories: `SELECT s.id AS internal_key, s.media_type, s.created_at, s.expires_at, s.audience, (s.user_id=$1::bigint) AS mine,
         u.full_name AS display_name, cp.public_username, ${AVATAR('cp', 'ps')} AS avatar, u.is_active, u.account_status, cp.discoverable,
         ($1::bigint>0 AND EXISTS(SELECT 1 FROM howdi_connect_story_views sv WHERE sv.story_id=s.id AND sv.user_id=$1::bigint)) AS viewed
       FROM howdi_connect_stories s JOIN users u ON u.id=s.user_id JOIN howdi_connect_profiles cp ON cp.user_id=s.user_id LEFT JOIN user_profile_settings ps ON ps.user_id=s.user_id
@@ -222,10 +227,8 @@ function createConnectHomeK5A(deps) {
         AND (s.audience='Everyone' OR ($1::bigint>0 AND s.user_id=$1::bigint)
           OR ($1::bigint>0 AND s.audience='Friends' AND EXISTS(SELECT 1 FROM howdi_connect_follows f1 WHERE f1.follower_user_id=$1::bigint AND f1.following_user_id=s.user_id)
               AND EXISTS(SELECT 1 FROM howdi_connect_follows f2 WHERE f2.follower_user_id=s.user_id AND f2.following_user_id=$1::bigint))
-          OR ($1::bigint>0 AND s.audience='Close friends' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends cf WHERE cf.user_id=s.user_id AND cf.friend_user_id=$1::bigint))
-          OR ($1::bigint>0 AND s.audience='Named list' AND ${withNamedAudience ? 'public.howdi_connect_story_audience_allows(s.id,$1::bigint)' : 'FALSE'}))
+          OR ($1::bigint>0 AND s.audience='Close friends' AND EXISTS(SELECT 1 FROM howdi_connect_close_friends cf WHERE cf.user_id=s.user_id AND cf.friend_user_id=$1::bigint)))
       ORDER BY s.created_at DESC, s.id DESC LIMIT 20`,
-    storyByKey: null, // built below (same predicate + key)
     vibes: `SELECT v.vibe_code, v.caption, v.cover_url, v.published_at, u.full_name AS display_name, cp.public_username, ${AVATAR('cp', 'ps')} AS avatar,
         COALESCE(st.likes,0) AS likes, COALESCE(st.comments,0) AS comments
       FROM vibes v JOIN users u ON u.id::text=v.creator_user_id JOIN howdi_connect_profiles cp ON cp.user_id=u.id LEFT JOIN user_profile_settings ps ON ps.user_id=u.id
@@ -291,9 +294,8 @@ function createConnectHomeK5A(deps) {
       WHERE $1::bigint>0 AND e.user_id=$1::bigint AND e.status='IN_PROGRESS' AND c.is_active=TRUE AND c.publish_status='PUBLISHED'
       ORDER BY e.updated_at DESC, c.title LIMIT 6`,
   };
-  const storyByKeySql = (withNamedAudience) => SQL.stories(withNamedAudience).replace('WHERE s.expires_at>NOW()', 'WHERE s.id=$2::bigint AND s.expires_at>NOW()').replace(/LIMIT 20$/, 'LIMIT 1')
+  SQL.storyByKey = SQL.stories.replace('WHERE s.expires_at>NOW()', 'WHERE s.id=$2::bigint AND s.expires_at>NOW()').replace(/LIMIT 20$/, 'LIMIT 1')
     .replace('SELECT s.id AS internal_key, s.media_type,', 'SELECT s.id AS internal_key, s.content, s.media_data, s.media_type,');
-  SQL.storyByKey = storyByKeySql(false); // exported static contract remains fail-closed by default
 
   // ---------------- JS re-checks (never trust the SQL alone)
   const userOk = (r) => __mayAct(r);
@@ -308,7 +310,7 @@ function createConnectHomeK5A(deps) {
     return true;
   };
   const postOk = (r, viewerId) => authorOk(r) && r.subscribers_only !== true && r.subscriber_only !== true
-    && (r.post_status === 'PUBLISHED' || r.post_status === 'SCHEDULED')
+    && r.post_status === 'PUBLISHED'
     && (viewerId > 0 || String(r.audience_scope || 'EVERYONE') === 'EVERYONE');
 
   // ---------------- public references (issued only after visibility checks passed)
@@ -397,7 +399,7 @@ function createConnectHomeK5A(deps) {
       return first ? ready({ source: 'featured', item: first.dto }) : ready({ source: null, item: null }, true);
     },
     async stories(viewerId) {
-      const rows = (await pool.query(SQL.stories(isStoryAudienceSchemaReady()), [viewerId])).rows.filter(authorOk);
+      const rows = (await pool.query(SQL.stories, [viewerId])).rows.filter(authorOk);
       const refs = await issueRefs('STORY', rows.map((r) => r.internal_key));
       const items = rows.map((r) => { const code = refs.get(String(r.internal_key)); return code && { public_key: code, author: authorDto(r), mine: r.mine === true, viewed: r.viewed === true, media_type: oneLine(r.media_type, 20).toLowerCase() || 'text', created_at: iso(r.created_at), expires_at: iso(r.expires_at), route: `/stories/${code}` }; }).filter(Boolean);
       return ready({ items }, !items.length);
@@ -557,7 +559,7 @@ function createConnectHomeK5A(deps) {
     const ref = await resolveRef(code, ['POST', 'ARTICLE']);
     const notFound = () => fail(res, 404, 'NOT_FOUND', 'This content is not available.');
     if (!ref || !/^\d{1,18}$/.test(ref.entity_key)) return notFound();
-    const rows = (await pool.query(`SELECT ${POST_COLUMNS}, p.content AS full_content, p.media_data, COALESCE(NULLIF(p.article_cover_url,''),'') AS cover ${POST_FROM} WHERE p.id=$2::bigint AND ${POST_WHERE}`, [viewerId, ref.entity_key])).rows;
+    const rows = (await pool.query(SQL.postByCode, [viewerId, ref.entity_key])).rows;
     const r = rows[0];
     if (!r || !postOk(r, viewerId) || (String(r.post_type || '').toUpperCase() === 'ARTICLE' ? 'ARTICLE' : 'POST') !== ref.entity_type) return notFound();
     const dto = feedItemDto(r, code);
@@ -570,7 +572,7 @@ function createConnectHomeK5A(deps) {
     const ref = await resolveRef(code, ['STORY']);
     const notFound = () => fail(res, 404, 'NOT_FOUND', 'This content is not available.');
     if (!ref || !/^\d{1,18}$/.test(ref.entity_key)) return notFound();
-    const r = (await pool.query(storyByKeySql(isStoryAudienceSchemaReady()), [viewerId, ref.entity_key])).rows[0];
+    const r = (await pool.query(SQL.storyByKey, [viewerId, ref.entity_key])).rows[0];
     if (!r || !authorOk(r)) return notFound();
     const media = mediaUrl(r.media_data, 2e6);
     sendJSON(res, 200, { status: 'success', ...stripInternalKeys({ item: { public_key: code, author: authorDto(r), mine: r.mine === true, viewed: r.viewed === true, text: text(r.content, 2000) || null, media: media ? { type: oneLine(r.media_type, 20).toLowerCase() || 'image', url: media } : null, created_at: iso(r.created_at), expires_at: iso(r.expires_at), route: `/stories/${code}` } }) });
@@ -619,7 +621,10 @@ function createConnectHomeK5A(deps) {
     await pool.query(`CREATE INDEX IF NOT EXISTS idx_howdi_connect_feed_sessions_expiry ON howdi_connect_feed_sessions(expires_at)`);
   }
 
-  return { handle, ensureSchema, keyMode: keyInfo.mode, _internal: { feedPage, issueRefs, resolveRef, SQL } };
+  function enableCommittedPublicationTime() {
+    Object.assign(SQL, buildPostReads(postPublicationTimeSql(true)));
+  }
+  return { handle, ensureSchema, enableCommittedPublicationTime, keyMode: keyInfo.mode, _internal: { feedPage, issueRefs, resolveRef, SQL } };
 }
 
 module.exports = {

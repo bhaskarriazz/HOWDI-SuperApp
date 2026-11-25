@@ -1,193 +1,199 @@
-'use strict';
+"use strict";
 
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require("node:fs");
+const path = require("node:path");
+const { pipeline } = require("node:stream");
 
-function createVibeMediaSecurity({ pool, getVibeViewer, VIBE_MEDIA_DIR, sr04 }) {
-  if (!pool || typeof getVibeViewer !== 'function' || !VIBE_MEDIA_DIR) {
-    throw new TypeError('vibe media security requires pool, getVibeViewer, and VIBE_MEDIA_DIR');
-  }
+const PREFIX = "/media/vibes/";
 
-  async function serveVibeStudioMedia(req, pathname, res) {
-    const prefix = "/media/vibes/";
-    if (!pathname.startsWith(prefix)) return false;
-    let relative = "";
-    try { relative = decodeURIComponent(pathname.slice(prefix.length)); } catch { return false; }
-    const parts = relative.split("/").filter(Boolean);
-    if (parts.length !== 2) return false;
-    const folder = parts[0].replace(/[^a-zA-Z0-9_-]/g, "");
-    const file = parts[1].replace(/[^a-zA-Z0-9._-]/g, "");
-    if (!folder || !file) return false;
-    const full = path.join(VIBE_MEDIA_DIR, folder, file);
-    const root = path.resolve(VIBE_MEDIA_DIR) + path.sep;
-    if (!path.resolve(full).startsWith(root) || !fs.existsSync(full) || !fs.statSync(full).isFile()) return false;
-
-    // P0 Vibe Privacy Security — Authenticated media delivery and ACL enforcement
-    let viewer = null;
-    try {
-      viewer = await getVibeViewer(req);
-      if (!viewer) {
-        const rawUrl = req.url || "";
-        const qIdx = rawUrl.indexOf("?");
-        if (qIdx !== -1) {
-          const sp = new URLSearchParams(rawUrl.slice(qIdx));
-          const token = sp.get("token") || sp.get("auth") || sp.get("ticket");
-          if (token && (!sr04 || sr04.plausibleToken(token))) {
-            const fakeReq = Object.create(req);
-            fakeReq.headers = Object.assign({}, req.headers, { authorization: `Bearer ${token}` });
-            viewer = await getVibeViewer(fakeReq);
-          }
-        }
-      }
-    } catch {}
-
-    const relativePath = `/media/vibes/${folder}/${file}`;
-    let vibe = null;
-    try {
-      const q = await pool.query(`
-        SELECT v.id, v.creator_user_id, v.visibility, v.status, v.deleted_at
-        FROM vibes v
-        LEFT JOIN vibe_media vm ON vm.vibe_id = v.id
-        WHERE vm.media_url LIKE $1 OR v.cover_url LIKE $1
-        LIMIT 1
-      `, [`%${relativePath}%`]);
-      vibe = q.rows[0] || null;
-    } catch {}
-
-    const isOwner = viewer && (
-      (vibe && String(viewer.id) === String(vibe.creator_user_id)) ||
-      (!vibe && String(viewer.id).replace(/[^a-zA-Z0-9_-]/g, "_") === folder)
-    );
-
-    let allowed = false;
-    let statusCode = 403;
-    let statusMessage = "Access denied";
-
-    if (vibe) {
-      if (vibe.deleted_at) {
-        res.writeHead(404, {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store, private",
-          "X-Content-Type-Options": "nosniff"
-        });
-        res.end(JSON.stringify({ status: "error", code: "NOT_FOUND", message: "Media not found" }));
-        return true;
-      }
-
-      const visibility = String(vibe.visibility || "public").toLowerCase();
-      const status = String(vibe.status || "draft").toLowerCase();
-
-      if (status === "draft") {
-        if (isOwner) {
-          allowed = true;
-        } else if (!viewer) {
-          statusCode = 401;
-          statusMessage = "Authentication required";
-        } else {
-          statusCode = 403;
-          statusMessage = "Draft media is private to the creator";
-        }
-      } else if (visibility === "private") {
-        if (isOwner) {
-          allowed = true;
-        } else if (!viewer) {
-          statusCode = 401;
-          statusMessage = "Authentication required";
-        } else {
-          statusCode = 403;
-          statusMessage = "Private media access denied";
-        }
-      } else if (visibility === "followers") {
-        if (isOwner) {
-          allowed = true;
-        } else if (!viewer) {
-          statusCode = 401;
-          statusMessage = "Authentication required";
-        } else {
-          try {
-            const fq = await pool.query(`
-              SELECT 1 FROM vibe_follows
-              WHERE creator_user_id = $1 AND follower_user_id = $2
-              LIMIT 1
-            `, [String(vibe.creator_user_id), String(viewer.id)]);
-            if (fq.rows.length > 0) {
-              allowed = true;
-            } else {
-              statusCode = 403;
-              statusMessage = "Followers-only media access denied";
-            }
-          } catch {
-            statusCode = 403;
-            statusMessage = "Followers verification unavailable";
-          }
-        }
-      } else {
-        // Public published Vibe
-        allowed = true;
-      }
-    } else {
-      // Unlinked draft media: creator only
-      if (isOwner) {
-        allowed = true;
-      } else if (!viewer) {
-        statusCode = 401;
-        statusMessage = "Authentication required";
-      } else {
-        statusCode = 403;
-        statusMessage = "Access denied";
-      }
-    }
-
-    if (!allowed) {
-      res.writeHead(statusCode, {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store, no-cache, must-revalidate, private",
-        "Pragma": "no-cache",
-        "X-Content-Type-Options": "nosniff"
-      });
-      res.end(JSON.stringify({ status: "error", code: statusCode === 401 ? "UNAUTHORIZED" : "FORBIDDEN", message: statusMessage }));
-      return true;
-    }
-
-    const stat = fs.statSync(full), ext = path.extname(full).toLowerCase();
-    const type = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : ext === ".mp4" ? "video/mp4" : ext === ".webm" ? "video/webm" : ext === ".mov" ? "video/quicktime" : "image/jpeg";
-    const isPublic = vibe && String(vibe.visibility).toLowerCase() === "public" && String(vibe.status).toLowerCase() === "published";
-    const cacheControl = isPublic ? "public, max-age=86400, stale-while-revalidate=3600" : "private, no-cache, no-store, must-revalidate";
-
-    const common = {
-      "Content-Type": type,
-      "Accept-Ranges": "bytes",
-      "Cache-Control": cacheControl,
-      "Access-Control-Allow-Origin": isPublic ? "*" : (req.headers.origin || ""),
-      "Vary": isPublic ? "Origin" : "Origin, Authorization, Cookie",
-      "X-Content-Type-Options": "nosniff"
-    };
-    if (!isPublic) common["Pragma"] = "no-cache";
-
-    const range = String(req.headers.range || "");
-    if (range) {
-      const m = range.match(/bytes=(\d*)-(\d*)/);
-      if (m) {
-        const start = m[1] ? Math.max(0, Number(m[1])) : 0;
-        const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : Math.min(stat.size - 1, start + 1024 * 1024 - 1);
-        if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < stat.size) {
-          res.writeHead(206, { ...common, "Content-Range": `bytes ${start}-${end}/${stat.size}`, "Content-Length": end - start + 1 });
-          fs.createReadStream(full, { start, end }).pipe(res);
-          return true;
-        } else {
-          res.writeHead(416, { ...common, "Content-Range": `bytes */${stat.size}` });
-          res.end();
-          return true;
-        }
-      }
-    }
-
-    res.writeHead(200, { ...common, "Content-Length": stat.size });
-    fs.createReadStream(full).pipe(res);
-    return true;
-  }
-
-  return { serveVibeStudioMedia };
+function safeFolderForUser(userId) {
+  return String(userId || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
 }
 
-module.exports = { createVibeMediaSecurity };
+function opaqueFolderForUser(userId, secret, { production = process.env.NODE_ENV === "production" } = {}) {
+  const key = String(secret || "");
+  if (production && !key) throw new Error("HOWDI_CONNECT_REF_SECRET is required for Vibe media paths in production");
+  if (!String(userId || "")) throw new Error("Vibe media owner is required");
+  return require("node:crypto").createHmac("sha256", key || "howdi-local-development-only")
+    .update(`howdi-vibe-media-folder-v1|${String(userId)}`).digest("hex").slice(0, 32);
+}
+
+function parseMediaPath(pathname) {
+  if (typeof pathname !== "string" || !pathname.startsWith(PREFIX)) return null;
+  let decoded;
+  try { decoded = decodeURIComponent(pathname.slice(PREFIX.length)); } catch { return null; }
+  const parts = decoded.split("/");
+  if (parts.length !== 2) return null;
+  const [folder, file] = parts;
+  if (!/^[a-zA-Z0-9_-]{1,60}$/.test(folder) || !/^[a-zA-Z0-9._-]{1,150}$/.test(file)) return null;
+  if (file === "." || file === ".." || folder === "." || folder === "..") return null;
+  return { folder, file, suffix: `${PREFIX}${encodeURIComponent(folder)}/${encodeURIComponent(file)}` };
+}
+
+function parseByteRange(value, size) {
+  if (value == null || value === "") return { kind: "full" };
+  const raw = String(value);
+  const match = /^bytes=(\d*)-(\d*)$/.exec(raw);
+  if (!match || (!match[1] && !match[2]) || !Number.isSafeInteger(size) || size < 0) return { kind: "invalid" };
+  let start;
+  let end;
+  if (!match[1]) {
+    const suffixLength = Number(match[2]);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0 || size === 0) return { kind: "invalid" };
+    start = Math.max(0, size - suffixLength);
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Number(match[2]) : size - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= size) return { kind: "invalid" };
+    end = Math.min(end, size - 1);
+  }
+  return { kind: "range", start, end };
+}
+
+function folderBelongsToUser(userId, folder, secret) {
+  if (safeFolderForUser(userId) === folder) return true; // legacy stored media; always session/audience gated below
+  try { return opaqueFolderForUser(userId, secret) === folder; } catch { return false; }
+}
+
+function canReadVibeMedia({ rows, viewerId, folder, mediaFolderSecret }) {
+  const viewer = viewerId == null ? null : String(viewerId);
+  const matches = Array.isArray(rows) ? rows : [];
+  const linked = matches.filter((row) => folderBelongsToUser(row.creator_user_id, folder, mediaFolderSecret));
+  if (linked.length) {
+    // A reused object has one byte stream. Every binding must allow its delivery.
+    return linked.every((row) => {
+      const creator = String(row.creator_user_id || "");
+      const owner = Boolean(viewer && viewer === creator);
+      if (row.creator_active !== true || row.deleted_at != null) return false;
+      if (row.processing_status !== "ready" || row.moderation_clear !== true || row.age_restricted !== false) return false;
+      if (owner && String(row.status || "").toLowerCase() === "draft") return true;
+      if (String(row.status || "").toLowerCase() !== "published" || row.publication_live !== true) return false;
+      if (!owner && (row.vibe_blocked === true || row.connect_blocked === true)) return false;
+      const visibility = String(row.visibility || "").toLowerCase();
+      if (owner || visibility === "public") return true;
+      return visibility === "followers" && viewer != null && row.is_follower === true;
+    });
+  }
+  // A folder name cannot prove that an unbound file is an active upload rather
+  // than an orphan left after removal. The composer can preview its local File.
+  return false;
+}
+
+function resolveInsideRoot(rootDir, folder, file, fsImpl = fs) {
+  const root = path.resolve(rootDir);
+  const target = path.resolve(root, folder, file);
+  if (!target.startsWith(`${root}${path.sep}`)) return null;
+  try {
+    const realRoot = fsImpl.realpathSync(root);
+    const realTarget = fsImpl.realpathSync(target);
+    if (!realTarget.startsWith(`${realRoot}${path.sep}`)) return null;
+    const stat = fsImpl.statSync(realTarget);
+    if (!stat.isFile()) return null;
+    return { fullPath: realTarget, stat };
+  } catch { return null; }
+}
+
+function contentTypeFor(file) {
+  const ext = path.extname(file).toLowerCase();
+  return ({
+    ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4",
+    ".webm": "video/webm", ".mov": "video/quicktime", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  })[ext] || "application/octet-stream";
+}
+
+function createVibeMediaHandler({ rootDir, getViewer, findAccessRows, mediaFolderSecret, allowedOrigins = [], fsImpl = fs }) {
+  if (!rootDir || typeof getViewer !== "function" || typeof findAccessRows !== "function") {
+    throw new TypeError("Vibe media handler requires rootDir, getViewer and findAccessRows");
+  }
+
+  return async function handleVibeMedia(req, res, pathname) {
+    if (typeof pathname !== "string" || !pathname.startsWith(PREFIX)) return false;
+    res.removeHeader?.("Access-Control-Allow-Origin");
+    res.removeHeader?.("Access-Control-Allow-Credentials");
+    const baseHeaders = {
+      "Cache-Control": "private, no-store",
+      "Pragma": "no-cache",
+      "Vary": req.method === "OPTIONS"
+        ? "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+        : "Authorization, Origin",
+      "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-site",
+    };
+    const requestOrigin = String(req.headers.origin || "");
+    const origins = allowedOrigins instanceof Set ? allowedOrigins : new Set(allowedOrigins.map((value) => String(value).trim()).filter(Boolean));
+    if (requestOrigin && origins.has(requestOrigin)) {
+      baseHeaders["Access-Control-Allow-Origin"] = requestOrigin;
+      baseHeaders["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS";
+      baseHeaders["Access-Control-Expose-Headers"] = "Accept-Ranges, Content-Length, Content-Range";
+    }
+    const fail = (status, code, message, extra = {}) => {
+      res.writeHead(status, { ...baseHeaders, "Content-Type": "application/json; charset=utf-8", ...extra });
+      res.end(req.method === "HEAD" ? undefined : JSON.stringify({ status: "error", code, message }));
+      return true;
+    };
+    if (req.method === "OPTIONS") {
+      if (!requestOrigin || !origins.has(requestOrigin)) return fail(403, "ORIGIN_NOT_ALLOWED", "Media origin is not allowed.");
+      const requestedMethod = String(req.headers["access-control-request-method"] || "").toUpperCase();
+      const requestedHeaders = String(req.headers["access-control-request-headers"] || "")
+        .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+      if (!["GET", "HEAD"].includes(requestedMethod)
+        || requestedHeaders.some((header) => !["authorization", "range"].includes(header))) {
+        return fail(403, "PREFLIGHT_NOT_ALLOWED", "Media request is not allowed.");
+      }
+      res.writeHead(204, {
+        ...baseHeaders,
+        "Access-Control-Allow-Origin": requestOrigin,
+        "Access-Control-Allow-Methods": "GET, HEAD",
+        "Access-Control-Allow-Headers": "Authorization, Range",
+        "Access-Control-Max-Age": "300",
+      });
+      res.end();
+      return true;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") return fail(405, "METHOD_NOT_ALLOWED", "Use GET or HEAD.", { Allow: "GET, HEAD" });
+    const parsed = parseMediaPath(pathname);
+    if (!parsed) return fail(404, "MEDIA_NOT_FOUND", "Media is unavailable.");
+
+    let viewer = null;
+    if (req.headers.authorization !== undefined) {
+      try { viewer = await getViewer(req); }
+      catch { return fail(503, "MEDIA_AUTHORIZATION_UNAVAILABLE", "Media authorization is temporarily unavailable."); }
+      if (!viewer?.id) return fail(404, "MEDIA_NOT_FOUND", "Media is unavailable.");
+    }
+    let rows;
+    try { rows = await findAccessRows(parsed.suffix, viewer ? String(viewer.id) : null); }
+    catch { return fail(503, "MEDIA_AUTHORIZATION_UNAVAILABLE", "Media authorization is temporarily unavailable."); }
+    if (!canReadVibeMedia({ rows, viewerId: viewer?.id ?? null, folder: parsed.folder, mediaFolderSecret })) {
+      return fail(404, "MEDIA_NOT_FOUND", "Media is unavailable.");
+    }
+
+    const resolved = resolveInsideRoot(rootDir, parsed.folder, parsed.file, fsImpl);
+    if (!resolved) return fail(404, "MEDIA_NOT_FOUND", "Media is unavailable.");
+    const { fullPath, stat } = resolved;
+    const range = parseByteRange(req.headers.range, stat.size);
+    if (range.kind === "invalid") return fail(416, "RANGE_NOT_SATISFIABLE", "Requested media range is unavailable.", { "Content-Range": `bytes */${stat.size}` });
+
+    const headers = { ...baseHeaders, "Content-Type": contentTypeFor(fullPath) };
+    let status = 200;
+    let start = 0;
+    let end = Math.max(0, stat.size - 1);
+    if (range.kind === "range") {
+      status = 206;
+      start = range.start;
+      end = range.end;
+      headers["Content-Range"] = `bytes ${start}-${end}/${stat.size}`;
+      headers["Content-Length"] = String(end - start + 1);
+    } else {
+      headers["Content-Length"] = String(stat.size);
+    }
+    res.writeHead(status, headers);
+    if (req.method === "HEAD" || stat.size === 0) { res.end(); return true; }
+    const stream = fsImpl.createReadStream(fullPath, range.kind === "range" ? { start, end } : undefined);
+    pipeline(stream, res, () => { /* pipeline closes the file on disconnect or stream error. */ });
+    return true;
+  };
+}
+
+module.exports = { PREFIX, safeFolderForUser, opaqueFolderForUser, parseMediaPath, parseByteRange, canReadVibeMedia, resolveInsideRoot, createVibeMediaHandler };

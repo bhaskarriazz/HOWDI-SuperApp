@@ -140,7 +140,9 @@ export function W03({ go, back, ctx, params }) {
   const P = useLoad(() => ctx.api(`${API}/workers/${encodeURIComponent(preRef)}`).then((j) => j.worker), [preRef], { enabled: Boolean(preRef) });
   const list = L.data || []; const pinned = P.data && !list.some((w) => w.ref === P.data.ref) ? P.data : null;
   const items = (pinned ? [pinned, ...list] : list).filter((w) => !w.is_me);
-  const want = P.data && sel === preRef ? P.data.ref : sel; const cur = items.find((w) => w.ref === want) || items[0] || null;
+  const want = P.data && sel === preRef ? P.data.ref : sel;
+  // An unavailable target must not silently become a different worker.
+  const cur = want ? items.find((w) => w.ref === want) ?? null : items[0] ?? null;
   const refs = items.slice(0, 6).map((w) => w.ref);
   const S = useLoad(async () => { const out = {}; await Promise.all(refs.map(async (r) => { out[r] = await ctx.api(`${API}/workers/${encodeURIComponent(r)}/slots?days=7`).catch(() => null); })); return out; }, [refs.join("|")], { enabled: refs.length > 0 && L.status === "ready" });
   const nextLine = (w) => {
@@ -177,12 +179,13 @@ export function W03({ go, back, ctx, params }) {
       {P.data?.is_me && <ZNote kind="info">That's your own worker profile — you can't book yourself. Choose someone else.</ZNote>}
       {!loading && L.status === "ready" && !items.length && <EmptyCard title="No verified workers yet" action="Change the job" onAction={back}>No verified worker matches this service right now. Verified workers appear here once HOWDI approves them.</EmptyCard>}
       {!loading && items.map((w) => { const on = cur?.ref === w.ref; const meta = [w.rating ? Number(w.rating).toFixed(1) : "New", w.experience_years ? `${w.experience_years} yrs` : `${w.jobs ?? 0} jobs`, Array.isArray(w.languages) && w.languages.length ? w.languages.join(", ") : ""].filter(Boolean).join(" · ");
-        return <button key={w.ref} type="button" className={`zw-wk${on ? " on" : ""}`} aria-pressed={on} onClick={() => setSel(w.ref)}>
+        return <button key={w.ref} type="button" className={`zw-wk${on ? " on" : ""}`} aria-pressed={on} onClick={() => { setSheet(false); setSel(w.ref); }}>
           <Av w={w} size={44} /><span className="m"><b>{wname(w)} <ZPill>{ZI.shield}Verified ID</ZPill></b><small>{meta}</small><small>{nextLine(w)}</small></span>
           <span className="p">{w.price_from != null ? <><b>{rupee(w.price_from)}</b><small>Fixed visit</small></> : <small>No price set</small>}{on && <span className="zw-tick">{ZI.check}</span>}</span></button>; })}
       {!loading && items.length > 0 && <small className="zw-fine l">Visit fee is counted in the final bill. Numbers stay hidden — you talk in HOWDI.</small>}
       {!loading && items.length > 0 && params.price === "hourly" && <ZNote kind="info">Hourly pricing isn't available yet — these workers charge a fixed price per visit.</ZNote>}
-      {cur && <ZBtn onClick={() => setSheet(true)}>Book {first(wname(cur))}</ZBtn>}
+      {!loading && items.length > 0 && !cur && <ZNote>Choose a worker to continue.</ZNote>}
+      {!loading && cur && <ZBtn onClick={() => setSheet(true)}>Book {first(wname(cur))}</ZBtn>}
       {cur && cur.price_from == null && <small className="zw-fine">{first(wname(cur))} hasn't set a price yet, so they can't be booked.</small>}
       {sheet && cur && <RequestSheet key={userId || "guest"} ctx={ctx} worker={cur} summary={params.summary} whenKey={params.when} area={params.area} svcName={params.svcName} now={now} onClose={() => setSheet(false)} onSlotsChanged={() => S.reload(true)} onDone={(code) => { setSheet(false); go("W04", { code }); }} />}
     </Scr>

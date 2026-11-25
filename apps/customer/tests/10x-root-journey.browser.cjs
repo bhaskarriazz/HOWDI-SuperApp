@@ -1,9 +1,9 @@
 const path = require("node:path");
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright");
 const base = process.env.FIXTURE_BASE || "http://127.0.0.1:48884";
-const pillars = [["Connect", "connect", "text=Your people, close by"], ["Shop", "shop", '[data-testid="SH01"]'],
-  ["Spark", "spark", '[data-testid="SP01"]'], ["Move", "move", '[data-testid="M01"]'],
-  ["Work", "works", '[data-testid="W01"]'], ["Learn", "learn", '[data-testid="L01"]']];
+const pillars = [["Connect", "connect", "text=Your people, close by"], ["Shop", "shop", "text=Handmade, nearby"],
+  ["Spark", "spark", "text=Ask, discover, prepare."], ["Move", "move", '[data-testid="M01"]'],
+  ["Work", "works", '[data-testid="W01"]'], ["Learn", "learn", "text=Learn free. Make at home."]];
 
 async function proof(page, name) {
   if (process.env.PROOF_DIR) await page.screenshot({ path: path.join(process.env.PROOF_DIR, name), timeout: 5000 });
@@ -31,7 +31,8 @@ async function proof(page, name) {
         for (const [label, destination, marker] of pillars) {
           try {
             // Reset to the same real native shell entry for each independent click.
-            await page.goto(`${base}/?howdiTo=connect`, { waitUntil: "domcontentloaded" });
+            await page.goto(`${base}/?howdiTo=connect`, { waitUntil: "domcontentloaded", timeout: 15000 });
+            await page.getByText("Your people, close by", { exact: true }).first().waitFor({ timeout: 12000 });
             const button = page.getByRole("navigation", { name: "HOWDI pillars" }).getByRole("button", { name: label, exact: true });
             await button.waitFor();
             const hit = await button.evaluate((node) => {
@@ -65,7 +66,8 @@ async function proof(page, name) {
         const logo = page.getByRole("link", { name: "HOWDI Home" }).first();
         if (await logo.isVisible()) {
           await logo.click({ noWaitAfter: true }).catch(() => {});
-          records.push({ label: "HOWDI logo → Home", outcome: new URL(page.url()).pathname === "/home" ? "HOME_ROUTE" : "CHECK_URL", path: new URL(page.url()).pathname });
+          await page.waitForURL((url) => ["/home", "/auth/login"].includes(url.pathname), { timeout: 4000 }).catch(() => {});
+          records.push({ label: "HOWDI logo → Home", outcome: new URL(page.url()).pathname === "/home" ? "HOME_ROUTE" : new URL(page.url()).pathname === "/auth/login" ? "GUEST_SIGN_IN_GATE" : "CHECK_URL", path: new URL(page.url()).pathname });
         }
         console.log(JSON.stringify({ width, theme, category: "browser with unavailable synthetic backend", records }));
       } finally { await page.close(); }

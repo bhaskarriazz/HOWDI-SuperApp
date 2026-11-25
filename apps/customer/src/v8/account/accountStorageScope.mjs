@@ -43,21 +43,38 @@ export async function fetchAccountStorageScope(api, { signal, isCurrentSession }
 /**
  * React hook managing the authenticated storage scope lifecycle for My Time and Walking.
  * Synchronously resets to null on session boundary / epoch change or logout.
+ * Guarantees that on an Account A -> B -> A transition:
+ * - First render cannot expose or operate on a previous account's cached scope.
+ * - Stale async settlements from earlier generations are rejected.
  */
 export function useAccountStorageScope(ctx) {
-  const [scope, setScope] = useState(null);
-  const [loading, setLoading] = useState(true);
   const activeBoundary = ctx?.sessionBoundary;
   const activeEpoch = ctx?.authEpoch ?? ctx?.sessionEpoch;
+  const userKey = ctx?.user ? String(ctx.user.public_username || ctx.user.id || "") : "";
+  const sessionToken = (typeof localStorage !== "undefined" ? localStorage.getItem("howdiSessionToken") : null) || "";
+  const currentKey = (ctx?.user && sessionToken) ? `${activeBoundary || ""}:${activeEpoch || ""}:${userKey}:${sessionToken}` : null;
+
+  // Stored state tracks the exact sessionKey for which scope was resolved
+  const [state, setState] = useState({ sessionKey: null, scope: null, loading: Boolean(currentKey) });
   const liveRef = useRef(null);
+  const generationRef = useRef(0);
+
+  // Synchronous render-time boundary check:
+  // If currentKey does not match the sessionKey in state (such as during the very first render frame
+  // of an Account A -> B transition), effectiveScope is strictly null. No cached scope leaks.
+  const isMatch = Boolean(currentKey && state.sessionKey === currentKey);
+  const effectiveScope = isMatch ? state.scope : null;
+  const effectiveLoading = currentKey ? (!isMatch || state.loading) : false;
 
   useEffect(() => {
+    generationRef.current += 1;
+    const thisGen = generationRef.current;
     let live = true;
-    const mount = { boundary: activeBoundary, epoch: activeEpoch };
+    const mount = { boundary: activeBoundary, epoch: activeEpoch, key: currentKey, gen: thisGen };
     liveRef.current = mount;
 
     const isCurrent = () => {
-      if (!live || liveRef.current !== mount) return false;
+      if (!live || liveRef.current !== mount || generationRef.current !== thisGen) return false;
       if (!ctx?.user) return false;
       if (typeof ctx?.isCurrentBoundary === "function" && activeBoundary) {
         return Boolean(ctx.isCurrentBoundary(activeBoundary));
@@ -65,17 +82,15 @@ export function useAccountStorageScope(ctx) {
       return typeof localStorage !== "undefined" && Boolean(localStorage.getItem("howdiSessionToken"));
     };
 
-    if (!ctx?.user || !isCurrent()) {
-      setScope(null);
-      setLoading(false);
+    if (!currentKey || !isCurrent()) {
+      setState({ sessionKey: null, scope: null, loading: false });
       return () => {
         live = false;
         liveRef.current = null;
       };
     }
 
-    setScope(null);
-    setLoading(true);
+    setState({ sessionKey: currentKey, scope: null, loading: true });
 
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
 
@@ -84,15 +99,13 @@ export function useAccountStorageScope(ctx) {
       isCurrentSession: isCurrent,
     })
       .then((resolved) => {
-        if (live && liveRef.current === mount && isCurrent()) {
-          setScope(resolved);
-          setLoading(false);
+        if (live && liveRef.current === mount && generationRef.current === thisGen && isCurrent()) {
+          setState({ sessionKey: currentKey, scope: resolved, loading: false });
         }
       })
       .catch(() => {
-        if (live && liveRef.current === mount) {
-          setScope(null);
-          setLoading(false);
+        if (live && liveRef.current === mount && generationRef.current === thisGen) {
+          setState({ sessionKey: currentKey, scope: null, loading: false });
         }
       });
 
@@ -101,20 +114,21 @@ export function useAccountStorageScope(ctx) {
       liveRef.current = null;
       controller?.abort();
     };
-  }, [activeBoundary, activeEpoch, ctx?.user]);
+  }, [currentKey, ctx?.user]);
 
   const isCurrentSession = () => Boolean(
-    scope &&
+    effectiveScope &&
     ctx?.user &&
+    currentKey &&
     (typeof ctx?.isCurrentBoundary === "function" && activeBoundary
       ? ctx.isCurrentBoundary(activeBoundary)
       : typeof localStorage !== "undefined" && Boolean(localStorage.getItem("howdiSessionToken")))
   );
 
   return {
-    scope,
-    loading,
-    sessionEpoch: activeEpoch != null ? String(activeEpoch) : (scope ? `s-${scope}` : "s-0"),
+    scope: effectiveScope,
+    loading: effectiveLoading,
+    sessionEpoch: activeEpoch != null ? String(activeEpoch) : (effectiveScope ? `s-${effectiveScope}` : "s-0"),
     isCurrentSession,
   };
 }

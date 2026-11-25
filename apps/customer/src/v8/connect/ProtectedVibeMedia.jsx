@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { validateVibeMediaUrl, fetchVibeMediaBlob } from "./vibeMediaClient.mjs";
+import { validateVibeMediaUrl, fetchVibeMediaBlob, isVibeMediaAttempt } from "./vibeMediaClient.mjs";
 
 /**
  * ProtectedVibeMedia: Render video with authenticated byte fetch for /media/vibes/ URLs.
@@ -11,6 +11,7 @@ import { validateVibeMediaUrl, fetchVibeMediaBlob } from "./vibeMediaClient.mjs"
 export default function ProtectedVibeMedia({
   src,
   token,
+  apiBase = "",
   sessionEpoch,
   isCurrentSession,
   poster,
@@ -32,12 +33,15 @@ export default function ProtectedVibeMedia({
   const localRef = useRef(null);
   const ref = videoRef || localRef;
 
-  const isProtected = Boolean(src && validateVibeMediaUrl(src));
+  const isVibeAttempt = Boolean(src && isVibeMediaAttempt(src));
+  const validUrl = isVibeAttempt ? validateVibeMediaUrl(src, apiBase) : null;
+  const isProtected = Boolean(validUrl);
+  const isRejectedProtected = Boolean(isVibeAttempt && !validUrl);
 
   useEffect(() => {
     if (!isProtected) {
       setBlobUrl(null);
-      setError(null);
+      setError(isRejectedProtected ? "Invalid media reference" : null);
       return;
     }
 
@@ -54,6 +58,7 @@ export default function ProtectedVibeMedia({
     fetchVibeMediaBlob({
       url: src,
       token,
+      configuredOrigin: apiBase,
       signal: controller.signal
     })
       .then((blob) => {
@@ -84,10 +89,10 @@ export default function ProtectedVibeMedia({
     };
   }, [src, token, sessionEpoch, isProtected]);
 
-  if (isProtected && error) {
+  if (isRejectedProtected || (isProtected && error)) {
     return (
       <div className={`vf2-media-unavailable ${className}`} style={{ display: "grid", placeItems: "center", background: "#0b1226", color: "#8da2bc", minHeight: 200, ...style }}>
-        <small>{error}</small>
+        <small>{error || "Invalid media reference"}</small>
       </div>
     );
   }
@@ -100,7 +105,7 @@ export default function ProtectedVibeMedia({
     );
   }
 
-  const effectiveSrc = isProtected ? blobUrl : src;
+  const effectiveSrc = isProtected ? blobUrl : (isRejectedProtected ? undefined : src);
 
   return (
     <video

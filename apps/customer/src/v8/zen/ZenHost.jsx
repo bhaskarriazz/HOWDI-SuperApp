@@ -103,22 +103,24 @@ export default function ZenHost({ name, apiBase, getAuthHeaders, user, openArea,
         live.current.isCurrentBoundary = () => false;
         return live.current.signOut ? live.current.signOut() : Promise.resolve(false);
       },
-      // Immutable caller-origin snapshot properties:
-      authPhase: originPhase,
-      sessionBoundary: originBoundary,
-      authEpoch: originEpoch,
+      // Immutable caller-origin snapshot properties with live getters:
+      get authPhase() { return live.current.authPhase || originPhase; },
+      get sessionBoundary() { return live.current.sessionBoundary || originBoundary; },
+      get authEpoch() { return live.current.authEpoch ?? originEpoch; },
       authReason: originReason,
       callerOrigin: Object.freeze({ phase: originPhase, boundary: originBoundary, epoch: originEpoch, reason: originReason }),
       // Live host-backed validation: verifies that THIS ctx's origin boundary is STILL the live host boundary
       isCurrentBoundary: (b) => {
         if (!live.current.isLive) return false;
-        if (live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === originEpoch) return false;
-        if (!originBoundary || b !== originBoundary) return false;
+        const curEpoch = live.current.authEpoch ?? originEpoch;
+        if (live.current.pendingLogoutEpoch !== null && live.current.pendingLogoutEpoch === curEpoch) return false;
+        const curBoundary = live.current.sessionBoundary || originBoundary;
+        if (!curBoundary || b !== curBoundary) return false;
         if (live.current.revokedBoundaries.has(b)) return false;
         try {
           return typeof live.current.isCurrentBoundary === "function"
             ? Boolean(live.current.isCurrentBoundary(b))
-            : Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary);
+            : Boolean(b && curBoundary && b === curBoundary);
         } catch {
           return false;
         }

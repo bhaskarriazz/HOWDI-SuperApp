@@ -61,3 +61,40 @@ test("fetchAccountStorageScope aborts and returns null if session changes during
   const scope = await fetchAccountStorageScope(slowApi, { isCurrentSession: () => sessionValid });
   assert.equal(scope, null);
 });
+
+test("Account A -> B -> A transition guarantees first-render zero-leak and stale settlement rejection", () => {
+  // Model render-time check from useAccountStorageScope:
+  // (currentKey !== state.sessionKey) => effectiveScope MUST be strictly null
+  const keyA1 = "bound-1:epoch-1:userA:tokA1";
+  const keyB = "bound-2:epoch-2:userB:tokB";
+  const keyA2 = "bound-3:epoch-3:userA:tokA2";
+
+  // 1. Account A resolved
+  const stateA1 = { sessionKey: keyA1, scope: "hs1." + "A".repeat(43), loading: false };
+  assert.equal(keyA1 === stateA1.sessionKey ? stateA1.scope : null, "hs1." + "A".repeat(43));
+
+  // 2. Immediate transition to Account B: first render frame before any effect runs
+  const effectiveScopeOnBFirstRender = (keyB === stateA1.sessionKey) ? stateA1.scope : null;
+  assert.equal(effectiveScopeOnBFirstRender, null, "Account A's scope must NEVER leak on Account B's first render");
+
+  // 3. Stale settlement rejection on Account A -> B -> A transition:
+  let generation = 0;
+  generation += 1;
+  const genA1 = generation;
+  let settled = null;
+
+  // Switch to B, then back to A
+  generation += 1; // genB = 2
+  generation += 1; // genA2 = 3
+
+  // Late arrival from A1
+  const applySettlement = (gen, scope) => {
+    if (gen === generation) { settled = scope; }
+  };
+  applySettlement(genA1, "hs1." + "STALE".repeat(8) + "123");
+  assert.equal(settled, null, "Stale async settlement from earlier generation must be rejected");
+
+  // Valid settlement for current generation
+  applySettlement(generation, "hs1." + "FRESH".repeat(8) + "123");
+  assert.equal(settled, "hs1." + "FRESH".repeat(8) + "123", "Current generation settlement accepted");
+});

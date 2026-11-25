@@ -25,6 +25,23 @@ const FOLDER_PATTERN = /^[A-Za-z0-9_-]{1,60}$/;
 const FILE_PATTERN = /^[A-Za-z0-9._-]{1,150}$/;
 
 /**
+ * Detects whether rawUrl targets the private Vibe media namespace (/media/vibes/...).
+ * Used to distinguish protected media attempts from legitimate public playback.
+ */
+export function isVibeMediaAttempt(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return false;
+  const s = rawUrl.trim();
+  if (s.startsWith("/media/vibes/") || s.startsWith("/media/vibes")) return true;
+  if (s.startsWith("//") && s.includes("/media/vibes/")) return true;
+  try {
+    const parsed = new URL(s, "http://localhost");
+    return parsed.pathname.startsWith("/media/vibes/") || parsed.pathname === "/media/vibes";
+  } catch {
+    return s.includes("/media/vibes/");
+  }
+}
+
+/**
  * Validates that rawUrl points to an approved /media/vibes/<folder>/<file> path.
  * Returns the fully qualified or root-relative URL string, or null if invalid.
  */

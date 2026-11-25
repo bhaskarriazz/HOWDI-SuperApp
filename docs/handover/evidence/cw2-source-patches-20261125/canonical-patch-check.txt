@@ -1,0 +1,7 @@
+PASS 01-my-time.patch
+PASS 02-walking.patch
+PASS 03-learn-course-practice.patch
+PASS 04-learn-resume.patch
+PASS 05-private-social-activity.patch
+PASS 06-scheduled-publishing.patch
+PASS 07-date-search.patch

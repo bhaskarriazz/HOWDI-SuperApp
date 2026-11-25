@@ -1,0 +1,17 @@
+# CW2 source patches for Antigravity — November 25
+
+Verified canonical checkpoint: review/gemini-curved-s-rail-20261125 at 6b48281b30bba7db05a745f9406836cfdfb98ef0. The seven source patches applied in order to an isolated temporary index loaded from this tree. This checks patch context only. Antigravity owns route and visual integration. Apply individual patches against the current integration tree after reviewing overlaps. Shared routes, shell, CSS and API handlers are outside these diffs.
+
+| Patch | Source | Mount or integration |
+| --- | --- | --- |
+| 01 My Time | 837330dc1038ccad8ce870376e405dd7769d3428 (My Time files only) | My HOWDI child with accountKey, sessionEpoch, isCurrentSession(). Device-only and opt-in. |
+| 02 Walking | cd2a99a4f796782d24ee0969db137e1e6960696d | Apply after 01 because it reuses the date helper. Move child with accountKey, sessionEpoch, isCurrentSession(), and optional readOnly for the approved TV summary. Device-only, with Web Locks required to write. |
+| 03 Learn Course Practice | 18b6192040787fe01dde6d0dc95c342128005302 | Existing LNX01({ back, ctx, params }), authorized ctx.api, public params.code. Preserve the existing grade/attempt API. |
+| 04 Learn Resume | da6946998142dca4c5b22bb3fa4f77af67953549 | Existing L04({ go, back, ctx, say, params }). Retain the existing course and lesson endpoints and L03/R12 destinations. |
+| 05 Private Social Activity | 4c159706588ca5e082a5c1417e4a72c42456af3a plus ff2fd8c734305f4a95065517d3b71a36fb4acc3b | My HOWDI activity child with accountKey, sessionEpoch, isCurrentSession(), authenticated api(path, options), and onOpen({ route, kind, publicKey }). Saved scheduled records are excluded. If the original source already exists in the target, apply only ff2fd8c rather than the combined patch. |
+| 06 Scheduled Publishing | 909a5cff6a78486a3404d3762a362cf638e41276 | Existing Connect composer: PublishingFields({ mode, localTime, onModeChange, onTimeChange, disabled }) and preparePublishingRequest with stable operation key. Post Manager: ManagedPostActions({ post, api, isCurrentSession, onChanged }). Destructive deletion remains explicitly confirmed. |
+| 07 Date Search | f2d615033676c87a45e89dae3394b14793bdd2b3 | Existing Connect Search flow: ConnectDateSearch({ sessionKey, isCurrentSession, api, onOpen, onSignIn }). SessionKey is opaque and changes at every auth boundary. API preserves error status/code, AbortSignal and no-store. Open through native permission-checking routing. |
+
+Account scope keys are opaque; the host must invalidate stale sessions synchronously on logout, switch and re-authentication. Date Search sends the candidate GET /api/search contract at 4a8c01133797c56a477c35489cf4c08daa6f5b6a. Configure HOWDI_HOME_CURSOR_KEY through the existing protected mechanism and verify two authenticated sessions, current visibility on page transitions, expiry and query plans in an approved disposable environment.
+
+Focused evidence: Date Search 4/4 unit tests, Chromium component fixture passed, Customer build passed with the existing size advisory. Social Activity 4/4 focused tests including the scheduled-save regression. Existing Walking, My Time, Learn and Scheduling evidence is preserved. Native authenticated mount acceptance is pending. Cancel Schedule, Reschedule, automatic publication, scheduled Story expiry and Daily Challenges persistence remain behind their backend acceptance gates.

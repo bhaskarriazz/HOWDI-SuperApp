@@ -41,7 +41,7 @@ CREATE TABLE public.howdi_sandbox_provider_orders (
   items JSONB NOT NULL CHECK (jsonb_typeof(items)='array'),
   total_paise BIGINT NOT NULL CHECK (total_paise>=100),
   currency CHAR(3) NOT NULL CHECK (currency='INR'),
-  state VARCHAR(16) NOT NULL CHECK (state IN ('creating','pending','paid','declined','failed','expired','uncertain')),
+  state VARCHAR(16) NOT NULL CHECK (state IN ('creating','pending','paid','declined','failed','expired','uncertain','cancelled')),
   provider_order_id VARCHAR(100),
   payment_session_id VARCHAR(2048),
   provider_payment_id VARCHAR(100),
@@ -65,7 +65,7 @@ CREATE TABLE public.howdi_sandbox_provider_events (
   event_id VARCHAR(128) NOT NULL,
   order_code VARCHAR(28) NOT NULL,
   payload_sha256 CHAR(64) NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
-  verified_state VARCHAR(16) NOT NULL CHECK (verified_state IN ('pending','paid','declined','failed','expired','uncertain')),
+  verified_state VARCHAR(16) NOT NULL CHECK (verified_state IN ('pending','paid','declined','failed','expired','uncertain','cancelled')),
   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY(provider,event_id)
 );

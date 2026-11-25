@@ -21,7 +21,7 @@ Cashfree is pinned to API version `2026-01-01`. Order creation sends a stable UU
 
 Refunds require a locally verified paid sandbox order with a provider payment ID. Partial amounts are reserved under an order lock; the provider request uses its idempotency key; pending/uncertain amounts remain reserved; an uncertain operation is reconciled by provider lookup and never retried automatically. Refund DTOs omit account and provider identifiers. No domain fulfillment, customer refund promise, real-money refund, payout, or settlement is triggered.
 
-Cashfree `TERMINATION_REQUESTED` is retained as `uncertain` with checkout hidden until a provider lookup returns a terminal state. `TERMINATED` is terminal. This avoids treating an in-progress cancellation request as final.
+Cashfree `TERMINATION_REQUESTED` is retained as `uncertain` with checkout hidden until a provider lookup returns a terminal state. A confirmed `TERMINATED` response maps to `cancelled`; it is not mislabeled as a payment failure. This candidate does not issue provider cancellation requests or expose a cancellation API. Razorpay cancellation remains unsupported pending a verified provider contract.
 
 ## Current execution guards
 

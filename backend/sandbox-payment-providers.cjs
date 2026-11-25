@@ -215,7 +215,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       order.payment_session_id.length <= 2048, 503, 'PROVIDER_OUTCOME_UNCERTAIN', 'Provider session requires reconciliation.');
     if (order.order_status === 'EXPIRED') return providerResult('expired', order.payment_session_id);
     if (order.order_status === 'TERMINATED')
-      return providerResult('failed', order.payment_session_id);
+      return providerResult('cancelled', order.payment_session_id);
     // A termination request is not terminal. Hide checkout while the provider is
     // still resolving it; a later server lookup decides the final state.
     if (order.order_status === 'TERMINATION_REQUESTED')
@@ -507,7 +507,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
         WHERE code=$1 AND user_id=$2 FOR UPDATE`, [row.code, row.user_id]);
       need(current, 404, 'ORDER_NOT_FOUND', 'Sandbox order was not found.');
       const state = evidence.state;
-      need(['pending','paid','declined','failed','expired','uncertain'].includes(state), 500,
+      need(['pending','paid','declined','failed','expired','uncertain','cancelled'].includes(state), 500,
         'RECONCILIATION_STATE_INVALID', 'Provider reconciliation state is invalid.');
       const event = await one(db, `INSERT INTO public.howdi_sandbox_provider_events
         (provider,event_id,order_code,payload_sha256,verified_state)
@@ -523,7 +523,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       }
       const updated = await one(db, `UPDATE public.howdi_sandbox_provider_orders SET
         state=CASE WHEN state='paid' THEN state
-          WHEN state IN ('declined','failed','expired') AND $2='pending' THEN state
+          WHEN state IN ('declined','failed','expired','cancelled') AND $2='pending' THEN state
           WHEN $2='paid' THEN 'paid' ELSE $2 END,
         payment_session_id=COALESCE($4,payment_session_id),
         provider_payment_id=COALESCE($5,provider_payment_id),
@@ -615,7 +615,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
         need(row, 404, 'ORDER_NOT_FOUND', 'Sandbox order not found.');
         if (row.state === 'paid') return json(res, 200, { status: 'success', order: orderDto(row), duplicate: true });
         const recoverableCashfree = row.provider === 'cashfree_sandbox' && row.state === 'uncertain';
-        need(row.provider_order_id && (recoverableCashfree || !['creating', 'uncertain', 'failed', 'declined', 'expired'].includes(row.state)),
+        need(row.provider_order_id && (recoverableCashfree || !['creating', 'uncertain', 'failed', 'declined', 'expired', 'cancelled'].includes(row.state)),
           409, row.state === 'uncertain' || row.state === 'creating' ? 'PROVIDER_RECONCILIATION_REQUIRED' : 'ORDER_NOT_PAYABLE',
           'Sandbox payment cannot be verified in its current state.');
         const body = await getBody(req) || {};

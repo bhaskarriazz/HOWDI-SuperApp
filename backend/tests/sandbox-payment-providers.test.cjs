@@ -296,7 +296,7 @@ test('Cashfree termination request stays uncertain until provider confirms termi
   await f.service.handle(verify,terminal,
     new URL(`http://local/api/v8/sandbox/checkout/provider-orders/${f.order.code}/verify`));
   assert.equal(terminal.status,200,JSON.stringify(terminal.payload));
-  assert.equal(terminal.payload.order.state,'failed');
+  assert.equal(terminal.payload.order.state,'cancelled');
 });
 
 test('Cashfree webhook signature is checked over timestamp plus original raw bytes', async () => {

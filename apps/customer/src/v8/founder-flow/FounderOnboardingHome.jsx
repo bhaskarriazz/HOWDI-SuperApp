@@ -6,7 +6,19 @@ import HowdiIcon from '../../components/HowdiIcon.jsx';
 import HowdiRibbonMark from '../../components/HowdiRibbonMark.jsx';
 import { Companion as ShellCompanion, DESTINATIONS as NATIVE_DESTINATIONS } from './FounderDesktopShell.jsx';
 import FounderWelcomeScreen from './FounderWelcomeScreen.jsx';
+import {
+  ASSISTANT_STYLES,
+  PASS_FINISHES,
+  HowdiAssistantCharacter,
+  HowdiStoryPillarScene,
+  HowdiPassCelebrationScene,
+  buildPersonalizedSummary,
+  buildAssistantGreeting,
+  formatJoinedTimestamp,
+  styleMeta,
+} from './HowdiOnboardingArt.jsx';
 import './FounderOnboardingHome.css';
+import './founder-onboarding-steps.css';
 
 // Eight founder-reference screens, implemented as real routes rather than a debug stepper.
 export const FOUNDER_ROUTES = Object.freeze({
@@ -47,7 +59,7 @@ const PILLAR_DESC = Object.freeze({
 const PILLAR_FEEDBACK = Object.freeze({
   Connect: '👋 Meet people, join communities, share Stories and stay connected.',
   Shop: '🛍️ Discover products, local businesses and creator storefronts.',
-  Spark: '✨ Ask me to help you explore HOWDI and find what you need.',
+  Spark: '✨ I’ll help you explore HOWDI based on what matters most to you.',
   Move: '🚗 Explore rides, transport and delivery journeys.',
   Work: '🧰 Find trusted services, workers and work opportunities.',
   Learn: '📚 Discover courses, schools and ways to build your skills.',
@@ -85,6 +97,8 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const [preferencesOwner, setPreferencesOwner] = useState('');
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [handle, setHandle] = useState('');
+  const [passFinish, setPassFinish] = useState('horizon');
+  const [customizePassOpen, setCustomizePassOpen] = useState(false);
   const [activePillar, setActivePillar] = useState('Connect');
   const [companionState, setCompanionState] = useState('greeting');
   const [sparkQuery, setSparkQuery] = useState('');
@@ -108,6 +122,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const isHome = route === FOUNDER_ROUTES.home;
   const isSignup = route === FOUNDER_ROUTES.signup;
   const isAuth = isSignup || route === FOUNDER_ROUTES.login;
+  const isOnboarding = [FOUNDER_ROUTES.pillars, FOUNDER_ROUTES.companion, FOUNDER_ROUTES.pass].includes(route);
   const go = useCallback((to, replace = false) => {
     if (!isFounderRoute(to)) return;
     if ([FOUNDER_ROUTES.welcome, FOUNDER_ROUTES.signup, FOUNDER_ROUTES.login].includes(to)) { try { localStorage.setItem('howdiFounderWelcomeSeen', '1'); } catch {} }
@@ -175,6 +190,11 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   useEffect(() => {
     if (!user) return;
     setHandle(user.public_username || '');
+    try {
+      const key = user.public_username ? `howdiPassFinish:${String(user.public_username).replace(/^@/, '')}` : '';
+      const saved = key ? localStorage.getItem(key) : '';
+      setPassFinish(PASS_FINISHES.some((f) => f.key === saved) ? saved : 'horizon');
+    } catch { setPassFinish('horizon'); }
   }, [user?.email, user?.phone, user?.public_username]);
   useEffect(() => {
     if (!user || !token) {
@@ -184,6 +204,16 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     const requestToken = token;
     const controller = new AbortController();
     setPreferencesOwner(''); setPreferencesReady(false);
+    const forceLoginOn401 = () => {
+      try {
+        localStorage.removeItem('howdiSessionToken');
+        localStorage.removeItem('howdiUser');
+      } catch {}
+      setUser(null); setToken('');
+      window.dispatchEvent(new Event('howdi:auth-change'));
+      go(FOUNDER_ROUTES.login, true);
+      setNotice('Your HOWDI session expired. Please sign in again.');
+    };
     api.getHomePreferences(requestToken, { signal: controller.signal }).then(result => {
       if (controller.signal.aborted || localStorage.getItem('howdiSessionToken') !== requestToken) return;
       const prefs = result.preferences || {};
@@ -195,19 +225,29 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       if (!controller.signal.aborted && localStorage.getItem('howdiSessionToken') === requestToken) {
         setPreferencesOwner(''); setPreferencesReady(false);
         if (error?.status === 401 || error?.code === 'SESSION_REQUIRED') {
-          try {
-            localStorage.removeItem('howdiSessionToken');
-            localStorage.removeItem('howdiUser');
-          } catch {}
-          setUser(null); setToken('');
-          window.dispatchEvent(new Event('howdi:auth-change'));
-          go(FOUNDER_ROUTES.login, true);
-          setNotice('Your HOWDI session expired. Please sign in again.');
+          forceLoginOn401();
           return;
         }
         if (error?.code !== 'HOME_PREFERENCES_UNAVAILABLE') setNotice(nice(error));
       }
     });
+    if (!user.created_at) {
+      api.profileMe(requestToken, { signal: controller.signal }).then(profileRes => {
+        if (controller.signal.aborted || localStorage.getItem('howdiSessionToken') !== requestToken) return;
+        const pUser = profileRes?.user;
+        if (!pUser) return;
+        const hydrated = sanitizePublicUser({ ...user, ...pUser });
+        setUser(prev => prev ? { ...prev, ...hydrated } : hydrated);
+        try {
+          const existing = JSON.parse(localStorage.getItem('howdiUser') || '{}');
+          localStorage.setItem('howdiUser', JSON.stringify({ ...existing, ...hydrated }));
+        } catch {}
+      }).catch(error => {
+        if (!controller.signal.aborted && localStorage.getItem('howdiSessionToken') === requestToken && (error?.status === 401 || error?.code === 'SESSION_REQUIRED')) {
+          forceLoginOn401();
+        }
+      });
+    }
     return () => controller.abort();
   }, [api, token, user?.email, user?.phone, user?.public_username]);
 
@@ -285,15 +325,32 @@ export default function FounderOnboardingHome({ onOpenNative }) {
         localStorage.setItem('howdiUser', JSON.stringify({ ...saved, public_username: h }));
       } catch {}
     }
-    await api.saveHomePreferences(token, { selectedPillars: selected, aura, nickname });
+    await api.saveHomePreferences(token, { selectedPillars: selected, aura, nickname: nickname.trim().slice(0, 32) || 'Ask HOWDI' });
     go(FOUNDER_ROUTES.companion);
   });
   const continueCompanion = () => run(async () => {
-    if (!nickname.trim()) return setNotice('Choose a companion nickname.');
     if (!preferencesReady || preferencesOwner !== token) throw new Error('Your account preferences are still loading. Retry in a moment.');
-    await api.saveHomePreferences(token, { selectedPillars: selected, aura, nickname: nickname.trim().slice(0, 32) });
+    const resolvedName = nickname.trim().slice(0, 32) || 'Ask HOWDI';
+    setNickname(resolvedName);
+    const pillarsToSave = selected.length ? selected : PILLARS.slice(0, 3);
+    if (!selected.length) setSelected(pillarsToSave);
+    await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura, nickname: resolvedName });
     go(FOUNDER_ROUTES.pass);
   });
+  const updatePassAccent = (nextStyle) => run(async () => {
+    if (!preferencesReady || preferencesOwner !== token) throw new Error('Your account preferences are still loading. Retry in a moment.');
+    const pillarsToSave = selected.length ? selected : PILLARS.slice(0, 3);
+    const resolvedName = nickname.trim().slice(0, 32) || 'Ask HOWDI';
+    setAura(nextStyle);
+    await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura: nextStyle, nickname: resolvedName });
+  });
+  const updatePassFinish = (nextFinish) => {
+    setPassFinish(nextFinish);
+    try {
+      const key = user?.public_username ? `howdiPassFinish:${String(user.public_username).replace(/^@/, '')}` : '';
+      if (key) localStorage.setItem(key, nextFinish);
+    } catch {}
+  };
   const clearAccount = () => run(async () => {
     let remoteError = null;
     const closingToken = token;
@@ -401,7 +458,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   return (
     <div className={`hfv-root ${theme}`} data-howdi-flow-version="3" data-howdi-screen={route}>
       <div className="hfv-mesh" aria-hidden="true" />
-      {!isHome && route !== FOUNDER_ROUTES.welcome && !isAuth && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
+      {!isHome && route !== FOUNDER_ROUTES.welcome && !isAuth && !isOnboarding && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
       <div className={`hfv-surface ${isHome ? 'home' : ''}`}>
         {route === FOUNDER_ROUTES.splash && <section className="hfv-flow hfv-center hfv-splash-flow" aria-label="HOWDI welcome">
           <Logo size={104} /><h1 className="hfv-wordmark">howdi</h1><p className="hfv-tagline" aria-label={BRAND_IDENTITY}><span className="hfv-wide-copy">{BRAND_IDENTITY}</span><span className="hfv-compact-copy">{BRAND_IDENTITY}</span></p>
@@ -464,31 +521,245 @@ export default function FounderOnboardingHome({ onOpenNative }) {
             onChangeEmail={() => { setOtp(null); setDigits(Array(OTP_LENGTH).fill('')); setNotice(''); }}
           />
         )}
-        {route === FOUNDER_ROUTES.pillars && signedIn && <section className="hfv-flow" aria-label="Choose your pillars">
-          <header className="hfv-inline-header"><Logo size={40}/><strong>Personalize your HOWDI</strong></header>
-          <div className="hfv-intro"><h1>What brings you to HOWDI?</h1><p>Choose which worlds you want prioritized. All six remain available.</p></div>
-          {!preferencesReady && <p className="hfv-helper" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
-          <Companion small state={companionState}/><p className="hfv-pillar-feedback" role="status" aria-live="polite" aria-atomic="true">{PILLAR_FEEDBACK[activePillar]}</p>
-          <div className="hfv-glass hfv-select-grid">{PILLARS.map(x => <button type="button" key={x} aria-pressed={selectedForRender.includes(x)} className={`hfv-choice ${selectedForRender.includes(x) ? 'selected' : ''}`} onClick={() => { setSelected(prev => prev.includes(x) ? prev.filter(p => p !== x) : [...prev, x]); choosePillar(x); }}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong><small>{PILLAR_DESC[x][0]}</small><i>{selectedForRender.includes(x) ? '✓' : '+'}</i></button>)}</div>
-          <label className="hfv-handle">Public username (shown instead of internal HOWDI IDs)<Input autoComplete="username" spellCheck="false" value={handle} placeholder="@yourname" onChange={e => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, '').slice(0, 31))}/></label>
-          <div className="hfv-space"/><button className="hfv-btn primary" disabled={busy} onClick={continuePillars}>Next: Customize Ask HOWDI</button><button className="hfv-btn text" onClick={() => { if (user?.public_username) go(FOUNDER_ROUTES.companion); else setNotice('Choose your @username before continuing.'); }}>Skip interests</button>
-        </section>}
-        {route === FOUNDER_ROUTES.companion && signedIn && <section className="hfv-flow hfv-center" aria-label="Companion aura">
-          <header className="hfv-inline-header"><button className="hfv-back" onClick={() => go(FOUNDER_ROUTES.pillars)}>←</button><strong>Customize companion</strong></header>
-          <h1>Meet Your Ask HOWDI</h1><p>Choose a companion aura that follows your preferences.</p>
-          {!preferencesReady && <p className="hfv-helper" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
-          <Companion color={auraForRender}/><div className="hfv-colors">{['blue','mint','violet','amber'].map(x => <button key={x} type="button" className={x} aria-label={`${x} aura`} aria-pressed={auraForRender === x} onClick={() => setAura(x)} />)}</div>
-          <div className="hfv-glass hfv-nickname"><label>Assistant nickname<Input value={nicknameForRender} maxLength={32} onChange={e => setNickname(e.target.value)}/></label><small>Your companion settings are saved to your HOWDI account after the server confirms the update.</small></div>
-          <div className="hfv-space"/><button className="hfv-btn primary" onClick={continueCompanion} disabled={busy || !preferencesReady}>Generate My HOWDI Pass</button>
-        </section>}
-        {route === FOUNDER_ROUTES.pass && signedIn && <section className="hfv-flow hfv-center" aria-label="HOWDI Pass">
-          <Logo size={62}/><h1>Your HOWDI Pass is Ready</h1><p>One Identity. Many Opportunities.</p>
-          <div className="hfv-pass"><div className="hfv-pass-top"><Logo size={40}/><strong>HOWDI PASS</strong><small>MEMBER</small></div><h2>{user.name}</h2><p>{user.public_username ? '@' + user.public_username : 'Public username setup pending'}</p><div className="hfv-pass-bottom"><span>Six pillars available</span><span>HPay payments disabled in beta</span></div></div>
-          <p className="hfv-helper">Your public profile does not display internal identity IDs. Verification badges require a separate identity review.</p><button className="hfv-btn glass" onClick={enrollPasskey} disabled={busy}>Secure this account with a device passkey (optional)</button><div className="hfv-space"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.home)}>Open My HOWDI Home</button>
-        </section>}
+        {route === FOUNDER_ROUTES.pillars && signedIn && (
+          <section className="hos-card" aria-label="Choose what brings you to HOWDI">
+            <header className="hos-header">
+              <div className="hos-header-left">
+                <button className="hos-brand" type="button" onClick={() => go(FOUNDER_ROUTES.welcome)} aria-label="HOWDI Welcome">
+                  <span className="hos-approved-mark" aria-hidden="true" />
+                  <span>HOWDI</span>
+                </button>
+                <span className="hos-step-pill">Step 1 of 3</span>
+              </div>
+              <div className="hos-header-actions">
+                <button type="button" className="hos-theme" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? 'Dark' : 'Light'}</button>
+              </div>
+            </header>
+            <div className="hos-grid">
+              <div className="hos-story">
+                <span className="hos-eyebrow">Personalize your HOWDI</span>
+                <h1>What brings you to HOWDI?</h1>
+                <p className="hos-subtitle">Choose what brings you to HOWDI, and we’ll personalize your experience.</p>
+                <HowdiStoryPillarScene selected={selectedForRender} activePillar={activePillar} />
+                <p className="hos-feedback" role="status" aria-live="polite" aria-atomic="true">
+                  {buildPersonalizedSummary(selectedForRender, 'pillars')}
+                </p>
+              </div>
+              <div className="hos-panel">
+                {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
+                {!preferencesReady && <p className="hos-field-hint" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
+                <div className="hos-pillar-grid">
+                  {PILLARS.map(x => (
+                    <button
+                      type="button"
+                      key={x}
+                      aria-pressed={selectedForRender.includes(x)}
+                      className={`hos-pillar-btn ${selectedForRender.includes(x) ? 'selected' : ''}`}
+                      onClick={() => { setSelected(prev => prev.includes(x) ? prev.filter(p => p !== x) : [...prev, x]); choosePillar(x); }}
+                    >
+                      <div className="hos-pillar-top">
+                        <span className="hos-pillar-icon"><HowdiIcon name={ICON[x]} size={20} /></span>
+                        <span className="hos-pillar-check" aria-hidden="true">{selectedForRender.includes(x) ? '✓' : '+'}</span>
+                      </div>
+                      <strong>{x}</strong>
+                      <small>{PILLAR_DESC[x][0]}</small>
+                    </button>
+                  ))}
+                </div>
+                <div className="hos-field">
+                  <label htmlFor="hos-handle">Public @username</label>
+                  <input
+                    id="hos-handle"
+                    autoComplete="username"
+                    spellCheck={false}
+                    value={handle}
+                    placeholder="@yourname"
+                    onChange={e => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, '').slice(0, 31))}
+                  />
+                  <span className="hos-field-hint">Shown across HOWDI instead of private account IDs. All six pillars stay available anytime.</span>
+                </div>
+                <button className="hos-primary" type="button" disabled={busy} onClick={continuePillars}>Continue to Ask HOWDI →</button>
+                <button
+                  className="hos-text-btn"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!user?.public_username) {
+                      setNotice('Choose your @username before continuing.');
+                      return;
+                    }
+                    if (!selected.length) setSelected(PILLARS.slice(0, 3));
+                    go(FOUNDER_ROUTES.companion);
+                  }}
+                >
+                  Skip personalization for now
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+        {route === FOUNDER_ROUTES.companion && signedIn && (
+          <section className="hos-card" aria-label="Choose your Ask HOWDI style">
+            <header className="hos-header">
+              <div className="hos-header-left">
+                <button type="button" className="hos-back" onClick={() => go(FOUNDER_ROUTES.pillars)} aria-label="Back to What brings you to HOWDI">← Back</button>
+                <span className="hos-step-pill">Step 2 of 3 · Ask HOWDI</span>
+              </div>
+              <div className="hos-header-actions">
+                <button type="button" className="hos-theme" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? 'Dark' : 'Light'}</button>
+              </div>
+            </header>
+            <div className="hos-grid">
+              <div className="hos-story">
+                <span className="hos-eyebrow">Personalize Ask HOWDI</span>
+                <h1>Choose your Ask HOWDI style</h1>
+                <p className="hos-subtitle">Choose a style for your Ask HOWDI assistant. You can update it later.</p>
+                <div className="howdi-bot-preview">
+                  <HowdiAssistantCharacter styleKey={auraForRender} size="lg" state="greeting" />
+                  <p className="howdi-bot-speech">{buildAssistantGreeting(nicknameForRender, selectedForRender)}</p>
+                </div>
+              </div>
+              <div className="hos-panel">
+                {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
+                {!preferencesReady && <p className="hos-field-hint" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
+                <div className="hos-field">
+                  <label>Assistant look</label>
+                  <div className="hos-style-grid">
+                    {ASSISTANT_STYLES.map((style) => (
+                      <button
+                        key={style.key}
+                        type="button"
+                        className="hos-style-btn"
+                        aria-label={`${style.name} assistant style`}
+                        aria-pressed={auraForRender === style.key}
+                        onClick={() => setAura(style.key)}
+                      >
+                        <span className="hos-swatch" style={{ background: `linear-gradient(135deg, ${style.crest}, ${style.accent})` }} aria-hidden="true" />
+                        <span className="hos-style-copy">
+                          <strong>{style.name}</strong>
+                          <small>{style.tone}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="hos-field">
+                  <label htmlFor="hos-assistant-name">Your assistant name</label>
+                  <input
+                    id="hos-assistant-name"
+                    value={nicknameForRender}
+                    maxLength={32}
+                    placeholder="Ask HOWDI"
+                    onChange={e => setNickname(e.target.value)}
+                  />
+                  <span className="hos-field-hint">Defaults to Ask HOWDI. Next, we’ll create your personalized HOWDI Pass.</span>
+                </div>
+                <button className="hos-primary" type="button" onClick={continueCompanion} disabled={busy || !preferencesReady}>Create My HOWDI Pass →</button>
+              </div>
+            </div>
+          </section>
+        )}
+        {route === FOUNDER_ROUTES.pass && signedIn && (
+          <section className="hos-card" aria-label="Your HOWDI Pass is Ready">
+            <header className="hos-header">
+              <div className="hos-header-left">
+                <button type="button" className="hos-back" onClick={() => go(FOUNDER_ROUTES.companion)} aria-label="Back to Ask HOWDI style">← Back</button>
+                <span className="hos-step-pill">Step 3 of 3 · Pass Ready</span>
+              </div>
+              <div className="hos-header-actions">
+                <button type="button" className="hos-theme" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? 'Dark' : 'Light'}</button>
+              </div>
+            </header>
+            <div className="hos-grid">
+              <div className="hos-story">
+                <span className="hos-congrats-pill">🎉 Congratulations!</span>
+                <h1>Your HOWDI Pass is Ready</h1>
+                <p className="hos-subtitle">One identity. Many opportunities. Your HOWDI journey starts now.</p>
+                <HowdiPassCelebrationScene styleKey={auraForRender} selected={selectedForRender} />
+                <p className="hos-feedback">{buildPersonalizedSummary(selectedForRender, 'pass')}</p>
+              </div>
+              <div className="hos-panel">
+                {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
+                <div className={`hos-pass-card theme-${auraForRender} finish-${passFinish}`}>
+                  <div className="hos-pass-top">
+                    <span className="hos-approved-mark" aria-hidden="true" />
+                    <strong>HOWDI PASS</strong>
+                    <span className="hos-pass-badge">HOWDI Member</span>
+                  </div>
+                  <div className="hos-pass-identity">
+                    <h2>{user.name}</h2>
+                    <p className="hos-pass-handle">{user.public_username ? `@${String(user.public_username).replace(/^@/, '')}` : 'Public username setup pending'}</p>
+                  </div>
+                  <div className="hos-pass-meta">
+                    <div className="hos-pass-meta-row">
+                      <span className="hos-pass-meta-label">Joined on:</span>
+                      <span className="hos-pass-meta-value">{formatJoinedTimestamp(user?.created_at) || 'Verified member'}</span>
+                    </div>
+                    <div className="hos-pass-meta-row">
+                      <span className="hos-pass-meta-label">Personalized for:</span>
+                      <span className="hos-pass-meta-value">{selectedForRender.length ? selectedForRender.join(', ') : 'All six pillars'}</span>
+                    </div>
+                    <div className="hos-pass-meta-row">
+                      <span className="hos-pass-meta-label">Assistant:</span>
+                      <span className="hos-pass-meta-value">{nicknameForRender || 'Ask HOWDI'} · {styleMeta(auraForRender).name}</span>
+                    </div>
+                  </div>
+                  <div className="hos-pass-bottom">
+                    <span>Six pillars available</span>
+                    <span>HPay payments disabled in beta</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="hos-text-btn"
+                  aria-expanded={customizePassOpen}
+                  onClick={() => setCustomizePassOpen((open) => !open)}
+                >
+                  {customizePassOpen ? 'Hide pass customization' : 'Customize pass look'}
+                </button>
+                {customizePassOpen && (
+                  <div className="hos-customize-box">
+                    <div className="hos-customize-row">
+                      <span className="hos-customize-label">Card theme</span>
+                      {ASSISTANT_STYLES.map((style) => (
+                        <button
+                          key={style.key}
+                          type="button"
+                          className="hos-chip"
+                          aria-pressed={auraForRender === style.key}
+                          disabled={busy || !preferencesReady}
+                          onClick={() => updatePassAccent(style.key)}
+                        >
+                          {style.name}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="hos-customize-row">
+                      <span className="hos-customize-label">Card finish</span>
+                      {PASS_FINISHES.map((fin) => (
+                        <button
+                          key={fin.key}
+                          type="button"
+                          className="hos-chip"
+                          aria-pressed={passFinish === fin.key}
+                          onClick={() => updatePassFinish(fin.key)}
+                        >
+                          {fin.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <p className="hos-field-hint">Your HOWDI Pass displays only your public @username and never exposes internal identity IDs. Verification badges require a separate identity review.</p>
+                <button className="hos-secondary" type="button" onClick={enrollPasskey} disabled={busy}>Secure this account with a device passkey (optional)</button>
+                <button className="hos-primary" type="button" onClick={() => go(FOUNDER_ROUTES.home)}>Open My HOWDI Home →</button>
+              </div>
+            </div>
+          </section>
+        )}
         {isHome && signedIn && <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />}
       </div>
-      {notice && !isHome && !isAuth && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
+      {notice && !isHome && !isAuth && !isOnboarding && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
     </div>
   );
 }

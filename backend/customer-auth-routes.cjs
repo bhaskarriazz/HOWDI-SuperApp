@@ -193,7 +193,7 @@ function createCustomerAuthRoutes({
         throw { statusCode: 503, code: "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE", message: "Google account linking is not enabled on this HOWDI backend." };
       }
       const linked = await pool.query(
-        `SELECT u.id,u.full_name,u.email,u.phone,u.role,u.is_active,u.account_status,u.account_type_id,u.howdi_id,u.master_id,at.code AS account_type_code
+        `SELECT u.id,u.full_name,u.email,u.phone,u.role,u.is_active,u.account_status,u.account_type_id,u.howdi_id,u.master_id,u.created_at,at.code AS account_type_code
            FROM customer_auth_identities i JOIN users u ON u.id=i.user_id
            LEFT JOIN account_types at ON at.id=u.account_type_id
           WHERE i.provider='google' AND i.provider_subject=$1 LIMIT 1`,
@@ -216,14 +216,15 @@ function createCustomerAuthRoutes({
           isNewUser: false, token: session.token,
           user: { name: user.full_name, full_name: user.full_name, email: user.email, phone: user.phone,
             public_username: publicUsername, account_type_id: user.account_type_id || 1,
-            account_status: user.account_status || "ACTIVE", role: "customer" },
+            account_status: user.account_status || "ACTIVE", role: "customer",
+            ...(user.created_at ? { created_at: user.created_at } : {}) },
         };
       }
     }
 
     // 1. Check existing user
     const existing = await pool.query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.is_active, u.account_status, u.account_type_id, u.howdi_id, u.master_id,
+      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.is_active, u.account_status, u.account_type_id, u.howdi_id, u.master_id, u.created_at,
               at.code AS account_type_code
        FROM users u LEFT JOIN account_types at ON at.id=u.account_type_id
        WHERE LOWER(u.email) = LOWER($1)
@@ -278,6 +279,7 @@ function createCustomerAuthRoutes({
           account_type_id: user.account_type_id || 1,
           account_status: user.account_status || "ACTIVE",
           role: user.role || "customer",
+          ...(user.created_at ? { created_at: user.created_at } : {}),
         },
       };
     }
@@ -316,7 +318,7 @@ function createCustomerAuthRoutes({
            $3, $4, NULL, $5,
            'ACTIVE', 'customer', TRUE, NOW(), NOW()
          )
-         RETURNING id, full_name, email, phone, howdi_id, identity_uuid, account_type_id, account_status, role, is_active`,
+         RETURNING id, full_name, email, phone, howdi_id, identity_uuid, account_type_id, account_status, role, is_active, created_at`,
         [displayName, normEmail, howdiId, identityUuid, accountTypeId]
       );
 
@@ -401,6 +403,7 @@ function createCustomerAuthRoutes({
           account_type_id: newUser.account_type_id,
           account_status: newUser.account_status,
           role: newUser.role,
+          ...(newUser.created_at ? { created_at: newUser.created_at } : {}),
         },
       };
     } catch (err) {

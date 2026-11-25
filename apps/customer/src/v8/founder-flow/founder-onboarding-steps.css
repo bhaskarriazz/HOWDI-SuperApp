@@ -1,0 +1,696 @@
+/* Cohesive light/dark visual language for post-login onboarding screens 1–3,
+   matching the approved Welcome, Login & Sign-up Snowman/birds/helper-bot system. */
+
+.hfv-root:is(
+  [data-howdi-screen="/onboarding/pillars"],
+  [data-howdi-screen="/onboarding/companion"],
+  [data-howdi-screen="/onboarding/pass"]
+) {
+  --ho-page: #eaf3ff;
+  --ho-card: #fbfcfe;
+  --ho-soft: #f3f8ff;
+  --ho-ink: #0c1b35;
+  --ho-muted: #4b617d;
+  --ho-border: #d4e3f6;
+  --ho-input-border: #9cafc8;
+  --ho-action: #0054df;
+  --ho-action-ink: #ffffff;
+  --ho-shadow: 0 22px 60px rgba(18, 52, 108, 0.12);
+  background: var(--ho-page);
+  color: var(--ho-ink);
+}
+
+.hfv-root.dark:is(
+  [data-howdi-screen="/onboarding/pillars"],
+  [data-howdi-screen="/onboarding/companion"],
+  [data-howdi-screen="/onboarding/pass"]
+) {
+  --ho-page: #0b1727;
+  --ho-card: #0f1f34;
+  --ho-soft: #162a45;
+  --ho-ink: #eef6ff;
+  --ho-muted: #b9c9df;
+  --ho-border: #274162;
+  --ho-input-border: #627a98;
+  --ho-action: #2d7dff;
+  --ho-action-ink: #ffffff;
+  --ho-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.hfv-root:is(
+  [data-howdi-screen="/onboarding/pillars"],
+  [data-howdi-screen="/onboarding/companion"],
+  [data-howdi-screen="/onboarding/pass"]
+) .hfv-mesh {
+  display: none;
+}
+
+.hfv-root:is(
+  [data-howdi-screen="/onboarding/pillars"],
+  [data-howdi-screen="/onboarding/companion"],
+  [data-howdi-screen="/onboarding/pass"]
+) .hfv-surface:not(.home) {
+  padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  align-items: center;
+}
+
+.hos-card {
+  width: min(1140px, 100%);
+  min-width: 0;
+  padding: clamp(16px, 2.7vw, 38px);
+  border: 1px solid var(--ho-border);
+  border-radius: 26px;
+  background: var(--ho-card);
+  box-shadow: var(--ho-shadow);
+  display: grid;
+  gap: clamp(18px, 2.5vw, 28px);
+}
+
+.hos-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hos-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hos-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ho-ink);
+  font-size: 20px;
+  font-weight: 800;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.hos-approved-mark {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 28%;
+  background: #005be6 url('./howdi-welcome-approved.png') 6.68% 8.44% / 2300% 1725% no-repeat;
+}
+
+.hos-step-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ho-action);
+  background: var(--ho-soft);
+  border: 1px solid var(--ho-border);
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.hos-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hfv-root .hos-back {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ho-border);
+  background: var(--ho-soft);
+  color: var(--ho-ink);
+  font-weight: 700;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hfv-root .hos-theme {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ho-border);
+  border-radius: 999px;
+  background: var(--ho-soft);
+  color: var(--ho-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.hos-grid {
+  display: grid;
+  gap: clamp(20px, 3.6vw, 48px);
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  .hos-grid {
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  }
+  .hos-panel {
+    border-inline-start: 1px solid var(--ho-border);
+    padding-inline-start: clamp(20px, 3vw, 42px);
+  }
+}
+
+.hos-story {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  text-align: left;
+}
+
+.hos-eyebrow {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ho-action);
+}
+
+.hfv-root .hos-story h1 {
+  font-size: clamp(25px, 3.2vw, 36px);
+  font-weight: 850;
+  line-height: 1.15;
+  color: var(--ho-ink);
+  letter-spacing: -0.03em;
+}
+
+.hfv-root .hos-subtitle {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ho-muted);
+}
+
+.hos-scene svg,
+.hos-celebrate svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 22px;
+  border: 1px solid var(--ho-border);
+}
+
+.hfv-root .hos-feedback {
+  margin: 0;
+  padding: 12px 15px;
+  border-radius: 16px;
+  background: var(--ho-soft);
+  border: 1px solid var(--ho-border);
+  color: var(--ho-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.hos-panel {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+  align-content: start;
+  text-align: left;
+}
+
+.hos-pillar-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hfv-root .hos-pillar-btn {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 13px 12px;
+  border-radius: 16px;
+  border: 1.5px solid var(--ho-border);
+  background: var(--ho-card);
+  color: var(--ho-ink);
+  text-align: left;
+  transition: border-color .15s, background-color .15s, transform .12s;
+}
+
+.hfv-root .hos-pillar-btn:hover {
+  border-color: #7eaef5;
+  background: var(--ho-soft);
+}
+
+.hfv-root .hos-pillar-btn.selected {
+  border-color: var(--ho-action);
+  background: var(--ho-soft);
+  box-shadow: inset 0 0 0 1px var(--ho-action);
+}
+
+.hos-pillar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hos-pillar-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--ho-soft);
+  color: var(--ho-action);
+}
+
+.hos-pillar-btn.selected .hos-pillar-icon {
+  background: var(--ho-action);
+  color: #ffffff;
+}
+
+.hos-pillar-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ho-input-border);
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ho-muted);
+}
+
+.hos-pillar-btn.selected .hos-pillar-check {
+  border-color: var(--ho-action);
+  background: var(--ho-action);
+  color: #ffffff;
+}
+
+.hos-pillar-btn strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ho-ink);
+}
+
+.hos-pillar-btn small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ho-muted);
+}
+
+.hos-field {
+  display: grid;
+  gap: 6px;
+}
+
+.hos-field label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ho-ink);
+}
+
+.hos-field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  border: 1.5px solid var(--ho-input-border);
+  background: var(--ho-card);
+  color: var(--ho-ink);
+  font-size: 15px;
+}
+
+.hos-field-hint {
+  font-size: 12px;
+  color: var(--ho-muted);
+  line-height: 1.4;
+}
+
+.hfv-root .hos-primary {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ho-action);
+  color: var(--ho-action-ink);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.hfv-root .hos-secondary {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--ho-border);
+  background: var(--ho-soft);
+  color: var(--ho-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hfv-root .hos-text-btn {
+  background: transparent;
+  border: 0;
+  color: var(--ho-action);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 8px 4px;
+  justify-self: center;
+}
+
+/* HOWDI Helper Bot styling across Assistant screen & Home */
+.howdi-bot {
+  display: grid;
+  place-items: center;
+}
+
+.howdi-bot.is-hero {
+  width: min(220px, 100%);
+  margin: 0 auto;
+}
+
+.howdi-bot.is-compact {
+  width: 78px;
+  height: 74px;
+}
+
+.howdi-bot svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.howdi-bot-preview {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 20px 16px;
+  border-radius: 22px;
+  border: 1px solid var(--ho-border);
+  background: var(--ho-soft);
+}
+
+.hfv-root .howdi-bot-speech {
+  background: var(--ho-card);
+  border: 1px solid var(--ho-border);
+  color: var(--ho-ink);
+  border-radius: 16px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.hos-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hfv-root .hos-style-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 15px;
+  border: 1.5px solid var(--ho-border);
+  background: var(--ho-card);
+  color: var(--ho-ink);
+  text-align: left;
+}
+
+.hfv-root .hos-style-btn[aria-pressed="true"] {
+  border-color: var(--ho-action);
+  background: var(--ho-soft);
+  box-shadow: inset 0 0 0 1px var(--ho-action);
+}
+
+.hos-swatch {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(12, 27, 53, .16);
+}
+
+.hos-style-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hos-style-copy strong {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.hos-style-copy small {
+  font-size: 11.5px;
+  color: var(--ho-muted);
+  line-height: 1.25;
+}
+
+/* Rich HOWDI Pass Card & Pass Look Controls */
+.hos-congrats-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.hfv-root.dark .hos-congrats-pill {
+  background: #14532d;
+  color: #bbf7d0;
+}
+
+.hos-pass-card {
+  position: relative;
+  border-radius: 24px;
+  padding: clamp(20px, 2.8vw, 28px);
+  color: #ffffff;
+  display: grid;
+  gap: 18px;
+  overflow: hidden;
+  box-shadow: 0 24px 48px -20px rgba(16, 48, 120, 0.45);
+}
+
+.hos-pass-card.theme-blue {
+  background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 54%, #10204d 100%);
+}
+
+.hos-pass-card.theme-mint {
+  background: linear-gradient(135deg, #0d9488 0%, #047857 54%, #063b2d 100%);
+}
+
+.hos-pass-card.theme-violet {
+  background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 54%, #281357 100%);
+}
+
+.hos-pass-card.theme-amber {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 54%, #5c2808 100%);
+}
+
+.hos-pass-card.finish-horizon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 88% 16%, rgba(255, 255, 255, .24) 0, transparent 42%),
+    radial-gradient(circle at 12% 88%, rgba(255, 255, 255, .14) 0, transparent 46%);
+  pointer-events: none;
+}
+
+.hos-pass-card.finish-flock::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-radial-gradient(circle at 92% 10%, rgba(255, 255, 255, .09) 0 18px, transparent 18px 36px);
+  pointer-events: none;
+}
+
+.hos-pass-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hos-pass-top strong {
+  letter-spacing: .04em;
+  font-size: 14px;
+}
+
+.hos-pass-badge {
+  margin-left: auto;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .2);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.hos-pass-identity {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.hfv-root .hos-pass-identity h2 {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 28px);
+  font-weight: 850;
+  color: #ffffff;
+}
+
+.hfv-root .hos-pass-handle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .94);
+}
+
+.hos-pass-meta {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .13);
+  border: 1px solid rgba(255, 255, 255, .18);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.hos-pass-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.hos-pass-meta-label {
+  opacity: .84;
+  font-weight: 600;
+}
+
+.hos-pass-meta-value {
+  font-weight: 800;
+}
+
+.hos-pass-bottom {
+  position: relative;
+  z-index: 1;
+  border-top: 1px solid rgba(255, 255, 255, .24);
+  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, .9);
+}
+
+.hos-customize-box {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--ho-border);
+  background: var(--ho-soft);
+  display: grid;
+  gap: 12px;
+}
+
+.hos-customize-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hos-customize-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ho-ink);
+  min-width: 90px;
+}
+
+.hfv-root .hos-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ho-border);
+  background: var(--ho-card);
+  color: var(--ho-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hfv-root .hos-chip[aria-pressed="true"] {
+  border-color: var(--ho-action);
+  background: var(--ho-action);
+  color: #ffffff;
+}
+
+.hos-alert {
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid #f4b7ad;
+  background: #fff2ef;
+  color: #962924;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.hfv-root.dark .hos-alert {
+  background: #411e25;
+  border-color: #7c3842;
+  color: #ffc5be;
+}
+
+@media (max-width: 719px) {
+  .hfv-root:is(
+    [data-howdi-screen="/onboarding/pillars"],
+    [data-howdi-screen="/onboarding/companion"],
+    [data-howdi-screen="/onboarding/pass"]
+  ) .hfv-surface:not(.home) {
+    align-items: start;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .hos-card {
+    border-radius: 22px;
+    padding: 14px;
+    gap: 14px;
+  }
+  .hos-pillar-grid,
+  .hos-style-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .howdi-bot.is-hero {
+    width: 170px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hos-card * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

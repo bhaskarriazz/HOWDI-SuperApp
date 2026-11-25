@@ -143,6 +143,7 @@ export function createFounderAuthClient({ baseUrl, fetchImpl = globalThis.fetch 
     googleUrl: () => base + '/api/auth/google/start',
     signupStatus: signupToken => request('/api/auth/signup/status', { method: 'GET', headers: { 'x-signup-token': signupToken } }),
     logout: token => request('/api/auth/logout', { body: {}, token }),
+    profileMe: (token, options = {}) => request('/api/profile/me', { method: 'GET', token, signal: options.signal }),
     getHomePreferences: (token, options = {}) => request('/api/customer/home-preferences', { method: 'GET', token, signal: options.signal }),
     saveHomePreferences: (token, preferences) => request('/api/customer/home-preferences', {
       method: 'PUT', token, body: {
@@ -189,6 +190,7 @@ export function sanitizePublicUser(user) {
     name: String(user.full_name || user.name || 'HOWDI member').slice(0, 80),
     public_username: cleanUsername,
     email: String(user.email || '').slice(0, 254), phone: String(user.phone || '').slice(0, 18),
+    ...(user.created_at ? { created_at: String(user.created_at).slice(0, 64) } : {}),
   };
 }
 export function orderPillars(selected = []) {

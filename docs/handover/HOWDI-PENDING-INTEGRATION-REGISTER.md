@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Codex HPay remote publication and SQL isolation blocker)  
+**Last Updated:** 26 November 2026 (CW2 My HOWDI integrated candidate and authenticated check receipt)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -25,7 +25,7 @@
 
 | Track ID | Program / Workstream | Owner | Baseline / Prerequisite | Current Status & Action Required |
 | :---: | :--- | :---: | :--- | :--- |
-| **TRK-01** | **Global My HOWDI Functionality** | **CW2 implementation; Antigravity integration** | CW2 branch `cw2/global-myhowdi-completion-20261126` @ `4921a94a24a8b467b9e1fa537552eda48214e1b4`; 212 historical + 93 discovered controls | **SOURCE HANDOFF DELIVERED; FUNCTIONAL ACCEPTANCE BLOCKED.** 24/24 synthetic Chromium cases and build reported passing. Register: 91 PARTIAL, 81 BLOCKED_BACKEND, 85 IMPLEMENTED_UNVERIFIED, 43 MISSING, 3 BLOCKED_PROVIDER, 2 BLOCKED_APPROVAL; zero authenticated VERIFIED_WORKING. Antigravity to selectively integrate and test mounted app, two-account isolation, support, privacy and role states; CW2 retains scoped frontend gaps. |
+| **TRK-01** | **Global My HOWDI Functionality** | **CW2 implementation; Antigravity integration** | CW2 `4921a94a24a8b467b9e1fa537552eda48214e1b4`; integrated candidate `integrate/cw2-global-myhowdi-20261126` @ `131651d4ccb61b8e6bb81e81cd554a03c898ea1c`, one commit after role baseline `144b9d78` | **INTEGRATED IN ISOLATED CANDIDATE, NOT RELEASE-READY.** GitHub confirms source/docs/evidence committed (30 files). Antigravity reports 35/35 authenticated disposable-backend checks, 24/24 browser fixture, 21/21 routes, 17/17 role tests and successful customer build; tests not independently rerun. Exact 305-row register remains: 91 PARTIAL, 81 BLOCKED_BACKEND, 85 IMPLEMENTED_UNVERIFIED, 43 MISSING, 3 BLOCKED_PROVIDER, 2 BLOCKED_APPROVAL, 0 VERIFIED_WORKING. CW2 retains scoped missing/partial frontend; Codex domain-dependent backend contracts; production NO-GO. |
 | **TRK-02** | **20X Role Lifecycle Acceptance** | **Codex Main** | Role application policies & verification pipelines | **RUNTIME ACCEPTANCE OPEN.** Generic entry and role guard accepted in isolated integration; Vendor/Worker/Teacher and organisation full role lifecycles require domain-backed tests. Rider capability and Institute/Startup ownership decisions remain open. |
 | **TRK-03** | **Razorpay / Cashfree / HOWDI Turbo Sandbox** | **Codex Main; Antigravity future integration** | Published `codex/hpay-razorpay-cashfree-sandbox-20261126` @ `0147b294460b6af7d83b8a2ab00d6a3d6146fcfa`, 3 commits ahead of role branch `3d1c1ea6`; five changed files | **SOURCE PUBLISHED; PROVIDER/DB ACCEPTANCE BLOCKED.** 16/16 mocked adapter tests reported passing; zero provider HTTP, disposable DB or authenticated E2E runs. SQL explicitly NOT READY: table-wide SELECT/INSERT and no RLS. Require reviewed FORCE RLS/actor-bound policy, event ownership, least-privilege grants, exact fresh disposable PG owner approval, test secrets and isolated HTTPS webhook host. Razorpay lost-order-response, provider cancellation, Turbo, settlements and payouts unresolved; `MONEY_DISABLED=true`. |
 | **TRK-04** | **School Program Governance** | **Independent** | PR #137 | **HELD.** Kept strictly independent and unmerged pending separate Founder review. |
@@ -56,3 +56,10 @@
 ## 5. TRK-03 Required Next Receipt
 
 Codex to deliver a revised fail-closed SQL/RLS and transaction-scoping proposal (not executed), direct runtime-role negative access tests planned for Account A/B and event/refund rows, complete lost-response and cancellation limitation matrix, and exact provider sandbox secret/isolated HTTPS callback requests. Antigravity may inspect source in a separate review candidate only; no financial serving mount or checkout activation. Remote source publication alone does not authorize payment acceptance or deployment.
+
+## 6. TRK-01 Authenticated Integration Receipt (26 November 2026)
+
+- **GitHub-confirmed:** `integrate/cw2-global-myhowdi-20261126` @ `131651d4ccb61b8e6bb81e81cd554a03c898ea1c` is exactly one commit ahead of preserved `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`; 30 changed files including 6 customer source, 3 test and evidence/documentation artifacts.
+- **Antigravity-reported, not independently rerun:** 35/35 authenticated local disposable PostgreSQL checks, 24/24 Chromium component checks, 21/21 route checks, 17/17 role tests, production build pass; ten mounted-app screenshots committed. Tests demonstrate selected routes and account A/B scenarios, not all 305 functionality rows.
+- **Remain pending:** 43 MISSING, 91 PARTIAL, 81 BLOCKED_BACKEND and remaining unverified/provider/approval rows. Do not change classifications to VERIFIED_WORKING en masse. Check individual row acceptance evidence, resolve actual frontend implementation gaps with CW2 and narrow backend contracts with Codex, preserving payment workstream priority.
+- **Governance:** GO for isolated integration candidate only; NO-GO for release, deployment, protected merge, schema migration, and payment activation. No change to the existing 20X security integration checkpoint or `MONEY_DISABLED=true`.

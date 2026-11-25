@@ -47,6 +47,19 @@ test('Active Days and Today Preferences require their own flag plus the fully ap
   assert.equal(G.previewSubfeatureEnabled({ ...base, HOWDI_ACTIVE_DAYS: '1' }, db, 'HOWDI_TODAY_PREFS'), false);
 });
 
+test('Personal Goals requires a distinct opt-in and the disposable customer preview gate', () => {
+  const db = 'howdi_goals_unit_preview';
+  const config = {
+    ...BASE, HOWDI_PREVIEW_DB_ALLOWLIST: db, HOWDI_V8_CUSTOMER_PREVIEW: '1', HOWDI_PERSONAL_GOALS: '1',
+  };
+  const enabled = (env, name = db) => G.previewSubfeatureEnabled(env, name, 'HOWDI_PERSONAL_GOALS');
+  assert.equal(enabled(config), true);
+  assert.equal(enabled({ ...config, HOWDI_PERSONAL_GOALS: '' }), false);
+  assert.equal(enabled({ ...config, HOWDI_V8_CUSTOMER_PREVIEW: '' }), false);
+  assert.equal(enabled({ ...config, NODE_ENV: 'production' }), false);
+  assert.equal(enabled(config, 'howdi_unlisted_preview'), false);
+});
+
 test('the customer preview environment flag alone cannot open account-scoped side routes', async () => {
   const { createActiveDays } = require('../active-days.cjs');
   const { createTodayPrefs } = require('../today-prefs.cjs');

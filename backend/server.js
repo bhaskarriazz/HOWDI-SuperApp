@@ -21805,6 +21805,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_TODAY_PREFS") });
     activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest,
       enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_ACTIVE_DAYS") });
+    const personalGoals = require("./personal-goals.cjs").createPersonalGoals({
+      pool, sendJSON, getBody, getSessionUserFromRequest,
+      enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_PERSONAL_GOALS"),
+    });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
@@ -21983,10 +21987,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         ) => {
 
           // Media preflights and byte requests share one access policy and never log the URL.
-          let mediaPath;
-          try { mediaPath = requestURL(req).pathname; } catch { mediaPath = ""; }
-          if (mediaPath.startsWith(vibeMediaSecurity.PREFIX)) {
-            try { await serveVibeStudioMedia(req, mediaPath, res); }
+          let requestPath;
+          try { requestPath = requestURL(req).pathname; } catch { requestPath = ""; }
+          if (requestPath.startsWith(vibeMediaSecurity.PREFIX)) {
+            try { await serveVibeStudioMedia(req, requestPath, res); }
             catch {
               if (res.headersSent) res.destroy();
               else {
@@ -22015,7 +22019,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
                 "Access-Control-Allow-Headers":
-                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
+                  "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key"
+                  + (/^\/api\/v8\/me\/personal-goals(?:\/|$)/.test(requestPath) ? ", If-Match" : ""),
               }
             );
 
@@ -22144,6 +22149,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (await customerSafetyInst.handle(req, res, url)) return;
             if (await activeDaysInst.handle(req, res, url)) return;
             if (await todayPrefsInst.handle(req, res, url)) return;
+            if (await personalGoals.handle(req, res, url)) return;
             if (await connectPromptsInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);

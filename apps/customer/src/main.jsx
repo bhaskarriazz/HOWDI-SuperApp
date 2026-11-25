@@ -29,7 +29,7 @@ if (founderDefault && window.location.pathname === '/' && !new URLSearchParams(w
     hasSession = Boolean(localStorage.getItem('howdiSessionToken'));
     seen = localStorage.getItem('howdiFounderWelcomeSeen') === '1';
   } catch { /* fail closed to the welcome flow */ }
-  window.history.replaceState({}, '', hasSession ? FOUNDER_ROUTES.home : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.splash);
+  window.history.replaceState({}, '', hasSession ? FOUNDER_ROUTES.home : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
 }
 
 function FounderRouteSwitch() {

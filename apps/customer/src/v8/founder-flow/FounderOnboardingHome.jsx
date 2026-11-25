@@ -4,6 +4,7 @@ import FounderDesktopHome from './FounderDesktopHome.jsx';
 import HowdiIcon from '../../components/HowdiIcon.jsx';
 import HowdiRibbonMark from '../../components/HowdiRibbonMark.jsx';
 import { Companion as ShellCompanion, DESTINATIONS as NATIVE_DESTINATIONS } from './FounderDesktopShell.jsx';
+import FounderWelcomeScreen from './FounderWelcomeScreen.jsx';
 import './FounderOnboardingHome.css';
 
 // Eight founder-reference screens, implemented as real routes rather than a debug stepper.
@@ -52,12 +53,12 @@ const PILLAR_FEEDBACK = Object.freeze({
 });
 const ICON = { Connect: 'connect', Shop: 'shop', Spark: 'spark', Move: 'move', Work: 'works', Learn: 'learn' };
 const SPARK_GUIDE_TERMS = Object.freeze({
-  Connect: ['connect', 'friend', 'community', 'communities', 'story', 'stories', 'message', 'messages', 'call', 'creator', 'post'],
-  Shop: ['shop', 'shopping', 'product', 'products', 'seller', 'sellers', 'storefront', 'order', 'orders', 'cart'],
-  Spark: ['spark', 'ask howdi', 'assistant', 'help me explore'],
+  Connect: ['connect', 'friend', 'community', 'communities', 'story', 'stories', 'message', 'messages', 'call', 'creator', 'creators', 'post'],
+  Shop: ['shop', 'shopping', 'product', 'products', 'seller', 'sellers', 'storefront', 'order', 'orders', 'cart', 'crochet', 'handmade', 'artisan', 'artisans', 'buy'],
+  Spark: ['spark', 'ask howdi', 'assistant', 'help me explore', 'how does howdi'],
   Move: ['move', 'ride', 'rides', 'mobility', 'transport', 'parcel', 'delivery', 'deliveries'],
-  Work: ['work', 'worker', 'workers', 'service', 'services', 'job', 'jobs', 'booking', 'bookings'],
-  Learn: ['learn', 'learning', 'school', 'schools', 'course', 'courses', 'education', 'skill', 'skills', 'assessment'],
+  Work: ['work', 'worker', 'workers', 'service', 'services', 'job', 'jobs', 'booking', 'bookings', 'electrician', 'plumber', 'repair', 'hire'],
+  Learn: ['learn', 'learning', 'school', 'schools', 'course', 'courses', 'education', 'skill', 'skills', 'assessment', 'lesson', 'lessons', 'teacher', 'teachers', 'vocational', 'training'],
 });
 const sparkPillarFor = (query) => {
   const normalized = query.toLocaleLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -433,42 +434,38 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   return (
     <div className={`hfv-root ${theme}`} data-howdi-flow-version="3" data-howdi-screen={route}>
       <div className="hfv-mesh" aria-hidden="true" />
-      {!isHome && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
+      {!isHome && route !== FOUNDER_ROUTES.welcome && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
       <div className={`hfv-surface ${isHome ? 'home' : ''}`}>
         {route === FOUNDER_ROUTES.splash && <section className="hfv-flow hfv-center hfv-splash-flow" aria-label="HOWDI welcome">
           <Logo size={104} /><h1 className="hfv-wordmark">howdi</h1><p className="hfv-tagline" aria-label={BRAND_IDENTITY}><span className="hfv-wide-copy">{BRAND_IDENTITY}</span><span className="hfv-compact-copy">{BRAND_IDENTITY}</span></p>
           <div className="hfv-space"/><div className="hfv-splash-divider" aria-hidden="true"/><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.welcome)}><span className="hfv-wide-copy">Get Started</span><span className="hfv-compact-copy">Enter World →</span></button>
           <button className="hfv-btn glass hfv-splash-existing" onClick={() => go(FOUNDER_ROUTES.login)}>I already have a HOWDI ID</button>
         </section>}
-        {route === FOUNDER_ROUTES.welcome && <section className="hfv-flow hfv-welcome-flow" aria-label="Explore HOWDI">
-          <header className="hfv-inline-header"><Logo size={42}/><strong>howdi</strong><span className="hfv-brand-identity">{BRAND_IDENTITY}</span><button className="hfv-link" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in</button></header>
-          <div className="hfv-welcome-title"><span className="hfv-welcome-bubble hfv-compact-copy">Ready to explore? 🚀</span><Companion state={companionState} onClick={clickCompanion}/><h1 className="hfv-wide-copy">Welcome to HOWDI</h1><p className="hfv-wide-copy">{BRAND_IDENTITY}</p><h1 className="hfv-tablet-copy">Welcome to HOWDI</h1><p className="hfv-tablet-copy">{BRAND_IDENTITY}</p></div>
-          <div className="hfv-glass hfv-welcome-grid"><h1 className="hfv-compact-copy">Welcome to HOWDI</h1><p className="hfv-welcome-subtitle hfv-compact-copy">{BRAND_IDENTITY}</p><div className="hfv-pillar-grid">{PILLARS.map(x => <button type="button" key={x} aria-pressed={activePillar === x} onClick={() => choosePillar(x)} className={`hfv-pillar-tile ${activePillar === x ? 'selected' : ''}`}><span><HowdiIcon name={ICON[x]} size={22}/></span><strong>{x}</strong></button>)}</div><p className="hfv-preview"><b>{activePillar}</b> — {PILLAR_DESC[activePillar][0]}.</p><p className="hfv-pillar-feedback" role="status" aria-live="polite" aria-atomic="true">{PILLAR_FEEDBACK[activePillar]}</p><div className="hfv-welcome-mobile-actions hfv-compact-copy"><button className="hfv-btn primary" onClick={() => go(FOUNDER_ROUTES.signup)}>Create your HOWDI account →</button><button className="hfv-btn glass" onClick={() => go(FOUNDER_ROUTES.login)}>Sign in to existing account</button></div>
-            <div className="hfv-spark-area">
-              {sparkGuide && <div className={`hfv-spark-reply ${sparkGuide.kind}`} data-guide-state={sparkGuide.kind} role={sparkGuide.kind === 'error' ? 'alert' : 'status'} aria-live={sparkGuide.kind === 'error' ? 'assertive' : 'polite'} aria-atomic="true">
-                <span className="hfv-spark-guide-label">HOWDI guide · local navigation · no live AI request</span>
-                <p>{sparkGuide.text}</p>
-                {(sparkGuide.pillar || sparkGuide.kind === 'unavailable') && <button type="button" className="hfv-spark-open" onClick={openSparkGuideDestination}>Open {sparkGuide.pillar || 'Spark'} in HOWDI <span aria-hidden="true">→</span></button>}
-              </div>}
-              {sparkBusy && <p className="hfv-spark-loading" role="status" aria-live="polite">Preparing a local navigation suggestion…</p>}
-              <div className="hfv-word-drops" role="group" aria-label="Quick suggestions">
-                <span className="hfv-word-drop-hint">💡 Suggestion:</span>
-                {(PILLAR_SUGGESTIONS[activePillar] || PILLAR_SUGGESTIONS.Spark).map(s => (
-                  <button key={s} type="button" className="hfv-word-chip" onClick={() => chooseSuggestion(s)} aria-label={`Ask: ${s}`}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-              <form className="hfv-spark-form" onSubmit={submitSparkGuide} aria-label="Ask the HOWDI guide" aria-busy={sparkBusy}>
-                <label htmlFor="hfv-spark-question">Ask Spark about HOWDI</label>
-                <div className="hfv-spark-input-wrap"><HowdiIcon name="spark" size={19}/><input ref={sparkInput} id="hfv-spark-question" type="text" autoComplete="off" value={sparkQuery} onFocus={() => reactCompanion('focus')} onBlur={() => { if (!sparkBusy) reactCompanion('idle'); }} onChange={event => { setSparkQuery(event.target.value); setSparkGuide(null); reactCompanion(event.target.value ? 'typing' : 'focus'); }} placeholder="Ask Spark about HOWDI…" aria-label="Ask Spark about HOWDI" aria-invalid={sparkGuide?.kind === 'error'} readOnly={sparkBusy}/><button type="submit" aria-label="Send question to HOWDI guide" aria-disabled={sparkBusy}>{sparkBusy ? '…' : '➤'}</button></div>
-                <small>Guided navigation only. No AI request or account action happens here.</small>
-              </form>
-            </div>
-          </div>
-          <div className="hfv-space"/><button className="hfv-btn primary hfv-wide-copy" onClick={() => go(FOUNDER_ROUTES.signup)}>Create your HOWDI account</button>
-          <button className="hfv-btn text hfv-wide-copy" onClick={() => go(FOUNDER_ROUTES.login)}>Already a member? Log in</button>
-        </section>}
+        {route === FOUNDER_ROUTES.welcome && (
+          <FounderWelcomeScreen
+            theme={theme}
+            onToggleTheme={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
+            pillars={PILLARS}
+            pillarIcons={ICON}
+            pillarDesc={PILLAR_DESC}
+            pillarSuggestions={PILLAR_SUGGESTIONS}
+            brandIdentity={BRAND_IDENTITY}
+            onSignIn={() => go(FOUNDER_ROUTES.login)}
+            onCreateAccount={() => go(FOUNDER_ROUTES.signup)}
+            onSelectPillar={choosePillar}
+            sparkInputRef={sparkInput}
+            sparkQuery={sparkQuery}
+            sparkBusy={sparkBusy}
+            sparkGuide={sparkGuide}
+            onSparkFocus={() => reactCompanion('focus')}
+            onSparkBlur={() => { if (!sparkBusy) reactCompanion('idle'); }}
+            onSparkQueryChange={(value) => { setSparkQuery(value); setSparkGuide(null); reactCompanion(value ? 'typing' : 'focus'); }}
+            onSubmitSparkGuide={submitSparkGuide}
+            onChooseSuggestion={chooseSuggestion}
+            onOpenSparkDestination={openSparkGuideDestination}
+            onNotice={setNotice}
+          />
+        )}
         {(route === FOUNDER_ROUTES.signup || route === FOUNDER_ROUTES.login) && <section className={`hfv-flow hfv-auth-flow ${route === FOUNDER_ROUTES.signup ? 'signup' : 'login'}`} aria-label={route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}>
           <header className="hfv-inline-header"><button className="hfv-back" onClick={() => { setOtp(null); go(FOUNDER_ROUTES.welcome); }}>←</button><span className="hfv-auth-tab"><button className={route === FOUNDER_ROUTES.signup ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.signup); }}><span className="hfv-wide-copy">Sign up</span><span className="hfv-compact-copy">Sign Up</span></button><button className={route === FOUNDER_ROUTES.login ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.login); }}><span className="hfv-wide-copy">Log in</span><span className="hfv-compact-copy">Log In</span></button></span></header>
           <div className="hfv-intro"><Companion small state={companionState}/><h1><span className="hfv-wide-copy">{route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}</span></h1><p><span className="hfv-wide-copy">{BRAND_IDENTITY}</span><span className="hfv-compact-copy">{BRAND_IDENTITY}</span></p></div>

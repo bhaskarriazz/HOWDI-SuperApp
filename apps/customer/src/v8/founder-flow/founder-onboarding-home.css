@@ -14,22 +14,12 @@
 .fhv-dock button.spark{position:relative;transform:translateY(-8px);min-height:62px;border:2px solid #ffffffbb;background:linear-gradient(140deg,#fbbf24,#38bdf8 56%,#2563eb);color:#fff;box-shadow:0 10px 24px #1768ae50}
 .fhv-dock button.spark .howdi-icon{color:#fff}.fhv-dock button.spark.active{background:linear-gradient(140deg,#fbbf24,#38bdf8 56%,#2563eb);color:#fff}
 .fhv-dock button:focus-visible,.fhv-utility:focus-visible,.fhv-theme:focus-visible{outline:3px solid #1679c5;outline-offset:3px}
-@media(max-width:1023px){.fhv-header{gap:8px}.fhv-utilities{flex:1;min-width:0;justify-content:flex-end;gap:2px}.fhv-utility{justify-content:center;min-width:34px;padding-inline:7px}.fhv-dock{position:fixed;z-index:10;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;width:min(calc(100vw - 32px),760px);padding:9px;border:1px solid #ffffff9a;border-radius:20px;background:#edf8fff0;backdrop-filter:blur(20px);box-shadow:0 12px 38px #163a552b}}
-@media(max-width:760px){.fhv-header{gap:6px;padding:8px 9px}.fhv-brand{gap:6px;font-size:18px}.fhv-brand img{width:30px;height:30px}.fhv-utilities{gap:1px}.fhv-utility{min-width:29px;min-height:36px;padding:4px}.fhv-utility .howdi-icon{width:17px;height:17px}.fhv-theme{width:32px;height:32px;flex:none}.fhv-dock{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px;border-radius:16px}.fhv-dock button{grid-template-columns:1fr;gap:2px;min-height:50px;font-size:10px}.fhv-dock button .howdi-icon{width:18px;height:18px}.fhv-dock button.spark{min-height:58px;grid-template-columns:1fr}}
+@media(max-width:1100px){.fhv-header{gap:8px}.fhv-utilities{flex:1;min-width:0;justify-content:flex-end;gap:2px}.fhv-utility{justify-content:center;min-width:34px;padding-inline:7px}.fhv-dock{width:min(calc(100vw - 32px),760px)}}
+@media(max-width:760px){.fhv-header{gap:6px;padding:8px 9px}.fhv-brand{gap:6px;font-size:18px}.fhv-brand img{width:30px;height:30px}.fhv-utilities{gap:1px}.fhv-utility{min-width:29px;min-height:36px;padding:4px}.fhv-utility .howdi-icon{width:17px;height:17px}.fhv-theme{width:32px;height:32px;flex:none}.fhv-dock{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px;border-radius:16px}.fhv-dock button{grid-template-columns:1fr;gap:2px;min-height:50px;padding:4px 2px;font-size:9.5px}.fhv-dock button .howdi-icon{width:18px;height:18px}.fhv-dock button.spark{min-height:58px;grid-template-columns:1fr}}
 @media(max-width:390px){.fhv-utility:nth-child(2),.fhv-utility:nth-child(3){display:flex}.fhv-utility{min-width:27px;padding:3px}.fhv-utility .howdi-icon{width:16px;height:16px}.fhv-brand{font-size:16px}.fhv-brand img{width:28px;height:28px}}
-/* Founder desktop layout (1024px and above): six-pillar LEFT vertical dock ~78px wide below top header */
-@media(min-width:1024px){
-  .fhv-header{min-height:70px;max-height:72px;padding:0 clamp(18px,2.5vw,44px);position:relative;z-index:30!important}
-  .fhv-utility{min-height:44px;min-width:44px;padding:6px 12px;font-size:13px}
-  .fhv-dock{position:fixed!important;top:70px!important;bottom:0!important;left:0!important;right:auto!important;transform:none!important;width:78px!important;min-width:78px!important;max-width:78px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;padding:16px 4px!important;border:0!important;border-right:1px solid rgba(255,255,255,.6)!important;border-radius:0!important;background:#edf8fff5!important;backdrop-filter:blur(20px)!important;box-shadow:2px 0 16px rgba(22,58,85,.08)!important;z-index:25!important}
-  .dark .fhv-dock{border-right-color:#334c62!important;background:#142337f5!important}
-  .fhv-dock button{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:4px!important;width:68px!important;min-height:58px!important;padding:6px 2px!important;border-radius:12px!important;font-size:11px!important;font-weight:700!important;text-align:center!important;line-height:1.2!important}
-  .fhv-dock button .howdi-icon{width:22px!important;height:22px!important}
-  .fhv-dock button.spark{transform:none!important;min-height:58px!important}
-  .fhv-content.screen-home,
-  .howdi-founder-pillar-host{margin-left:78px!important;width:calc(100% - 78px)!important}
-  .fhv-home{padding-bottom:32px!important}
-}
+@media(min-width:1440px){.fhv-dock{width:min(920px,calc(100vw - 80px));padding:11px}.fhv-dock button{min-height:58px;font-size:15px}.fhv-dock button .howdi-icon{width:23px;height:23px}}
+.dark .fhv-home-pillars{background:#112337e8;border-color:#ffffff20}
+.dark .fhv-home-pillars .fhv-eyebrow,.dark .fhv-home-pillars a,.dark .fhv-home-grid article>button,.dark .fhv-home-side button:not(.fhv-logout){color:#8bd0ff}
 @media(prefers-reduced-motion:reduce){.fhv-companion,.fhv-root .howdi-mascot-frills,.fhv-root .howdi-mascot-hand{animation:none!important}}
 @keyframes howdi-companion-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}@keyframes howdi-companion-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}@keyframes howdi-companion-wave{0%,100%{transform:rotate(0)}30%{transform:rotate(-12deg)}72%{transform:rotate(9deg)}}
 .fhv-home-body{align-content:start;grid-auto-rows:max-content}

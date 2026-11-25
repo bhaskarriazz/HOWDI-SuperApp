@@ -1,0 +1,27 @@
+.approved-welcome-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 562 / 363;
+  isolation: isolate;
+  border-radius: 7% / 11%;
+  overflow: hidden;
+  background: #d6e9f7 url('./howdi-welcome-approved.png') no-repeat;
+  background-size: 257.65% 299.17%;
+  background-position: 9.03% 24.62%;
+  container-type: inline-size;
+}
+.approved-welcome-art .welcome-greeting {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  top: 13.2%;
+  left: 54.6%;
+  width: 37.4%;
+  height: 12.4%;
+  color: #0047d9;
+  background: linear-gradient(#fbfdff, #eef5ff);
+  border-radius: 25px;
+  font: 800 clamp(9px, 4.3cqw, 42px)/1.05 system-ui, sans-serif;
+  text-align: center;
+  padding-inline: 4%;
+}

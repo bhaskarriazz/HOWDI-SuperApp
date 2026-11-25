@@ -1,0 +1,206 @@
+
+/* HOWDI Flock stage - scoped visual concept; follows legacy blue/white chrome. */
+.flock-brand-ribbon{display:block;flex:none;width:34px;height:34px;filter:drop-shadow(0 2px 3px rgba(22,67,172,.17))}
+:root{--howdi-flock-blue:#1f5af6}
+.flock-stage{--flock-accent:#1f5af6;color:#173259;position:relative;overflow:hidden;border:1px solid #b9d1f1;border-radius:24px;background:linear-gradient(125deg,#fff 0%,#f1f7ff 64%,#e2efff 100%);box-shadow:0 15px 36px rgba(33,78,158,.09);padding:22px 24px;isolation:isolate}
+.flock-stage *{box-sizing:border-box}
+.flock-stage:before{content:"";pointer-events:none;position:absolute;width:270px;height:270px;border-radius:50%;background:radial-gradient(circle,#d5e9ff77,transparent 69%);right:2%;top:-110px;z-index:-1}
+.flock-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.flock-kicker{text-transform:uppercase;font-size:10px;font-weight:850;letter-spacing:.15em;color:#416baa;margin:0 0 5px}
+.flock-heading{font-size:clamp(20px,2.5vw,28px);letter-spacing:-.03em;line-height:1.14;color:#0e3164;margin:0}
+.flock-note{font-size:12px;line-height:1.45;color:#496f9a;margin:6px 0 0}
+.flock-picker{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+.flock-picker button{color:#26558f;background:#f2f7ff;border:1px solid #c3d8f2;border-radius:11px;padding:7px 10px;min-height:37px;font-size:11.5px;font-weight:800;transition:background .18s,border-color .18s,transform .18s}
+.flock-picker button[aria-pressed="true"]{color:#fff;background:#1f5af6;border-color:#1f5af6;box-shadow:0 5px 12px #1f5af62c}
+.flock-picker button:focus-visible,.flock-stage button:focus-visible,.flock-stage input:focus-visible{outline:3px solid #1f5af6;outline-offset:3px}
+.flock-scene{display:grid;grid-template-columns:minmax(225px,.95fr) minmax(245px,1.05fr);gap:18px;align-items:center;min-height:242px}
+.flock-art{display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 48% 42%,#daecff 0%,#f5f9ff 62%,transparent 72%);border-radius:18px;min-height:230px;position:relative;cursor:pointer;border:1px solid transparent;width:100%;padding:3px}
+.flock-art:hover{border-color:#b2cef5}
+.flock-svg{width:100%;height:230px;max-width:420px;overflow:visible;filter:drop-shadow(0 8px 5px #3773a214)}
+.flock-svg{animation:howdi-flock-arrive .48s ease-out both}
+.flock-svg .flock-character{animation:howdi-flock-glide 3.3s ease-in-out infinite}
+.flock-svg .flock-wing{transform-box:fill-box;transform-origin:68% 46%;animation:howdi-flock-wing 2.5s ease-in-out infinite}
+.flock-svg .flock-bubble{animation:howdi-flock-bubble 3.2s ease-in-out infinite}
+.flock-svg .flock-bubble.delay{animation-delay:.55s}.flock-svg .flock-bubble.delay2{animation-delay:1.1s}
+.flock-svg .flock-sparks{animation:howdi-flock-spark 2.8s ease-in-out infinite}
+.flock-svg .flock-reward{transform-box:fill-box;transform-origin:50% 5%;animation:howdi-flock-reward 2.6s ease-in-out infinite}
+.flock-stage[data-reacting="yes"] .flock-svg{animation:howdi-flock-swoop .95s cubic-bezier(.2,.65,.2,1) both}
+.flock-scene-copy{min-width:0}
+.flock-pillar-name{display:inline-flex;align-items:center;gap:6px;color:#1c60c3;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.12em}
+.flock-scene-copy h3{font-size:clamp(20px,2.3vw,27px);font-weight:850;letter-spacing:-.035em;line-height:1.16;color:#14335c;margin:9px 0 8px}
+.flock-scene-copy p{font-size:13px;line-height:1.55;color:#496b90;margin:0 0 13px}
+.flock-words{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-height:38px;justify-content:flex-start}
+.flock-words button{border:1px solid #bbd7f7;border-radius:999px;background:white;color:#255a9e;min-height:32px;padding:5px 12px;font-size:11px;font-weight:750;animation:howdi-flock-drop .62s cubic-bezier(.18,.7,.25,1.35) both;animation-delay:var(--delay,0s)}
+.flock-words button:hover{background:#dfedff;border-color:#76a8e9}
+.flock-form{display:flex;align-items:center;gap:7px;margin-top:14px;flex-wrap:wrap}
+.flock-form input{min-width:170px;flex:1;height:43px;background:#fff;border:1px solid #b8d1f2;border-radius:11px;color:#19375e;font-size:13px;padding:0 11px}
+.flock-form button,.flock-open{height:43px;border-radius:11px;border:1px solid #1f5af6;background:#1f5af6;color:#fff;padding:0 15px;font-weight:800;font-size:12px;white-space:nowrap}
+.flock-open{margin-top:11px}
+.flock-foot{font-size:10px;line-height:1.4;color:#587598;margin-top:12px;display:block}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-stage{background:linear-gradient(125deg,#132443,#182e59 60%,#16345e);border-color:#405b8f;color:#edf5ff;box-shadow:0 15px 40px #0002}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-heading,:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-scene-copy h3{color:#f4f8ff}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-note,:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-scene-copy p,:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-foot{color:#b8cbea}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-kicker,:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-pillar-name{color:#9ec7ff}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-picker button{background:#193b68;color:#d4eaff;border-color:#4b6d9f}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-picker button[aria-pressed="true"]{background:#1f5af6;border-color:#719dff}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-art{background:radial-gradient(circle,#244b85 0%,transparent 71%)}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-words button{background:#20406d;border-color:#476fa8;color:#e2efff}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-form input{background:#112a4e;border-color:#51719d;color:white}
+.flock-stage[data-flock-surface="welcome"]{padding:18px;box-shadow:none}
+.flock-stage[data-flock-surface="welcome"] .flock-top{margin-bottom:7px}
+.flock-stage[data-flock-surface="welcome"] .flock-scene{grid-template-columns:1fr;gap:3px}
+.flock-stage[data-flock-surface="welcome"] .flock-art{min-height:180px}
+.flock-stage[data-flock-surface="welcome"] .flock-svg{height:185px}
+.flock-stage[data-flock-surface="welcome"] .flock-scene-copy h3{font-size:22px}
+.flock-stage[data-flock-surface="welcome"] .flock-scene-copy p{font-size:12px}
+.flock-stage[data-flock-surface="welcome"] .flock-picker{justify-content:flex-start}
+.flock-stage[data-flock-surface="welcome"] .flock-form input{min-width:0}
+.flock-stage[data-flock-surface="welcome"] .flock-foot{margin-top:8px}
+#page > .flock-stage{margin-bottom:18px}
+@keyframes howdi-flock-glide{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes howdi-flock-wing{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
+@keyframes howdi-flock-bubble{0%,100%{transform:translateY(0);opacity:.85}50%{transform:translateY(-6px);opacity:1}}
+@keyframes howdi-flock-spark{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes howdi-flock-reward{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+@keyframes howdi-flock-arrive{0%{opacity:.2;transform:translateX(-24px) translateY(9px) rotate(-5deg)}100%{opacity:1;transform:translateX(0) translateY(0) rotate(0)}}
+@keyframes howdi-flock-swoop{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(45px,-40px) rotate(7deg)}55%{transform:translate(68px,-64px) rotate(-4deg)}78%{transform:translate(15px,-20px) rotate(-5deg)}100%{transform:translate(0,0) rotate(0)}}
+@keyframes howdi-flock-drop{0%{opacity:0;transform:translateY(-30px) rotate(-5deg)}60%{opacity:1}100%{opacity:1;transform:translateY(0) rotate(0)}}
+@media(max-width:1100px){.flock-top{flex-direction:column}.flock-picker{justify-content:flex-start}.flock-scene{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
+@media(max-width:740px){.flock-stage{padding:16px}.flock-scene{grid-template-columns:1fr}.flock-art{min-height:176px}.flock-svg{height:175px}.flock-picker{gap:5px}.flock-picker button{min-height:38px;padding:6px 9px}.flock-scene-copy h3{font-size:23px}.flock-form input{min-width:145px}.flock-stage .flock-words button{min-height:35px}}
+@media(max-width:390px){.flock-form input{width:100%}.flock-form button{flex:1}.flock-picker button{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.flock-stage *, .flock-stage *:before,.flock-stage *:after{animation:none!important;transition:none!important}}
+
+.flock-stage .flock-svg-wrap{display:block;width:100%;max-width:420px}
+.flock-stage[data-flock-surface="home"]{margin-bottom:18px}
+
+/* Friendly snowman welcome: only the stage intro, never an auth mascot replacement. */
+.flock-stage[data-flock-scene="snowman"] .flock-art{background:radial-gradient(circle at 48% 43%,#f8fcff 0%,#e5f2ff 68%,#d5e8ff 95%)}
+.flock-stage .flock-art{overflow:hidden}
+.flock-stage .flock-svg-wrap{position:relative;display:block;width:100%;max-width:420px}
+.flock-stage .flock-svg-wrap.flock-morph-out{position:absolute;inset:0;margin:auto;height:230px;max-width:420px;pointer-events:none;animation:howdi-flock-morph-out .46s ease-in forwards;z-index:2}
+.flock-stage .flock-svg-wrap.flock-morph-in{animation:howdi-flock-morph-in .46s cubic-bezier(.2,.8,.3,1) both}
+.flock-snowman-svg .flock-snowman-character{transform-origin:50% 80%;animation:howdi-snowman-greet 3s ease-in-out infinite}
+.flock-snowman-svg .flock-wave-arm{transform-origin:75% 55%;animation:howdi-snowman-wave 2.2s ease-in-out infinite}
+.flock-snowman-svg .flock-snowman-bubble{animation:howdi-flock-bubble 3s ease-in-out infinite}
+@keyframes howdi-flock-morph-out{0%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}100%{opacity:0;transform:scale(.7) translateY(-34px);filter:blur(5px)}}
+@keyframes howdi-flock-morph-in{0%{opacity:0;transform:scale(.72) translateY(28px);filter:blur(5px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
+@keyframes howdi-snowman-greet{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes howdi-snowman-wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-8deg)}}
+@media(max-width:740px){.flock-stage .flock-svg-wrap.flock-morph-out{height:175px}}
+@media(prefers-reduced-motion:reduce){.flock-snowman-svg *, .flock-stage .flock-svg-wrap.flock-morph-out,.flock-stage .flock-svg-wrap.flock-morph-in{animation:none!important;transition:none!important}.flock-stage .flock-svg-wrap.flock-morph-out{display:none}}
+
+/* Smooth stage artwork swap in modern browsers (fallback remains functional). */
+.flock-stage .flock-art{view-transition-name:howdi-flock-art}
+::view-transition-old(howdi-flock-art){animation:howdi-flock-morph-out .38s ease-in both}
+::view-transition-new(howdi-flock-art){animation:howdi-flock-morph-in .42s ease-out both}
+.flock-stage[data-flock-scene="snowman"][data-reacting="yes"] .flock-snowman-svg{animation:howdi-snowman-greet .7s ease-in-out both}
+@media(prefers-reduced-motion:reduce){::view-transition-old(howdi-flock-art),::view-transition-new(howdi-flock-art){animation:none!important}}
+
+/* Founder nature concept: small flying birds + fresh sprouts; original character scenes preserved. */
+.flock-stage[data-flock-scene="nature"] .flock-art{background:linear-gradient(150deg,#f8fcff,#e7f3ff 62%,#edfdf7);border-color:#c8e1f8}
+.flock-stage[data-flock-scene="nature"] .flock-svg-wrap{max-width:500px}
+.flock-stage[data-flock-scene="nature"] .flock-svg{max-width:500px;width:100%;height:260px}
+.flock-intro-choices{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:1px 0 12px}
+.flock-intro-choices span{font-size:10px;font-weight:850;letter-spacing:.12em;color:#4b739e;margin-right:4px}
+.flock-intro-choices button{padding:8px 12px;min-height:36px;border:1px solid #bbd4ee;border-radius:999px;background:#f5faff;color:#315e96;font-size:11.5px;font-weight:750}
+.flock-intro-choices button[aria-pressed="true"]{background:#1f5af6;border-color:#1f5af6;color:#fff}
+.flock-nature-svg .flock-nature-flyer{animation:howdi-nature-flight 5.2s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+.flock-nature-svg .flock-nature-wing{animation:howdi-nature-wing .68s ease-in-out infinite;transform-box:fill-box;transform-origin:68% 84%}
+.flock-nature-svg .flyer-dove{animation-delay:-.7s}
+.flock-nature-svg .flyer-mint{animation-delay:-1.9s}
+.flock-nature-svg .flyer-gold{animation-delay:-3.1s}
+.flock-nature-svg .flock-sprout-group{animation:howdi-nature-sway 3.4s ease-in-out infinite;transform-box:fill-box;transform-origin:bottom center}
+.flock-nature-svg .flock-sprout-group:nth-child(odd){animation-delay:-1.2s}
+.flock-nature-svg .flock-nature-cloud{animation:howdi-nature-cloud 8s ease-in-out infinite}
+.flock-stage[data-flock-scene="nature"][data-reacting="yes"] .flock-nature-flyer{animation-duration:1.25s}
+@keyframes howdi-nature-flight{0%,100%{transform:translate(0,0) rotate(-3deg)}28%{transform:translate(17px,-17px) rotate(4deg)}59%{transform:translate(37px,-9px) rotate(-4deg)}81%{transform:translate(14px,-21px) rotate(3deg)}}
+@keyframes howdi-nature-wing{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(17deg)}}
+@keyframes howdi-nature-sway{0%,100%{transform:rotate(-2deg)}55%{transform:rotate(5deg)}}
+@keyframes howdi-nature-cloud{0%,100%{transform:translateX(0)}50%{transform:translateX(14px)}}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-stage[data-flock-scene="nature"] .flock-art{background:linear-gradient(145deg,#213f67,#1d4c61);border-color:#4b729b}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-intro-choices span{color:#b2d0ef}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-intro-choices button{background:#1a3e6c;border-color:#4d72a3;color:#eaf3ff}
+:is(.hfv-root.dark,.fhv-root.dark,[data-theme="dark"]) .flock-intro-choices button[aria-pressed="true"]{background:#1f5af6;border-color:#789dff;color:white}
+@media(max-width:740px){.flock-stage[data-flock-scene="nature"] .flock-svg{height:190px}.flock-intro-choices{gap:6px}.flock-intro-choices button{font-size:11px;min-height:35px}}
+@media(prefers-reduced-motion:reduce){.flock-nature-svg .flock-nature-flyer,.flock-nature-svg .flock-nature-wing,.flock-nature-svg .flock-sprout-group,.flock-nature-svg .flock-nature-cloud{animation:none!important}}
+
+.flock-stage[data-flock-surface="welcome"][data-flock-scene="nature"] .flock-svg{height:185px}
+.flock-picker .flock-reset{background:white;color:#315f9d;border-style:dashed;border-color:#a8c7ef}
+@media(max-width:740px){.flock-stage[data-flock-surface="welcome"][data-flock-scene="nature"] .flock-svg{height:175px}}
+
+/* FOUNDER CORRECTION: Preserve the Snowman 100% on Welcome.
+   Add fresh sprouts and small free-flying birds ONLY behind the six existing pillar mascots. */
+.flock-stage[data-flock-scene="snowman"] .flock-pillar-scenery{display:none!important}
+.flock-stage .flock-pillar-scenery{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;border-radius:17px;display:block}
+.flock-stage .flock-pillar-garden-svg{width:100%;height:100%;display:block;overflow:visible}
+.flock-stage .flock-art > .flock-svg{position:relative;z-index:1}
+.flock-stage .flock-svg-wrap.flock-morph-in{z-index:1}
+.flock-stage .flock-svg-wrap.flock-morph-out{z-index:2}
+.flock-stage .flock-pillar-garden-svg .flock-decor-flight{animation:howdi-pillar-fly 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.flock-stage .flock-pillar-garden-svg .flock-decor-right{animation-delay:-2.1s}
+.flock-stage .flock-pillar-garden-svg .flock-decor-third{animation-delay:-3.3s}
+.flock-stage .flock-pillar-garden-svg .flock-decor-wing{animation:howdi-pillar-flap .8s ease-in-out infinite;transform-origin:60% 85%;transform-box:fill-box}
+.flock-stage .flock-pillar-garden-svg .flock-decor-sprout{animation:howdi-pillar-grow-sway 3.5s ease-in-out infinite;transform-origin:bottom center;transform-box:fill-box}
+@keyframes howdi-pillar-fly{0%,100%{translate:0 0;rotate:-2deg}50%{translate:12px -15px;rotate:4deg}}
+@keyframes howdi-pillar-flap{0%,100%{rotate:-8deg}50%{rotate:20deg}}
+@keyframes howdi-pillar-grow-sway{0%,100%{rotate:-3deg}50%{rotate:5deg}}
+@media(prefers-reduced-motion:reduce){.flock-stage .flock-pillar-garden-svg *{animation:none!important;transition:none!important}}
+
+
+/* HOWDI Flock responsive integration: preserves approved drawings and color tokens. */
+.flock-stage{max-width:100%;min-width:0}
+.flock-stage .flock-scene,.flock-stage .flock-scene-copy,.flock-stage .flock-art,.flock-stage .flock-picker,.flock-stage .flock-form{min-width:0}
+.flock-stage .flock-picker button,.flock-stage .flock-words button,.flock-stage .flock-open,.flock-stage .flock-form button{touch-action:manipulation}
+@media(min-width:741px) and (max-width:1023px){
+ .flock-stage{padding:20px}
+ .flock-scene{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .flock-picker button{min-height:44px;font-size:13px}
+ .flock-scene-copy h3{font-size:25px}.flock-scene-copy p{font-size:15px}
+ .flock-words button{min-height:44px;font-size:13px}
+ .flock-form input,.flock-form button,.flock-open{min-height:48px;font-size:14px}
+}
+@media(max-width:740px){
+ .flock-stage{width:100%;padding:14px;overflow:hidden}
+ .flock-top,.flock-scene,.flock-scene-copy{min-width:0}
+ .flock-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:7px}
+ .flock-picker button{min-width:0;min-height:46px;font-size:12px;padding:7px 3px}
+ .flock-picker .flock-reset{grid-column:1/-1}
+ .flock-words button{min-height:44px;font-size:13px}
+ .flock-form input{min-width:0;flex-basis:100%;width:100%;height:48px;font-size:16px}
+ .flock-form button,.flock-open{min-height:48px;font-size:14px}
+ .flock-art{min-height:180px}
+ .flock-scene-copy h3{font-size:clamp(23px,6.2vw,29px)}
+ .flock-scene-copy p{font-size:14px}
+}
+@media(min-width:1920px) and (min-height:900px){
+ .flock-stage{padding:34px;border-radius:36px}
+ .flock-heading{font-size:42px}.flock-kicker{font-size:16px}.flock-note{font-size:19px}
+ .flock-picker button{min-height:55px;font-size:17px;padding-inline:18px}
+ .flock-scene{min-height:400px;gap:40px}
+ .flock-art{min-height:375px}.flock-stage .flock-svg-wrap{max-width:750px}.flock-stage .flock-svg{height:375px;max-width:750px}
+ .flock-scene-copy h3{font-size:40px}.flock-scene-copy p{font-size:19px}
+ .flock-pillar-name{font-size:16px}.flock-words button{min-height:50px;font-size:17px}
+ .flock-form input{height:58px;font-size:19px}.flock-form button,.flock-open{height:58px;font-size:18px}
+ .flock-foot{font-size:15px}
+}
+@media(min-width:2560px) and (min-height:1300px){
+ .flock-stage{padding:55px;border-radius:50px}
+ .flock-heading{font-size:64px}.flock-kicker{font-size:23px}.flock-note{font-size:27px}
+ .flock-picker button{min-height:79px;font-size:24px}
+ .flock-scene{min-height:640px;gap:75px}
+ .flock-art{min-height:615px}.flock-stage .flock-svg-wrap{max-width:1150px}.flock-stage .flock-svg{height:600px;max-width:1150px}
+ .flock-scene-copy h3{font-size:61px}.flock-scene-copy p{font-size:27px}
+ .flock-pillar-name{font-size:22px}.flock-words button{min-height:76px;font-size:24px}
+ .flock-form input,.flock-form button,.flock-open{height:80px;font-size:26px}
+ .flock-foot{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){.flock-stage *,.flock-stage *::before,.flock-stage *::after{animation:none!important;transition:none!important}}
+
+.flock-stage .approved-welcome-art{display:block;max-width:100%}
+.flock-stage .flock-art:has(.approved-welcome-art){padding:0;min-height:0}
+.flock-sound{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:8px}
+.flock-sound button{min-height:44px;border:1px solid #a9c9ee;background:#f6faff;color:#1b488b;border-radius:12px;padding:7px 12px;font-weight:750}
+.flock-stage[data-flock-scene="connect"] .flock-pillar-garden-svg .flock-decor-flight{animation:howdi-bird-chatter .72s ease-in-out 3 alternate}
+.flock-stage[data-flock-scene="connect"] .flock-pillar-garden-svg .flock-decor-flight:nth-of-type(even){animation-delay:.26s}
+@keyframes howdi-bird-chatter{25%{transform:translateY(-4px) rotate(-6deg)}65%{transform:translateY(-1px) rotate(5deg)}}
+@media(prefers-reduced-motion:reduce){.flock-stage[data-flock-scene="connect"] .flock-pillar-garden-svg .flock-decor-flight{animation:none!important}}

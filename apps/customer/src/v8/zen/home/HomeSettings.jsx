@@ -1,6 +1,6 @@
 // G10 Customise Home · G11 Customise Dock · G12 Appearance · G13 Privacy · G14 Saved · G15 Help · G16 Recovery — Zen V2.
-import { useEffect, useState } from "react";
-import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSeg, ZTabs, ZToggle, ZField, ZInput, ZChips, ZSheet, ZLink, ZPhoto, ZPreview, ZPreviewBanner, ZSteps } from "../ZenKit.jsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSeg, ZTabs, ZToggle, ZField, ZInput, ZArea, ZChips, ZSheet, ZLink, ZPhoto, ZPreview, ZPreviewBanner, ZSteps } from "../ZenKit.jsx";
 import { INTERESTS, loadInterests, saveInterests, toggleInterest } from "../../../howdiInterests.js";
 import { loadV8Prefs, saveV8Prefs, applyV8Prefs } from "../../V8System.jsx";
 import { Page, Head, HOME_SECTION_DEFS, loadHomeLayout, saveHomeLayout, signedIn, Skel } from "./homeShared.jsx";
@@ -9,6 +9,7 @@ import { applyThemeToDom } from "../theme-studio/themeEngineCore.js";
 import { saveAccountTheme } from "../theme-studio/themeStorageAdapter.js";
 import { useThemeStudio } from "../theme-studio/CrossPillarThemeProvider.jsx";
 import { resolveThemeAccountRef } from "../theme-studio/themeSessionBinding.mjs";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 // ---------------------------------------------------------------- G10 Customise Home
 export function G10({ back, ctx }) {
@@ -179,14 +180,26 @@ export function G13({ back, go, say, ctx }) {
 
 // ---------------------------------------------------------------- G14 Saved
 export function G14({ back, ctx, say }) {
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
+  return <G14Saved key={scope} back={back} ctx={accountCtx} say={say} isCurrent={isCurrent} />;
+}
+
+function G14Saved({ back, ctx, say, isCurrent }) {
   const [tab, setTab] = useState("all"); const [tick, setTick] = useState(0);
+  const removingRef = useRef(new Set()); const [removingIds, setRemovingIds] = useState([]);
   const [st, setSt] = useState({ status: "loading", saved: [], products: [], unavailable: 0, postsFailed: false, productsFailed: false });
   useEffect(() => {
+    if (!isCurrent()) { setSt({ status: signedIn(ctx) ? "session" : "guest", saved: [], products: [], unavailable: 0, postsFailed: false, productsFailed: false }); return undefined; }
     if (!signedIn(ctx)) { setSt({ status: "guest", saved: [], products: [], unavailable: 0, postsFailed: false, productsFailed: false }); return undefined; }
-    let live = true; setSt((s) => ({ ...s, status: "loading" }));
+    let live = true; const ctl = new AbortController(); setSt({ status: "loading", saved: [], products: [], unavailable: 0, postsFailed: false, productsFailed: false });
     // Posts come from Connect, products from the Shop wishlist (own list only). One failing does not hide the other.
-    Promise.allSettled([ctx.api("/api/connect/profile-content"), ctx.api("/api/shop/wishlist")]).then(([c, w]) => {
-      if (!live) return;
+    Promise.allSettled([ctx.api("/api/connect/profile-content", { signal: ctl.signal }), ctx.api("/api/shop/wishlist", { signal: ctl.signal })]).then(([c, w]) => {
+      if (!live || ctl.signal.aborted || !isCurrent()) return;
       const postsFailed = c.status === "rejected";
       const productsFailed = w.status === "rejected";
       if (postsFailed && productsFailed) { setSt({ status: "error", saved: [], products: [], unavailable: 0, postsFailed, productsFailed }); return; }
@@ -199,14 +212,23 @@ export function G14({ back, ctx, say }) {
         productsFailed,
       });
     });
-    return () => { live = false; };
-  }, [ctx, tick]);
-  const removeProduct = async (id) => { try { await ctx.api(`/api/shop/wishlist/${encodeURIComponent(id)}`, { method: "DELETE" }); setTick((n) => n + 1); } catch { say("That didn't work. Try again."); } };
-  const posts = tab === "all" || tab === "posts" ? st.saved : []; const prods = tab === "all" || tab === "products" ? st.products : [];
+    return () => { live = false; ctl.abort(); };
+  }, [ctx, tick, isCurrent]);
+  const current = isCurrent();
+  const visibleSt = current ? st : { status: signedIn(ctx) ? "session" : "guest", saved: [], products: [], unavailable: 0, postsFailed: false, productsFailed: false };
+  const removeProduct = async (id) => {
+    const key = String(id);
+    if (!isCurrent() || !signedIn(ctx) || removingRef.current.has(key)) return;
+    removingRef.current.add(key); setRemovingIds((xs) => [...xs, key]);
+    try { await ctx.api(`/api/shop/wishlist/${encodeURIComponent(id)}`, { method: "DELETE" }); if (isCurrent()) setTick((n) => n + 1); }
+    catch { if (isCurrent()) say("That didn't work. Try again."); }
+    finally { removingRef.current.delete(key); if (isCurrent()) setRemovingIds((xs) => xs.filter((x) => x !== key)); }
+  };
+  const posts = tab === "all" || tab === "posts" ? visibleSt.saved : []; const prods = tab === "all" || tab === "products" ? visibleSt.products : [];
   const shown = [...prods, ...posts];
-  const sourceFailed = st.status === "ready" && (tab === "all" ? st.postsFailed || st.productsFailed : tab === "posts" ? st.postsFailed : tab === "products" ? st.productsFailed : false);
+  const sourceFailed = visibleSt.status === "ready" && (tab === "all" ? visibleSt.postsFailed || visibleSt.productsFailed : tab === "posts" ? visibleSt.postsFailed : tab === "products" ? visibleSt.productsFailed : false);
   const supportedTab = tab === "all" || tab === "posts" || tab === "products";
-  const unavailableEmpty = st.unavailable > 0 && tab !== "posts";
+  const unavailableEmpty = visibleSt.unavailable > 0 && tab !== "posts";
   return (
     <Page id="G14" bare>
       <Head title="Saved" onBack={back} />
@@ -216,48 +238,170 @@ export function G14({ back, ctx, say }) {
         <small style={{ color: "var(--z-muted)", fontSize: 13 }}>Collections are a preview and can't be saved yet.</small>
       </ZSection>
       <ZSection title="Recently saved">
-        {st.status === "loading" && <ZCard><Skel h={44} /></ZCard>}
-        {st.status === "guest" && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see what you saved</b><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
-        {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Saved items didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
-        {st.status === "ready" && sourceFailed && <ZNote kind="err" icon={ZI.alert}>Some saved items couldn't be loaded. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
-        {st.status === "ready" && tab === "courses" && <ZPreviewBanner>Preview — saved courses aren't connected yet. Nothing was changed.</ZPreviewBanner>}
-        {st.status === "ready" && tab === "links" && <ZPreviewBanner>Preview — saved links aren't connected yet. Nothing was changed.</ZPreviewBanner>}
-        {st.status === "ready" && prods.length > 0 && <ZList>{prods.slice(0, 50).map((x) => <ZRow key={"p" + x.id} icon={ZI.cart} title={String(x.name || "Product").slice(0, 60)} sub={`Product${x.price && x.price.current != null ? ` · ₹${x.price.current}` : ""}`} right={<ZLink onClick={() => removeProduct(x.id)}>Remove</ZLink>} />)}</ZList>}
-        {st.status === "ready" && st.unavailable > 0 && (tab === "all" || tab === "products") && <small style={{ color: "var(--z-muted)", fontSize: 13 }}>{st.unavailable} saved product{st.unavailable === 1 ? " is" : "s are"} no longer available.</small>}
-        {st.status === "ready" && posts.length > 0 && <ZList>{posts.slice(0, 20).map((x, i) => <ZRow key={x.id ?? i} icon={ZI.doc} title={String(x.title || x.article_title || x.content || x.text || "Saved post").slice(0, 60)} sub={`Post${x.author_name ? ` · ${x.author_name}` : ""}`} chev onClick={() => ctx.openArea("connect")} />)}</ZList>}
-        {st.status === "ready" && supportedTab && !shown.length && !sourceFailed && <div className="zh-center"><div className="zh-ico-c">{ZI.flag}</div><h2>{unavailableEmpty ? "Saved products unavailable" : tab === "posts" ? "No posts saved yet" : "Nothing saved here yet"}</h2><p>{unavailableEmpty ? "The products you saved aren't available in the Shop right now." : tab === "products" ? "Tap the heart on a product in the Shop to keep it here." : "Save posts and products to find them here."}</p>{tab === "products" && !unavailableEmpty && <ZBtn onClick={() => ctx.openAccount("wishlist")}>Open wishlist</ZBtn>}</div>}
+        {visibleSt.status === "loading" && <ZCard><Skel h={44} /></ZCard>}
+        {visibleSt.status === "session" && <ZNote kind="err">Your sign-in changed. Saved items are hidden until this screen is reopened.</ZNote>}
+        {visibleSt.status === "guest" && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see what you saved</b><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
+        {visibleSt.status === "error" && <ZNote kind="err" icon={ZI.alert}>Saved items didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+        {visibleSt.status === "ready" && sourceFailed && <ZNote kind="err" icon={ZI.alert}>Some saved items couldn't be loaded. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
+        {visibleSt.status === "ready" && tab === "courses" && <ZPreviewBanner>Preview — saved courses aren't connected yet. Nothing was changed.</ZPreviewBanner>}
+        {visibleSt.status === "ready" && tab === "links" && <ZPreviewBanner>Preview — saved links aren't connected yet. Nothing was changed.</ZPreviewBanner>}
+        {visibleSt.status === "ready" && prods.length > 0 && <ZList>{prods.slice(0, 50).map((x) => <ZRow key={"p" + x.id} icon={ZI.cart} title={String(x.name || "Product").slice(0, 60)} sub={`Product${x.price && x.price.current != null ? ` · ₹${x.price.current}` : ""}`} right={<ZLink onClick={() => removeProduct(x.id)} disabled={removingIds.includes(String(x.id))}>{removingIds.includes(String(x.id)) ? "Removing…" : "Remove"}</ZLink>} />)}</ZList>}
+        {visibleSt.status === "ready" && visibleSt.unavailable > 0 && (tab === "all" || tab === "products") && <small style={{ color: "var(--z-muted)", fontSize: 13 }}>{visibleSt.unavailable} saved product{visibleSt.unavailable === 1 ? " is" : "s are"} no longer available.</small>}
+        {visibleSt.status === "ready" && posts.length > 0 && <ZList>{posts.slice(0, 20).map((x, i) => <ZRow key={x.id ?? i} icon={ZI.doc} title={String(x.title || x.article_title || x.content || x.text || "Saved post").slice(0, 60)} sub={`Post${x.author_name ? ` · ${x.author_name}` : ""}`} chev onClick={() => ctx.openArea("connect")} />)}</ZList>}
+        {visibleSt.status === "ready" && supportedTab && !shown.length && !sourceFailed && <div className="zh-center"><div className="zh-ico-c">{ZI.flag}</div><h2>{unavailableEmpty ? "Saved products unavailable" : tab === "posts" ? "No posts saved yet" : "Nothing saved here yet"}</h2><p>{unavailableEmpty ? "The products you saved aren't available in the Shop right now." : tab === "products" ? "Tap the heart on a product in the Shop to keep it here." : "Save posts and products to find them here."}</p>{tab === "products" && !unavailableEmpty && <ZBtn onClick={() => ctx.openAccount("wishlist")}>Open wishlist</ZBtn>}</div>}
       </ZSection>
     </Page>
   );
 }
 
 // ---------------------------------------------------------------- G15 Help & support
-const TOPICS = [["Orders", ZI.cart], ["Payments", ZI.wallet], ["Bookings", ZI.calendar], ["Rides", ZI.route], ["Account", ZI.user], ["Safety", ZI.shield]];
+const topicIcon = (name) => /order|shop|pay/i.test(name) ? ZI.cart : /ride|book|move/i.test(name) ? ZI.route : /safe|report/i.test(name) ? ZI.shield : /account|login/i.test(name) ? ZI.user : ZI.msg;
 export function G15({ back, ctx, say }) {
-  const [q, setQ] = useState(""); const [st, setSt] = useState({ status: "loading", t: [] }); const [tick, setTick] = useState(0);
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope); activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
+  return <G15Screen key={scope} back={back} ctx={accountCtx} say={say} isCurrent={isCurrent} />;
+}
+
+function G15Screen({ back, ctx, say, isCurrent }) {
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState({ status: "loading", t: [], categories: [], categoryStatus: "loading" });
+  const [tick, setTick] = useState(0);
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [subject, setSubject] = useState(""); const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [uncertain, setUncertain] = useState(false); const [created, setCreated] = useState(null);
+  const [selectedTicket, setSelectedTicket] = useState(null); const [detail, setDetail] = useState({ status: "idle", ticket: null, messages: [] });
+  const [reply, setReply] = useState(""); const [replyBusy, setReplyBusy] = useState(false); const [replyError, setReplyError] = useState(""); const [replyUncertain, setReplyUncertain] = useState(false);
+  const request = useRef(null); const lock = useRef(false); const replyLock = useRef(false);
+  const user = signedIn(ctx);
+  const reload = () => setTick((n) => n + 1);
   useEffect(() => {
-    if (!signedIn(ctx)) { setSt({ status: "guest", t: [] }); return undefined; }
-    let live = true; setSt((s) => ({ ...s, status: "loading" }));
-    ctx.api("/api/support/tickets/me").then((d) => live && setSt({ status: "ready", t: Array.isArray(d?.tickets) ? d.tickets : [] })).catch(() => live && setSt({ status: "error", t: [] }));
+    if (!user) { setSt({ status: "guest", t: [], categories: [], categoryStatus: "idle" }); return undefined; }
+    let live = true;
+    setSt((s) => ({ ...s, status: "loading", categoryStatus: "loading" }));
+    Promise.allSettled([ctx.api("/api/support/tickets/me"), ctx.api("/api/support/categories")]).then(([tickets, categories]) => {
+      if (!live || !isCurrent()) return;
+      setSt({
+        status: tickets.status === "fulfilled" ? "ready" : "error",
+        t: tickets.status === "fulfilled" && Array.isArray(tickets.value?.tickets) ? tickets.value.tickets : [],
+        categories: categories.status === "fulfilled" && Array.isArray(categories.value?.categories) ? categories.value.categories.filter((c) => c?.is_active !== false) : [],
+        categoryStatus: categories.status === "fulfilled" ? "ready" : "error",
+      });
+    });
     return () => { live = false; };
-  }, [ctx, tick]);
-  const topics = TOPICS.filter(([n]) => n.toLowerCase().includes(q.trim().toLowerCase()));
-  const open = st.t.filter((x) => !/resolved|closed/i.test(String(x.status || "")));
-  const sup = () => ctx.openAccount("support");
+  }, [ctx, user, tick, isCurrent]);
+  const categories = st.categories;
+  const topics = categories.filter((c) => String(c.name || c.category_code || "").toLowerCase().includes(q.trim().toLowerCase()));
+  const startTicket = (category) => { if (!user || !isCurrent()) return; setSelectedCategory(String(category.id)); setSubject(""); setMessage(""); setError(""); setUncertain(false); setCreated(null); request.current = null; setSelectedTicket(null); };
+  const closeComposer = () => { if (busy) return; setSelectedCategory(""); setError(""); setUncertain(false); request.current = null; };
+  const recheckCreated = async () => {
+    if (!request.current || !isCurrent()) return;
+    try {
+      const result = await ctx.api("/api/support/tickets/me");
+      if (!isCurrent()) return;
+      const hit = (result.tickets || []).find((t) => t.subject === request.current.subject && (t.message === request.current.message || t.description === request.current.message));
+      if (hit) { setCreated(hit); setUncertain(false); setError(""); reload(); }
+      else setError("The request is not confirmed yet. Check your support history before trying again.");
+    } catch (e) { if (isCurrent()) setError(e.message || "Couldn't check your support history."); }
+  };
+  const submitTicket = async (event) => {
+    event?.preventDefault();
+    const category = categories.find((c) => String(c.id) === selectedCategory);
+    const cleanSubject = subject.trim(); const cleanMessage = message.trim();
+    if (lock.current || busy || !category || cleanSubject.length < 3 || cleanMessage.length < 5 || !isCurrent()) return;
+    if (uncertain) { lock.current = true; setBusy(true); try { await recheckCreated(); } finally { lock.current = false; setBusy(false); } return; }
+    const body = { category_id: category.id, subject: cleanSubject.slice(0, 250), message: cleanMessage.slice(0, 4000), priority: "NORMAL" };
+    request.current = body; lock.current = true; setBusy(true); setError("");
+    try {
+      const result = await ctx.api("/api/support/tickets", { method: "POST", body });
+      if (!isCurrent()) return;
+      if (!result?.ticket?.ticket_code && !result?.ticket?.ticket_number) throw new Error("The server did not confirm the support request.");
+      setCreated(result.ticket); setUncertain(false); reload();
+    } catch (e) {
+      if (!isCurrent()) return;
+      const possiblySent = e?.requestAttempted !== false && (e?.sent === true || e?.sent !== false && (!e?.status || e.status >= 500));
+      setUncertain(possiblySent); setError(e?.message || "Couldn't send this support request.");
+    } finally { lock.current = false; if (isCurrent()) setBusy(false); }
+  };
+  const openTicket = async (ticket) => {
+    if (!isCurrent() || !ticket?.id) return;
+    setSelectedTicket(ticket); setDetail({ status: "loading", ticket: null, messages: [] }); setReplyError(""); setReply(""); setReplyUncertain(false);
+    try {
+      const result = await ctx.api(`/api/support/tickets/${encodeURIComponent(ticket.id)}/detail`);
+      if (!isCurrent()) return;
+      setDetail({ status: "ready", ticket: result?.ticket || ticket, messages: Array.isArray(result?.messages) ? result.messages : [] });
+    } catch (e) { if (isCurrent()) setDetail({ status: "error", ticket, messages: [], message: e?.message || "Couldn't load this request." }); }
+  };
+  const sendReply = async () => {
+    if (replyLock.current || !reply.trim() || !selectedTicket?.id || !isCurrent()) return;
+    replyLock.current = true; setReplyBusy(true); setReplyError("");
+    try {
+      if (replyUncertain) {
+        const check = await ctx.api(`/api/support/tickets/${encodeURIComponent(selectedTicket.id)}/detail`);
+        if (!isCurrent()) return;
+        const found = (check.messages || []).some((item) => item.sender_type === "CUSTOMER" && item.message === reply.trim());
+        setDetail({ status: "ready", ticket: check.ticket || detail.ticket, messages: Array.isArray(check.messages) ? check.messages : detail.messages });
+        if (found) { setReply(""); setReplyUncertain(false); setReplyError(""); }
+        else setReplyError("This reply is not confirmed. Check the request history before sending it again.");
+        return;
+      }
+      await ctx.api(`/api/support/tickets/${encodeURIComponent(selectedTicket.id)}/messages`, { method: "POST", body: { message: reply.trim().slice(0, 2000) } });
+      if (!isCurrent()) return;
+      const sent = reply.trim(); setReply("");
+      const result = await ctx.api(`/api/support/tickets/${encodeURIComponent(selectedTicket.id)}/detail`);
+      if (!isCurrent()) return;
+      setDetail({ status: "ready", ticket: result?.ticket || detail.ticket, messages: Array.isArray(result?.messages) ? result.messages : [...detail.messages, { sender_type: "CUSTOMER", message: sent }] }); reload();
+    } catch (e) {
+      if (isCurrent()) {
+        setReplyUncertain(e?.requestAttempted !== false && (e?.sent === true || e?.sent !== false && (!e?.status || e.status >= 500)));
+        setReplyError(e?.message || "Couldn't send your reply.");
+      }
+    }
+    finally { replyLock.current = false; if (isCurrent()) setReplyBusy(false); }
+  };
+  const sorted = [...st.t].sort((a, b) => Date.parse(b.updated_at || b.created_at || 0) - Date.parse(a.updated_at || a.created_at || 0));
   return (
     <Page id="G15" bare>
       <Head title="Help & support" onBack={back} />
-      <form className="zk-search" onSubmit={(e) => { e.preventDefault(); if (q.trim() && !topics.length) sup(); }}>{ZI.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="How can we help?" aria-label="How can we help?" /></form>
-      <ZSection title="Your open issues" action={st.status === "ready" ? `${open.length} open` : ""} onAction={sup}>
+      <form className="zk-search" onSubmit={(e) => { e.preventDefault(); if (topics.length === 1) startTicket(topics[0]); }}>{ZI.search}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="How can we help?" aria-label="Search support topics" /></form>
+      <ZSection title="Your support requests" action={st.status === "ready" ? `${st.t.length} total` : ""}>
         {st.status === "loading" && <ZCard><Skel h={44} /></ZCard>}
-        {st.status === "guest" && <ZNote>Sign in to see your open issues.</ZNote>}
-        {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Issues didn't load. <ZLink onClick={() => setTick((n) => n + 1)}>Try again</ZLink></ZNote>}
-        {st.status === "ready" && !open.length && <ZNote>You have no open issues.</ZNote>}
-        {open.length > 0 && <ZList>{open.slice(0, 5).map((x, i) => <ZRow key={x.id ?? i} icon={ZI.refresh} title={x.subject || x.title || "Support request"} sub={<><ZPill>{String(x.status || "Open").replace(/_/g, " ")}</ZPill>{x.updated_at ? ` Updated ${new Date(x.updated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</>} chev onClick={sup} />)}</ZList>}
+        {st.status === "guest" && <ZNote>Sign in to view or send account support requests.</ZNote>}
+        {st.status === "error" && <ZNote kind="err" icon={ZI.alert}>Support history is unavailable. <ZLink onClick={reload}>Try again</ZLink></ZNote>}
+        {st.status === "ready" && !sorted.length && <ZNote>You have no support requests yet.</ZNote>}
+        {st.status === "ready" && sorted.length > 0 && <ZList>{sorted.slice(0, 20).map((ticket, i) => <ZRow key={ticket.ticket_code || ticket.ticket_number || ticket.id || i} icon={ZI.refresh} title={ticket.subject || "Support request"} sub={<><ZPill>{String(ticket.status || "Open").replace(/_/g, " ")}</ZPill>{ticket.updated_at ? ` Updated ${new Date(ticket.updated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</>} chev onClick={() => openTicket(ticket)} />)}</ZList>}
       </ZSection>
-      <ZSection title="Browse topics">{topics.length ? <div className="grid3">{topics.map(([n, ic]) => <ZCard key={n} className="zh-topic" onClick={sup}>{ic}{n}</ZCard>)}</div> : <ZNote>No topic matches "{q}". Press enter to talk to support.</ZNote>}</ZSection>
-      <ZBtn icon={ZI.msg} onClick={sup}>Chat with HOWDI support</ZBtn>
-      <ZRow tile={false} icon={ZI.alert} title="Safety centre — report or get urgent help" chev onClick={sup} />
+      <ZSection title="Browse topics">
+        {st.categoryStatus === "loading" && <ZCard><Skel h={44} /></ZCard>}
+        {st.categoryStatus === "error" && <ZNote kind="err">Support topics aren't available right now. <ZLink onClick={reload}>Retry</ZLink></ZNote>}
+        {st.categoryStatus === "ready" && !categories.length && <ZNote>No support topics are configured, so a request cannot be submitted here.</ZNote>}
+        {st.categoryStatus === "ready" && categories.length > 0 && (topics.length ? <div className="grid3">{topics.map((category) => <ZCard key={category.id} className="zh-topic" onClick={() => startTicket(category)}>{topicIcon(category.name || category.category_code)}{category.name || category.category_code}</ZCard>)}</div> : <ZNote>No support topic matches “{q}”. Clear the search to browse all topics.</ZNote>)}
+      </ZSection>
+      <ZBtn icon={ZI.msg} disabled={!user || st.categoryStatus !== "ready" || !categories.length} onClick={() => startTicket(categories[0])}>Contact HOWDI support</ZBtn>
+      <ZRow tile={false} icon={ZI.alert} title="Safety centre — report or get urgent help" chev onClick={() => ctx.openZen?.("home", "G23", { topic: "safety" })} />
+      {selectedCategory && <ZSheet title={created ? "Request received" : "Contact support"} sub={created ? `Request ${created.ticket_code || created.ticket_number} · ${String(created.status || "OPEN").replace(/_/g, " ")}` : "Send a private request to the HOWDI support team."} onClose={closeComposer}>
+        {created ? <div className="zv-sheetbody"><ZNote kind="shield">The server confirmed your request. You can follow it in Support requests.</ZNote><ZBtn onClick={closeComposer}>Done</ZBtn></div> : <form className="zv-sheetbody" onSubmit={submitTicket}>
+          <ZField label="Topic"><select className="zk-input" value={selectedCategory} disabled={busy || uncertain} onChange={(e) => setSelectedCategory(e.target.value)}>{categories.map((c) => <option key={c.id} value={c.id}>{c.name || c.category_code}</option>)}</select></ZField>
+          <ZField label="Subject"><ZInput value={subject} maxLength={250} required minLength={3} disabled={busy || uncertain} onChange={(e) => setSubject(e.target.value)} /></ZField>
+          <ZField label="Message"><ZArea value={message} maxLength={4000} required minLength={5} disabled={busy || uncertain} onChange={(e) => setMessage(e.target.value)} /></ZField>
+          {error && <ZNote kind="err">{error}</ZNote>}
+          {uncertain && <ZNote>Your connection ended before the result was confirmed. Recheck your support requests before sending again.</ZNote>}
+          <ZBtn type="submit" disabled={busy || subject.trim().length < 3 || message.trim().length < 5}>{busy ? "Sending…" : uncertain ? "Recheck support requests" : "Send request"}</ZBtn>
+          <ZBtn kind="sec" type="button" disabled={busy} onClick={closeComposer}>Cancel</ZBtn>
+        </form>}
+      </ZSheet>}
+      {selectedTicket && <ZSheet title={detail.ticket?.subject || selectedTicket.subject || "Support request"} sub={`${selectedTicket.ticket_code || selectedTicket.ticket_number || ""} · ${String(detail.ticket?.status || selectedTicket.status || "Open").replace(/_/g, " ")}`} onClose={() => { setSelectedTicket(null); setDetail({ status: "idle", ticket: null, messages: [] }); }}>
+        <div className="zv-sheetbody" data-testid="G15-ticket-detail">
+          {detail.status === "loading" && <ZCard><Skel h={52} /></ZCard>}
+          {detail.status === "error" && <ZNote kind="err">{detail.message || "Couldn't load this request."} <ZLink onClick={() => openTicket(selectedTicket)}>Retry</ZLink></ZNote>}
+          {detail.status === "ready" && <>
+            <div className="zk-card" style={{ maxHeight: 300, overflowY: "auto" }}>{detail.messages.map((item, i) => <div key={item.id || i} className="zk-row"><span className="zk-rt"><b>{item.sender_type === "CUSTOMER" ? "You" : "HOWDI support"}</b><small style={{ whiteSpace: "pre-wrap" }}>{item.message}</small></span></div>)}</div>
+            {!/resolved|closed/i.test(String(detail.ticket?.status || selectedTicket.status || "")) && <><ZField label="Reply"><ZArea value={reply} maxLength={2000} disabled={replyBusy} onChange={(e) => setReply(e.target.value)} /></ZField>{replyError && <ZNote kind="err">{replyError}</ZNote>}<ZBtn disabled={replyBusy || !reply.trim()} onClick={sendReply}>{replyBusy ? "Checking…" : replyUncertain ? "Recheck reply" : "Send reply"}</ZBtn></>}
+          </>}
+        </div>
+      </ZSheet>}
     </Page>
   );
 }

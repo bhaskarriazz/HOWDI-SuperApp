@@ -143,8 +143,9 @@ export function routeLegacyArea(area, subview) {
   }
 }
 
-/** A My HOWDI account-panel tab (`openHowdiAccount(tab)`) → its Zen screen. Never null: unknown tabs land on My HOWDI (G06). */
+/** A My HOWDI account-panel tab (`openHowdiAccount(tab)`) → its explicit destination. Unknown tabs never masquerade as Overview. */
 export function routeAccountTab(tab) {
+  const requested = low(tab) || "overview";
   switch (low(tab) || "overview") {
     case "overview": case "personal": case "dashboard": return Z("home", "G06");
     case "profile": return Z("home", "G05");
@@ -158,13 +159,15 @@ export function routeAccountTab(tab) {
     case "wishlist": case "saved": case "favourites": return Z("home", "G14");
     case "addresses": case "address": case "address-book": return Z("home", "ADR1");
     case "rewards": case "cashback": case "benefits": return Z("home", "RW01");
-    case "subscription": case "plus": return Z("spark", "P04");
+    case "subscription": case "subscriptions": case "plus": return Z("spark", "P04");
     case "settings": case "preferences": return Z("home", "G12");
-    case "support": case "help": return Z("home", "G23");
+    case "support": case "help": return Z("home", "G15");
     case "notifications": case "notification": return Z("home", "G04");
     case "learning": case "my-learning": return Z("learn", "L01");
     case "activity": case "timeline": return Z("home", "G25");
-    default: return Z("home", "G06");
+    // Legacy links retain their intent through a visible bridge to the module that owns them.
+    case "connect": case "communities": case "requests": case "classic": return Z("home", "G28", { target: requested });
+    default: return Z("home", "G28", { target: requested });
   }
 }
 

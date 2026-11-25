@@ -1,0 +1,35 @@
+{
+  "directive": "HOWDI-CW2-MYHOWDI-GLOBAL-01",
+  "branch": "cw2/global-myhowdi-completion-20261126",
+  "base_sha": "b14ff1eb2825c52f7f32966c0e2825b7d00b06b1",
+  "reviewed_gemini_parent": "e578440254cffb0eb03c04d752b1d3310957f179",
+  "codex_backend_reference": "91a04c6f92fca07f39628238e2bc63abed918f15 (read-only; no backend changed)",
+  "source_files": [
+    "apps/customer/src/v8/zen/home/HomeAccount.jsx",
+    "apps/customer/src/v8/zen/home/HomeSettings.jsx",
+    "apps/customer/src/v8/zen/home/ZenHome.jsx",
+    "apps/customer/src/v8/zen/home/extra/account.jsx",
+    "apps/customer/src/v8/zen/home/extra/activity.jsx",
+    "apps/customer/src/v8/zen/zenRoutes.js",
+    "apps/customer/tests/zen-routes.test.mjs",
+    "apps/customer/tests/zen-xa-collision.test.mjs",
+    "apps/customer/tests/home-saved-boundary.browser.mjs"
+  ],
+  "handoff_files": [
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/README.md",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/visibility-map.csv",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/functionality-register.csv",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/defects-and-implementation.md",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/backend-dependencies.md",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/integration-handoff.md",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/source-manifest.json",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/verification.json",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/evidence/results.json",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/evidence/myhowdi-role-summary-mobile.png",
+    "docs/handover/HOWDI-GLOBAL-MYHOWDI-20261126/evidence/myhowdi-support-history-mobile.png"
+  ],
+  "ownership": "CW2 global-user My HOWDI UI only; Antigravity owns integration; Codex Main owns backend and role authorization",
+  "auth_acceptance": "NOT PERFORMED; browser evidence is synthetic component fixture only",
+  "protected_actions": "No merge, deploy, migration, production write, payment activation, shared shell, App.jsx, backend, onboarding, or role business-logic change",
+  "school_pr_137": "Untouched"
+}

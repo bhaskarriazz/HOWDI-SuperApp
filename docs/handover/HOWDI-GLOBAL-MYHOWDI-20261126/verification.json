@@ -1,0 +1,41 @@
+{
+  "branch": "cw2/global-myhowdi-completion-20261126",
+  "base_sha": "b14ff1eb2825c52f7f32966c0e2825b7d00b06b1",
+  "tests": [
+    {
+      "command": "node apps/customer/tests/zen-routes.test.mjs",
+      "result": "PASS",
+      "passed": 21,
+      "failed": 0
+    },
+    {
+      "command": "node apps/customer/tests/zen-xa-collision.test.mjs",
+      "result": "PASS",
+      "passed": "all assertions",
+      "failed": 0
+    },
+    {
+      "command": "SAVED_BOUNDARY_EVIDENCE=/workspace/shared/howdi-global-myhowdi-evidence-20261126 PLAYWRIGHT_MODULE=/workspace/work/runtime/node_modules/playwright/index.mjs CHROMIUM_PATH=/usr/bin/chromium node apps/customer/tests/home-saved-boundary.browser.mjs",
+      "result": "PASS",
+      "passed": 23,
+      "failed": 0,
+      "fixture": "synthetic API responses; not authenticated backend acceptance"
+    },
+    {
+      "command": "npm run build --workspace howdi-customer",
+      "result": "PASS",
+      "warning": "existing large chunk >500 kB warning"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "authenticated_backend_acceptance": false,
+  "real_disposable_backend_available": false,
+  "screenshots": [
+    "evidence/myhowdi-role-summary-mobile.png",
+    "evidence/myhowdi-support-history-mobile.png"
+  ],
+  "recommendation": "BLOCKED for global functional completion; isolated React changes locally verified only"
+}

@@ -71,9 +71,11 @@ t("hpay → Zen HPay frames", () => {
 t("connect/howdihome/home/spark/roles untouched", () => { for (const a of ["connect", "howdihome", "home", "spark", "roles", "myhowdi", ""]) eq(routeLegacyArea(a, "whatever"), "null", a); });
 // ---- account tabs never null
 t("account tabs", () => {
-  const want = { overview: "home:G06", personal: "home:G06", profile: "home:G05", roles: "home:G07", security: "home:G20", privacy: "home:G21", orders: "home:G22", "my-orders": "home:G22", payments: "home:G22", wallet: "spark:H01", shopping: "shop:SH04", "shopping-cart": "shop:SH04", wishlist: "home:G14", saved: "home:G14", addresses: "home:ADR1", rewards: "home:RW01", cashback: "home:RW01", subscription: "spark:P04", settings: "home:G12", support: "home:G23", help: "home:G23", notifications: "home:G04", learning: "learn:L01", "my-learning": "learn:L01", activity: "home:G25", "": "home:G06", nonsense: "home:G06" };
+  const want = { overview: "home:G06", personal: "home:G06", profile: "home:G05", roles: "home:G07", security: "home:G20", privacy: "home:G21", orders: "home:G22", "my-orders": "home:G22", payments: "home:G22", wallet: "spark:H01", shopping: "shop:SH04", "shopping-cart": "shop:SH04", wishlist: "home:G14", saved: "home:G14", addresses: "home:ADR1", rewards: "home:RW01", cashback: "home:RW01", subscription: "spark:P04", subscriptions: "spark:P04", plus: "spark:P04", settings: "home:G12", support: "home:G15", help: "home:G15", notifications: "home:G04", learning: "learn:L01", "my-learning": "learn:L01", activity: "home:G25", connect: "home:G28", communities: "home:G28", requests: "home:G28", classic: "home:G28", "": "home:G06", nonsense: "home:G28" };
   for (const [v, w] of Object.entries(want)) eq(routeAccountTab(v), w, `account/${v}`);
   assert.equal(routeAccountTab("orders").zen.params.filter, "Orders"); assert.equal(routeAccountTab("payments").zen.params.filter, "Payments");
+  for (const v of ["connect", "communities", "requests", "classic"]) assert.equal(routeAccountTab(v).zen.params.target, v, `account legacy/${v} retains intent`);
+  assert.equal(routeAccountTab("nonsense").zen.params.target, "nonsense", "unknown account destination is explicit");
 });
 // ---- search / roles / applications
 t("search targets", () => {

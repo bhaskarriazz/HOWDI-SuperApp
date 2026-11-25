@@ -13,6 +13,8 @@ const ENV = {
   HOWDI_CASHFREE_SANDBOX_CLIENT_SECRET: 'test-cashfree-secret-never-logged',
   HOWDI_CASHFREE_SANDBOX_WEBHOOK_SECRET: 'test-cashfree-webhook-never-logged',
   HOWDI_CASHFREE_SANDBOX_TEST_PHONE: '9999999999',
+  HOWDI_SANDBOX_DB_ACTOR_HMAC_SECRET: 'a'.repeat(64),
+  HOWDI_SANDBOX_DB_ACTOR_KEY_ID: 'sandbox-v1',
 };
 const catalogue = [{ sku: 'TEST-TOTE', name: 'Synthetic tote', unit_paise: 45000 }];
 const request = (key = 'synthetic-order-key-0001', paymentMethod = 'razorpay_test') => ({
@@ -22,6 +24,7 @@ const request = (key = 'synthetic-order-key-0001', paymentMethod = 'razorpay_tes
 
 function fixture(fetchImpl) {
   let order = null;
+  const refunds = [];
   let calls = 0;
   let sends = 0;
   let readinessSql = '';
@@ -52,6 +55,21 @@ function fixture(fetchImpl) {
   };
   const client = { query: async (sql, values = []) => {
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK' || sql.startsWith('SELECT pg_advisory_xact_lock')) return { rows: [] };
+    if (sql.includes('howdi_sandbox_payment_authorize_')) return { rows: [{ authorized: true }] };
+    if (sql.includes("set_config('howdi.payment_actor_user_id'") || sql.includes("set_config('howdi.payment_webhook_provider'")) return { rows: [] };
+    if (sql.includes('FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2')) {
+      return { rows: order && order.code === values[0] && order.user_id === values[1] ? [order] : [] };
+    }
+    if (sql.includes('FROM public.howdi_sandbox_provider_orders') && sql.includes('provider=$1 AND provider_order_id=$2')) {
+      return { rows: order && order.provider === values[0] && order.provider_order_id === values[1] ? [order] : [] };
+    }
+    if (sql.includes('FROM public.howdi_sandbox_provider_refunds') &&
+        sql.includes('WHERE code=$1 AND order_code=$2 AND user_id=$3')) {
+      return { rows: refunds.filter(x => x.code === values[0] && x.order_code === values[1] && x.user_id === values[2]).slice(0, 1) };
+    }
+    if (sql.includes('FROM public.howdi_sandbox_provider_refunds') && sql.includes('WHERE order_code=$1 AND user_id=$2')) {
+      return { rows: refunds.filter(x => x.order_code === values[0] && x.user_id === values[1]) };
+    }
     if (sql.includes('FROM public.howdi_sandbox_provider_orders WHERE user_id=$1 AND request_key=$2')) {
       return { rows: order && order.user_id === values[0] && order.request_key === values[1] ? [order] : [] };
     }
@@ -75,6 +93,20 @@ function fixture(fetchImpl) {
         state: 'creating', provider_order_id: values[7] || null, payment_session_id: null,
         created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 900000).toISOString() };
       return { rows: [order] };
+    }
+    if (sql.startsWith('UPDATE public.howdi_sandbox_provider_orders SET\n        provider_order_id=')) {
+      if (order && order.code === values[0] && order.user_id === values[3] && order.state === 'creating') {
+        order = { ...order, provider_order_id: values[1], payment_session_id: values[2], state: 'pending' };
+        return { rows: [order] };
+      }
+      return { rows: [] };
+    }
+    if (sql.startsWith('UPDATE public.howdi_sandbox_provider_orders SET state=')) {
+      if (order && order.code === values[0] && order.state === 'creating') {
+        order = { ...order, state: values[1], provider_order_id: values[2] || order.provider_order_id,
+          payment_session_id: values[3] || order.payment_session_id };
+      }
+      return { rows: [] };
     }
     throw new Error('Unexpected transaction query in isolated test fixture');
   }, release() {} };
@@ -106,10 +138,18 @@ function refundFixture(fetchImpl, provider='razorpay_test') {
   };
   const client={query:async(sql,values=[])=>{
     if(sql==='BEGIN'||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SELECT pg_advisory_xact_lock')) return {rows:[]};
+    if(sql.includes('howdi_sandbox_payment_authorize_')) return {rows:[{authorized:true}]};
+    if(sql.includes("set_config('howdi.payment_actor_user_id'") || sql.includes("set_config('howdi.payment_webhook_provider'")) return {rows:[]};
+    if(sql.includes('FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2'))
+      return {rows:order.code===values[0]&&order.user_id===values[1]?[order]:[]};
     if(sql.includes('FROM public.howdi_sandbox_provider_orders')&&sql.includes('FOR UPDATE'))
       return {rows:order.code===values[0]&&order.user_id===values[1]?[order]:[]};
+    if(sql.includes('FROM public.howdi_sandbox_provider_refunds')&&sql.includes('WHERE code=$1 AND user_id=$2'))
+      return {rows:refunds.filter(x=>x.code===values[0]&&x.user_id===values[1]).slice(0,1)};
     if(sql.includes('FROM public.howdi_sandbox_provider_refunds')&&sql.includes('WHERE user_id=$1 AND request_key=$2'))
       return {rows:refunds.filter(x=>x.user_id===values[0]&&x.request_key===values[1]).slice(0,1)};
+    if(sql.includes('FROM public.howdi_sandbox_provider_refunds')&&sql.includes('WHERE code=$1 AND order_code=$2 AND user_id=$3'))
+      return {rows:refunds.filter(x=>x.code===values[0]&&x.order_code===values[1]&&x.user_id===values[2]).slice(0,1)};
     if(sql.includes('sum(amount_paise)')) return {rows:[{amount:refunds.filter(x=>['creating','pending','succeeded','uncertain'].includes(x.state))
       .reduce((n,x)=>n+Number(x.amount_paise),0)}]};
     if(sql.startsWith('INSERT INTO public.howdi_sandbox_provider_refunds')) {
@@ -152,7 +192,7 @@ test('Razorpay sandbox creation uses server pricing and omits all customer PII',
   assert.match(f.readinessSql, /has_column_privilege\(current_user,'public\.howdi_sandbox_provider_orders','state','UPDATE'\)/);
   assert.match(f.readinessSql, /has_column_privilege\(current_user,'public\.howdi_sandbox_provider_orders','updated_at','UPDATE'\)/);
   assert.doesNotMatch(f.readinessSql, /has_table_privilege\(current_user,'public\.howdi_sandbox_provider_orders','UPDATE'\)/);
-  assert.equal(res.status, 201);
+  assert.equal(res.status, 201, JSON.stringify(res.payload));
   assert.equal(res.payload.order.total_paise, 45000);
   assert.equal(res.payload.order.sandbox, true);
   assert.equal(res.payload.order.real_money, false);
@@ -192,6 +232,26 @@ test('unknown provider outcome is marked uncertain and blocks a second provider 
   assert.equal(second.payload.code, 'PROVIDER_RECONCILIATION_REQUIRED');
   assert.equal(f.calls, 1);
   assert.equal(second.payload.order, undefined);
+});
+
+test('provider-wrapper HTTP conflict remains uncertain and is never resent automatically', async () => {
+  const f = fixture(async () => {
+    f.countCall();
+    return Response.json({ code: 'order_already_exists' }, { status: 409 });
+  });
+  await f.service.initialize();
+  const first = { setHeader() {} };
+  await f.service.handle(request('provider-wrapper-conflict-0001'), first,
+    new URL('http://local/api/v8/sandbox/checkout/provider-orders'));
+  assert.equal(first.status, 503);
+  assert.equal(first.payload.code, 'PROVIDER_OUTCOME_UNCERTAIN');
+  assert.equal(f.order.state, 'uncertain');
+  const retry = { setHeader() {} };
+  await f.service.handle(request('provider-wrapper-conflict-0001'), retry,
+    new URL('http://local/api/v8/sandbox/checkout/provider-orders'));
+  assert.equal(retry.status, 409);
+  assert.equal(retry.payload.code, 'PROVIDER_RECONCILIATION_REQUIRED');
+  assert.equal(f.calls, 1);
 });
 
 test('Cashfree uses the current API version, stable UUID idempotency and server expiry', async () => {

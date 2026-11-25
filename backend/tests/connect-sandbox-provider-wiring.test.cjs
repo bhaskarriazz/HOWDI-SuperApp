@@ -35,11 +35,27 @@ test('provider SQL is an unapplied disposable-only proposal with restricted orde
   const sql=fs.readFileSync(path.join(__dirname,'..','sql','phase3-sandbox-payment-providers.sql'),'utf8');
   assert.match(sql,/current_database\(\) IN \('howdi_b0_preview','howdi_b0_runtime'\)/);
   assert.match(sql,/current_user IS DISTINCT FROM 'howdi_b0_dba'/);
-  assert.match(sql,/howdi-sandbox-provider-orders-v2/);
-  assert.match(sql,/howdi-sandbox-provider-refunds-v1/);
+  assert.match(sql,/has_column_privilege\(current_user,'public\.users','is_active','SELECT'\)/);
+  assert.match(sql,/howdi-sandbox-provider-orders-v3-rls/);
+  assert.match(sql,/howdi-sandbox-provider-refunds-v2-rls/);
   assert.match(sql,/provider_payment_id VARCHAR\(100\)/);
   assert.match(sql,/GRANT UPDATE \(state,provider_order_id,payment_session_id,provider_payment_id,last_verified_at,updated_at\)/);
   assert.match(sql,/GRANT UPDATE \(state,provider_refund_id,last_verified_at,updated_at\)/);
   assert.doesNotMatch(sql,/GRANT\s+DELETE|GRANT\s+ALL/i);
-  assert.match(sql,/REVOKE ALL ON[\s\S]*FROM howdi_b0_runtime/);
+  assert.match(sql,/REVOKE ALL ON[\s\S]*FROM PUBLIC, howdi_b0_runtime/);
+  for(const table of ['howdi_sandbox_provider_orders','howdi_sandbox_provider_events',
+    'howdi_sandbox_provider_refunds','howdi_sandbox_provider_refund_events']) {
+    assert.match(sql,new RegExp(`ALTER TABLE public\\.${table} ENABLE ROW LEVEL SECURITY`));
+    assert.match(sql,new RegExp(`ALTER TABLE public\\.${table} FORCE ROW LEVEL SECURITY`));
+  }
+  assert.match(sql,/howdi_sandbox_payment_authorize_actor_context\(\)/);
+  assert.match(sql,/howdi_sandbox_payment_authorize_webhook_context\(\)/);
+  assert.match(sql,/howdi-sandbox-payment-context-nonces-v1/);
+  assert.match(sql,/pg_has_role\('howdi_b0_runtime',current_user,'MEMBER'\)/);
+  assert.match(sql,/transaction_id=txid_current\(\) AND n\.backend_pid=pg_backend_pid\(\)/);
+  assert.match(sql,/user_id BIGINT NOT NULL REFERENCES public\.users\(id\)[\s\S]*FOREIGN KEY\(order_code,user_id\)/);
+  assert.match(sql,/FOREIGN KEY\(refund_code,user_id\) REFERENCES public\.howdi_sandbox_provider_refunds\(code,user_id\)/);
+  assert.match(sql,/GRANT EXECUTE ON FUNCTION public\.howdi_sandbox_payment_authorize_actor_context\(\) TO howdi_b0_runtime/);
+  assert.match(sql,/REVOKE ALL ON FUNCTION public\.howdi_sandbox_payment_cleanup_context_nonces\(\) FROM PUBLIC, howdi_b0_runtime/);
+  assert.doesNotMatch(sql,/GRANT\s+SELECT[^;]*actor_keys|GRANT\s+SELECT[^;]*context_nonces/i);
 });

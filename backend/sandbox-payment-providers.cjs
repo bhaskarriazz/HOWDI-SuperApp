@@ -3,12 +3,15 @@
 const crypto = require('node:crypto');
 const { environmentAllowed, databaseAllowed } = require('./phase3-preview-gate.cjs');
 const { mayAct } = require('./account-status.cjs');
+const { actorContextConfigured, beginActorTransaction, withActorTransaction, withWebhookTransaction } = require('./sandbox-payment-db-context.cjs');
 
 const BASE = '/api/v8/sandbox/checkout';
-const TABLE_MARKER = 'howdi-sandbox-provider-orders-v2';
-const EVENT_MARKER = 'howdi-sandbox-provider-events-v2';
-const REFUND_MARKER = 'howdi-sandbox-provider-refunds-v1';
-const REFUND_EVENT_MARKER = 'howdi-sandbox-provider-refund-events-v1';
+const TABLE_MARKER = 'howdi-sandbox-provider-orders-v3-rls';
+const EVENT_MARKER = 'howdi-sandbox-provider-events-v3-rls';
+const REFUND_MARKER = 'howdi-sandbox-provider-refunds-v2-rls';
+const REFUND_EVENT_MARKER = 'howdi-sandbox-provider-refund-events-v2-rls';
+const ACTOR_KEY_MARKER = 'howdi-sandbox-payment-actor-keys-v1';
+const CONTEXT_NONCE_MARKER = 'howdi-sandbox-payment-context-nonces-v1';
 const API_VERSION = '2026-01-01';
 const CODE = () => 'SCP-' + crypto.randomBytes(12).toString('hex').toUpperCase();
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -59,7 +62,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
   let schemaReady = false;
   const sandboxEnabled = () => environmentAllowed(env, 'HOWDI_SANDBOX_CHECKOUT');
   const providerConfig = provider => {
-    if (!sandboxEnabled() || env.MONEY_DISABLED !== 'true') return null;
+    if (!sandboxEnabled() || env.MONEY_DISABLED !== 'true' || !actorContextConfigured(env)) return null;
     if (provider === 'razorpay_test') {
       const keyId = env.HOWDI_RAZORPAY_TEST_KEY_ID;
       const keySecret = env.HOWDI_RAZORPAY_TEST_KEY_SECRET;
@@ -81,35 +84,101 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
     return null;
   };
 
+  const queryAsActor = (uid, sql, values = []) => withActorTransaction(pool, uid, env,
+    client => client.query(sql, values));
+  const oneAsActor = async (uid, sql, values = []) => (await queryAsActor(uid, sql, values)).rows[0];
+  const queryAsWebhook = (provider, providerOrderId, sql, values = []) =>
+    withWebhookTransaction(pool, provider, providerOrderId, env, client => client.query(sql, values));
+  const oneAsWebhook = async (provider, providerOrderId, sql, values = []) =>
+    (await queryAsWebhook(provider, providerOrderId, sql, values)).rows[0];
+
   async function initialize() {
     schemaReady = false;
     if (!sandboxEnabled()) return false;
     const name = (await pool.query('SELECT current_database() AS name')).rows[0]?.name;
     if (!databaseAllowed(name)) return false;
-    const state = await one(pool, `SELECT
+    const state = await one(pool, `WITH RECURSIVE runtime_role_tree(oid) AS (
+      SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user
+      UNION
+      SELECT m.roleid FROM pg_catalog.pg_auth_members m JOIN runtime_role_tree t ON m.member=t.oid
+    ) SELECT
       pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_provider_orders'),'pg_class')=$1 AND
       pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_provider_events'),'pg_class')=$2 AND
       pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_provider_refunds'),'pg_class')=$3 AND
       pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_provider_refund_events'),'pg_class')=$4 AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','SELECT') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','INSERT') AND
+      pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_payment_actor_keys'),'pg_class')=$5 AND
+      pg_catalog.obj_description(pg_catalog.to_regclass('public.howdi_sandbox_payment_context_nonces'),'pg_class')=$6 AND
+      (SELECT pg_catalog.count(*)=6 AND pg_catalog.bool_and(c.relrowsecurity AND c.relforcerowsecurity
+          AND c.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname='howdi_b0_dba'))
+         FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='public' AND c.relname=ANY(ARRAY['howdi_sandbox_payment_actor_keys',
+          'howdi_sandbox_payment_context_nonces','howdi_sandbox_provider_orders','howdi_sandbox_provider_events',
+          'howdi_sandbox_provider_refunds','howdi_sandbox_provider_refund_events'])) AND
+      (SELECT pg_catalog.count(*)=4 AND pg_catalog.bool_and(cmd='ALL' AND
+          pg_catalog.array_position(roles,'howdi_b0_runtime'::name) IS NOT NULL)
+         FROM pg_catalog.pg_policies WHERE schemaname='public' AND policyname IN
+        ('howdi_sandbox_provider_orders_scope','howdi_sandbox_provider_events_scope',
+         'howdi_sandbox_provider_refunds_scope','howdi_sandbox_provider_refund_events_scope')) AND
+      (SELECT pg_catalog.count(*)=6 AND pg_catalog.bool_and(cmd='ALL' AND
+          pg_catalog.array_position(roles,'howdi_b0_dba'::name) IS NOT NULL)
+         FROM pg_catalog.pg_policies WHERE schemaname='public' AND policyname IN
+        ('howdi_sandbox_payment_actor_keys_owner','howdi_sandbox_payment_nonces_owner',
+         'howdi_sandbox_provider_orders_owner','howdi_sandbox_provider_events_owner',
+         'howdi_sandbox_provider_refunds_owner','howdi_sandbox_provider_refund_events_owner')) AND
+      (SELECT pg_catalog.count(*)=10 AND pg_catalog.bool_and(p.prosecdef AND
+          p.proowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname='howdi_b0_dba') AND
+          p.proconfig @> ARRAY['search_path=pg_catalog, public, pg_temp'])
+         FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname=ANY(ARRAY[
+          'howdi_sandbox_payment_actor_payload_valid','howdi_sandbox_payment_webhook_payload_valid',
+          'howdi_sandbox_payment_constant_time_equal',
+          'howdi_sandbox_payment_authorize_actor_context','howdi_sandbox_payment_authorize_webhook_context',
+          'howdi_sandbox_payment_actor_context_valid','howdi_sandbox_payment_actor_id',
+          'howdi_sandbox_payment_webhook_scope','howdi_sandbox_payment_actor_context_ready',
+          'howdi_sandbox_payment_cleanup_context_nonces'])) AND
+      EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname=current_user AND NOT r.rolsuper AND NOT r.rolbypassrls
+        AND r.rolname <> 'howdi_b0_dba') AND
+      NOT pg_catalog.pg_has_role(current_user,'howdi_b0_dba','MEMBER') AND
+      NOT EXISTS (SELECT 1 FROM runtime_role_tree t JOIN pg_catalog.pg_roles r ON r.oid=t.oid
+        WHERE r.rolsuper OR r.rolbypassrls OR r.rolname='howdi_b0_dba') AND
+      pg_catalog.has_schema_privilege(current_user,'public','USAGE') AND
+      NOT pg_catalog.has_schema_privilege(current_user,'public','CREATE') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','SELECT') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_orders','INSERT') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','state','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_order_id','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','payment_session_id','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','provider_payment_id','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','last_verified_at','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_orders','updated_at','UPDATE') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_events','SELECT') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_events','INSERT') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_refunds','SELECT') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_refunds','INSERT') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_events','SELECT') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_events','INSERT') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_refunds','SELECT') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_refunds','INSERT') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_refunds','state','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_refunds','provider_refund_id','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_refunds','last_verified_at','UPDATE') AND
       pg_catalog.has_column_privilege(current_user,'public.howdi_sandbox_provider_refunds','updated_at','UPDATE') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_refund_events','SELECT') AND
-      has_table_privilege(current_user,'public.howdi_sandbox_provider_refund_events','INSERT') AS ready`,
-    [TABLE_MARKER, EVENT_MARKER, REFUND_MARKER, REFUND_EVENT_MARKER]);
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_refund_events','SELECT') AND
+      pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_provider_refund_events','INSERT') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_actor_keys','SELECT') AND
+      NOT EXISTS (SELECT 1 FROM unnest(ARRAY['howdi_sandbox_provider_orders','howdi_sandbox_provider_events',
+        'howdi_sandbox_provider_refunds','howdi_sandbox_provider_refund_events']) t(name)
+        WHERE pg_catalog.has_table_privilege(current_user,'public.'||t.name,'DELETE') OR
+          pg_catalog.has_table_privilege(current_user,'public.'||t.name,'TRUNCATE')) AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_context_nonces','SELECT') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_actor_keys','INSERT') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_actor_keys','UPDATE') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_actor_keys','DELETE') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_context_nonces','INSERT') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_context_nonces','UPDATE') AND
+      NOT pg_catalog.has_table_privilege(current_user,'public.howdi_sandbox_payment_context_nonces','DELETE') AND
+      pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_actor_id()','EXECUTE') AND
+      pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_webhook_scope(text,text)','EXECUTE') AND
+      pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_actor_context_ready()','EXECUTE') AND
+      NOT pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_cleanup_context_nonces()','EXECUTE') AND
+      COALESCE(public.howdi_sandbox_payment_actor_context_ready(),false) AS ready`,
+    [TABLE_MARKER, EVENT_MARKER, REFUND_MARKER, REFUND_EVENT_MARKER, ACTOR_KEY_MARKER, CONTEXT_NONCE_MARKER]);
     schemaReady = state?.ready === true;
     return schemaReady;
   }
@@ -165,9 +234,10 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
     let data;
     try { data = await response.json(); } catch { data = null; }
     if (!response.ok) {
-      // A request timeout can occur after the provider created the order. Do not classify it as
-      // a definite rejection; reconciliation is required just as for transport/5xx failures.
-      const definite = response.status >= 400 && response.status < 500 && response.status !== 408;
+      // Only known validation/auth/not-found responses are definite here. Conflict,
+      // throttling, timeout and server errors can follow an accepted/idempotent request;
+      // reconcile them instead of claiming rejection or creating a second operation.
+      const definite = [400, 401, 403, 404, 422].includes(response.status);
       throw Object.assign(fail(definite ? 502 : 503, definite ? 'PROVIDER_REJECTED' : 'PROVIDER_OUTCOME_UNCERTAIN',
         definite ? 'The sandbox provider rejected this order.' : 'Provider outcome requires reconciliation.'), { uncertain: !definite });
     }
@@ -248,7 +318,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
     const db = await pool.connect();
     let row, duplicate = false;
     try {
-      await db.query('BEGIN');
+      await beginActorTransaction(db, uid, env);
       // Serialize the per-account daily cap and duplicate-key lookup in the same short transaction.
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`howdi:sandbox-provider:${uid}`]);
       row = await one(db, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE user_id=$1 AND request_key=$2 FOR UPDATE', [uid, requestKey]);
@@ -307,7 +377,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
           throw Object.assign(fail(503, 'PROVIDER_OUTCOME_UNCERTAIN', 'Provider order requires reconciliation.'), { uncertain: true });
         }
       }
-      row = await one(pool, `UPDATE public.howdi_sandbox_provider_orders SET
+      row = await oneAsActor(uid, `UPDATE public.howdi_sandbox_provider_orders SET
         provider_order_id=$2,payment_session_id=$3,state='pending',updated_at=NOW()
         WHERE code=$1 AND user_id=$4 AND state='creating' RETURNING *`,
       [row.code, provider === 'razorpay_test' ? external.id : external.order_id,
@@ -322,7 +392,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       const paymentSessionId = provider === 'cashfree_sandbox' && typeof external?.payment_session_id === 'string' &&
         external.payment_session_id.length >= 16 && external.payment_session_id.length <= 2048
         ? external.payment_session_id : null;
-      await pool.query(`UPDATE public.howdi_sandbox_provider_orders SET state=$2,updated_at=NOW()
+      await queryAsActor(uid, `UPDATE public.howdi_sandbox_provider_orders SET state=$2,updated_at=NOW()
         ,provider_order_id=COALESCE(provider_order_id,$3),payment_session_id=COALESCE(payment_session_id,$4)
         WHERE code=$1 AND state='creating'`, [row.code, state, providerOrderId, paymentSessionId]).catch(() => {});
       throw e;
@@ -349,20 +419,20 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
   async function recordRefundReconciliation(refund, state, eventId, payloadHash, providerRefundId) {
     const db = await pool.connect();
     try {
-      await db.query('BEGIN');
+      await beginActorTransaction(db, refund.user_id, env);
       const current = await one(db, `SELECT * FROM public.howdi_sandbox_provider_refunds
         WHERE code=$1 AND user_id=$2 FOR UPDATE`, [refund.code, refund.user_id]);
       need(current, 404, 'REFUND_NOT_FOUND', 'Sandbox refund was not found.');
       need(['pending','succeeded','failed','uncertain'].includes(state),500,
         'REFUND_STATE_INVALID','Provider refund state is invalid.');
       const event = await one(db, `INSERT INTO public.howdi_sandbox_provider_refund_events
-        (provider,event_id,refund_code,payload_sha256,verified_state)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(provider,event_id) DO NOTHING RETURNING event_id`,
-      [current.provider, eventId, current.code, payloadHash, state]);
+        (provider,event_id,user_id,refund_code,payload_sha256,verified_state)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(provider,event_id) DO NOTHING RETURNING event_id`,
+      [current.provider, eventId, current.user_id, current.code, payloadHash, state]);
       if (!event) {
-        const prior = await one(db, `SELECT refund_code,payload_sha256,verified_state
-          FROM public.howdi_sandbox_provider_refund_events WHERE provider=$1 AND event_id=$2`, [current.provider,eventId]);
-        need(prior && prior.refund_code === current.code && prior.payload_sha256 === payloadHash && prior.verified_state === state,
+        const prior = await one(db, `SELECT refund_code,user_id,payload_sha256,verified_state
+          FROM public.howdi_sandbox_provider_refund_events WHERE provider=$1 AND event_id=$2 AND user_id=$3`, [current.provider,eventId,current.user_id]);
+        need(prior && prior.refund_code === current.code && Number(prior.user_id) === Number(current.user_id) && prior.payload_sha256 === payloadHash && prior.verified_state === state,
           409, 'PROVIDER_EVENT_CONFLICT', 'Provider refund event conflicts with recorded evidence.');
         await db.query('COMMIT');
         return { row: current, duplicate: true };
@@ -383,7 +453,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
     const db = await pool.connect();
     let order, refund, duplicate = false;
     try {
-      await db.query('BEGIN');
+      await beginActorTransaction(db, uid, env);
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`howdi:sandbox-refund:${uid}:${orderCode}`]);
       order = await one(db, `SELECT * FROM public.howdi_sandbox_provider_orders
         WHERE code=$1 AND user_id=$2 FOR UPDATE`, [orderCode,uid]);
@@ -502,7 +572,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
   async function recordReconciliation(row, evidence, eventId, payloadHash) {
     const db = await pool.connect();
     try {
-      await db.query('BEGIN');
+      await beginActorTransaction(db, row.user_id, env);
       const current = await one(db, `SELECT * FROM public.howdi_sandbox_provider_orders
         WHERE code=$1 AND user_id=$2 FOR UPDATE`, [row.code, row.user_id]);
       need(current, 404, 'ORDER_NOT_FOUND', 'Sandbox order was not found.');
@@ -510,13 +580,13 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       need(['pending','paid','declined','failed','expired','uncertain','cancelled'].includes(state), 500,
         'RECONCILIATION_STATE_INVALID', 'Provider reconciliation state is invalid.');
       const event = await one(db, `INSERT INTO public.howdi_sandbox_provider_events
-        (provider,event_id,order_code,payload_sha256,verified_state)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(provider,event_id) DO NOTHING RETURNING event_id`,
-      [current.provider, eventId, current.code, payloadHash, state]);
+        (provider,event_id,user_id,order_code,payload_sha256,verified_state)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(provider,event_id) DO NOTHING RETURNING event_id`,
+      [current.provider, eventId, current.user_id, current.code, payloadHash, state]);
       if (!event) {
-        const prior = await one(db, `SELECT order_code,payload_sha256,verified_state
-          FROM public.howdi_sandbox_provider_events WHERE provider=$1 AND event_id=$2`, [current.provider, eventId]);
-        need(prior && prior.order_code === current.code && prior.payload_sha256 === payloadHash && prior.verified_state === state,
+        const prior = await one(db, `SELECT order_code,user_id,payload_sha256,verified_state
+          FROM public.howdi_sandbox_provider_events WHERE provider=$1 AND event_id=$2 AND user_id=$3`, [current.provider, eventId,current.user_id]);
+        need(prior && prior.order_code === current.code && Number(prior.user_id) === Number(current.user_id) && prior.payload_sha256 === payloadHash && prior.verified_state === state,
           409, 'PROVIDER_EVENT_CONFLICT', 'Provider event identity conflicts with recorded evidence.');
         await db.query('COMMIT');
         return { row: current, duplicate: true };
@@ -565,7 +635,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       ? payload?.payload?.payment?.entity?.order_id || payload?.payload?.order?.entity?.id
       : payload?.data?.order?.order_id || payload?.data?.order_id;
     need(typeof providerOrderId === 'string' && providerOrderId.length <= 100, 400, 'WEBHOOK_INVALID', 'Webhook order reference is missing.');
-    const row = await one(pool, `SELECT * FROM public.howdi_sandbox_provider_orders
+    const row = await oneAsWebhook(provider, providerOrderId, `SELECT * FROM public.howdi_sandbox_provider_orders
       WHERE provider=$1 AND provider_order_id=$2`, [provider, providerOrderId]);
     need(row, 404, 'ORDER_NOT_FOUND', 'Sandbox order was not found.');
     let evidence;
@@ -605,13 +675,13 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       const uid = Number(user.id);
       const codeMatch = path.match(/^\/api\/v8\/sandbox\/checkout\/provider-orders\/(SCP-[A-F0-9]{24})$/);
       if (req.method === 'GET' && codeMatch) {
-        const row = await one(pool, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2', [codeMatch[1], uid]);
+        const row = await oneAsActor(uid, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2', [codeMatch[1], uid]);
         need(row, 404, 'ORDER_NOT_FOUND', 'Sandbox order not found.');
         return json(res, 200, { status: 'success', order: orderDto(row) });
       }
       const verifyMatch = path.match(/^\/api\/v8\/sandbox\/checkout\/provider-orders\/(SCP-[A-F0-9]{24})\/verify$/);
       if (req.method === 'POST' && verifyMatch) {
-        const row = await one(pool, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2', [verifyMatch[1], uid]);
+        const row = await oneAsActor(uid, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2', [verifyMatch[1], uid]);
         need(row, 404, 'ORDER_NOT_FOUND', 'Sandbox order not found.');
         if (row.state === 'paid') return json(res, 200, { status: 'success', order: orderDto(row), duplicate: true });
         const recoverableCashfree = row.provider === 'cashfree_sandbox' && row.state === 'uncertain';
@@ -630,15 +700,15 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       if (refundMatch) {
         const orderCode = refundMatch[1];
         const refundCodeValue = refundMatch[2];
-        const order = await one(pool, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2', [orderCode,uid]);
+        const order = await oneAsActor(uid, 'SELECT * FROM public.howdi_sandbox_provider_orders WHERE code=$1 AND user_id=$2', [orderCode,uid]);
         need(order,404,'ORDER_NOT_FOUND','Sandbox order was not found.');
         if (req.method === 'GET' && !refundCodeValue) {
-          const rows = (await pool.query(`SELECT * FROM public.howdi_sandbox_provider_refunds
+          const rows = (await queryAsActor(uid, `SELECT * FROM public.howdi_sandbox_provider_refunds
             WHERE order_code=$1 AND user_id=$2 ORDER BY created_at DESC LIMIT 50`,[orderCode,uid])).rows;
           return json(res,200,{ status:'success',refunds:rows.map(refundDto),sandbox:true,real_money:false });
         }
         if (req.method === 'POST' && refundCodeValue) {
-          const refund = await one(pool, `SELECT * FROM public.howdi_sandbox_provider_refunds
+          const refund = await oneAsActor(uid, `SELECT * FROM public.howdi_sandbox_provider_refunds
             WHERE code=$1 AND order_code=$2 AND user_id=$3`,[refundCodeValue,orderCode,uid]);
           need(refund,404,'REFUND_NOT_FOUND','Sandbox refund was not found.');
           if (refund.state === 'succeeded' || refund.state === 'failed')
@@ -662,7 +732,7 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
         throw fail(405,'METHOD_NOT_ALLOWED','Unsupported sandbox refund action.');
       }
       if (req.method === 'GET' && path === BASE + '/provider-orders') {
-        const rows = (await pool.query(`SELECT * FROM public.howdi_sandbox_provider_orders
+        const rows = (await queryAsActor(uid, `SELECT * FROM public.howdi_sandbox_provider_orders
           WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`, [uid])).rows;
         return json(res, 200, { status: 'success', orders: rows.map(orderDto) });
       }

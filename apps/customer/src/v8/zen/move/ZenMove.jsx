@@ -3,7 +3,7 @@
 // Ambulance/108, Scheduled Transport, Active Services Tracking).
 import { ZenModule } from "../ZenKit.jsx";
 import { MoveProvider } from "./moveCore.jsx";
-import { M01, M02, M07, M08 } from "./RiderScreens.jsx";
+import { M01, M02, M07, M08, WALK01 } from "./RiderScreens.jsx";
 import { M03, M04, M05, M06 } from "./TripScreens.jsx";
 import { M09, M10 } from "./PartnerScreens.jsx";
 import { M11, M12 } from "./PartnerTrip.jsx";
@@ -23,6 +23,7 @@ const screens = {
   MACH01, AG09, M16,
   AMB01, M17,
   TRACK01, M18,
+  WALK01,
   ...STATES,
 };
 

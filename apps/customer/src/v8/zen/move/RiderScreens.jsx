@@ -1,4 +1,5 @@
 import { usePreviewRequest } from "./previewRequests.jsx";
+import WalkingWellnessPanel from "./WalkingWellnessPanel.jsx";
 // MOVE rider screens: M01 Home · M02 Choose · M07 Send items · M08 Unavailable
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZToggle, ZPreviewBanner, ZPill, useZen } from "../ZenKit.jsx";
@@ -258,6 +259,16 @@ export function M01({ go, say, ctx }) {
               <small>{women?.enabled ? "Women drivers, women riders." : "Not available in this pilot yet."}</small>
             </span>
           </div>
+
+          <ZList>
+            <ZRow
+              icon={ZI.clock}
+              title="Walking & wellness"
+              sub="Manual minutes & steps · device-only log"
+              chev
+              onClick={() => go("WALK01")}
+            />
+          </ZList>
 
           <ZLink onClick={() => go(app ? "M10" : "M09")}>Drive with HOWDI {ZI.chev}</ZLink>
 
@@ -525,4 +536,23 @@ export function M08({ back, say, ctx }) {
     <ZLink style={{ textAlign: "center" }} onClick={() => ctx.openArea?.("work")}>Use Work for local transport help {ZI.chev}</ZLink>
     {z.depth > 1 && <ZLink onClick={back}>Back</ZLink>}
   </>}</Screen>;
+}
+
+export function WALK01({ go, back, ctx }) {
+  const accountKey = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : (ctx?.user?.id ? `u-${ctx.user.id}` : null);
+  const sessionEpoch = ctx?.sessionEpoch || (ctx?.user?.public_username ? `s-${ctx.user.public_username}` : "s-0");
+  const isCurrentSession = () => Boolean(ctx?.user && (typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken")));
+  return (
+    <Screen id="WALK01" kicker="MOVE" title="Walking & wellness" onBack={back} needsData={false}>
+      {() => (
+        <div style={{ padding: "8px 0" }}>
+          <WalkingWellnessPanel
+            accountKey={accountKey}
+            sessionEpoch={sessionEpoch}
+            isCurrentSession={isCurrentSession}
+          />
+        </div>
+      )}
+    </Screen>
+  );
 }

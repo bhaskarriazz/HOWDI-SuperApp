@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZChips, ZPill, ZPreview, ZPreviewBanner, ZBtn, ZLink, ZHero, ZProgress, ZNote, ZCheck, ZArea, ZAvatar, ZSheet, ZInput } from "../ZenKit.jsx";
 import { materialsOf, teacherHandle, questionBody, sendErrorText, sendQuestion, MAX_Q } from "./askTeacher.mjs";
 import { passportView } from "./passport.mjs";
+import { courseResume } from "./courseResume.mjs";
 import { passportFile, certificateFile, shareLearningFile, downloadLearningFile } from "./learningShare.mjs";
 import { S, useLoad, Loading, Empty, ErrBox, SignIn, day, who, NOT_LIVE, Missing, writeMessage } from "./shared.jsx";
 
@@ -158,6 +159,7 @@ export function L04({ go, back, ctx, say, params }) {
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/courses/${code}`) : null), [code]);
   if (!code) return <Missing id="L04" back={back} what="Course" />;
   const c = r.data?.course; const lessons = c ? c.modules.flatMap((m) => m.lessons) : []; const shown = all ? lessons : lessons.slice(0, 6);
+  const resume = courseResume(c, lessons);
   const join = async () => { if (!ctx.user) { ctx.requireLogin?.(); return; } if (!c.free) { say("Paid enrolment needs the configured test-payment service and a confirmed course entitlement. You can still join free courses."); return; }
     setBusy(true); try { await ctx.api(`/api/v8/learn/courses/${code}/enroll`, { method: "POST", body: { idem_key: (crypto.randomUUID?.() || String(Date.now())) } }); say("You've joined the course"); r.reload(); } catch (e) { say(writeMessage(e, { signedIn: !!ctx.user })); } finally { setBusy(false); } };
   return (
@@ -168,7 +170,7 @@ export function L04({ go, back, ctx, say, params }) {
           {c.outcomes?.length > 0 && <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--z-line)" }}><p className="zl-muted" style={{ marginBottom: 8 }}>You'll make</p><div className="zk-chips">{c.outcomes.slice(0, 4).map((o) => <span key={o} className="zk-pill" style={{ padding: "8px 14px", fontSize: 13 }}>{o}</span>)}</div></div>}
         </ZCard>
         <ZCard pad={false}><div style={{ padding: "14px 14px 4px", display: "flex", justifyContent: "space-between" }}><b>Lessons</b>{c.enrolled && <span className="zl-muted">{c.done_count} of {c.lessons} done</span>}</div>
-          {shown.map((l, i) => { const now = c.enrolled && l.public_key === c.next_lesson; return (
+          {shown.map((l, i) => { const now = resume?.kind === "lesson" && l.public_key === resume.key; return (
             <button key={l.public_key} type="button" disabled={l.locked} className="zk-row" style={now ? { background: "var(--z-soft)", margin: "0 6px", width: "calc(100% - 12px)", borderRadius: 12, borderBottom: 0 } : { borderBottom: 0 }} onClick={() => go("L03", { code: l.public_key })}>
               <span style={{ width: 22, display: "grid", color: "var(--z-cobalt)" }}>{l.done ? ZI.check : now ? ZI.play : l.locked ? ZI.lock : <i className="zk-dot" style={{ width: 20, height: 20 }} />}</span>
               <span className="zk-rt"><b style={{ fontWeight: 600, color: l.done ? "var(--z-muted)" : undefined }}>{i + 1} · {l.title}</b></span><span className="zk-rr" style={{ fontWeight: now ? 800 : 500, color: now ? "var(--z-cobalt)" : "var(--z-muted)" }}>{now ? "Now" : `${l.minutes} min`}</span></button>); })}
@@ -178,8 +180,8 @@ export function L04({ go, back, ctx, say, params }) {
         {c.free && <ZNote kind="shield">Free forever — no fees, no lock-in, selling is your choice</ZNote>}
         {c.enrolled && !c.is_mine && <ZRow icon={ZI.book} title="Practice, batches and doubts" sub="Quizzes, join a batch, ask your teacher" chev onClick={() => go("LNX01", { code })} className="zk-card" />}
         {c.certificate ? <ZRow icon={ZI.award} title={`Certificate ${c.certificate.code}`} sub="Course completed" chev onClick={() => go("L08", { code: c.certificate.code })} className="zk-card" />
-          : c.enrolled ? (c.next_lesson ? <ZBtn onClick={() => go("L03", { code: c.next_lesson })}>{c.done_count ? `Continue lesson ${c.done_count + 1}` : "Start first lesson"}</ZBtn>
-            : c.lessons > 0 && c.done_count >= c.lessons ? <ZBtn onClick={() => go("R12", { code, certificate: null })}>View course completion</ZBtn>
+          : c.enrolled ? (resume?.kind === "lesson" ? <ZBtn onClick={() => go("L03", { code: resume.key })}>{resume.label}</ZBtn>
+            : resume?.kind === "completion" ? <ZBtn onClick={() => go("R12", { code, certificate: null })}>View course completion</ZBtn>
               : <ZNote kind="info">No lesson is available to continue yet.</ZNote>)
             : c.is_mine ? <ZNote kind="info">This is your course.</ZNote>
               : c.free ? <ZBtn disabled={busy} onClick={join}>Join free</ZBtn>

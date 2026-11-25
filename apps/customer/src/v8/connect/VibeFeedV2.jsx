@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { useZenPageTop } from "./zenPage.js";
 import { vibeFeedViewState } from "./vibe-feed-state.mjs";
+import ProtectedVibeMedia from "./ProtectedVibeMedia.jsx";
 import "./vibe-feed-v2.css";
 
 // The gallery proofs draw content only; the approved global header and six-item dock stay (as on C01/C11/C19). The feed fills the
@@ -70,7 +71,7 @@ export default function VibeFeedV2({ items = [], feed, onFeed, loading, error, o
               <article key={v.id || i} className="vf2-slide" data-index={i} ref={(el) => { slideRefs.current[i] = el; }} aria-label={`Vibe by ${cr.name || "a creator"}`}>
                 <div className="vf2-media" onDoubleClick={() => { if (!vs.liked && !legacy) onAction(v, "like"); }}>
                   {m.type === "image" ? <img src={m.url} alt={v.caption || "HOWDI Vibe"} />
-                    : m.url ? <video ref={(el) => { videoRefs.current[i] = el; }} src={m.url} playsInline loop muted={muted} preload={Math.abs(i - activeIndex) <= 1 ? "auto" : "metadata"} onTimeUpdate={(e) => onTimeUpdate(v, i, e)} onClick={() => (muted ? onUnmute?.() : togglePlay())} />
+                    : m.url ? <ProtectedVibeMedia videoRef={{ get current() { return videoRefs.current[i]; }, set current(el) { videoRefs.current[i] = el; } }} src={m.url} token={typeof localStorage !== "undefined" ? localStorage.getItem("howdiSessionToken") : null} isCurrentSession={() => Boolean(typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken"))} playsInline loop muted={muted} onTimeUpdate={(e) => onTimeUpdate(v, i, e)} onClick={() => (muted ? onUnmute?.() : togglePlay())} />
                     : <div className="vf2-ph">{v.caption || "HOWDI Vibe"}</div>}
                   {i === activeIndex && muted && !paused && m.type !== "image" && m.url && <button className="vf2-snd" onClick={onUnmute}>Tap for sound</button>}
                   {i === activeIndex && paused && m.type !== "image" && m.url && <button className="vf2-play" aria-label="Play" onClick={togglePlay}>{I.play}</button>}

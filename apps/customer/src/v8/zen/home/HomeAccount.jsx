@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
+import MyTimePanel from "../account/MyTimePanel.jsx";
+import PrivateSocialActivity from "../../connect/PrivateSocialActivity.jsx";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
@@ -103,6 +105,8 @@ export function G06({ ctx, go, back }) {
       {/* 2. Activity & Content */}
       <ZList>
         <ZRow icon={ZI.doc} title="Activity & receipts" sub="Orders, rides, bookings" onClick={() => go("G22", { filter: "Orders" })} right={<span role="link" tabIndex={0} className="zh-minibtn" onClick={(e) => { e.stopPropagation(); go("G25"); }} onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); go("G25"); } }}>Timeline</span>} />
+        <ZRow icon={ZI.clock} title="My Time" sub="Screen time & active wellness" chev onClick={() => go("G26")} />
+        <ZRow icon={ZI.spark} title="Your Activity" sub="Private posts and saves" chev onClick={() => go("G27")} />
         <ZRow icon={ZI.flag} title="Saved items" sub="Posts, products, lessons, drafts" chev onClick={() => go("G14")} />
       </ZList>
 
@@ -366,6 +370,50 @@ export function G09({ back, params, say, ctx }) {
       <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>
         {canActivate ? "Instant activation available for your account." : canContinueApplication ? "HOWDI reviews your application before the role turns on." : "Role activation isn't connected yet. Nothing was submitted."}
       </small>
+    </Page>
+  );
+}
+
+// ---------------------------------------------------------------- G26 My Time
+export function G26({ ctx, back }) {
+  const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
+  const accountKey = rawHandle || (ctx?.user?.id ? `u-${ctx.user.id}` : null);
+  const sessionEpoch = ctx?.sessionEpoch || (rawHandle ? `s-${rawHandle}` : "s-0");
+  const isCurrentSession = () => Boolean(ctx?.user && (typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken")));
+  return (
+    <Page id="G26">
+      <Head title="My Time" onBack={back} />
+      <div style={{ padding: "8px 0" }}>
+        <MyTimePanel
+          accountKey={accountKey}
+          sessionEpoch={sessionEpoch}
+          isCurrentSession={isCurrentSession}
+        />
+      </div>
+    </Page>
+  );
+}
+
+// ---------------------------------------------------------------- G27 Your Activity
+export function G27({ ctx, back, go }) {
+  const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
+  const sessionEpoch = ctx?.sessionEpoch || (rawHandle ? `s-${rawHandle}` : "s-0");
+  const isCurrentSession = () => Boolean(ctx?.user && (typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken")));
+  return (
+    <Page id="G27">
+      <Head title="Your Activity" onBack={back} />
+      <div style={{ padding: "8px 0" }}>
+        <PrivateSocialActivity
+          accountKey={rawHandle}
+          sessionEpoch={sessionEpoch}
+          isCurrentSession={isCurrentSession}
+          api={ctx?.api}
+          onOpen={(target) => {
+            if (target?.screen) go(target.screen, target.params);
+            else if (target?.postId) ctx.openArea?.("connect", "home");
+          }}
+        />
+      </div>
     </Page>
   );
 }

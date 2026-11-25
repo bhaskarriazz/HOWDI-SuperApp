@@ -120,11 +120,11 @@ function Author({ p, onOpen, api }) {
   return (
     <button type="button" className="ch-author" onClick={() => cleanHandle && onOpen?.(cleanHandle)}>
       <span className="ch-ava">{isImg(p.profile_image) ? <img src={p.profile_image} alt="" /> : initial(fullName || cleanHandle || "H")}</span>
-      <span className="g"><b>{first(fullName) || (cleanHandle ? `@${cleanHandle}` : "HOWDI member")}</b><small>{[a.profession || (cleanHandle ? `@${cleanHandle}` : ""), p.location_name || p.local_city || a.area || "", ago(p.created_at)].filter(Boolean).join(" · ")}</small></span>
+      <span className="g"><b>{first(fullName) || (cleanHandle ? `@${cleanHandle}` : "HOWDI member")}</b><small>{[a.profession || (cleanHandle ? `@${cleanHandle}` : ""), p.location_name || p.local_city || a.area || "", ago(p.published_at || p.created_at)].filter(Boolean).join(" · ")}</small></span>
     </button>);
 }
 
-export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenPodcasts, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0, initialPost, onClearInitialPost }) {
+export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, me, onOpenProfile, onCreateStory, onCreatePost, onOpenVibe, onOpenLive, onOpenSpaces, onOpenArticles, onOpenPodcasts, onOpenCreator, onOpenExplore, onOpenGroup, onOpenProduct, onRequireLogin, onOpenMessages, openStoryKey = 0, initialPost, onClearInitialPost, onOpenDateSearch }) {
   const authRef = useRef(getAuthHeaders); authRef.current = getAuthHeaders;
   // The host boundary is the only scope (no local fallback). A signed-in account without a valid boundary may not start
   // a request; a response for a boundary that has since changed (sign-out, sign-in, account switch) is dropped.
@@ -222,7 +222,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const wmRef = useRef({ scope: null, for_you: null, following: null });
   const getWm = (t) => (wmRef.current.scope === scopeLive.current ? wmRef.current[t] : null);
   const setWm = (t, v) => { if (wmRef.current.scope !== scopeLive.current) wmRef.current = { scope: scopeLive.current, for_you: null, following: null }; wmRef.current[t] = v; };
-  const newest = (list) => { let m = 0; for (const p of list || []) { const t = Date.parse(p.scheduled_for || p.created_at || ""); if (Number.isFinite(t) && t > m) m = t; } return m ? new Date(m).toISOString() : ""; };
+  const newest = (list) => { let m = 0; for (const p of list || []) { const t = Date.parse(p.published_at || p.created_at || ""); if (Number.isFinite(t) && t > m) m = t; } return m ? new Date(m).toISOString() : ""; };
   const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const merge = (cur, incoming) => { const byId = new Map((cur || []).map((p) => [p.id, p])); const out = []; const seenIds = new Set();
     for (const p of incoming) { if (seenIds.has(p.id)) continue; seenIds.add(p.id); out.push(byId.has(p.id) ? { ...byId.get(p.id), ...p } : p); }
@@ -541,6 +541,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
 
       <div className="ch-seg" role="tablist" aria-label="Feed">
         {[["foryou", "For you"], ["following", "Following"], ["nearby", "Nearby"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => switchTab(k)}>{l}</button>)}
+        {onOpenDateSearch && <button type="button" className="ch-date-search-btn" onClick={onOpenDateSearch} title="Date search" style={{marginLeft:"auto",background:"none",border:"none",color:"var(--z-muted,#64748b)",fontSize:13,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:4}}>📅 Date search</button>}
       </div>
 
       {pending.length > 0 && <button type="button" className="ch-newpill" style={{ top: stick }} onClick={showPending}>{I.upS}{pending.length} new post{pending.length === 1 ? "" : "s"}</button>}

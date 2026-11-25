@@ -1,5 +1,6 @@
 import { usePreviewRequest } from "./previewRequests.jsx";
 import WalkingWellnessPanel from "./WalkingWellnessPanel.jsx";
+import { useAccountStorageScope } from "../../account/accountStorageScope.mjs";
 // MOVE rider screens: M01 Home · M02 Choose · M07 Send items · M08 Unavailable
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZSeg, ZSearch, ZList, ZRow, ZCard, ZBtn, ZLink, ZNote, ZSheet, ZRadio, ZInput, ZField, ZChips, ZToggle, ZPreviewBanner, ZPill, useZen } from "../ZenKit.jsx";
@@ -539,18 +540,20 @@ export function M08({ back, say, ctx }) {
 }
 
 export function WALK01({ go, back, ctx }) {
-  const accountKey = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : (ctx?.user?.id ? `u-${ctx.user.id}` : null);
-  const sessionEpoch = ctx?.sessionEpoch || (ctx?.user?.public_username ? `s-${ctx.user.public_username}` : "s-0");
-  const isCurrentSession = () => Boolean(ctx?.user && (typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken")));
+  const { scope, loading, sessionEpoch, isCurrentSession } = useAccountStorageScope(ctx);
   return (
     <Screen id="WALK01" kicker="MOVE" title="Walking & wellness" onBack={back} needsData={false}>
       {() => (
         <div style={{ padding: "8px 0" }}>
-          <WalkingWellnessPanel
-            accountKey={accountKey}
-            sessionEpoch={sessionEpoch}
-            isCurrentSession={isCurrentSession}
-          />
+          {loading ? (
+            <p role="status" style={{ padding: 16 }}>Loading walking log…</p>
+          ) : (
+            <WalkingWellnessPanel
+              accountKey={scope}
+              sessionEpoch={sessionEpoch}
+              isCurrentSession={isCurrentSession}
+            />
+          )}
         </div>
       )}
     </Screen>

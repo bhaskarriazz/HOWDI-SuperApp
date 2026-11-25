@@ -5,6 +5,7 @@ import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 import MyTimePanel from "../account/MyTimePanel.jsx";
 import PrivateSocialActivity from "../../connect/PrivateSocialActivity.jsx";
+import { useAccountStorageScope } from "../../account/accountStorageScope.mjs";
 
 // ---------------------------------------------------------------- G05 Profile
 export function G05({ ctx, back, say }) {
@@ -376,19 +377,20 @@ export function G09({ back, params, say, ctx }) {
 
 // ---------------------------------------------------------------- G26 My Time
 export function G26({ ctx, back }) {
-  const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
-  const accountKey = rawHandle || (ctx?.user?.id ? `u-${ctx.user.id}` : null);
-  const sessionEpoch = ctx?.sessionEpoch || (rawHandle ? `s-${rawHandle}` : "s-0");
-  const isCurrentSession = () => Boolean(ctx?.user && (typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken")));
+  const { scope, loading, sessionEpoch, isCurrentSession } = useAccountStorageScope(ctx);
   return (
     <Page id="G26">
       <Head title="My Time" onBack={back} />
       <div style={{ padding: "8px 0" }}>
-        <MyTimePanel
-          accountKey={accountKey}
-          sessionEpoch={sessionEpoch}
-          isCurrentSession={isCurrentSession}
-        />
+        {loading ? (
+          <p role="status" style={{ padding: 16 }}>Loading My Time…</p>
+        ) : (
+          <MyTimePanel
+            accountKey={scope}
+            sessionEpoch={sessionEpoch}
+            isCurrentSession={isCurrentSession}
+          />
+        )}
       </div>
     </Page>
   );
@@ -396,23 +398,25 @@ export function G26({ ctx, back }) {
 
 // ---------------------------------------------------------------- G27 Your Activity
 export function G27({ ctx, back, go }) {
-  const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
-  const sessionEpoch = ctx?.sessionEpoch || (rawHandle ? `s-${rawHandle}` : "s-0");
-  const isCurrentSession = () => Boolean(ctx?.user && (typeof localStorage !== "undefined" && localStorage.getItem("howdiSessionToken")));
+  const { scope, loading, sessionEpoch, isCurrentSession } = useAccountStorageScope(ctx);
   return (
     <Page id="G27">
       <Head title="Your Activity" onBack={back} />
       <div style={{ padding: "8px 0" }}>
-        <PrivateSocialActivity
-          accountKey={rawHandle}
-          sessionEpoch={sessionEpoch}
-          isCurrentSession={isCurrentSession}
-          api={ctx?.api}
-          onOpen={(target) => {
-            if (target?.screen) go(target.screen, target.params);
-            else if (target?.postId) ctx.openArea?.("connect", "home");
-          }}
-        />
+        {loading ? (
+          <p role="status" style={{ padding: 16 }}>Loading your activity…</p>
+        ) : (
+          <PrivateSocialActivity
+            accountKey={scope}
+            sessionEpoch={sessionEpoch}
+            isCurrentSession={isCurrentSession}
+            api={ctx?.api}
+            onOpen={(target) => {
+              if (target?.screen) go(target.screen, target.params);
+              else if (target?.postId) ctx.openArea?.("connect", "home");
+            }}
+          />
+        )}
       </div>
     </Page>
   );

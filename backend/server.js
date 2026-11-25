@@ -9462,12 +9462,13 @@
       return Number((await pool.query(`SELECT COUNT(*)::int n FROM howdi_connect_notifications n WHERE n.user_id=$1 AND n.is_read=FALSE AND ${CONNECT_NOTIFICATION_VISIBLE_SQL}`, [userId])).rows[0]?.n || 0);
     }
 
-    async function getSessionUserFromRequest(req) {
+    async function getSessionUserFromRequest(req, { readOnly = false } = {}) {
       const auth = String(req.headers.authorization || "");
       const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
       if (!token || !sr04.plausibleToken(token)) return null;
       // SR-04: look up by hash. Legacy rows that have no hash yet are matched by plaintext (compat mode only) and given
-      // their hash on first use; the plaintext column is left for Phase C so a rollback stays possible.
+      // their hash on first use unless the caller requests lookup only.
+      // The plaintext column is left for Phase C so a rollback stays possible.
       const SR04_SESSION_SQL = `
         SELECT u.*, s.id AS sr04_session_id, (s.session_token_hash IS NULL) AS sr04_needs_hash
         FROM user_sessions s
@@ -9490,14 +9491,14 @@
       if (sr04Row) {
         const sid = sr04Row.sr04_session_id, needsHash = sr04Row.sr04_needs_hash;
         delete sr04Row.sr04_session_id; delete sr04Row.sr04_needs_hash;
-        if (needsHash) await pool.query(`UPDATE user_sessions SET session_token_hash=$2 WHERE id=$1 AND session_token_hash IS NULL`, [sid, tokenHash]).catch(() => {});
+        if (needsHash && !readOnly) await pool.query(`UPDATE user_sessions SET session_token_hash=$2 WHERE id=$1 AND session_token_hash IS NULL`, [sid, tokenHash]).catch(() => {});
         Object.defineProperty(sr04Row, "__sr04SessionId", { value: sid, enumerable: false });
       }
       // SR-01 DEP-010: the same rule as sign-in (accountStatusAllowsLogin + is_active). A session issued before an account was
       // suspended, blocked, deleted, deactivated or left without a status is refused on every request; nothing is cached, so a
       // status change takes effect on the next request. The SQL filter and this check are deliberately redundant (fail closed).
       if (!result.rows[0] || !sr01.accountMayAct(result.rows[0])) return null;
-      await pool.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE id=$1`,[result.rows[0].__sr04SessionId]).catch(()=>{});
+      if (!readOnly) await pool.query(`UPDATE user_sessions SET last_seen_at=NOW() WHERE id=$1`,[result.rows[0].__sr04SessionId]).catch(()=>{});
       return result.rows[0];
     }
 
@@ -21703,6 +21704,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       rateLimit: vibeRateLimitV151B, getRequestIp, isStoryAudienceSchemaReady: () => connectStoryAudienceSchemaReady,
     });
     const globalSearchK5B = require("./global-search-k5b.cjs").createGlobalSearchK5B({ pool, getSessionUserFromRequest, sendJSON, k5ePrivateProfileOkSql, connectPostVisibleSql, issueRefs: connectHomeK5A._internal.issueRefs });
+    const readCustomerSession = (req) => getSessionUserFromRequest(req, { readOnly: true });
+    const customerAccountStorageScope = require("./customer-account-storage-scope.cjs").createCustomerAccountStorageScope({
+      getSessionUserFromRequest: readCustomerSession, sendJSON, secret: process.env.HOWDI_CUSTOMER_STORAGE_SCOPE_KEY,
+    });
+    const privateSocialHistory = require("./private-social-history.cjs").createPrivateSocialHistory({
+      pool, getSessionUserFromRequest: readCustomerSession, sendJSON, connectPostVisibleSql,
+      cursorKey: process.env.HOWDI_HOME_CURSOR_KEY,
+      // SHIST-01 stays off in the serving server pending authorized disposable acceptance and release review.
+      enabled: () => false,
+    });
 
     // =====================================================
     // MOVE PHASE 0 — rides preview (Founder-approved scoped integration, 2026-10-10).
@@ -22016,6 +22027,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // K5A Phase 1: Connect Home manifest, For You feed and by-code reads (guest-safe, session-authoritative).
           if (await connectHomeK5A.handle(req, res, url)) return;
           if (await globalSearchK5B.handle(req, res, url)) return;
+          if (await customerAccountStorageScope.handle(req, res, url)) return;
+          if (await privateSocialHistory.handle(req, res, url)) return;
 
           const pathname =
             url.pathname;
@@ -22231,9 +22244,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // Older customer/logistics routes use `parsedUrl`; keep one request-scoped alias.
           const parsedUrl = url;
 
-          console.log(
-            `${req.method} ${req.url}`
-          );
+          console.log(`${req.method} ${req.url}`);
 
 
           try {

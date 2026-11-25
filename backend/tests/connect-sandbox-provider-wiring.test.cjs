@@ -30,3 +30,16 @@ test('server wires only the existing guarded provider adapter and leaves HPay ga
   assert.match(sandboxDispatch, /sandboxPaymentProvidersInst\.capabilities\(\)/);
   assert.doesNotMatch(sandboxDispatch, /process\.env\.[A-Z0-9_]+\s*=/);
 });
+
+test('provider SQL is an unapplied disposable-only proposal with restricted order and refund grants', () => {
+  const sql=fs.readFileSync(path.join(__dirname,'..','sql','phase3-sandbox-payment-providers.sql'),'utf8');
+  assert.match(sql,/current_database\(\) IN \('howdi_b0_preview','howdi_b0_runtime'\)/);
+  assert.match(sql,/current_user IS DISTINCT FROM 'howdi_b0_dba'/);
+  assert.match(sql,/howdi-sandbox-provider-orders-v2/);
+  assert.match(sql,/howdi-sandbox-provider-refunds-v1/);
+  assert.match(sql,/provider_payment_id VARCHAR\(100\)/);
+  assert.match(sql,/GRANT UPDATE \(state,provider_order_id,payment_session_id,provider_payment_id,last_verified_at,updated_at\)/);
+  assert.match(sql,/GRANT UPDATE \(state,provider_refund_id,last_verified_at,updated_at\)/);
+  assert.doesNotMatch(sql,/GRANT\s+DELETE|GRANT\s+ALL/i);
+  assert.match(sql,/REVOKE ALL ON[\s\S]*FROM howdi_b0_runtime/);
+});

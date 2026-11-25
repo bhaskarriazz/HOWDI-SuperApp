@@ -216,22 +216,26 @@ async function overview(db, ctx, { on } = {}) {
 async function myClasses(db, ctx) {
   return db.asTenant(ctx, async (q) => {
     const rows = (await q.query(
-      `SELECT DISTINCT c.label AS class, sec.name AS section, y.name AS year,
+      `SELECT c.label AS class, sec.name AS section, y.name AS year,
               (sec.class_teacher_user_id = $2) AS is_class_teacher,
               (SELECT count(*)::int FROM howdi_org.howdi_school_students st WHERE st.tenant_id = sec.tenant_id AND st.section_id = sec.id AND st.status <> 'left') AS students
        FROM howdi_org.howdi_school_sections sec
-       JOIN howdi_org.howdi_school_classes c ON c.id = sec.class_id
-       JOIN howdi_org.howdi_school_years y ON y.id = c.year_id
-       LEFT JOIN howdi_org.howdi_school_section_subjects ss ON ss.section_id = sec.id AND ss.teacher_user_id = $2
-       WHERE sec.tenant_id = $1 AND (sec.class_teacher_user_id = $2 OR ss.id IS NOT NULL)
+       JOIN howdi_org.howdi_school_classes c ON c.id = sec.class_id AND c.tenant_id = sec.tenant_id
+       JOIN howdi_org.howdi_school_years y ON y.id = c.year_id AND y.tenant_id = c.tenant_id
+       WHERE sec.tenant_id = $1 AND (sec.class_teacher_user_id = $2 OR EXISTS (
+         SELECT 1 FROM howdi_org.howdi_school_section_subjects ss
+         JOIN howdi_org.howdi_school_subjects s ON s.id = ss.subject_id AND s.tenant_id = ss.tenant_id AND s.year_id = y.id
+         WHERE ss.tenant_id = sec.tenant_id AND ss.section_id = sec.id AND ss.teacher_user_id = $2
+       ))
        ORDER BY y.name DESC, c.label, sec.name`, [ctx.tenantId, ctx.userId])).rows;
     const subjects = (await q.query(
-      `SELECT c.label AS class, sec.name AS section, s.code AS subject
+      `SELECT c.label AS class, sec.name AS section, s.code AS subject, y.name AS year
        FROM howdi_org.howdi_school_section_subjects ss
-       JOIN howdi_org.howdi_school_sections sec ON sec.id = ss.section_id
-       JOIN howdi_org.howdi_school_classes c ON c.id = sec.class_id
-       JOIN howdi_org.howdi_school_subjects s ON s.id = ss.subject_id
-       WHERE ss.tenant_id = $1 AND ss.teacher_user_id = $2 ORDER BY c.label, sec.name, s.code`, [ctx.tenantId, ctx.userId])).rows;
+       JOIN howdi_org.howdi_school_sections sec ON sec.id = ss.section_id AND sec.tenant_id = ss.tenant_id
+       JOIN howdi_org.howdi_school_classes c ON c.id = sec.class_id AND c.tenant_id = sec.tenant_id
+       JOIN howdi_org.howdi_school_years y ON y.id = c.year_id AND y.tenant_id = c.tenant_id
+       JOIN howdi_org.howdi_school_subjects s ON s.id = ss.subject_id AND s.tenant_id = ss.tenant_id AND s.year_id = y.id
+       WHERE ss.tenant_id = $1 AND ss.teacher_user_id = $2 ORDER BY y.name DESC, c.label, sec.name, s.code`, [ctx.tenantId, ctx.userId])).rows;
     return { classes: rows, subjects };
   });
 }

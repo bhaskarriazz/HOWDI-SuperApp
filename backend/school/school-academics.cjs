@@ -491,18 +491,44 @@ async function sectionTimetable(db, ctx, input) {
   C.need(ctx, 'homework.view');
   return db.asTenant(ctx, async (q) => { const { section, cls, year } = await S.resolveSection(q, ctx, input); return { year: year.name, class: cls.label, section: section.name, slots: await ttRows(q, ctx, section.id, null) }; });
 }
+async function resolveNotesSection(q, ctx, input) {
+  if (input.year != null && typeof input.year !== 'string') {
+    throw new OrgError(400, 'INVALID_INPUT', 'Enter the academic year.');
+  }
+  const selectedYear = input.year == null ? null : C.text(input.year, { field: 'the academic year', min: 4, max: 20 });
+  const scope = await S.resolveSection(q, ctx, { ...input, year: selectedYear });
+  if (!selectedYear) {
+    // Legacy callers default to the active year only when the labels identify one section.
+    // A saved class/section selection from another year must never be silently retargeted.
+    const otherYear = (await q.query(
+      `SELECT 1 FROM howdi_org.howdi_school_sections sec
+       JOIN howdi_org.howdi_school_classes c ON c.id = sec.class_id AND c.tenant_id = sec.tenant_id
+       WHERE sec.tenant_id = $1 AND c.label = $2 AND sec.name = $3 AND c.year_id <> $4
+       LIMIT 1`, [ctx.tenantId, scope.cls.label, scope.section.name, scope.year.id])).rows[0];
+    if (otherYear) throw new OrgError(409, 'ACADEMIC_YEAR_REQUIRED', 'Choose the academic year for this class and section.');
+  }
+  return scope;
+}
 async function createNote(db, ctx, input) {
   C.need(ctx, 'homework.manage');
   const title = C.text(input.title, { field: 'the title', min: 2, max: 120 }), body = C.text(input.body, { field: 'the notes', min: 1, max: 4000 });
   const kind = input.kind === 'exam' ? 'exam' : 'notes';
   return db.asTenant(ctx, async (q) => {
-    const { section, cls, year } = await S.resolveSection(q, ctx, input);
-    await needsSection(q, ctx, section.id);
+    const { section, cls, year } = await resolveNotesSection(q, ctx, input);
     const subject = await S.resolveSubject(q, ctx, year, input.subject);
-    const r = (await q.query(`INSERT INTO howdi_org.howdi_school_notes (tenant_id, public_code, section_id, subject_id, title, body, kind, created_by_user_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING public_code`,
+    // Check the selected subject and the current teacher relationship in the write statement.
+    const r = (await q.query(
+      `INSERT INTO howdi_org.howdi_school_notes (tenant_id, public_code, section_id, subject_id, title, body, kind, created_by_user_id)
+       SELECT sec.tenant_id, $2, sec.id, ss.subject_id, $5, $6, $7, $8
+       FROM howdi_org.howdi_school_sections sec
+       JOIN howdi_org.howdi_school_section_subjects ss ON ss.tenant_id = sec.tenant_id AND ss.section_id = sec.id
+       WHERE sec.tenant_id = $1 AND sec.id = $3 AND ss.subject_id = $4
+         AND (sec.class_teacher_user_id = $8 OR ss.teacher_user_id = $8)
+       RETURNING public_code`,
       [ctx.tenantId, C.newCode(C.PREFIX.note), section.id, subject.id, title, body, kind, ctx.userId])).rows[0];
+    if (!r) throw new OrgError(403, 'NOT_YOUR_CLASS', 'You cannot publish notes for this subject in this section.');
     await S.audit(q, ctx, 'school.note_published', 'section', `${year.name}/${cls.label}/${section.name}/${subject.code}`, { kind });
-    return { code: r.public_code, class: cls.label, section: section.name, subject: subject.code, title, kind };
+    return { code: r.public_code, year: year.name, class: cls.label, section: section.name, subject: subject.code, title, kind };
   });
 }
 async function withdrawNote(db, ctx, code) {
@@ -520,7 +546,10 @@ const noteRows = async (q, ctx, sectionId) => (await q.query(
   .map((r) => ({ code: r.public_code, title: r.title, body: r.body, kind: r.kind, subject: r.subject, subject_name: r.subject_name, published_at: new Date(r.created_at).toISOString() }));
 async function listNotes(db, ctx, input) {
   C.need(ctx, 'homework.view');
-  return db.asTenant(ctx, async (q) => { const { section, cls, year } = await S.resolveSection(q, ctx, input); return { year: year.name, class: cls.label, section: section.name, notes: await noteRows(q, ctx, section.id) }; });
+  return db.asTenant(ctx, async (q) => {
+    const { section, cls, year } = await resolveNotesSection(q, ctx, input);
+    return { year: year.name, class: cls.label, section: section.name, notes: await noteRows(q, ctx, section.id) };
+  });
 }
 
 // ---------------------------------------------------------------- internals

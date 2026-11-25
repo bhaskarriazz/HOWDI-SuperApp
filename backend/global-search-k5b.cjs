@@ -1,6 +1,7 @@
 'use strict';
 const { mayAct: __mayAct } = require('./account-status.cjs');
 const { createHash } = require('node:crypto');
+const { postPublicationTimeSql } = require('./connect-post-publication-time.cjs');
 const {isPublicUsername,isPublicWorkerCode,isSlug,mediaUrl,excerpt,stripInternalKeys,createCursorBox,resolveCursorKey}=require('./connect-home-k5a.cjs');
 const TYPES=Object.freeze(['people','creators','posts','articles','vibes','groups','channels','products','workers','teachers']);
 const DATE_TYPES = new Set(['posts', 'articles', 'vibes']);
@@ -69,7 +70,7 @@ function k5aFragments({connectPostVisibleSql,k5ePrivateProfileOkSql}){
   return {AUTHOR_FLOOR,AVATAR,POST_WHERE,VIBE_WHERE,SPACE_WHERE,SHOP_CREATOR,SHOP_FROM,SHOP_WHERE,WORKS_FROM,WORKS_WHERE,LEARN_TEACHER_FROM,LEARN_TEACHER_WHERE};
 }
 // $1 viewer id, $2 lower-cased LIKE-escaped query (prefix/contains), $3 limit, $4 raw lower-cased query (exact). Ordering: exact > prefix > contains, then a stable tiebreak.
-function searchSql(deps, { dated = false } = {}){
+function searchSql(deps, { dated = false, committedReads = false } = {}){
   const {AUTHOR_FLOOR,AVATAR,POST_WHERE,VIBE_WHERE,SPACE_WHERE,SHOP_CREATOR,SHOP_FROM,SHOP_WHERE,WORKS_FROM,WORKS_WHERE,LEARN_TEACHER_FROM,LEARN_TEACHER_WHERE}=k5aFragments(deps);
   const CREATOR=`(${SHOP_CREATOR})`;
   const EQ=(c)=>`LOWER(${c})=$4`,PRE=(c)=>`LOWER(${c}) LIKE $2||'%' ESCAPE '\\'`,HAS=(c)=>`LOWER(COALESCE(${c},'')) LIKE '%'||$2||'%' ESCAPE '\\'`;
@@ -78,6 +79,7 @@ function searchSql(deps, { dated = false } = {}){
       u.full_name AS display_name,cp.public_username,u.is_active,u.account_status,cp.discoverable`;
   const POST_FROM=`FROM howdi_community_posts p JOIN users u ON u.id=p.user_id JOIN howdi_connect_profiles cp ON cp.user_id=p.user_id`;
   const TITLE=`COALESCE(p.article_title,'')`;
+  const publicationTime = postPublicationTimeSql(committedReads);
   if (dated) {
     const stamp = (column) => `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS date_at`;
     const range = (column, key, keyType) => `($5::date IS NULL OR ${column} >= ($5::date::timestamp AT TIME ZONE $7::text))
@@ -161,11 +163,11 @@ function searchSql(deps, { dated = false } = {}){
     posts:`${POST_SELECT} ${POST_FROM}
       WHERE UPPER(COALESCE(p.post_type,''))<>'ARTICLE' AND ${POST_WHERE}
         AND (${EQ('cp.public_username')} OR ${PRE('cp.public_username')} OR ${HAS('p.content')})
-      ORDER BY CASE WHEN ${EQ('cp.public_username')} THEN 0 WHEN ${PRE('cp.public_username')} THEN 1 ELSE 2 END,p.created_at DESC,p.id DESC LIMIT $3`,
+      ORDER BY CASE WHEN ${EQ('cp.public_username')} THEN 0 WHEN ${PRE('cp.public_username')} THEN 1 ELSE 2 END,${publicationTime} DESC,p.id DESC LIMIT $3`,
     articles:`${POST_SELECT},p.article_title,p.article_excerpt,COALESCE(NULLIF(p.article_cover_url,''),'') AS cover ${POST_FROM}
       WHERE UPPER(COALESCE(p.post_type,''))='ARTICLE' AND ${POST_WHERE}
         AND (${EQ('cp.public_username')} OR ${PRE('cp.public_username')} OR ${HAS('p.article_title')} OR ${HAS('p.article_excerpt')} OR ${HAS('p.content')})
-      ORDER BY CASE WHEN ${EQ('cp.public_username')} OR ${EQ(TITLE)} THEN 0 WHEN ${PRE('cp.public_username')} OR ${PRE(TITLE)} THEN 1 ELSE 2 END,p.created_at DESC,p.id DESC LIMIT $3`,
+      ORDER BY CASE WHEN ${EQ('cp.public_username')} OR ${EQ(TITLE)} THEN 0 WHEN ${PRE('cp.public_username')} OR ${PRE(TITLE)} THEN 1 ELSE 2 END,${publicationTime} DESC,p.id DESC LIMIT $3`,
     vibes:`SELECT v.vibe_code,v.caption,v.cover_url,u.full_name AS display_name,cp.public_username,u.is_active,u.account_status,cp.discoverable
       FROM vibes v JOIN users u ON u.id::text=v.creator_user_id JOIN howdi_connect_profiles cp ON cp.user_id=u.id
       WHERE ${VIBE_WHERE}
@@ -231,8 +233,9 @@ function validDatePosition(type, row) {
 }
 
 function createGlobalSearchK5B({pool,getSessionUserFromRequest,sendJSON,k5ePrivateProfileOkSql,connectPostVisibleSql,issueRefs,env=process.env,now=Date.now}){
-  const SQL=typeof connectPostVisibleSql==='function'?searchSql({connectPostVisibleSql,k5ePrivateProfileOkSql}):null;
-  const datedSql = SQL && searchSql({connectPostVisibleSql,k5ePrivateProfileOkSql}, { dated: true });
+  const deps = { connectPostVisibleSql, k5ePrivateProfileOkSql };
+  let SQL = typeof connectPostVisibleSql === 'function' ? searchSql(deps) : null;
+  const datedSql = SQL && searchSql(deps, { dated: true });
   const cursorKey = resolveCursorKey(env).key;
   const cursorBox = cursorKey && createCursorBox({ key: `howdi-k5b-date-v1|${cursorKey}`, now });
   // JS re-checks (same rules as K5A authorOk/postOk); the SQL is never trusted alone.
@@ -334,7 +337,8 @@ function createGlobalSearchK5B({pool,getSessionUserFromRequest,sendJSON,k5ePriva
     async groups(vid,like,limit,exact){return spaces(vid,like,limit,exact,'GROUP','group');},
     async channels(vid,like,limit,exact){return spaces(vid,like,limit,exact,'CHANNEL','channel');},
   };
-  return {async handle(req,res,url){if(req.method!=='GET'||url.pathname!=='/api/search')return false;const q=String(url.searchParams.get('q')||'').normalize('NFKC').replace(/\s+/g,' ').trim();const type=String(url.searchParams.get('type')||'people').toLowerCase(),raw=Number(url.searchParams.get('limit')||10);
+  return {enableCommittedPublicationTime() { if (SQL) SQL = searchSql(deps, { committedReads: true }); },
+    async handle(req,res,url){if(req.method!=='GET'||url.pathname!=='/api/search')return false;const q=String(url.searchParams.get('q')||'').normalize('NFKC').replace(/\s+/g,' ').trim();const type=String(url.searchParams.get('type')||'people').toLowerCase(),raw=Number(url.searchParams.get('limit')||10);
     const limit=Math.max(1,Math.min(20,Number.isFinite(raw)?Math.floor(raw):10)),like=q.replace(/[\\%_]/g,'\\$&').toLowerCase(),exact=q.toLowerCase();
     if (DATE_PARAMETERS.some((key) => url.searchParams.has(key))) {
       await datedSearch(req, res, url, type, q, like, limit);

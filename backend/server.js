@@ -21767,6 +21767,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       rateLimit: vibeRateLimitV151B, getRequestIp,
     });
     const globalSearchK5B = require("./global-search-k5b.cjs").createGlobalSearchK5B({ pool, getSessionUserFromRequest, sendJSON, k5ePrivateProfileOkSql, connectPostVisibleSql, issueRefs: connectHomeK5A._internal.issueRefs });
+    const { postPublicationTimeSql, verifyScheduledPublicationReads } = require("./connect-post-publication-time.cjs");
+    let committedConnectPublicationReads = false;
 
     // =====================================================
     // MOVE PHASE 0 — rides preview (Founder-approved scoped integration, 2026-10-10).
@@ -47224,6 +47226,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const typeFilter=clean(url.searchParams.get("type")||"").toUpperCase();
               const knowledgeFilter=clean(url.searchParams.get("knowledge")||"").toUpperCase();
               const audienceFilter=clean(url.searchParams.get("audience")||"").toUpperCase();
+              const publicationTime = postPublicationTimeSql(committedConnectPublicationReads);
 
               const result = await pool.query(
                 `
@@ -47262,6 +47265,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     COALESCE(to_jsonb(p)->>'opportunity_type','') AS opportunity_type,
                     COALESCE(to_jsonb(p)->>'opportunity_location','') AS opportunity_location,
                     p.created_at,
+                    ${publicationTime} AS published_at,
                     p.updated_at,
                     u.full_name,
                     cp.public_username,
@@ -47359,7 +47363,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     p.id, p.user_id, p.content, p.category, p.visibility, p.subscribers_only,
                     p.created_at, p.updated_at,
                     u.full_name, cp.public_username, ps.profile_image,cu.full_name,ccp.public_username
-                  ORDER BY p.created_at DESC, p.id DESC
+                  ORDER BY ${publicationTime} DESC, p.id DESC
                   LIMIT 100
                 `,
                 [Number.isInteger(viewerId) && viewerId > 0 ? viewerId : 0,typeFilter,knowledgeFilter,audienceFilter]
@@ -59405,6 +59409,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         await ensureRidesV8PreviewSchema();
         await ensureWorksV8PreviewSchema();
         await ensureV8CustomerPreviewSchema();
+        committedConnectPublicationReads = await verifyScheduledPublicationReads(pool);
+        if (committedConnectPublicationReads) {
+          connectHomeK5A.enableCommittedPublicationTime();
+          globalSearchK5B.enableCommittedPublicationTime();
+        }
       }
 
       console.log("✅ HOWDI Works Booking + Availability Fix V35 loaded");

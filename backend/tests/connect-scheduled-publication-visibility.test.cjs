@@ -81,7 +81,8 @@ test('legacy server Feed and interaction helper close due visibility, while Arti
   const feed = server.slice(server.indexOf('pathname === "/api/connect/feed"'), server.indexOf('pathname === "/api/connect/posts"'));
   assert.match(feed, /WHERE p\.post_status='PUBLISHED'/);
   assert.match(feed, /NULL::timestamptz AS scheduled_for/);
-  assert.match(feed, /ORDER BY p\.created_at DESC, p\.id DESC/);
+  assert.match(feed, /postPublicationTimeSql\(committedConnectPublicationReads\)/);
+  assert.match(feed, /ORDER BY \$\{publicationTime\} DESC, p\.id DESC/);
   assert.doesNotMatch(feed, /scheduled_for\s*<=/);
   const index = server.indexOf('{ownerDraftPreview:true}');
   assert.match(server.slice(index - 1600, index), /await getSessionUserFromRequest\(req\)/);

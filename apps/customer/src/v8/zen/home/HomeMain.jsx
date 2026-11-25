@@ -280,8 +280,12 @@ const GROUP = (t) => (t === "person" || t === "creator" ? "People" : t === "prod
 const GICON = { People: null, Products: ZI.bag, Workers: ZI.shield, Courses: ZI.book, Spaces: ZI.users, More: ZI.doc };
 const RECENT = "howdi.zen.recentSearch";
 
-export function G03({ back, ctx, say }) {
-  const [q, setQ] = useState(""); const [chip, setChip] = useState("all");
+export function G03({ back, ctx, say, params }) {
+  const [q, setQ] = useState(() => String(params?.q || "")); const [chip, setChip] = useState("all");
+  useEffect(() => {
+    const next = String(params?.q || "").trim();
+    if (next) setQ(next);
+  }, [params?.q]);
   const [res, setRes] = useState({ status: "idle", results: [], failed: false });
   const [recent, setRecent] = useState(() => lsGet(RECENT, []).filter((x) => typeof x === "string").slice(0, 6));
   const seq = useRef(0);

@@ -64,10 +64,19 @@ function FounderRouteSwitch() {
     try { return localStorage.getItem('howdiThemeV3') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
   const [activePillar, setActivePillar] = useState(() => {
-    const dest = (new URLSearchParams(window.location.search).get('howdiTo') || (typeof window !== 'undefined' && window.__howdiActiveDestination) || 'connect').toLowerCase();
+    const dest = (new URLSearchParams(window.location.search).get('howdiTo') || (typeof window !== 'undefined' && window.__howdiActiveDestination) || '').toLowerCase();
     const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest);
-    return entry ? entry[0] : (dest === 'spark' ? 'Spark' : 'Connect');
+    return entry ? entry[0] : (dest === 'spark' ? 'Spark' : '');
   });
+
+  useEffect(() => {
+    const resolved = theme === 'dark' ? 'dark' : 'light';
+    try {
+      document.documentElement.setAttribute('data-theme', resolved);
+      const prev = JSON.parse(localStorage.getItem('howdi_v8_prefs') || '{}');
+      localStorage.setItem('howdi_v8_prefs', JSON.stringify({ ...prev, theme: resolved }));
+    } catch {}
+  }, [theme]);
 
   useEffect(() => {
     const onPop = () => {
@@ -105,15 +114,27 @@ function FounderRouteSwitch() {
 
   useEffect(() => {
     if (founderPath) return undefined;
-    const destination = new URLSearchParams(window.location.search).get('howdiTo');
+    const params = new URLSearchParams(window.location.search);
+    const destination = params.get('howdiTo');
     if (!destination) return undefined;
     const destKey = destination.toLowerCase();
+    const queryParam = params.get('q') || '';
     let attempts = 0;
     const timer = window.setInterval(() => {
       attempts += 1;
-      if (requestHowdiDestination(destKey)) {
+      const handled = queryParam
+        ? (() => {
+            const detail = { destination: destKey, query: queryParam, handled: false };
+            window.dispatchEvent(new CustomEvent('howdi:navigate', { detail }));
+            return Boolean(detail.handled);
+          })()
+        : requestHowdiDestination(destKey);
+      if (handled) {
         window.clearInterval(timer);
-        window.history.replaceState({}, '', `/?howdiTo=${encodeURIComponent(destKey)}`);
+        const keepUrl = queryParam
+          ? `/?howdiTo=${encodeURIComponent(destKey)}&q=${encodeURIComponent(queryParam)}`
+          : `/?howdiTo=${encodeURIComponent(destKey)}`;
+        window.history.replaceState({}, '', keepUrl);
       } else if (attempts >= 18) {
         window.clearInterval(timer);
         setUnavailable(`This HOWDI destination is not available on the current build: ${destination}`);
@@ -122,7 +143,7 @@ function FounderRouteSwitch() {
     return () => window.clearInterval(timer);
   }, [founderPath]);
 
-  const openNative = destination => {
+  const openNative = (destination, query = '') => {
     const rawDest = String(destination || '').toLowerCase();
     if (rawDest === 'home') {
       window.history.pushState({}, '', FOUNDER_ROUTES.home);
@@ -132,15 +153,26 @@ function FounderRouteSwitch() {
     }
     const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === rawDest);
     setActivePillar(entry ? entry[0] : (rawDest === 'spark' ? 'Spark' : ''));
-    window.history.pushState({}, '', `/?howdiTo=${encodeURIComponent(rawDest)}`);
+    const nextUrl = query ? `/?howdiTo=${encodeURIComponent(rawDest)}&q=${encodeURIComponent(query)}` : `/?howdiTo=${encodeURIComponent(rawDest)}`;
+    window.history.pushState({}, '', nextUrl);
     setUnavailable('');
     setFounderPath(false);
-    requestHowdiDestination(rawDest);
+    if (query) {
+      const detail = { destination: rawDest, query, handled: false };
+      window.dispatchEvent(new CustomEvent('howdi:navigate', { detail }));
+    } else {
+      requestHowdiDestination(rawDest);
+    }
   };
 
   const handleThemeChange = (th) => {
     setTheme(th);
     try { localStorage.setItem('howdiThemeV3', th); } catch {}
+    try {
+      document.documentElement.setAttribute('data-theme', th === 'dark' ? 'dark' : 'light');
+      const prev = JSON.parse(localStorage.getItem('howdi_v8_prefs') || '{}');
+      localStorage.setItem('howdi_v8_prefs', JSON.stringify({ ...prev, theme: th === 'dark' ? 'dark' : 'light' }));
+    } catch {}
   };
 
   const currentUser = (() => {

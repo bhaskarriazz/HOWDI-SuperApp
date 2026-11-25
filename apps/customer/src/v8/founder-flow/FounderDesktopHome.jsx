@@ -11,7 +11,15 @@ const DESCRIPTIONS = Object.freeze({
 });
 
 export default function FounderDesktopHome({ user, theme = "light", selected = [], aura = "blue", nickname = "Ask HOWDI", onThemeChange, onOpenNative, onEditPreferences, onSignOut, notice = "", onDismissNotice }) {
-  const [active, setActive] = useState("Connect");
+  const [active, setActive] = useState("");
+  useEffect(() => {
+    const resolved = theme === "dark" ? "dark" : "light";
+    try {
+      document.documentElement.setAttribute("data-theme", resolved);
+      const prev = JSON.parse(localStorage.getItem("howdi_v8_prefs") || "{}");
+      localStorage.setItem("howdi_v8_prefs", JSON.stringify({ ...prev, theme: resolved }));
+    } catch {}
+  }, [theme]);
   const rootRef = useRef(null);
   const open = (area) => {
     const pillar = PILLARS.find((item) => DESTINATIONS[item] === area);
@@ -58,7 +66,7 @@ export default function FounderDesktopHome({ user, theme = "light", selected = [
     return () => window.removeEventListener("keydown", handleRemoteNavigation);
   }, [handleRemoteNavigation]);
 
-  return <div ref={rootRef} onKeyDown={handleRemoteNavigation} className={`fhv-root ${theme === "dark" ? "dark" : ""}`} data-howdi-home-source="cw2-desktop-v3">
+  return <div ref={rootRef} onKeyDown={handleRemoteNavigation} className={`fhv-root fhv-workspace ${theme === "dark" ? "dark" : ""}`} data-howdi-home-source="cw2-desktop-v3">
     <FlowBackdrop/>
     <FounderDesktopHeader user={user} theme={theme} onThemeChange={onThemeChange} onOpenNative={open}/>
     <main className="fhv-content screen-home">

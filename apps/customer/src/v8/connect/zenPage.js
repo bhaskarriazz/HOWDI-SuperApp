@@ -9,8 +9,14 @@ export function useZenPageTop(active = true) {
   useEffect(() => {
     if (!active) return undefined;
     openCount += 1; document.body.classList.add("zen-page-open");
-    const m = () => { const shell = document.querySelector("header.header .header-inner") || document.querySelector("header.header");
-      setTop(shell ? Math.round(shell.getBoundingClientRect().bottom) : 0); };
+    const m = () => {
+      const shell = [
+        document.querySelector(".fhv-header"),
+        document.querySelector("header.header .header-inner"),
+        document.querySelector("header.header"),
+      ].find((el) => el && el.getBoundingClientRect().height > 0);
+      setTop(shell ? Math.round(shell.getBoundingClientRect().bottom) : 0);
+    };
     m(); const t = setTimeout(m, 300); window.addEventListener("resize", m);
     return () => { clearTimeout(t); window.removeEventListener("resize", m); openCount = Math.max(0, openCount - 1); if (!openCount) document.body.classList.remove("zen-page-open"); };
   }, [active]);

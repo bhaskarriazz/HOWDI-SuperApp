@@ -187,9 +187,22 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   // C01 sits under the approved shell header AND the Connect section strip (home keeps the strip; sub-pages hide it)
   // the page starts at the header box (so its background sits behind the strip's transparent padding) and pads down past the strip
   const [top, setTop] = useState(0); const [pad, setPad] = useState(0);
-  useEffect(() => { const m = () => { const hd = document.querySelector("header.header"); if (!hd) { setTop(0); setPad(0); return; } const hb = hd.getBoundingClientRect().bottom;
-      const kids = [...hd.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 90 && r.width > 40 && r.bottom <= hb + 60);
-      const low = Math.round(Math.max(hb, ...kids.map((r) => r.bottom))); setTop(Math.round(hb)); setPad(Math.max(0, low - Math.round(hb))); }; m(); const t = setTimeout(m, 400); window.addEventListener("resize", m); return () => { clearTimeout(t); window.removeEventListener("resize", m); }; }, []);
+  useEffect(() => {
+    const m = () => {
+      const hd = [document.querySelector(".fhv-header"), document.querySelector("header.header .header-inner"), document.querySelector("header.header")]
+        .find((el) => el && el.getBoundingClientRect().height > 0);
+      if (!hd) { setTop(0); setPad(0); return; }
+      const hb = hd.getBoundingClientRect().bottom;
+      const kids = hd.classList.contains("fhv-header")
+        ? []
+        : [...hd.querySelectorAll("*")].map((n) => n.getBoundingClientRect()).filter((r) => r.height > 0 && r.height < 90 && r.width > 40 && r.bottom <= hb + 60);
+      const low = Math.round(Math.max(hb, ...kids.map((r) => r.bottom)));
+      setTop(Math.round(hb));
+      setPad(Math.max(0, low - Math.round(hb)));
+    };
+    m(); const t = setTimeout(m, 400); window.addEventListener("resize", m);
+    return () => { clearTimeout(t); window.removeEventListener("resize", m); };
+  }, []);
   // CONNECT-FEED-REFRESH-001 (founder-approved FR01–FR05): the feed is fetched by ONE single-flight request at a time and MERGED by post id
   // (the list is never wholesale-replaced under the reader, so post DOM — incl. any video and its position — is kept).
   // Pull / Refresh / Retry insert new posts at the top; the 30 s poll only CHECKS and shows the "N new posts" pill.
@@ -325,7 +338,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   useEffect(() => { window.addEventListener("resize", placeFab); return () => window.removeEventListener("resize", placeFab); }, [placeFab]);
   // the shell's header/sub-nav can overlap the top of .ch (desktop); keep the sticky "N new posts" pill below it (measured; shell untouched)
   const [stick, setStick] = useState(8);
-  useEffect(() => { if (!pending.length) return undefined; const m = () => { const ch = rootRef.current?.getBoundingClientRect(); const hd = document.querySelector("header.header");
+  useEffect(() => { if (!pending.length) return undefined; const m = () => { const ch = rootRef.current?.getBoundingClientRect(); const hd = [document.querySelector(".fhv-header"), document.querySelector("header.header")].find((el) => el && el.getBoundingClientRect().height > 0);
       const bottom = hd ? Math.max(0, ...[hd, ...hd.children].map((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && getComputedStyle(e).visibility !== "hidden" ? r.bottom : 0; })) : 0; // header + its sub-nav row
       setStick(8 + (ch ? Math.max(0, Math.round(bottom - ch.top)) : 0)); };
     m(); window.addEventListener("resize", m); return () => window.removeEventListener("resize", m); }, [pending.length]);
@@ -602,7 +615,7 @@ export function PostV2({ sessionScope, post, api, user, patch, setToast, onClose
   const [editingComment, setEditingComment] = useState(null); const [commentBusy, setCommentBusy] = useState("");
   const commentCursor = useRef(null); const closeButtonRef = useRef(null);
   const [top, setTop] = useState(0);
-  useEffect(() => { const h = document.querySelector("header.header"); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
+  useEffect(() => { const h = [document.querySelector(".fhv-header"), document.querySelector("header.header")].find((el) => el && el.getBoundingClientRect().height > 0); setTop(h ? Math.round(h.getBoundingClientRect().bottom) : 0); }, []);
   useEffect(() => { closeButtonRef.current?.focus?.({ preventScroll: true }); }, []);
   const loadC = useCallback(async ({ append = false } = {}) => {
     if (sessionScope && !sessionScope.isCurrent()) return;

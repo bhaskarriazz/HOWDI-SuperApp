@@ -1884,7 +1884,7 @@ function App() {
   // merge) is what lets resolveTheme()'s own OS-detection fallback actually run when no preference is stored;
   // an explicit stored "dark"/"light" preference still wins exactly as resolveTheme() already defines.
   useEffect(()=>{
-    const storedTheme=()=>{try{return JSON.parse(localStorage.getItem(V8_PREF_KEY)||"{}")?.theme;}catch{return undefined;}};
+    const storedTheme=()=>{try{return JSON.parse(localStorage.getItem(V8_PREF_KEY)||"{}")?.theme||(localStorage.getItem("howdiThemeV3")||undefined);}catch{return undefined;}};
     const applyTheme=()=>applyV8Prefs({...loadV8Prefs(),theme:resolveTheme(storedTheme())});
     applyTheme();
     let mq;
@@ -13474,7 +13474,7 @@ const removeNotification = async (notificationId) => {
   const [howdiMobileSearchOpen,setHowdiMobileSearchOpen]=useState(false);
   const [myHowdiCopyNotice,setMyHowdiCopyNotice]=useState("");
   const howdiDockNavRef=useRef(null);
-  howdiDockNavRef.current=(destination)=>{
+  howdiDockNavRef.current=(destination, detail)=>{
     const key = String(destination||"").toLowerCase();
     switch(key){
       case "home": openNavigationOSArea("howdihome"); return true;
@@ -13489,10 +13489,18 @@ const removeNotification = async (notificationId) => {
       case "profile":
         if(ZEN_ON){openZen("home","G05");return true;}
         openHowdiAccount("profile"); return true;
+      case "notifications":
+        if(ZEN_ON){openZen("home","G04");return true;}
+        setAccountMenuOpen(false);loadNotifications();loadWorksNotifications();loadHowdiNotifications();setNotificationOpen(true);return true;
+      case "cart":
+        if(ZEN_ON){openZen("shop","SH04");return true;}
+        setCartToast(null);setCartOpen(true);return true;
       case "messages": openNavigationOSArea("connect","messages"); return true;
       case "vibe": openNavigationOSArea("connect","vibe"); return true;
       case "hpay": openNavigationOSArea("hpay","home"); return true;
-      case "search": if(ZEN_ON){openZen("spark","SP01");return true;} focusHowdiSearch(); return true; // R3 N3: Spark sheet "Ask HOWDI" → Zen SP01 (legacy: global search)
+      case "search":
+        if(ZEN_ON){openZen("home","G03",detail?.query?{q:String(detail.query)}:undefined);return true;}
+        focusHowdiSearch(); return true;
       case "move":
         if(ZEN_ON){openNavigationOSArea("move","home");return true;}
         if(moveGateRef.current==="off")return false;     // not available → the dock shows its own notice (unchanged)
@@ -13501,7 +13509,7 @@ const removeNotification = async (notificationId) => {
     }
   };
   useEffect(()=>{
-    const onDockNavigate=(event)=>{const detail=event?.detail;if(!detail)return;if(howdiDockNavRef.current?.(detail.destination))detail.handled=true;};
+    const onDockNavigate=(event)=>{const detail=event?.detail;if(!detail)return;if(howdiDockNavRef.current?.(detail.destination, detail))detail.handled=true;};
     const onBoost = (e) => {
       const p = e.detail?.target || e.detail?.post;
       if (ZEN_ON) openZen("spark", "B01", { target: p, kind: "post" });

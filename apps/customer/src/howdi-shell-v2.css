@@ -233,10 +233,54 @@ html[data-theme="dark"] .howdi-ai-header-search input::placeholder { color: var(
   position: relative;
   min-height: 100vh;
   width: 100%;
+  background: var(--v8-bg, #f3f6fc);
+  color: var(--v8-ink, #0d1a3a);
+  --z-page: #f3f6fc;
+  --z-card: #ffffff;
+  --z-soft: #e8efff;
+  --z-tile: #dfe8fa;
+  --z-line: #e1e8f4;
+  --z-line2: #d3ddef;
+  --z-line-soft: #eef3fb;
+  --z-btn-sec: #f8fafc;
+  --z-ink: #0d1a3a;
+  --z-ink2: #22304f;
+  --z-muted: #5a6784;
+  --z-cobalt: #1f5af6;
+  --z-ctext: #1a55e8;
 }
+html[data-theme="dark"] .howdi-founder-shell,
 .howdi-founder-shell.dark {
-  background: #091626;
-  color: #eaf5ff;
+  background: #0b1226;
+  color: #e8eeff;
+  --v8-bg: #0b1226;
+  --v8-bg-2: #131c36;
+  --v8-surface: #111a33;
+  --v8-line: #243154;
+  --v8-line-2: #2e3d66;
+  --v8-ink: #e8eeff;
+  --v8-ink-2: #c9d4f2;
+  --v8-muted: #93a1c7;
+  --v8-primary: #4d7dff;
+  --z-page: #0b1226;
+  --z-card: #111a33;
+  --z-soft: #1a2a57;
+  --z-tile: #1c2b52;
+  --z-line: #243154;
+  --z-line2: #2e3d66;
+  --z-line-soft: #1d2a49;
+  --z-btn-sec: #182542;
+  --z-ink: #e8eeff;
+  --z-ink2: #c9d4f2;
+  --z-muted: #93a1c7;
+  --z-cobalt: #4d7dff;
+  --z-ctext: #8fb0ff;
+}
+
+html[data-theme="dark"] body:has(.howdi-founder-shell),
+html[data-theme="dark"] body:has(.fhv-workspace) {
+  background: #0b1226 !important;
+  color: #e8eeff !important;
 }
 
 /* Suppress legacy header, sidebar, mobile nav, and dock inside App.jsx */
@@ -252,23 +296,27 @@ html[data-theme="dark"] .howdi-ai-header-search input::placeholder { color: var(
 .howdi-founder-shell > .fhv-header {
   position: sticky !important;
   top: 0 !important;
-  z-index: 1000 !important;
+  z-index: 9500 !important;
   width: 100% !important;
 }
 
-/* Founder unified shell: floating six-item bottom dock at every width (Spark 3rd elevated) */
-.howdi-founder-shell > .fhv-dock {
-  position: fixed !important;
-  z-index: 1000 !important;
-  left: 50% !important;
-  bottom: max(16px, env(safe-area-inset-bottom)) !important;
-  transform: translateX(-50%) !important;
+/* Responsive bottom dock ONLY below 1024px */
+@media (max-width: 1023px) {
+  .howdi-founder-shell > .fhv-dock {
+    position: fixed !important;
+    z-index: 9400 !important;
+    left: 50% !important;
+    right: auto !important;
+    top: auto !important;
+    bottom: max(16px, env(safe-area-inset-bottom)) !important;
+    transform: translateX(-50%) !important;
+  }
 }
 
 .howdi-founder-pillar-host {
   position: relative;
   width: 100%;
-  min-height: calc(100vh - 70px);
+  min-height: calc(100vh - 68px);
   padding-bottom: 120px;
 }
 
@@ -278,14 +326,52 @@ html[data-theme="dark"] .howdi-ai-header-search input::placeholder { color: var(
   }
 }
 
-/* When App.jsx is mounted inside the founder shell, reset any legacy top offsets */
+/* Offset Pillar workspaces cleanly beneath sticky .fhv-header and beside the curved left rail */
 .howdi-founder-pillar-host .howdi-app {
   padding-top: 0 !important;
 }
 .howdi-founder-pillar-host .hc2-feed-layout,
 .howdi-founder-pillar-host .ch,
-.howdi-founder-pillar-host .zk-page {
-  top: 0 !important;
+.howdi-founder-pillar-host .zk-page,
+body:has(.howdi-founder-shell) > .ch.page {
+  top: 68px !important;
   left: 0 !important;
   width: 100% !important;
+}
+@media (max-width: 760px) {
+  .howdi-founder-pillar-host .hc2-feed-layout,
+  .howdi-founder-pillar-host .ch,
+  .howdi-founder-pillar-host .zk-page,
+  body:has(.howdi-founder-shell) > .ch.page {
+    top: 60px !important;
+  }
+}
+@media (min-width: 1024px) {
+  .howdi-founder-shell > .fhv-dock {
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    bottom: 0 !important;
+    transform: none !important;
+    width: 228px !important;
+    height: 100dvh !important;
+    z-index: 9400 !important;
+  }
+  .howdi-founder-shell > .howdi-founder-pillar-host {
+    margin-left: 0 !important;
+    width: 100% !important;
+    padding-left: 222px !important;
+    padding-bottom: 48px !important;
+  }
+  .howdi-founder-pillar-host .hc2-feed-layout,
+  .howdi-founder-pillar-host .ch,
+  .howdi-founder-pillar-host .zk-page,
+  body:has(.howdi-founder-shell) > .ch.page {
+    top: 68px !important;
+    left: 0 !important;
+    width: 100% !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    padding-left: 222px !important;
+  }
 }

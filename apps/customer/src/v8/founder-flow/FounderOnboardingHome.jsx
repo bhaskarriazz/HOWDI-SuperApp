@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PILLARS, OTP_LENGTH, authApiBase, createFounderAuthClient, normalizeIdentifier, sanitizePublicUser } from './founderAuthApi.mjs';
 import FounderDesktopHome from './FounderDesktopHome.jsx';
+import FounderAuthScreen from './FounderAuthScreen.jsx';
 import HowdiIcon from '../../components/HowdiIcon.jsx';
 import HowdiRibbonMark from '../../components/HowdiRibbonMark.jsx';
 import { Companion as ShellCompanion, DESTINATIONS as NATIVE_DESTINATIONS } from './FounderDesktopShell.jsx';
@@ -69,17 +70,15 @@ const Input = props => <input className="hfv-input" {...props} />;
 
 export default function FounderOnboardingHome({ onOpenNative }) {
   const [route, setRoute] = useState(() => window.location.pathname);
-  const [compactViewport, setCompactViewport] = useState(() => window.matchMedia?.('(max-width: 1280px)').matches ?? false);
   const [theme, setTheme] = useState(themeFromStorage);
   const [user, setUser] = useState(sessionUser);
   const [token, setToken] = useState(sessionToken);
   const [name, setName] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [otp, setOtp] = useState(null); // kind, address, code, resendAt, signupToken
+  const [otp, setOtp] = useState(null);
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''));
   const [resendLeft, setResendLeft] = useState(0);
-  const [pendingToken, setPendingToken] = useState(() => { try { return sessionStorage.getItem('howdiSignupToken') || ''; } catch { return ''; } });
   const [selected, setSelected] = useState(PILLARS.slice(0, 3));
   const [aura, setAura] = useState('blue');
   const [nickname, setNickname] = useState('Ask HOWDI');
@@ -93,7 +92,6 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const [sparkGuide, setSparkGuide] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [passwordVisible, setPasswordVisible] = useState(false);
   const boxes = useRef([]);
   const sparkInput = useRef(null);
   const companionTimer = useRef(null);
@@ -108,18 +106,38 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const api = useMemo(() => createFounderAuthClient({ baseUrl: apiBase }), [apiBase]);
   const signedIn = Boolean(token && user);
   const isHome = route === FOUNDER_ROUTES.home;
+  const isSignup = route === FOUNDER_ROUTES.signup;
+  const isAuth = isSignup || route === FOUNDER_ROUTES.login;
   const go = useCallback((to, replace = false) => {
     if (!isFounderRoute(to)) return;
     if ([FOUNDER_ROUTES.welcome, FOUNDER_ROUTES.signup, FOUNDER_ROUTES.login].includes(to)) { try { localStorage.setItem('howdiFounderWelcomeSeen', '1'); } catch {} }
     if (replace) window.history.replaceState({}, '', to);
     else window.history.pushState({}, '', to);
-    setRoute(to); setNotice(''); setOtp(null); setDigits(Array(OTP_LENGTH).fill(''));
+    setRoute(to); setNotice(''); setOtp(null); setDigits(Array(OTP_LENGTH).fill('')); setPassword('');
   }, []);
 
   useEffect(() => {
-    const pop = () => { setRoute(window.location.pathname); setNotice(''); setOtp(null); };
+    const pop = () => { setRoute(window.location.pathname); setNotice(''); setOtp(null); setDigits(Array(OTP_LENGTH).fill('')); setPassword(''); };
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authErr = params.get('auth_error');
+    if (!authErr) return;
+    const msgMap = {
+      google_cancelled: 'Google sign-in was cancelled.',
+      google_state_invalid: 'Google sign-in expired or could not be verified. Please try again.',
+      google_not_configured: 'Google sign-in is not configured on this server.',
+      google_exchange_failed: 'Could not complete Google sign-in. Please try again.',
+      google_link_unavailable: 'An account with this email already exists with another sign-in method. Sign in with your verified email first.',
+      session_required: 'Please sign in to open that HOWDI screen.',
+    };
+    setNotice(msgMap[authErr] || 'Sign-in could not be completed. Please try again.');
+    params.delete('auth_error');
+    const nextSearch = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash || ''}`);
   }, []);
   useEffect(() => {
     setSparkQuery(''); setSparkGuide(null); setSparkBusy(false);
@@ -129,12 +147,6 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       if (sparkTimer.current) window.clearTimeout(sparkTimer.current);
     };
   }, [route, reactCompanion]);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 1280px)');
-    const update = () => setCompactViewport(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
   useLayoutEffect(() => {
     // Start each onboarding screen at its header after button navigation or browser Back/Forward.
     document.querySelector('.hfv-root[data-howdi-screen]')?.scrollTo(0, 0);
@@ -159,23 +171,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     const tick = () => setResendLeft(Math.max(0, Math.ceil((otp.resendAt - Date.now()) / 1000)));
     tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
   }, [otp]);
-  useEffect(() => { if (otp) boxes.current[0]?.focus(); }, [otp?.kind]);
-  useEffect(() => {
-    // Pending phone signup is resumable; OTP and its ephemeral token are never persisted long-term.
-    if (route !== FOUNDER_ROUTES.signup || !pendingToken || token) return undefined;
-    let cancelled = false;
-    api.signupStatus(pendingToken).then(status => {
-      if (cancelled) return;
-      if (status.stage === 'expired' || status.stage === 'completed') {
-        sessionStorage.removeItem('howdiSignupToken'); sessionStorage.removeItem('howdiSignupPhone');
-        setPendingToken(''); return;
-      }
-      const address = sessionStorage.getItem('howdiSignupPhone') || 'your phone';
-      setName(sessionStorage.getItem('howdiSignupName') || '');
-      setOtp({ kind: status.stage === 'verified' ? 'phoneVerified' : 'phoneSignup', address, signupToken: pendingToken, resendAt: Date.now() });
-    }).catch(error => { if (!cancelled) setNotice(nice(error)); });
-    return () => { cancelled = true; };
-  }, [api, route, pendingToken, token]);
+  useEffect(() => { if (otp) boxes.current[0]?.focus(); }, [otp]);
   useEffect(() => {
     if (!user) return;
     setHandle(user.public_username || '');
@@ -198,6 +194,17 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     }).catch(error => {
       if (!controller.signal.aborted && localStorage.getItem('howdiSessionToken') === requestToken) {
         setPreferencesOwner(''); setPreferencesReady(false);
+        if (error?.status === 401 || error?.code === 'SESSION_REQUIRED') {
+          try {
+            localStorage.removeItem('howdiSessionToken');
+            localStorage.removeItem('howdiUser');
+          } catch {}
+          setUser(null); setToken('');
+          window.dispatchEvent(new Event('howdi:auth-change'));
+          go(FOUNDER_ROUTES.login, true);
+          setNotice('Your HOWDI session expired. Please sign in again.');
+          return;
+        }
         if (error?.code !== 'HOME_PREFERENCES_UNAVAILABLE') setNotice(nice(error));
       }
     });
@@ -215,59 +222,32 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setUser(next); setToken(data.token);
     go(newAccount ? FOUNDER_ROUTES.pillars : FOUNDER_ROUTES.home);
   };
-  const startOtp = async (event, signup = false) => {
+  const startOtp = async (event) => {
     event.preventDefault();
     await run(async () => {
-      if (signup && !name.trim()) throw new Error('Enter your name to create an account.');
-      if (signup && password && (password.length < 8 || !/[a-z]/i.test(password) || !/\d/.test(password))) {
-        throw new Error('Password needs 8+ characters, a letter and a number—or leave it empty for passwordless OTP.');
-      }
+      if (isSignup && !name.trim()) throw new Error('Enter your name to create an account.');
       const id = normalizeIdentifier(identifier);
-      if (id.kind === 'username') throw new Error('For an OTP, use a verified phone or email. @username supports password sign-in.');
-      if (id.kind === 'phone') {
-        const capability = await api.phoneCapabilities();
-        if (!capability.available || capability.delivery !== 'sms') {
-          throw new Error('Phone code delivery is unavailable on this HOWDI environment because no approved SMS gateway is connected. WhatsApp delivery is also not connected. Use email or password instead.');
-        }
-      }
-      const result = id.kind === 'phone'
-        ? (signup ? await api.startSignup(id.value) : await api.phoneCode(id.value))
-        : await api.emailCode(id.value);
-      const kind = id.kind === 'email' ? 'email' : signup ? 'phoneSignup' : 'phoneLogin';
-      const signupToken = kind === 'phoneSignup' ? result.signup_token : '';
-      if (kind === 'phoneSignup' && !signupToken) throw new Error('Sign-up verification session unavailable.');
-      if (signupToken) { setPendingToken(signupToken); sessionStorage.setItem('howdiSignupToken', signupToken); sessionStorage.setItem('howdiSignupPhone', id.value); sessionStorage.setItem('howdiSignupName', name.trim()); }
-      setOtp({ kind, address: id.value, signupToken, resendAt: Date.now() + (Number(result.resend_after_seconds) || 60) * 1000 });
+      if (id.kind !== 'email') throw new Error('Enter a valid email address. Phone verification is unavailable.');
+      const result = await api.emailCode(id.value);
+      setOtp({ address: id.value, resendAt: Date.now() + (Number(result.resend_after_seconds) || 60) * 1000 });
       setDigits(Array(OTP_LENGTH).fill(''));
     });
   };
   const verifyOtp = event => {
     event.preventDefault();
+    if (!otp) return;
     run(async () => {
       const code = digits.join('');
       if (!/^\d{4}$/.test(code)) throw new Error('Enter your four-digit verification code.');
-      if (otp.kind === 'phoneSignup' || otp.kind === 'phoneVerified') {
-        if (otp.kind === 'phoneSignup') { await api.verifySignup(otp.signupToken, code); setOtp(prev => ({ ...prev, kind: 'phoneVerified' })); }
-        // Never give an account session until the server completes the verified signup.
-        const result = await api.completeSignup(otp.signupToken, name.trim(), password);
-        sessionStorage.removeItem('howdiSignupToken'); sessionStorage.removeItem('howdiSignupPhone'); sessionStorage.removeItem('howdiSignupName'); setPendingToken(''); acceptSession(result, true);
-      } else if (otp.kind === 'phoneLogin') {
-        acceptSession(await api.verifyPhone(otp.address, code), false);
-      } else {
-        const result = await api.verifyEmail(otp.address, code, route === FOUNDER_ROUTES.signup ? name.trim() : '');
-        acceptSession(result, route === FOUNDER_ROUTES.signup && Boolean(result.is_new_user));
-      }
+      const result = await api.verifyEmail(otp.address, code, isSignup ? name.trim() : '');
+      acceptSession(result, result.is_new_user === true);
     });
   };
   const resend = () => {
-    if (!otp || otp.kind === 'phoneVerified' || resendLeft || busy) return;
+    if (!otp || resendLeft || busy) return;
     run(async () => {
-      if (otp.kind !== 'phoneSignup' && otp.kind !== 'email') {
-        const capability = await api.phoneCapabilities();
-        if (!capability.available || capability.delivery !== 'sms') throw new Error('Phone code delivery is unavailable because no approved SMS gateway is connected. WhatsApp delivery is not connected.');
-      }
-      const result = otp.kind === 'phoneSignup' ? await api.resendSignup(otp.signupToken) : otp.kind === 'email' ? await api.emailCode(otp.address) : await api.phoneCode(otp.address);
-      setOtp(old => ({ ...old, resendAt: Date.now() + (Number(result.resend_after_seconds) || 60) * 1000 }));
+      const result = await api.emailCode(otp.address);
+      setOtp({ address: otp.address, resendAt: Date.now() + (Number(result.resend_after_seconds) || 60) * 1000 });
       setDigits(Array(OTP_LENGTH).fill(''));
     });
   };
@@ -275,6 +255,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     event.preventDefault();
     run(async () => {
       if (!password) throw new Error('Enter your password.');
+      if (normalizeIdentifier(identifier).kind === 'phone') throw new Error('Use your email address or @username to sign in.');
       acceptSession(await api.login(identifier, password), false);
     });
   };
@@ -334,20 +315,6 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setDigits(old => { const next = [...old]; next[i] = clean; return next; });
     if (clean && i < OTP_LENGTH - 1) boxes.current[i + 1]?.focus();
   };
-  const otpInputs = (
-    <form className="hfv-auth-card hfv-flow" onSubmit={verifyOtp}>
-      <h3>{otp?.kind === 'email' ? 'Verify your email' : 'Verify your phone'}</h3>
-      <p>A four-digit code was sent to {otp?.address}. Codes are checked by HOWDI's backend.</p>
-      <div className="hfv-otp-row" role="group" aria-label="Four-digit verification code">
-        {digits.map((value, i) => <Input key={i} ref={el => boxes.current[i] = el} aria-label={`Digit ${i + 1}`} inputMode="numeric" autoComplete={i === 0 ? 'one-time-code' : 'off'} maxLength={4} value={value}
-          onChange={e => changeDigit(i, e.target.value)} onPaste={e => { e.preventDefault(); changeDigit(0, e.clipboardData.getData('text')); }}
-          onKeyDown={e => { if (e.key === 'Backspace' && !value && i > 0) boxes.current[i - 1]?.focus(); }} />)}
-      </div>
-      <button className="hfv-btn primary" type="submit" disabled={busy || digits.join('').length !== OTP_LENGTH}>Verify & continue</button>
-      <button className="hfv-btn text" type="button" disabled={busy || resendLeft > 0} onClick={resend}>Resend code {resendLeft ? `in ${resendLeft}s` : ''}</button>
-      <button className="hfv-btn text" type="button" onClick={() => setOtp(null)}>Change identity</button>
-    </form>
-  );
 
   const openNative = key => {
     if (typeof onOpenNative === 'function') return onOpenNative(key.toLowerCase());
@@ -434,7 +401,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   return (
     <div className={`hfv-root ${theme}`} data-howdi-flow-version="3" data-howdi-screen={route}>
       <div className="hfv-mesh" aria-hidden="true" />
-      {!isHome && route !== FOUNDER_ROUTES.welcome && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
+      {!isHome && route !== FOUNDER_ROUTES.welcome && !isAuth && <div className="hfv-review-theme"><button type="button" onClick={() => setTheme(t => t === 'light' ? 'dark' : 'light')} aria-label="Toggle light and dark mode">{theme === 'light' ? '☾ Dark' : '☀ Light'}</button></div>}
       <div className={`hfv-surface ${isHome ? 'home' : ''}`}>
         {route === FOUNDER_ROUTES.splash && <section className="hfv-flow hfv-center hfv-splash-flow" aria-label="HOWDI welcome">
           <Logo size={104} /><h1 className="hfv-wordmark">howdi</h1><p className="hfv-tagline" aria-label={BRAND_IDENTITY}><span className="hfv-wide-copy">{BRAND_IDENTITY}</span><span className="hfv-compact-copy">{BRAND_IDENTITY}</span></p>
@@ -466,24 +433,37 @@ export default function FounderOnboardingHome({ onOpenNative }) {
             onNotice={setNotice}
           />
         )}
-        {(route === FOUNDER_ROUTES.signup || route === FOUNDER_ROUTES.login) && <section className={`hfv-flow hfv-auth-flow ${route === FOUNDER_ROUTES.signup ? 'signup' : 'login'}`} aria-label={route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}>
-          <header className="hfv-inline-header"><button className="hfv-back" onClick={() => { setOtp(null); go(FOUNDER_ROUTES.welcome); }}>←</button><span className="hfv-auth-tab"><button className={route === FOUNDER_ROUTES.signup ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.signup); }}><span className="hfv-wide-copy">Sign up</span><span className="hfv-compact-copy">Sign Up</span></button><button className={route === FOUNDER_ROUTES.login ? 'selected' : ''} onClick={() => { setOtp(null); go(FOUNDER_ROUTES.login); }}><span className="hfv-wide-copy">Log in</span><span className="hfv-compact-copy">Log In</span></button></span></header>
-          <div className="hfv-intro"><Companion small state={companionState}/><h1><span className="hfv-wide-copy">{route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}</span></h1><p><span className="hfv-wide-copy">{BRAND_IDENTITY}</span><span className="hfv-compact-copy">{BRAND_IDENTITY}</span></p></div>
-          {otp ? otpInputs : <div className="hfv-glass hfv-auth-card">
-            <div className="hfv-auth-brand hfv-compact-copy"><Logo size={route === FOUNDER_ROUTES.signup ? 44 : 62}/><div><h2>{route === FOUNDER_ROUTES.signup ? 'Create your HOWDI account' : 'Welcome back'}</h2><p>{BRAND_IDENTITY}</p></div></div>
-            <form className="hfv-form" onSubmit={route === FOUNDER_ROUTES.login ? loginPassword : e => startOtp(e, true)}>
-              {route === FOUNDER_ROUTES.signup && <label><span className="hfv-wide-copy">Full name</span><span className="hfv-compact-copy">NICKNAME / NAME</span><Input required autoComplete="name" placeholder="Your name" value={name} onFocus={() => reactCompanion('focus')} onBlur={() => reactCompanion('idle')} onChange={e => { setName(e.target.value); reactCompanion('typing'); }}/></label>}
-              <label><span className="hfv-wide-copy">Mobile, email or @username</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'EMAIL ADDRESS' : 'EMAIL OR USERNAME'}</span><Input required autoCapitalize="none" autoComplete="username" placeholder={compactViewport ? (route === FOUNDER_ROUTES.signup ? 'Email address or mobile' : 'Email or mobile') : 'Mobile, email or @username'} value={identifier} onFocus={() => reactCompanion('focus')} onBlur={() => reactCompanion('idle')} onChange={e => { setIdentifier(e.target.value); reactCompanion('typing'); }}/></label>
-              <div className="hfv-password-field"><div className="hfv-password-label"><label htmlFor="howdi-onboarding-password"><span className="hfv-wide-copy">Password {route === FOUNDER_ROUTES.signup ? '(optional after OTP)' : ''}</span><span className="hfv-compact-copy">PASSWORD</span></label><Companion small state={companionState} className="hfv-companion hfv-password-companion"/>{route === FOUNDER_ROUTES.login && <button className="hfv-forgot hfv-compact-copy" type="button" disabled title="Password recovery is not available in this environment">Forgot?</button>}</div><div className="hfv-password"><Input id="howdi-onboarding-password" type={passwordVisible ? 'text' : 'password'} autoComplete={route === FOUNDER_ROUTES.signup ? 'new-password' : 'current-password'} value={password} onFocus={() => reactCompanion('privacy')} onBlur={() => reactCompanion('idle')} onChange={e => setPassword(e.target.value)} placeholder="Your password"/><button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(v => !v)}>{passwordVisible ? 'Hide' : 'Show'}</button></div></div>
-              {route === FOUNDER_ROUTES.signup && <p className="hfv-helper">New accounts require phone or email verification. Choose your @username after verification. A password is optional; if set, use 8+ characters with a letter and number.</p>}
-              <button type="submit" className="hfv-btn primary" disabled={busy}><span className="hfv-wide-copy">{route === FOUNDER_ROUTES.login ? 'Sign in with password' : 'Verify & continue'}</span><span className="hfv-compact-copy">{route === FOUNDER_ROUTES.login ? 'Sign In to Home →' : 'Continue to Setup →'}</span></button>
-              {route === FOUNDER_ROUTES.login && <button type="button" className="hfv-btn glass" disabled={busy} onClick={e => startOtp(e, false)}>Send a four-digit code</button>}
-            </form>
-            <div className="hfv-social"><div className="hfv-provider-row"><button type="button" className="hfv-btn glass hfv-apple-provider hfv-compact-copy" title="Apple sign-in is unavailable in this environment" onClick={() => setNotice('Apple sign-in isn’t connected yet. Use your mobile number, email or username.')}><svg className="hfv-provider-icon hfv-apple-mark" width="17" height="20" viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2.1-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3.1-1.5z"/></svg>Apple</button><button type="button" className="hfv-btn glass hfv-google-provider" disabled={busy} onClick={() => setNotice('Google sign-in is not connected in this local preview environment. Use your mobile number, email or password.')}><b className="hfv-provider-icon hfv-google-mark hfv-compact-copy" aria-hidden="true">G</b><span className="hfv-wide-copy">Continue with Google</span><span className="hfv-compact-copy">Google</span></button></div><p className="hfv-auth-divider hfv-compact-copy">{route === FOUNDER_ROUTES.signup ? 'OR EMAIL' : 'OR LOGIN WITH'}</p></div>
-            <div className="hfv-social-extra">{route === FOUNDER_ROUTES.login && <button type="button" className="hfv-btn glass" disabled={busy} onClick={startPasskey}>Sign in with device passkey</button>}<small>Phone codes are offered only when the server confirms an approved SMS gateway. WhatsApp delivery is not connected on this environment.</small></div>
-          </div>}
-          <div className="hfv-space"/><p className="hfv-legal">By continuing, you agree to HOWDI's <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
-        </section>}
+        {isAuth && (
+          <FounderAuthScreen
+            key={route}
+            signup={isSignup}
+            theme={theme}
+            onToggleTheme={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
+            onWelcome={() => go(FOUNDER_ROUTES.welcome)}
+            onSwitchScreen={() => go(isSignup ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.signup)}
+            googleHref={api.googleUrl()}
+            onPasskey={startPasskey}
+            name={name}
+            onNameChange={setName}
+            identifier={identifier}
+            onIdentifierChange={setIdentifier}
+            password={password}
+            onPasswordChange={setPassword}
+            busy={busy}
+            notice={notice}
+            onDismissNotice={() => setNotice('')}
+            onEmailCode={startOtp}
+            onPasswordLogin={loginPassword}
+            challenge={otp}
+            digits={digits}
+            boxes={boxes}
+            onDigitChange={changeDigit}
+            onVerify={verifyOtp}
+            onResend={resend}
+            resendLeft={resendLeft}
+            onChangeEmail={() => { setOtp(null); setDigits(Array(OTP_LENGTH).fill('')); setNotice(''); }}
+          />
+        )}
         {route === FOUNDER_ROUTES.pillars && signedIn && <section className="hfv-flow" aria-label="Choose your pillars">
           <header className="hfv-inline-header"><Logo size={40}/><strong>Personalize your HOWDI</strong></header>
           <div className="hfv-intro"><h1>What brings you to HOWDI?</h1><p>Choose which worlds you want prioritized. All six remain available.</p></div>
@@ -508,7 +488,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
         </section>}
         {isHome && signedIn && <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />}
       </div>
-      {notice && !isHome && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
+      {notice && !isHome && !isAuth && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
     </div>
   );
 }

@@ -19,17 +19,38 @@ const showStates = Boolean(MessagingStates) && new URLSearchParams(window.locati
 applyPrefs();
 // Auth V3 is mounted on its eight explicit routes and is the default customer experience at root.
 // The isolated review flag is respected when explicitly specified; defaults to active.
-const founderDefault = import.meta.env.VITE_FOUNDER_AUTH_V3 === '1' || import.meta.env.VITE_FOUNDER_AUTH_V3 !== '0';
-if (founderDefault && window.location.pathname === '/' && !new URLSearchParams(window.location.search).has('howdiTo')) {
-  // Storage can be disabled by browser privacy settings. Treat that as a guest
-  // start and let the server-authenticated flow establish the real session.
-  let hasSession = false;
-  let seen = false;
+const PROTECTED_HOWDI_DESTS = new Set(['profile', 'hpay', 'messages', 'wallet', 'account', 'settings']);
+function hasStoredSession() {
   try {
-    hasSession = Boolean(localStorage.getItem('howdiSessionToken'));
-    seen = localStorage.getItem('howdiFounderWelcomeSeen') === '1';
-  } catch { /* fail closed to the welcome flow */ }
-  window.history.replaceState({}, '', hasSession ? FOUNDER_ROUTES.home : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
+    return Boolean(localStorage.getItem('howdiSessionToken'));
+  } catch {
+    return false;
+  }
+}
+
+const founderDefault = import.meta.env.VITE_FOUNDER_AUTH_V3 === '1' || import.meta.env.VITE_FOUNDER_AUTH_V3 !== '0';
+if (founderDefault && window.location.pathname === '/') {
+  const initialParams = new URLSearchParams(window.location.search);
+  const initialHowdiTo = (initialParams.get('howdiTo') || '').toLowerCase();
+  const initialAuthError = initialParams.get('auth_error') || '';
+  if (!initialHowdiTo || (PROTECTED_HOWDI_DESTS.has(initialHowdiTo) && !hasStoredSession())) {
+    // Storage can be disabled by browser privacy settings. Treat that as a guest
+    // start and let the server-authenticated flow establish the real session.
+    let hasSession = false;
+    let seen = false;
+    try {
+      hasSession = Boolean(localStorage.getItem('howdiSessionToken'));
+      seen = localStorage.getItem('howdiFounderWelcomeSeen') === '1';
+      if (!hasSession) localStorage.removeItem('howdiUser');
+    } catch { /* fail closed to the welcome flow */ }
+    if (PROTECTED_HOWDI_DESTS.has(initialHowdiTo) && !hasSession) {
+      window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
+    } else if (initialAuthError) {
+      window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=${encodeURIComponent(initialAuthError)}`);
+    } else {
+      window.history.replaceState({}, '', hasSession ? FOUNDER_ROUTES.home : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
+    }
+  }
 }
 
 function FounderRouteSwitch() {
@@ -52,6 +73,12 @@ function FounderRouteSwitch() {
     const onPop = () => {
       const dest = new URLSearchParams(window.location.search).get('howdiTo');
       if (dest) {
+        if (PROTECTED_HOWDI_DESTS.has(dest.toLowerCase()) && !hasStoredSession()) {
+          try { localStorage.removeItem('howdiUser'); } catch { /* ignore */ }
+          window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
+          setFounderPath(true);
+          return;
+        }
         setFounderPath(false);
         const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest.toLowerCase());
         setActivePillar(entry ? entry[0] : (dest.toLowerCase() === 'spark' ? 'Spark' : ''));

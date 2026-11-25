@@ -1,0 +1,188 @@
+/* Auth routes use the same surface and action colors as the approved Welcome card. */
+.hfv-root:is([data-howdi-screen="/auth/login"], [data-howdi-screen="/auth/signup"]) {
+  --hfa-page: #eaf3ff;
+  --hfa-card: #fbfcfe;
+  --hfa-ink: #0c1b35;
+  --hfa-muted: #52647e;
+  --hfa-border: #d4e3f6;
+  --hfa-action: #0054df;
+  --hfa-input: #fff;
+  --hfa-input-border: #9cafc8;
+  --hfa-soft: #f3f8ff;
+  --hfa-error: #962924;
+  --hfa-error-bg: #fff2ef;
+  background: var(--hfa-page);
+  color: var(--hfa-ink);
+}
+.hfv-root.dark:is([data-howdi-screen="/auth/login"], [data-howdi-screen="/auth/signup"]) {
+  --hfa-page: #0b1727;
+  --hfa-card: #0f1f34;
+  --hfa-ink: #eef6ff;
+  --hfa-muted: #b9c9df;
+  --hfa-border: #274162;
+  --hfa-action: #79b8ff;
+  --hfa-input: #112239;
+  --hfa-input-border: #627a98;
+  --hfa-soft: #162a45;
+  --hfa-error: #ffc5be;
+  --hfa-error-bg: #411e25;
+}
+.hfv-root:is([data-howdi-screen="/auth/login"], [data-howdi-screen="/auth/signup"]) .hfv-mesh { display: none; }
+.hfv-root:is([data-howdi-screen="/auth/login"], [data-howdi-screen="/auth/signup"]) .hfv-surface:not(.home) {
+  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  align-items: center;
+}
+.hfa-card {
+  width: min(1140px, 100%);
+  min-width: 0;
+  padding: clamp(15px, 2.7vw, 40px);
+  border: 1px solid var(--hfa-border);
+  border-radius: 26px;
+  background: var(--hfa-card);
+  box-shadow: 0 22px 60px rgba(18, 52, 108, .12);
+}
+.hfa-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hfv-root .hfa-brand, .hfv-root .hfa-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+}
+.hfv-root .hfa-brand { display: inline-flex; gap: 9px; align-items: center; color: var(--hfa-ink); font-size: 20px; min-height: 44px; }
+.hfv-root .hfa-theme {
+  min-height: 44px;
+  padding-inline: 13px;
+  border: 1px solid var(--hfa-border);
+  border-radius: 999px;
+  background: var(--hfa-soft);
+  color: var(--hfa-ink);
+  font-weight: 700;
+}
+.hfa-body { display: grid; gap: 22px; max-width: 92ch; margin: 16px auto 0; }
+.hfa-intro { display: grid; align-content: start; gap: 7px; }
+.hfv-root .hfa-intro h1 { font-size: clamp(24px, 3.3vw, 38px); font-weight: 800; line-height: 1.16; color: var(--hfa-ink); }
+.hfa-card p { margin: 0; color: var(--hfa-muted); line-height: 1.45; }
+.hfa-back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+/* Use the approved Welcome artwork and crop, including the smiling-square mark. */
+.hfa-approved-mark {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 28%;
+  background: #005be6 url('./howdi-welcome-approved.png') 6.68% 8.44% / 2300% 1725% no-repeat;
+}
+.hfa-flock {
+  width: 100%;
+  aspect-ratio: 562 / 363;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 22px;
+  background: #d6e9f7 url('./howdi-welcome-approved.png') 9.03% 24.62% / 257.65% 299.17% no-repeat;
+}
+.hfa-greeting {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  top: 13.2%;
+  left: 54.6%;
+  width: 37.4%;
+  height: 12.4%;
+  padding-inline: 2%;
+  color: #0047d9;
+  background: linear-gradient(#fbfdff, #eef5ff);
+  border-radius: 25px;
+  font: 800 clamp(10px, 3.7cqw, 18px)/1.05 system-ui, sans-serif;
+  text-align: center;
+}
+.hfa-card[data-howdi-auth="signup"] .hfa-greeting {
+  font-size: clamp(9px, 3.1cqw, 17px);
+  line-height: 1;
+}
+.hfa-content, .hfa-form { display: grid; gap: 13px; min-width: 0; }
+.hfa-form h2 { margin: 0; color: var(--hfa-ink); }
+.hfa-form label { display: grid; gap: 6px; color: var(--hfa-ink); font-weight: 700; font-size: 14px; }
+.hfa-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid var(--hfa-input-border);
+  border-radius: 11px;
+  background: var(--hfa-input);
+  color: var(--hfa-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+}
+.hfv-root .hfa-google, .hfv-root .hfa-primary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  border: 1px solid var(--hfa-input-border);
+  border-radius: 11px;
+  background: var(--hfa-input);
+  color: var(--hfa-ink);
+  text-decoration: none;
+  font-weight: 750;
+  text-align: center;
+  padding: 8px 12px;
+}
+.hfa-google[aria-disabled="true"] { opacity: .6; }
+.hfv-root .hfa-primary { background: #0054df; color: #fff; border-color: #0054df; }
+.hfa-primary:hover:not(:disabled) { background: #0047bd; }
+.hfa-divider { display: flex; align-items: center; gap: 10px; color: var(--hfa-muted); font-size: 13px; }
+.hfa-divider::before, .hfa-divider::after { content: ""; height: 1px; background: var(--hfa-border); flex: 1; }
+.hfv-root .hfa-link, .hfa-legal a { color: var(--hfa-action); font-weight: 700; text-underline-offset: 3px; }
+.hfa-link { min-height: 44px; }
+.hfa-link:hover:not(:disabled) { text-decoration: underline; }
+.hfa-password-field { display: grid; gap: 6px; }
+.hfa-password { position: relative; }
+.hfa-password input { padding-right: 60px; }
+.hfa-password button { position: absolute; right: 0; top: 0; padding-inline: 9px; }
+.hfa-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+.hfa-footer { border-top: 1px solid var(--hfa-border); }
+.hfv-root .hfa-helper, .hfv-root .hfa-legal { font-size: 13px; }
+.hfa-code { display: grid; grid-template-columns: repeat(4, minmax(0, 54px)); gap: 8px; }
+.hfa-code input { text-align: center; font-size: 20px; padding-inline: 3px; }
+.hfa-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  padding-inline: 12px;
+  min-height: 44px;
+  background: var(--hfa-error-bg);
+  color: var(--hfa-error);
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+.hfa-notice button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 20px; }
+.hfa-form p strong { overflow-wrap: anywhere; }
+
+@media (min-width: 720px) {
+  .hfa-body { grid-template-columns: minmax(0, .85fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 70px); margin-top: clamp(22px, 3vw, 44px); }
+  .hfa-content { border-inline-start: 1px solid var(--hfa-border); padding-inline-start: clamp(18px, 3vw, 42px); }
+}
+@media (max-width: 719px) {
+  .hfv-root:is([data-howdi-screen="/auth/login"], [data-howdi-screen="/auth/signup"]) .hfv-surface:not(.home) {
+    align-items: start;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .hfa-card { border-radius: 22px; padding: 11px; }
+  .hfa-body { gap: 14px; margin-top: 9px; }
+  .hfa-content, .hfa-form { gap: 10px; }
+  .hfa-options { gap: 0 13px; }
+  .hfv-root .hfa-footer .hfa-link { font-size: 14px; }
+}
+@media (min-width: 1600px) {
+  .hfa-card { padding: 42px; }
+  .hfa-intro h1 { font-size: 40px; }
+  .hfa-form input, .hfv-root .hfa-google, .hfv-root .hfa-primary { min-height: 52px; }
+}

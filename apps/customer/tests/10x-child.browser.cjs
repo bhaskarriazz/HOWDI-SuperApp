@@ -18,6 +18,18 @@ async function check(browser, width, theme) {
     }
   }
   try {
+    if (process.env.PROOF_EXISTING === "1") {
+      await open("spark");
+      await page.getByText(/Voice isn't live yet/).waitFor();
+      await page.getByRole("button", { name: "Keyboard", exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => window.fixtureRoutes), [["SP02", {}]]);
+      await open("learn");
+      await page.getByRole("button", { name: "Continue lesson 2", exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => window.fixtureRoutes), [["L03", { code: "LSN-000000000002" }]]);
+      assert.deepEqual(errors, []);
+      console.log(`PASS existing Spark preview → keyboard and Learn authoritative resume ${width}px ${theme}`);
+      return;
+    }
     await open("connect");
     const opener = page.getByRole("button", { name: "Manage your post" });
     await opener.focus();

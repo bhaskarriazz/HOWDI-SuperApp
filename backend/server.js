@@ -8585,7 +8585,10 @@
             "GET,POST,PUT,PATCH,DELETE,OPTIONS",
 
           "Access-Control-Allow-Headers":
-            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key",
+            "Content-Type, Authorization, x-howdi-admin-token, x-howdi-worker-id, X-HOWDI-Space, Idempotency-Key, If-Match",
+
+          "Access-Control-Expose-Headers":
+            "ETag",
         }
       );
 
@@ -21817,6 +21820,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       pool, sendJSON, getBody, getSessionUserFromRequest,
       enabled: () => previewDbGate.previewSubfeatureEnabled(process.env, v8CustomerPreviewDbName, "HOWDI_PERSONAL_GOALS"),
     });
+    const celebrateOwner = require("./celebrate-owner.cjs").createCelebrateOwner({
+      pool, sendJSON, getBody, getSessionUserFromRequest,
+      idempotencySecret: process.env.HOWDI_CELEBRATE_OWNER_IDEMPOTENCY_KEY,
+      // Deliberately hard-held. The unapplied proposal is not serving storage;
+      // no general preview flag or environment variable can activate writes.
+      enabled: () => false,
+    });
     const readCustomerSession = (req) => getSessionUserFromRequest(req, { readOnly: true });
     const customerAccountStorageScope = require("./customer-account-storage-scope.cjs").createCustomerAccountStorageScope({
       getSessionUserFromRequest: readCustomerSession, sendJSON, secret: process.env.HOWDI_CUSTOMER_STORAGE_SCOPE_KEY,
@@ -22170,6 +22180,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (await activeDaysInst.handle(req, res, url)) return;
             if (await todayPrefsInst.handle(req, res, url)) return;
             if (await personalGoals.handle(req, res, url)) return;
+            if (await celebrateOwner.handle(req, res, url)) return;
             if (await connectPromptsInst.handle(req, res, url)) return;
           } catch (e) {
             console.error("[Spark gateway]", e && e.message);

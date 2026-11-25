@@ -1,6 +1,6 @@
 # Celebrate Today backend contract
 
-CELEB-01 has a tested backend policy in `backend/connect-celebrations.cjs`. The routes below are reserved for review. Storage, dispatch and authenticated acceptance remain blocked.
+CELEB-01 has a tested backend policy in `backend/connect-celebrations.cjs` and a separately tested owner-only route candidate in `backend/celebrate-owner.cjs`. The source is mounted in `backend/server.js` behind a hard `enabled: () => false` gate. Storage, serving writes, dispatch and authenticated PostgreSQL acceptance remain blocked until the review-only schema proposal is separately approved and tested.
 
 ## Source and authorization
 
@@ -30,6 +30,39 @@ All responses containing occasion data use `Cache-Control: private, no-store`. A
 | GET `/api/connect/celebrate-today` | Session and server-controlled cursor | `{items: SharedOccasion[], next_cursor}` |
 | POST `/api/connect/celebrate-today/:ref/wishes` | Allowlisted greeting key only and `Idempotency-Key` | HTTP 201 `{status: "recorded"}` after durable acceptance only |
 | PUT `/api/v8/me/important-dates/preferences` | `{occasion_notices_enabled: boolean}` | HTTP 200 with durable preference and existing quiet-hours behavior |
+
+### Owner editor source contract
+
+The implemented owner-only v1 candidate supports only `audience: "only_me"`, `share_consent: false`, `wishes_enabled: false`, and `reminders_enabled: false`. Any request that attempts to enable sharing or dispatch is rejected. The supported owner types are exactly `birthday`, `anniversary`, `graduation`, `certification`, and `milestone`. A birthday is annual month/day only; other types may be annual month/day or one-time with a year. Time zones are validated as IANA zones. A milestone label is optional, limited to milestones, and validated by the existing policy module.
+
+The exact `OwnedOccasion` returned by the owner list and successful create/update is:
+
+```json
+{
+  "ref": "oc_<22 base64url characters>",
+  "type": "birthday",
+  "label": null,
+  "recurrence": "annual",
+  "month": 2,
+  "day": 29,
+  "year": null,
+  "time_zone": "Asia/Kolkata",
+  "audience": "only_me",
+  "share_consent": false,
+  "wishes_enabled": false,
+  "reminders_enabled": false,
+  "version": 1,
+  "version_etag": "\"ocv1-1\""
+}
+```
+
+The API response also carries a strong HTTP `ETag` with the same `"ocv1-N"` value. CW2 can implement `resolveOwnerVersion(ref)` from the raw GET `items` array by mapping each `ref` to its `version_etag`; this is the item version from that exact snapshot, not the list response's ETag. The request uses `If-Match: "ocv1-N"`. Missing If-Match is `428 ETAG_REQUIRED`; malformed/weak tags are `400 INVALID_ETAG`; a stale version is `412 ETAG_MISMATCH`; an inaccessible, deleted, or other-account ref returns the same `404 OCCASION_NOT_FOUND`. Writes require a UUIDv4 `Idempotency-Key`; exact same-key/same-request replay returns the original result, while same-key/different-request returns `409 IDEMPOTENCY_KEY_REUSED`. DELETE is a soft-delete and returns `204`; it never dispatches anything.
+
+Every response is `Cache-Control: private, no-store` and `Vary: Authorization`. `If-Match` is allowed and `ETag` exposed by the existing CORS response so the frontend transport can use the per-item version. No internal user/database ID is returned.
+
+Errors are `{ "status": "error", "code": "...", "message": "..." }`: `401 SIGN_IN_REQUIRED` or `SESSION_REVOKED`, `400 INVALID_OCCASION`/specific validation code, `404 OCCASION_NOT_FOUND`, `405 METHOD_NOT_ALLOWED`, `409 IDEMPOTENCY_KEY_REUSED`, `412 ETAG_MISMATCH`, `428 ETAG_REQUIRED`, and `503 IMPORTANT_DATES_UNAVAILABLE` or `IMPORTANT_DATES_SCHEMA_UNAVAILABLE`. SQL text and exception details are not returned.
+
+The previous general proposal said stale edits could return `409`; the route candidate follows HTTP conditional request semantics and returns `412` for a failed `If-Match` precondition. CW2 should treat both `409` and `412` as refresh-required for forward compatibility.
 
 Write DTO fields are `type`, `label` (custom milestone only), `recurrence` (`annual` or `once`), integer `month` and `day`, `year` (one-time only), IANA `time_zone`, `audience`, `share_consent`, `wishes_enabled`, and `reminders_enabled`. Supported types are `birthday`, `anniversary`, `graduation`, `certification`, and `milestone`. Defaults are private, annual and opt-outs. A timezone determines the owner's day for the occurrence. February 29 matches only in leap years. Store labels as text. Sharing custom milestone text requires an approved moderation decision.
 

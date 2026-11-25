@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PERSONAS: INITIAL_PERSONAS } = require('../onboarding-personas.cjs');
 const { PERSONAS, RULES, PERSONA_CATALOGUE, addPersona, identityView } = require('../identity-core.cjs');
+const { readState, PUBLIC_CAPABILITY_CODES } = require('../onboarding-personas.cjs');
 const { createProfessionalVerification } = require('../connect-professional-verification.cjs');
 const { classify } = require('../admin-route-policy.cjs');
 
@@ -49,6 +50,36 @@ test('shared identity view joins the existing professional profile and published
   assert.equal(view.profiles.professional.published_articles, 3);
   assert.equal(view.profiles.professional.latest_credential_status, 'PENDING');
   assert.doesNotMatch(JSON.stringify(view.profiles.professional), /user_id|howdi_id|"id"/);
+});
+
+test('customer identity and onboarding capability DTOs exclude internal staff roles', async () => {
+  assert.deepEqual(PUBLIC_CAPABILITY_CODES, ['CUSTOMER', 'CREATOR', 'VENDOR', 'WORKER', 'LEARNER', 'TEACHER', 'INSTITUTE', 'STARTUP']);
+  const roleRows = [
+    { code: 'ADMIN', status: 'ACTIVE' }, { code: 'CUSTOMER_SUPPORT', status: 'ACTIVE' },
+    { code: 'CUSTOMER', status: 'ACTIVE' }, { code: 'FINANCE', status: 'ACTIVE' },
+    { code: 'TEACHER', status: 'PENDING' },
+  ];
+  const calls = [];
+  const pool = { query: async (sql, params = []) => {
+    calls.push({ sql, params });
+    if (/FROM users WHERE id/.test(sql)) return { rows: [{ identity_uuid: 'abcdef12-3456', full_name: 'Test', phone: null, email: null, password_enabled: true, account_status: 'ACTIVE', created_at: new Date('2026-01-01T00:00:00Z') }] };
+    if (/FROM user_roles ur JOIN roles r/.test(sql)) return { rows: roleRows.filter((r) => params[1].includes(r.code)) };
+    if (/FROM user_onboarding/.test(sql)) return { rows: [{ primary_persona: 'PERSONAL', state: 'COMPLETE' }] };
+    if (/FROM user_personas/.test(sql)) return { rows: [] };
+    if (/to_regclass/.test(sql)) return { rows: [{ ok: false }] };
+    return { rows: [] };
+  } };
+  const identity = await identityView(pool, 42);
+  assert.deepEqual(identity.capabilities, [
+    { code: 'CUSTOMER', status: 'ACTIVE' }, { code: 'TEACHER', status: 'PENDING' },
+  ]);
+  const state = await readState(pool, 42);
+  assert.deepEqual(state.capabilities, ['CUSTOMER', 'TEACHER']);
+  for (const call of calls.filter((x) => /FROM user_roles ur JOIN roles r/.test(x.sql))) {
+    assert.match(call.sql, /r\.code = ANY\(\$2::varchar\[\]\)/);
+    assert.deepEqual(call.params[1], PUBLIC_CAPABILITY_CODES);
+  }
+  assert.doesNotMatch(JSON.stringify(identity), /ADMIN|FINANCE|CUSTOMER_SUPPORT/);
 });
 
 function responseHarness() {

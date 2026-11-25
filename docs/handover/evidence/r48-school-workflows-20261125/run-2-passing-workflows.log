@@ -1,0 +1,3 @@
+PASS STU007 assigned teacher's scoped empty state · year-scoped note persisted and displayed
+PASS INS008 reversed range rejected · real date-range query and genuine empty result
+PASS real Customer app, real School endpoints and disposable PostgreSQL for: STU007, INS008.

@@ -1,0 +1,4 @@
+PASS EDU004 invalid date rejected before HTTP · confirmed year activation persisted
+PASS EDU005 empty catalogue · code normalization and year-scoped create
+PASS EDU006 empty classes · year-scoped class and class-picker section real writes
+PASS INS003 empty schedule · year-scoped write and refreshed schedule

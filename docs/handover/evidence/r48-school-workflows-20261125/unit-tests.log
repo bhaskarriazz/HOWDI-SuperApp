@@ -1,0 +1,34 @@
+✔ handles: normalised to @lowercase; format mirrors the server (4.071702ms)
+✔ validation against the server's own class, section and subject lists (1.606152ms)
+✔ assign / replace bodies match the contract; remove omits teacher (6.191072ms)
+✔ subject assignments grouped by class and section, with names and 'Not assigned' (1.719122ms)
+✔ NOT_A_MEMBER for the SELECTED teacher (404) vs the CURRENT user (403) stay distinct (0.327779ms)
+✔ Phase 1 & 7 — All School, College, and Learn Screens Registered (1.544726ms)
+✔ Phase 5 & 6 — Education Kinds Catalogue Support (0.165349ms)
+✔ Phase 5 — listSchools Filters Multi-Kind Educational Spaces (0.268001ms)
+✔ Phase 6 — Higher-Ed Client API Endpoints & Aliases (1.664511ms)
+✔ School setup exposes tenant-scoped staff and teacher assignment contracts (1.147667ms)
+✔ School student roster opens the selected school's scoped record without guardian contact data (2.300805ms)
+✔ School certificate desk separates school documents and blocks unsupported writes (0.526703ms)
+✔ School transport screen provides scoped previews without location or dispatch calls (0.799712ms)
+✔ Phase 2 & 8 — Privacy Invariant: Zero Internal IDs Leaked (1.467894ms)
+✔ Phase 2 & Permanent Guardrails — Preview-Safe Fee Ledger Invariant (1.265362ms)
+✔ Phase 3 & 4 — Learn Skill Passport Bridge Integration (0.362774ms)
+✔ Backend Route Definition & Kind Validation Integration (0.416649ms)
+✔ School Space isolation: Account A and Account B have independent saved school spaces (27.374933ms)
+✔ School Space isolation: guest space never leaks to an authenticated account (0.318523ms)
+✔ School OS error classification: reason() maps domain error codes to honest human copy (0.822877ms)
+✔ School OS client: school() adapter binds X-HOWDI-Space header and constructs canonical routes (7.631205ms)
+✔ Privacy invariant: school client methods never pass numeric internal user IDs in public queries (8.950263ms)
+✔ Teacher Attendance client: myClasses, attendance query, and markAttendance payload integrity (3.410301ms)
+✔ Teacher Gradebook & Assessments: URL path parameter encoding and space binding (0.778582ms)
+PASS mounted public-auth DTO school loading and session-scoped space isolation
+✔ apps/customer/tests/school-auth-session-mounted.test.mjs (1611.778621ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1803.615706

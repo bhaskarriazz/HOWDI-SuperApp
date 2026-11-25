@@ -25,6 +25,10 @@
       "pass": true
     },
     {
+      "name": "rider status API failure does not become a false empty capability or application state",
+      "pass": true
+    },
+    {
       "name": "Help submits the real support-ticket contract and shows confirmation only after a ticket response",
       "pass": true
     },

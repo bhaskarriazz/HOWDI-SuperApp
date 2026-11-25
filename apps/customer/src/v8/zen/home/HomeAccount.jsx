@@ -109,12 +109,19 @@ export function G06({ ctx, go, back }) {
           {roleState.status === "guest" && <ZNote>Sign in to see capabilities linked to your account.</ZNote>}
           {roleState.status === "ready" && (activeCapabilities.length
             ? <ZList>{activeCapabilities.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Active capability" chev onClick={() => go("G07")} />)}</ZList>
-            : <p className="zv-none">No active public capabilities are linked to this account yet.</p>)}
+            : roleState.riderStatus === "error"
+              ? <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>
+              : <p className="zv-none">No active public capabilities are linked to this account yet.</p>)}
+          {roleState.status === "ready" && activeCapabilities.length > 0 && roleState.riderStatus === "error" && <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>}
         </ZSection>
         <ZSection title="Role applications in review" action={pendingApplications.length ? `${pendingApplications.length} pending` : "View roles"} onAction={() => go("G07")}>
+          {roleState.status === "loading" && <p className="zv-none">Checking application statuses…</p>}
+          {roleState.status === "error" && <ZNote kind="err">Application status is unavailable until role status can be loaded.</ZNote>}
           {roleState.status === "ready" && (pendingApplications.length
-            ? <ZList>{pendingApplications.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Application pending review" chev onClick={() => go("G07")} />)}</ZList>
-            : <p className="zv-none">No role applications are currently in review.</p>)}
+            ? <><ZList>{pendingApplications.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Application pending review" chev onClick={() => go("G07")} />)}</ZList>{roleState.riderStatus === "error" && <ZNote kind="err">Rider application status is unavailable right now.</ZNote>}</>
+            : roleState.riderStatus === "error"
+              ? <ZNote kind="err">Rider application status is unavailable right now.</ZNote>
+              : <p className="zv-none">No role applications are currently in review.</p>)}
         </ZSection>
       </ZCard>
 
@@ -217,23 +224,23 @@ export function useMyRoles(ctx) {
   activeScope.current = scope;
   const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
   const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
-  const [st, setSt] = useState({ scope: null, status: "loading", byCode: {} }); const [n, setN] = useState(0);
+  const [st, setSt] = useState({ scope: null, status: "loading", riderStatus: "loading", byCode: {} }); const [n, setN] = useState(0);
   useEffect(() => {
-    if (!isCurrent()) { setSt({ scope, status: signedIn(ctx) ? "session" : "guest", byCode: {} }); return undefined; }
-    if (!signedIn(ctx)) { setSt({ scope, status: "guest", byCode: {} }); return undefined; }
+    if (!isCurrent()) { setSt({ scope, status: signedIn(ctx) ? "session" : "guest", riderStatus: signedIn(ctx) ? "session" : "guest", byCode: {} }); return undefined; }
+    if (!signedIn(ctx)) { setSt({ scope, status: "guest", riderStatus: "guest", byCode: {} }); return undefined; }
     let live = true;
-    setSt({ scope, status: "loading", byCode: {} });
+    setSt({ scope, status: "loading", riderStatus: "loading", byCode: {} });
     Promise.allSettled([accountCtx.api("/api/my-howdi/roles"), accountCtx.api("/api/v8/rides")]).then(([r, m]) => {
       if (!live || !isCurrent()) return;
       const byCode = {};
       if (r.status === "fulfilled") for (const x of r.value?.roles || []) byCode[String(x.code).toUpperCase()] = { status: String(x.status || "AVAILABLE").toUpperCase(), reason: x.rejectionReason || "" };
       if (m.status === "fulfilled") { const a = (m.value?.applications || [])[0]; if (a) byCode.RIDER = { status: a.state === "approved" ? "ACTIVE" : ["submitted", "in_review", "under_review"].includes(a.state) ? "PENDING" : a.state === "rejected" ? "REJECTED" : "AVAILABLE", reason: a.note || "" }; }
-      setSt({ scope, status: r.status === "fulfilled" ? "ready" : "error", byCode });
+      setSt({ scope, status: r.status === "fulfilled" ? "ready" : "error", riderStatus: m.status === "fulfilled" ? "ready" : "error", byCode });
     });
     return () => { live = false; };
   }, [accountCtx, isCurrent, n, scope]);
   const current = isCurrent();
-  const visible = current && st.scope === scope ? st : { scope, status: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", byCode: {} };
+  const visible = current && st.scope === scope ? st : { scope, status: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", riderStatus: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", byCode: {} };
   return { ...visible, scope, api: accountCtx.api, isCurrent, reload: () => setN((x) => x + 1) };
 }
 const STATUS_LABEL = { ACTIVE: "Active", PENDING: "In review", REJECTED: "Not approved", SUSPENDED: "Paused" };

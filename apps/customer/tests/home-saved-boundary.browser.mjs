@@ -30,7 +30,7 @@ import {G06} from '${root}/apps/customer/src/v8/zen/home/HomeAccount.jsx';
 import {G20} from '${root}/apps/customer/src/v8/zen/home/extra/account.jsx';
 import {G28} from '${root}/apps/customer/src/v8/zen/home/HomeAccount.jsx';
 import {G15} from '${root}/apps/customer/src/v8/zen/home/HomeSettings.jsx';
-window.requests=[]; window.live={account:'A',epoch:1,phase:'signed_in',boundary:'boundary-A',valid:true}; window.notices=[]; window.navigation=[]; window.roleFixture=[]; window.supportFixture={categories:[{id:11,name:'Account',category_code:'ACCOUNT',is_active:true}],tickets:[]};
+window.requests=[]; window.live={account:'A',epoch:1,phase:'signed_in',boundary:'boundary-A',valid:true}; window.notices=[]; window.navigation=[]; window.roleFixture=[]; window.roleApiFailures=[]; window.supportFixture={categories:[{id:11,name:'Account',category_code:'ACCOUNT',is_active:true}],tickets:[]};
 const tag=(s)=>s.account+':'+s.epoch;
 const marker=(s,kind)=>'PRIVATE_'+s.account+'_'+s.epoch+'_'+kind;
 function makeContext(origin){ return {
@@ -40,7 +40,7 @@ function makeContext(origin){ return {
   isCurrentBoundary:(b)=>window.live.valid&&window.live.phase==='signed_in'&&b===origin.boundary&&b===window.live.boundary,
   isLiveGuest:()=>window.live.valid&&origin.phase==='signed_out'&&window.live.phase==='signed_out'&&window.live.epoch===origin.epoch,
   openArea:(...a)=>window.navigation.push(a),openAccount:()=>{},openZen:(...a)=>window.navigation.push(a),requireLogin:()=>window.notices.push('login'),
-  api:(route,options={})=>{ const pathname=new URL(route,'http://fixture.invalid').pathname; if(pathname==='/api/my-howdi/roles')return Promise.resolve({roles:window.roleFixture}); if(pathname==='/api/v8/rides')return Promise.resolve({applications:[]}); return new Promise((resolve,reject)=>window.requests.push({route,options,origin:{...origin},originTag:tag(origin),resolve,reject,settled:false})); },
+  api:(route,options={})=>{ const pathname=new URL(route,'http://fixture.invalid').pathname; if(window.roleApiFailures.includes(pathname))return Promise.reject(Object.assign(new Error('Synthetic status failure'),{status:503})); if(pathname==='/api/my-howdi/roles')return Promise.resolve({roles:window.roleFixture}); if(pathname==='/api/v8/rides')return Promise.resolve({applications:[]}); return new Promise((resolve,reject)=>window.requests.push({route,options,origin:{...origin},originTag:tag(origin),resolve,reject,settled:false})); },
 }; }
 let currentContext=makeContext({...window.live}); const app=createRoot(document.getElementById('root'));
 function render(){flushSync(()=>app.render(<G14 ctx={currentContext} back={()=>{}} say={(x)=>window.notices.push(x)}/>));}
@@ -49,7 +49,7 @@ window.answer=(wanted,values={})=>{ for(const r of window.requests){if(r.settled
 window.summary=()=>window.requests.map((r)=>({route:r.route,method:r.options.method||'GET',originTag:r.originTag,settled:r.settled,aborted:r.options.signal?.aborted===true}));
 render();window.fixtureReady=true;
 window.openDestination=(target)=>flushSync(()=>app.render(<G28 ctx={currentContext} back={()=>window.navigation.push(['back'])} params={{target}}/>));
-window.openHub=()=>flushSync(()=>app.render(<G06 ctx={currentContext} go={(...a)=>window.navigation.push(a)} back={()=>window.navigation.push(['back'])}/>));
+window.openHub=(fresh=false)=>{if(fresh)currentContext=makeContext({...window.live});flushSync(()=>app.render(<G06 ctx={currentContext} go={(...a)=>window.navigation.push(a)} back={()=>window.navigation.push(['back'])}/>));};
 window.openSecurity=()=>flushSync(()=>app.render(<G20 ctx={currentContext} back={()=>window.navigation.push(['back'])} say={()=>{}}/>));
 window.openSupport=()=>flushSync(()=>app.render(<G15 ctx={currentContext} back={()=>window.navigation.push(['back'])} say={()=>{}}/>));
 window.changeSecurityAccount=(account,epoch)=>{window.live={account,epoch,phase:'signed_in',boundary:'boundary-'+account,valid:true};currentContext=makeContext({...window.live});flushSync(()=>app.render(<G20 ctx={currentContext} back={()=>{}} say={()=>{}}/>));return document.body.textContent||'';};
@@ -88,6 +88,11 @@ try {
   await page.evaluate(()=>{window.roleFixture=[{code:'CREATOR',status:'ACTIVE'},{code:'LEARNER',status:'PENDING'}];window.openHub();});
   await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Creator'));
   await test("My HOWDI separates active capabilities from pending role applications using the existing role API",async()=>{const card=page.locator('[data-testid="G06-capabilities"]');const text=await card.textContent();assert.match(text,/Active public capabilities[\s\S]*Creator[\s\S]*Role applications in review[\s\S]*Student/);});
+  await page.evaluate(()=>{window.roleApiFailures=['/api/v8/rides'];window.roleFixture=[{code:'CREATOR',status:'ACTIVE'}];window.openHub(true);});
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Rider application status is unavailable'));
+  await test("rider status API failure does not become a false empty capability or application state",async()=>{const t=await page.locator('[data-testid="G06-capabilities"]').textContent();assert.match(t,/Rider capability status is unavailable/);assert.match(t,/Rider application status is unavailable/);assert.doesNotMatch(t,/No active public capabilities are linked/);assert.doesNotMatch(t,/No role applications are currently in review/);});
+  await page.evaluate(()=>{window.roleApiFailures=[];window.roleFixture=[{code:'CREATOR',status:'ACTIVE'},{code:'LEARNER',status:'PENDING'}];window.openHub(true);});
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Student'));
   await page.screenshot({path:path.join(evidence,"myhowdi-role-summary-mobile.png"),fullPage:true});
   await page.evaluate(()=>window.openSupport()); await waitForPaths("B:2",["/api/support/tickets/me","/api/support/categories"]); await answer("B:2");
   await page.getByRole('button',{name:'Contact HOWDI support'}).click();

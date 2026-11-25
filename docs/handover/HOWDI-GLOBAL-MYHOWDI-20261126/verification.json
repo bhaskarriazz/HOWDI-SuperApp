@@ -17,9 +17,9 @@
     {
       "command": "SAVED_BOUNDARY_EVIDENCE=/workspace/shared/howdi-global-myhowdi-evidence-20261126 PLAYWRIGHT_MODULE=/workspace/work/runtime/node_modules/playwright/index.mjs CHROMIUM_PATH=/usr/bin/chromium node apps/customer/tests/home-saved-boundary.browser.mjs",
       "result": "PASS",
-      "passed": 23,
+      "passed": 24,
       "failed": 0,
-      "fixture": "synthetic API responses; not authenticated backend acceptance"
+      "fixture": "synthetic API responses; includes partial rider-status API failure; not authenticated backend acceptance"
     },
     {
       "command": "npm run build --workspace howdi-customer",

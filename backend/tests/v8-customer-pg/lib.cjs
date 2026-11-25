@@ -2,12 +2,23 @@
 // V8 customer preview — PG suite helpers. Reuses the Worker suite harness (real backend/server.js on a scratch database).
 const L = require('../worker-pg/lib.cjs');
 const { pool } = L;
+const { isApprovedDisposablePreviewDatabase } = require('../../preview-db-gate.cjs');
 
-const PREVIEW_ENV = ['HOWDI_V8_CUSTOMER_PREVIEW', 'HOWDI_PREVIEW_SANDBOX', 'NODE_ENV', 'HOWDI_WORKS_PREVIEW', 'HOWDI_RIDES_PREVIEW'];
+const PREVIEW_ENV = ['HOWDI_V8_CUSTOMER_PREVIEW', 'HOWDI_PREVIEW_SANDBOX', 'HOWDI_PREVIEW_DB_ALLOWLIST', 'NODE_ENV', 'HOWDI_WORKS_PREVIEW', 'HOWDI_RIDES_PREVIEW'];
+// Captured once from the test operator's environment. Never infer approval from a database suffix or a value
+// written by an earlier test in this process.
+const OPERATOR_DB_ALLOWLIST = String(process.env.HOWDI_PREVIEW_DB_ALLOWLIST || '');
 // Boot the real server with exactly the given preview-related variables (all others removed).
 async function startWith(vars) {
+  // Every real-PostgreSQL suite writes synthetic fixtures, including default-off tests. Verify the
+  // connection target before starting the server or allowing any fixture operation.
+  const databaseName = String((await pool.query('SELECT current_database() AS name')).rows[0].name || '');
+  if (!isApprovedDisposablePreviewDatabase({ HOWDI_PREVIEW_DB_ALLOWLIST: OPERATOR_DB_ALLOWLIST }, databaseName)) {
+    throw new Error('Customer PostgreSQL suite requires WORKER_PG_URL to resolve to an exact HOWDI_PREVIEW_DB_ALLOWLIST disposable _preview database; target refused.');
+  }
   for (const k of PREVIEW_ENV) delete process.env[k];
   Object.assign(process.env, vars);
+  process.env.HOWDI_PREVIEW_DB_ALLOWLIST = databaseName;
   // SR-05 N-2: production-mode starts need a valid OTP secret (synthetic, per test process); development ignores it.
   if (!process.env.HOWDI_OTP_SECRET) process.env.HOWDI_OTP_SECRET = require('node:crypto').randomBytes(32).toString('hex');
   return L.start();

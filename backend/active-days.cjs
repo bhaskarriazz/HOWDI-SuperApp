@@ -7,7 +7,7 @@
 // IP, device or timing. Rows older than 60 days are deleted when the person next records a day; rows go with the account (FK cascade).
 // Timezone policy: days are Asia/Kolkata (IST, UTC+05:30, no DST) calendar days, decided ONLY by the server clock; weeks are Mon–Sun.
 // The client cannot name a day, so history can't be backfilled or invented; days before the first recorded one are simply "not counted"
-// (`since` says when counting began). Enabled with HOWDI_ACTIVE_DAYS=1 or in the customer preview (HOWDI_V8_CUSTOMER_PREVIEW=1);
+// (`since` says when counting began). Enabled with HOWDI_ACTIVE_DAYS=1 or by the server's fully verified customer-preview gate;
 // otherwise 404 ACTIVE_DAYS_DISABLED and the screen keeps its on-device count.
 const TZ_OFFSET_MIN = 330, RETENTION_DAYS = 60;
 const pad = (n) => String(n).padStart(2, '0');
@@ -16,7 +16,7 @@ function istDay(d) { const t = new Date(d.getTime() + TZ_OFFSET_MIN * 60000); re
 const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
 const mondayOf = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); const dow = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; return { start: addDays(ymd, -dow), index: dow }; };
 
-function createActiveDays({ pool, sendJSON, getSessionUserFromRequest, now = () => new Date(), enabled = () => process.env.HOWDI_ACTIVE_DAYS === '1' || process.env.HOWDI_V8_CUSTOMER_PREVIEW === '1' }) {
+function createActiveDays({ pool, sendJSON, getSessionUserFromRequest, now = () => new Date(), enabled = () => process.env.HOWDI_ACTIVE_DAYS === '1' }) {
   let ready = null;
   const ensure = () => ready || (ready = pool.query(`CREATE TABLE IF NOT EXISTS howdi_active_days(user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day DATE NOT NULL, PRIMARY KEY(user_id, day))`).catch((e) => { ready = null; throw e; }));
   const send = (res, status, body) => { res.setHeader('Cache-Control', 'no-store'); sendJSON(res, status, body); };

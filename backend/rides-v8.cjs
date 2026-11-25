@@ -95,7 +95,9 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
   const enabled = () => process.env.HOWDI_RIDES_PREVIEW === '1' && process.env.NODE_ENV !== 'production' && sandboxEnabled() && previewDb;
   async function ensureSchema() {
     previewDb = /_preview$/.test((await pool.query('SELECT current_database() AS name')).rows[0].name);
-    if (process.env.HOWDI_RIDES_PREVIEW === '1' && previewDb && process.env.NODE_ENV !== 'production')
+    // The caller's sandboxEnabled gate includes the exact allowlisted database and explicit non-production checks.
+    // Do not let this module's historical suffix-only check create tables on an unapproved *_preview database.
+    if (process.env.HOWDI_RIDES_PREVIEW === '1' && previewDb && process.env.NODE_ENV !== 'production' && sandboxEnabled())
       await pool.query(fs.readFileSync(path.join(__dirname, 'rides-v8.sql'), 'utf8'));
   }
   function markSchemaReady(databaseName) { previewDb = /_preview$/.test(String(databaseName || '')); return previewDb; }

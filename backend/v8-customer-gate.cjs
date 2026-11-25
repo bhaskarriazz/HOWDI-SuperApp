@@ -1,11 +1,13 @@
 'use strict';
 const { posix } = require('node:path');
+const { previewFeatureEnabled } = require('./preview-db-gate.cjs');
 // V8 customer preview — route policy (founder authorization 2026-10-13: backend implementation, preview only).
 // Pure functions, no I/O, unit-tested in backend/tests/v8-customer-gate.test.cjs.
 //
 // previewEnabled(): the preview opens ONLY when every condition holds — the same rule as Works V8 — so a production
 // deployment can never serve these routes:
-//   HOWDI_V8_CUSTOMER_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=='production' and a database name ending in "_preview".
+//   HOWDI_V8_CUSTOMER_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, explicitly non-production NODE_ENV,
+//   and an exact disposable DB name in HOWDI_PREVIEW_DB_ALLOWLIST. A suffix alone is not enough.
 //
 // route(): what the server does with a request path (after normalizePath: repeated slashes collapsed, trailing slashes
 // removed; the method never matters — a refused path is refused for every method).
@@ -45,11 +47,7 @@ function normalizePath(pathname) {
 }
 
 function previewEnabled(env, dbName) {
-  const e = env || {};
-  return e.HOWDI_V8_CUSTOMER_PREVIEW === '1'
-    && e.HOWDI_PREVIEW_SANDBOX === '1'
-    && e.NODE_ENV !== 'production'
-    && /_preview$/.test(String(dbName || ''));
+  return previewFeatureEnabled(env, dbName, 'HOWDI_V8_CUSTOMER_PREVIEW');
 }
 
 function route(pathname, previewOn) {

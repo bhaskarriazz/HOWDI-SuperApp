@@ -4,15 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const G = require('../v8-customer-gate.cjs');
 
-const ON = { HOWDI_V8_CUSTOMER_PREVIEW: '1', HOWDI_PREVIEW_SANDBOX: '1', NODE_ENV: 'development' };
+const TEST_DB = 'howdi_x_preview';
+const ON = { HOWDI_V8_CUSTOMER_PREVIEW: '1', HOWDI_PREVIEW_SANDBOX: '1', NODE_ENV: 'development', HOWDI_PREVIEW_DB_ALLOWLIST: TEST_DB };
 
 test('preview opens only when every condition holds', () => {
-  assert.equal(G.previewEnabled(ON, 'howdi_x_preview'), true);
-  assert.equal(G.previewEnabled({ ...ON, NODE_ENV: undefined }, 'howdi_x_preview'), true);
-  assert.equal(G.previewEnabled({ ...ON, NODE_ENV: 'production' }, 'howdi_x_preview'), false, 'production');
-  assert.equal(G.previewEnabled({ ...ON, HOWDI_V8_CUSTOMER_PREVIEW: undefined }, 'howdi_x_preview'), false, 'flag missing');
-  assert.equal(G.previewEnabled({ ...ON, HOWDI_V8_CUSTOMER_PREVIEW: 'true' }, 'howdi_x_preview'), false, 'flag must be exactly 1');
-  assert.equal(G.previewEnabled({ ...ON, HOWDI_PREVIEW_SANDBOX: '0' }, 'howdi_x_preview'), false, 'sandbox flag');
+  assert.equal(G.previewEnabled(ON, TEST_DB), true);
+  assert.equal(G.previewEnabled({ ...ON, NODE_ENV: undefined }, TEST_DB), false, 'environment must be explicitly non-production');
+  assert.equal(G.previewEnabled({ ...ON, NODE_ENV: 'production' }, TEST_DB), false, 'production');
+  assert.equal(G.previewEnabled({ ...ON, HOWDI_V8_CUSTOMER_PREVIEW: undefined }, TEST_DB), false, 'flag missing');
+  assert.equal(G.previewEnabled({ ...ON, HOWDI_V8_CUSTOMER_PREVIEW: 'true' }, TEST_DB), false, 'flag must be exactly 1');
+  assert.equal(G.previewEnabled({ ...ON, HOWDI_PREVIEW_SANDBOX: '0' }, TEST_DB), false, 'sandbox flag');
+  assert.equal(G.previewEnabled({ ...ON, HOWDI_PREVIEW_DB_ALLOWLIST: undefined }, TEST_DB), false, 'exact DB allowlist required');
+  assert.equal(G.previewEnabled(ON, 'howdi_unlisted_preview'), false, 'suffix does not authorize DB');
+  assert.equal(G.previewEnabled({ ...ON, HOWDI_PREVIEW_DB_ALLOWLIST: 'howdi_b0_preview' }, 'howdi_b0_preview'), false, 'persistent preview DB blocked');
+  assert.equal(G.previewEnabled({ ...ON, HOWDI_PREVIEW_DB_ALLOWLIST: 'cw2_q004_wave5_20261115_preview' }, 'cw2_q004_wave5_20261115_preview'), false, 'preserved Wave 5 DB blocked');
   assert.equal(G.previewEnabled(ON, 'howdi'), false, 'non-preview database');
   assert.equal(G.previewEnabled(ON, 'howdi_preview_main'), false, 'suffix only');
   assert.equal(G.previewEnabled(ON, ''), false);

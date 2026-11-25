@@ -162,6 +162,7 @@
     let customerSafetyInst = null;
     let activeDaysInst = null;
     let todayPrefsInst = null;
+    let v8CustomerPreviewOn = false;
     let connectPromptsInst = null; // CB-01 A — Join the Vibe prompts
     let storyReshareInst = null; // Q-005 Story Reshare
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
@@ -21757,8 +21758,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // ./rides-v8.cjs and ./rides-v8.sql are reused byte-for-byte from codex/shop-backend-reconciled @ c967dd1.
     // The three helpers below implement the same contract rides-v8 took from connect-v8._internal, and
     // ridesSandboxEnabled() is the access-v8 preview-sandbox rule — without importing either module.
-    // Everything stays closed unless HOWDI_RIDES_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production
-    // AND the connected database name ends in "_preview"; on the normal dev database no schema is created and
+    // Everything stays closed unless HOWDI_RIDES_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, an explicit non-production NODE_ENV,
+    // AND the exact disposable database is allowlisted; on an unlisted database no preview route is enabled and
     // every /api/v8/rides route answers 404 PREVIEW_DISABLED. Production gate stays CLOSED inside rides-v8.
     // =====================================================
     const RIDES_FORBIDDEN_KEY_RE = /^(id|_id|pk|uuid|.*_id|.*Id|.*_uuid|.*Uuid|howdi_?id|master_?id|email|e_?mail|phone|mobile|address.*|pincode|lat|lng|session.*|token.*|password.*|internal.*)$/i;
@@ -21780,7 +21781,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       ok(res, body, http = 200) { res.setHeader("Cache-Control", "no-store"); sendJSON(res, http, { status: "success", ...ridesStripInternal(body) }); },
       fail(res, http, code, message) { res.setHeader("Cache-Control", "no-store"); sendJSON(res, http, { status: "error", code, message }); },
     };
-    let ridesSandboxOn = false; // access-v8 rule: HOWDI_PREVIEW_SANDBOX=1 on a *_preview database only
+    let ridesSandboxOn = false; // explicit non-production HOWDI_RIDES_PREVIEW + sandbox + allowlisted DB gate
     const ridesSandboxEnabled = () => ridesSandboxOn;
     const ridesV8 = require("./rides-v8.cjs").createRidesV8({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
     const movePreviewWorkflow = require("./move-preview-workflow.cjs").createMovePreviewWorkflow({ pool, getBody, helpers: ridesHelpers, sandboxEnabled: ridesSandboxEnabled });
@@ -21790,13 +21791,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     storyReshareInst = require("./connect-story-reshare.cjs").createStoryReshareService({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest, storyVisibleSql: connectStoryVisibleSql, blockedBetweenSql: K5E_BLOCKED_BETWEEN_SQL, privateOkSql: k5ePrivateProfileOkSql });
     const sandboxCheckoutCatalogue = Object.freeze([{ sku: "HOWDI-SYNTHETIC-TEST-ITEM", name: "HOWDI Synthetic Test Item", unit_paise: 100 }]);
     const sandboxPaymentProvidersInst = require("./sandbox-payment-providers.cjs").createSandboxPaymentProviders({ pool, getBody, getSessionUserFromRequest, sendJSON: (...a) => sendJSON(...a), catalogue: sandboxCheckoutCatalogue });
-    todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
-    activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest });
+    todayPrefsInst = require("./today-prefs.cjs").createTodayPrefs({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest,
+      enabled: () => process.env.HOWDI_TODAY_PREFS === "1" || v8CustomerPreviewOn });
+    activeDaysInst = require("./active-days.cjs").createActiveDays({ pool, sendJSON: (...a) => sendJSON(...a), getSessionUserFromRequest,
+      enabled: () => process.env.HOWDI_ACTIVE_DAYS === "1" || v8CustomerPreviewOn });
     customerBridgeInst = require("./customer-bridge.cjs").createCustomerBridge({ pool, sendJSON: (...a) => sendJSON(...a), getBody: (...a) => getBody(...a), getSessionUserFromRequest });
     const sparkGateway = require("./spark-gateway.cjs").createSparkGateway({ pool, getBody, getSessionUserFromRequest, sendJSON });
     async function ensureRidesV8PreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
-      ridesSandboxOn = process.env.HOWDI_PREVIEW_SANDBOX === "1" && /_preview$/.test(dbName);
+      ridesSandboxOn = require("./preview-db-gate.cjs").previewFeatureEnabled(process.env, dbName, "HOWDI_RIDES_PREVIEW");
       if (ridesSandboxOn) console.log(`[Move preview] sandbox ON (database ${dbName}) — rides preview routes enabled, production gate CLOSED`);
       if (HOWDI_PREVIEW_SCHEMA_READY) ridesV8.markSchemaReady(dbName);
       else await ridesV8.ensureSchema(); // schema is prepared separately when the runtime role is read-only
@@ -21808,13 +21811,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // ./works-v8.cjs and ./works-v8-onboarding.cjs are reused byte-for-byte from codex/shop-backend-reconciled @ c967dd1;
     // ./works-v8-support.cjs carries verbatim copies of the helper/notify/wallet contracts they expect, so no Connect V8,
     // Messages, Community, Rooms or Access V8 module is imported. Routes are served and schema is created ONLY when
-    // HOWDI_WORKS_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production AND the database name ends in "_preview".
+    // HOWDI_WORKS_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production AND the exact disposable DB is allowlisted.
     // In normal mode every /api/v8/works* and /api/admin/v8/works* request answers 404 WORKS_PREVIEW_DISABLED and no
     // table is created. Money is the sandbox wallet table only (seeded 2000 in sandbox, absent otherwise); no provider.
     // Private worker documents live under DATA_DIR/v8-private, outside both static media roots, and are read back only
     // through the authenticated, admin-audited document route.
     // =====================================================
     let worksV8PreviewOn = false;
+    const previewDbGate = require('./preview-db-gate.cjs');
     const worksV8Support = require("./works-v8-support.cjs").createWorksV8Support({
       pool, sendJSON, getBody, getSessionUserFromRequest, rateLimit: vibeRateLimitV151B, mediaDir: DATA_DIR,
       sandboxEnabled: () => worksV8PreviewOn,
@@ -21829,7 +21833,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const isWorksV8Path = (p) => p === "/api/v8/works" || p.startsWith("/api/v8/works/") || p === "/api/admin/v8/works" || p.startsWith("/api/admin/v8/works/");
     async function ensureWorksV8PreviewSchema() {
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
-      worksV8PreviewOn = process.env.HOWDI_WORKS_PREVIEW === "1" && process.env.HOWDI_PREVIEW_SANDBOX === "1" && process.env.NODE_ENV !== "production" && /_preview$/.test(dbName);
+      worksV8PreviewOn = previewDbGate.previewFeatureEnabled(process.env, dbName, 'HOWDI_WORKS_PREVIEW');
       if (!worksV8PreviewOn) return; // normal mode: no Works V8 schema, routes answer 404 WORKS_PREVIEW_DISABLED
       console.log(`[Works preview] sandbox ON (database ${dbName}) — Works V8 preview routes enabled; wallet is sandbox-only`);
       if (HOWDI_PREVIEW_SCHEMA_READY) return;
@@ -21844,12 +21848,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // helper/notify contracts through its own instance of ./works-v8-support.cjs (no Connect/Messages/Rooms/Access V8
     // import) with wallet() always null, so every paid action answers 503 PAYMENT_PROVIDER_REQUIRED.
     // Route policy (./v8-customer-gate.cjs): /api/v8/learn/* and /api/v8/roles/* are served and schema is created ONLY
-    // when HOWDI_V8_CUSTOMER_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV!=production AND the database name ends in
-    // "_preview"; otherwise they answer 404 V8_CUSTOMER_PREVIEW_DISABLED and no table is created. /api/v8/hpay/* always
+    // when HOWDI_V8_CUSTOMER_PREVIEW=1, HOWDI_PREVIEW_SANDBOX=1, NODE_ENV is explicitly non-production, and the exact
+    // disposable DB is allowlisted; otherwise they answer 404 V8_CUSTOMER_PREVIEW_DISABLED and no table is created. /api/v8/hpay/* always
     // answers 503 HPAY_UNAVAILABLE. Admin role decisions (/api/admin/v8/roles/*) are not routed.
     // =====================================================
     const v8CustomerGate = require("./v8-customer-gate.cjs");
-    let v8CustomerPreviewOn = false;
     const v8CustomerSupport = require("./v8-customer-support.cjs").createV8CustomerSupport({
       pool, sendJSON, getBody, getSessionUserFromRequest, rateLimit: vibeRateLimitV151B, mediaDir: DATA_DIR,
     });

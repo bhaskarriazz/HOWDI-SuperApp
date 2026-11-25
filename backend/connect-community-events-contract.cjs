@@ -238,10 +238,10 @@ function eventDto(event, myRsvp = null, permissionFacts = {}) {
     version, version_etag: `"cev1-${version}"`, my_rsvp: myRsvp,
   };
   dto.permissions = {
-    can_edit: permissionFacts.can_edit === true,
-    can_rsvp: permissionFacts.can_rsvp === true,
-    can_cancel: permissionFacts.can_cancel === true,
-    can_view_attendees: permissionFacts.can_view_attendees === true,
+    can_edit: permissionFacts?.can_edit === true,
+    can_rsvp: permissionFacts?.can_rsvp === true,
+    can_cancel: permissionFacts?.can_cancel === true,
+    can_view_attendees: permissionFacts?.can_view_attendees === true,
   };
   return dto;
 }

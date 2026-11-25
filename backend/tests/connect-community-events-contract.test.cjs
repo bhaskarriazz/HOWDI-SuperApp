@@ -115,6 +115,10 @@ test('event DTO uses opaque event reference, public organizer handle and version
   assert.equal(dto.organizer.handle, '@host');
   assert.equal(dto.server_time, '2026-11-25T10:00:00.000Z');
   assert.deepEqual(dto.permissions, { can_edit: false, can_rsvp: false, can_cancel: false, can_view_attendees: false });
+  const denied = events.eventDto({ public_ref: 'evt_abcdefghijklmnopqrstuv', title: 'Walk', description: '',
+    starts_at: '2026-11-26T00:00:00Z', ends_at: '2026-11-26T01:00:00Z', time_zone: 'UTC', status: 'PUBLISHED',
+    server_time: '2026-11-25T10:00:00Z', organizer_handle: 'host', version: 3 }, null, null);
+  assert.deepEqual(denied.permissions, { can_edit: false, can_rsvp: false, can_cancel: false, can_view_attendees: false });
   assert.equal('community_id' in dto, false);
   assert.equal('organizer_user_id' in dto, false);
   assert.deepEqual(dto.my_rsvp, { response: 'GOING', attendee_list_consent: false, version: null, version_etag: null });

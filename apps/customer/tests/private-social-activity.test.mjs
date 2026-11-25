@@ -39,3 +39,13 @@ test("distinguishes incomplete or denied requests from true empty lists", async 
   assert.deepEqual(await loadPrivateSocialActivity(async () => ({ status: "success", posts: [], saved: [] })),
     { posts: [], saved: [] });
 });
+
+test("only published records appear even when the server returns overdue scheduled saves", async () => {
+  const data = await loadPrivateSocialActivity(async () => ({ status: "success", posts: [], saved: [
+    record,
+    { ...record, public_key: "PST-000000000002", post_status: "SCHEDULED", scheduled_for: "2020-01-01T00:00:00Z" },
+    { ...record, public_key: "ART-000000000003", post_type: "ARTICLE", post_status: "SCHEDULED" },
+    { ...record, public_key: "PST-000000000004", post_status: "DELETED" },
+  ] }));
+  assert.deepEqual(data.saved.map(({ publicKey }) => publicKey), [record.public_key]);
+});

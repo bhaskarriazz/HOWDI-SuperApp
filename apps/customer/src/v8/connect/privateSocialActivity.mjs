@@ -8,17 +8,17 @@ export async function loadPrivateSocialActivity(api, signal) {
     throw new Error("Connect did not return your posts and saves.");
   }
   return {
-    posts: activityRows(data.posts, false),
-    saved: activityRows(data.saved, true),
+    posts: activityRows(data.posts),
+    saved: activityRows(data.saved),
   };
 }
 
-function activityRows(items, saved) {
+function activityRows(items) {
   const seen = new Set();
   return items.flatMap((item) => {
     // Own draft/scheduled records belong in Post Manager. The saved response
     // already applies current audience and blocking rules on the server.
-    if (!item || (item.post_status !== "PUBLISHED" && !(saved && item.post_status === "SCHEDULED"))) return [];
+    if (!item || item.post_status !== "PUBLISHED") return [];
     const kind = item.post_type === "ARTICLE" ? "article" : "post";
     const path = kind === "article" ? "articles" : "posts";
     const route = safeGlobalSearchRoute(`/${path}/${item.public_key}`);

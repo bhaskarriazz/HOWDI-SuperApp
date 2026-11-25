@@ -22,7 +22,7 @@ export function classifyResult(res, { online = true, signedIn = false } = {}) {
     if (res.timedOut) return "timeout";
     return online === false ? "offline" : "networkError";
   }
-  if (HELD_CODES.has(code) || (status === 503 && /(_UNAVAILABLE|_DISABLED)$/.test(code))) return "unavailable";
+  if (HELD_CODES.has(code) || ((status === 503 || status === 404) && /(_UNAVAILABLE|_DISABLED)$/.test(code))) return "unavailable";
   if (status === 401) return signedIn ? "sessionExpired" : "signInRequired";
   if (status === 403) return "notAllowed";
   if (status === 404) return "notFound";

@@ -72,6 +72,8 @@ function G05Profile({ ctx, back, say, isCurrent }) {
 
 // ---------------------------------------------------------------- G06 My HOWDI
 export function G06({ ctx, go, back }) {
+  const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
+  const publicIdentity = rawHandle ? `@${rawHandle}` : (firstName(ctx) || "You");
   const name = firstName(ctx) || "You";
   const [so, setSo] = useState({ open: false, busy: false, err: "" });
   const [planOpen, setPlanOpen] = useState(false);
@@ -85,7 +87,7 @@ export function G06({ ctx, go, back }) {
   return (
     <Page id="G06" bare>
       <Head title="My HOWDI" onBack={back} />
-      <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={name} size={48} /><span style={{ flex: 1 }}><span className="n">{name}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
+      <button type="button" className="zh-mh" onClick={() => go("G05")}><ZAvatar name={name} size={48} /><span style={{ flex: 1 }}><span className="n">{publicIdentity}<em>Personal space</em></span><small>One identity. Many opportunities.</small></span><span style={{ display: "grid" }}>{ZI.chev}</span></button>
 
       {/* 1. Identity & Spaces */}
       <ZList>

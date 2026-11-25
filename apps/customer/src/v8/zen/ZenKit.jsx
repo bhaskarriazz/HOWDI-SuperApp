@@ -110,13 +110,13 @@ export function useRootBack() { const z = useContext(Ctx); return z && z.depth =
 
 // ---- page frame ------------------------------------------------------------------------------------------------------------------------------
 // Root screens of a pillar: <ZPage kicker="SHOP" title="Handmade, nearby">; inner screens: <ZPage title="Bag" sub="Basket Delight · 2 items" onBack>.
-export function ZPage({ title, kicker, sub, onBack, rootBack: rootBackProp, right, dark, children, className = "", foot, bare }) {
+export function ZPage({ title, kicker, sub, onBack, rootBack: rootBackProp, right, dark, children, className = "", foot, bare, ...rest }) {
   const top = useZenPageTop(true);
   // R3B-C2 contextual return: a pillar root entered from another screen (the return stack has a caller) shows the approved T01-style Back
   // to that caller; entered from the dock it keeps its approved root head (no Back). rootBack={false} opts a screen out.
   const autoBack = useRootBack(); const rootBack = rootBackProp === false ? undefined : rootBackProp || autoBack;
   return (
-    <div className={`zk zk-page${dark ? " zk-dark" : ""} ${className}`} style={{ top }} role="region" aria-label={title}>
+    <div className={`zk zk-page${dark ? " zk-dark" : ""} ${className}`} style={{ top }} role="region" aria-label={title} {...rest}>
       <div className="zk-in">
         {!bare && (onBack ? <div className="zk-head"><div className="l"><button className="zk-ib" aria-label="Back" onClick={onBack}>{ZI.back}</button><div className="t"><h1>{title}</h1>{sub && <small>{sub}</small>}</div></div>{right && <div className="r">{right}</div>}</div>
           : <div className="zk-root-head">{rootBack && <button className="zk-ib zk-rootback" aria-label="Back" onClick={rootBack}>{ZI.back}</button>}<div>{kicker && <span className="zk-kick">{kicker}</span>}<h1>{title}</h1>{sub && <small>{sub}</small>}</div>{right && <div className="r">{right}</div>}</div>)}

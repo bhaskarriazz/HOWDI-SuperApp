@@ -8,6 +8,10 @@
    ===================================================================================================================== */
 :root { --howdi-master-sidebar: 0px !important; }
 html body .howdi-master-sidebar { display: none !important; }
+html:not([data-theme="dark"]) body,
+html[data-theme="light"] body {
+  background-color: #ffffff !important;
+}
 
 /* ---------- brand: HOWDI wordmark = Home (plain sans wordmark as on the V8 boards; stylised vector mark pending) ---------- */
 html body .howdi-app .header .brand { display: flex !important; align-items: center; gap: 0; flex: 0 0 auto; min-height: 44px; padding: 0 6px 0 0; border: 0; background: transparent; cursor: pointer; }
@@ -16,7 +20,7 @@ html body .howdi-app .header .brand .brand-tagline { display: none !important; }
 html body .howdi-app .header .brand .brand-name { font: 800 26px/1 var(--v8-font) !important; letter-spacing: -.02em !important; color: var(--v8-primary) !important; }
 
 /* ---------- HOWDI Home surface (logo = Home) ---------- */
-html body .howdi-home-v2 { display: block !important; overflow-y: auto !important; overscroll-behavior: contain; background: #f3f6fc; }
+html body .howdi-home-v2 { display: block !important; overflow-y: auto !important; overscroll-behavior: contain; background: #ffffff; }
 html body .howdi-home-v2 > :not(.howdi-home-root):not(.zen-host):not(style) { display: none !important; }
 html body .header.is-howdi-home ~ * .howdi-mobile-subnav,
 html body .header.is-howdi-home .howdi-mobile-subnav { display: none !important; }
@@ -233,9 +237,11 @@ html[data-theme="dark"] .howdi-ai-header-search input::placeholder { color: var(
   position: relative;
   min-height: 100vh;
   width: 100%;
-  background: var(--v8-bg, #f3f6fc);
+  background: #ffffff;
   color: var(--v8-ink, #0d1a3a);
-  --z-page: #f3f6fc;
+  --v8-bg: #ffffff;
+  --v8-surface: #ffffff;
+  --z-page: #ffffff;
   --z-card: #ffffff;
   --z-soft: #e8efff;
   --z-tile: #dfe8fa;
@@ -293,11 +299,18 @@ html[data-theme="dark"] body:has(.fhv-workspace) {
 }
 
 /* Make FounderDesktopHeader sticky at top */
-.howdi-founder-shell > .fhv-header {
+.howdi-founder-shell > .fhv-header,
+.fhv-workspace > .fhv-header {
   position: sticky !important;
   top: 0 !important;
   z-index: 9500 !important;
   width: 100% !important;
+}
+
+.howdi-founder-shell .fhv-header .fhv-utility.fhv-account,
+.fhv-workspace .fhv-header .fhv-utility.fhv-account {
+  display: inline-flex !important;
+  align-items: center !important;
 }
 
 /* Responsive bottom dock ONLY below 1024px */

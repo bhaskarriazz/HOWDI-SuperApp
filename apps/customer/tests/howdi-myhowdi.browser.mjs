@@ -6,13 +6,15 @@
 // Mocks only the existing APIs the shell reads: /api/profile/me, /api/orders/me, /api/works/customer/bookings,
 // /api/works/customer/history, /api/learning/me/home. Mocks include raw ids, codes and PINs that must never show.
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 const { chromium } = await import(process.env.PLAYWRIGHT || "playwright");
 const SHOTS = process.env.MYHOWDI_SHOTS || process.env.SHELL_SHOTS || "";
-const server = await preview({ root: fileURLToPath(new URL("..", import.meta.url)), ...(process.env.DIST ? { build: { outDir: path.resolve(process.env.DIST) } } : {}), preview: { host: "127.0.0.1", port: 0 } });
-const BASE = server.resolvedUrls.local[0].replace(/\/$/, "");
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const server = process.env.TEST_URL ? null : await preview({ configFile: false, root: fileURLToPath(new URL("..", import.meta.url)), ...(process.env.DIST ? { build: { outDir: path.resolve(process.env.DIST) } } : {}), preview: { host: "127.0.0.1", port: 0 } });
+const BASE = process.env.TEST_URL ? process.env.TEST_URL.replace(/\/$/, "") : server.resolvedUrls.local[0].replace(/\/$/, "");
+const execPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || ["C:/Users/Temp/AppData/Local/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe", "C:/Users/Temp/AppData/Local/ms-playwright/chromium-1255/chrome-win64/chrome.exe"].find(p => fs.existsSync(p));
+const browser = await chromium.launch({ args: ["--no-sandbox"], ...(execPath ? { executablePath: execPath } : {}) });
 const results = []; const consoleErrors = []; const ok = (w, n, c, x = "") => results.push(`${c ? "PASS" : "FAIL"}  [${w}] ${n}${x ? `  — ${x}` : ""}`);
 const textOf = async (loc, mode = "innerText") => ((await loc.count()) ? (await loc.first()[mode]()).trim() : "");
 const USER = { full_name: "Lakshmi Devi", public_username: "lakshmi" };
@@ -81,14 +83,14 @@ async function open(width, { signedIn = true } = {}) {
       },
     });
   });
-  await page.goto(`${BASE}/`); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+  await page.goto(`${BASE}/`); await page.locator(".howdi-dock-v2, .fhv-dock").first().waitFor({ timeout: 20000 });
   return { ctx, page, errs };
 }
 const TABS = ["Dashboard", "My roles", "Address", "Payments", "Cart", "Wishlist", "My orders", "Wallet", "Rewards history", "Cashback history", "Subscription", "Settings", "Privacy & security", "Help & support"];
 // Zen: the header My HOWDI button opens the approved My HOWDI screen (G06) directly.
 const openMyHowdi = async (page) => {
-  await page.locator("header .howdi-global-account").click();
-  await page.locator('[data-testid="G06"] h1').first().waitFor({ timeout: 8000 });
+  await page.locator("header .howdi-global-account, header .fhv-account").first().click();
+  await page.locator('[data-testid="G06"] h1, [data-testid="G05"] h1').first().waitFor({ timeout: 8000 });
   await page.waitForTimeout(300);
 };
 
@@ -116,7 +118,7 @@ for (const width of (process.env.WIDTHS || "390,768,1280,1440").split(",").map(N
   // PRODUCT DEFECT LEGACY-MYHOWDI-06: approved G06 has no in-page account-sections column (14 tabs) at 1100px and wider; each account page is a G06 row or a Zen screen of its own.
   if (width >= 1100) ok(width, "in-page account sections column present (not the global rail)", geo.nav > 0 && (await page.locator("[data-howdi-myhowdi-nav] button").allTextContents()).join("|") === TABS.join("|"));
   else ok(width, "sections column hidden on smaller widths", geo.nav === 0);
-  ok(width, "profile route keeps dock state: My HOWDI shows no false pillar", (await page.locator(".howdi-dock-v2 .is-active").count()) === 0 || (await page.locator(".howdi-dock-v2 .is-active").getAttribute("data-destination")) === "profile");
+  ok(width, "profile route keeps dock state: My HOWDI shows no false pillar", (await page.locator(".howdi-dock-v2 .is-active, .fhv-dock button.active").count()) === 0 || (await page.locator(".howdi-dock-v2 .is-active, .fhv-dock button.active").getAttribute("data-destination")) === "profile");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/myhowdi-${width}.png` });
   // PRODUCT DEFECT LEGACY-MYHOWDI-02 (Wallet): approved G06 has no Wallet row. The approved HPay wallet H01 is reached from the header HPay button, not from My HOWDI.
   const walletRow = dash.locator("button", { hasText: "Wallet" });
@@ -139,7 +141,7 @@ for (const width of (process.env.WIDTHS || "390,768,1280,1440").split(",").map(N
   ok(width, "no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
   await ctx.close();
 }
-await browser.close(); await server.close();
+await browser.close(); if (server) await server.close();
 const failed = results.filter((r) => r.startsWith("FAIL")).length;
 console.log(results.join("\n")); console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

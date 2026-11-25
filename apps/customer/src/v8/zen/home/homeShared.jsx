@@ -3,7 +3,15 @@ import { ZPage, ZI } from "../ZenKit.jsx";
 import "./home.css";
 
 // Wrap a ZPage so every screen root carries data-testid="<ID>" and the module-scope class .zh.
-export function Page({ id, className = "", ...p }) { return <div data-testid={id}><ZPage {...p} className={`zh ${className}`} /></div>; }
+export function Page({ id, className = "", ...p }) {
+  return (
+    <div data-testid={id} style={{ position: "fixed", inset: 0, pointerEvents: "none" }}>
+      <div style={{ pointerEvents: "auto", width: "100%", height: "100%" }}>
+        <ZPage {...p} data-testid={id} className={`zh ${className}`} />
+      </div>
+    </div>
+  );
+}
 
 // Own header (back + title + optional right slot) for screens whose proof puts extra things beside the title.
 export function Head({ title, onBack, right, pill }) {

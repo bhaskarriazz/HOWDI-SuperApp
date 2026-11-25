@@ -36,7 +36,7 @@
 .dark .hfv-word-chip:hover{background:#38bdf8;color:#091626;border-color:#38bdf8}
 
 /* Approved Sculpted S-Curve Sidebar & Aligned Shared Header (Desktop >=1024px + preserved mobile/tablet) */
-.fhv-root.fhv-workspace{--fhv-ink:#0d1a3a;--fhv-muted:#5a6784;--fhv-blue:#1f5af6;--fhv-line:#e1e8f4;background:#f3f6fc;color:#0d1a3a;overflow-x:clip;overflow-y:visible}
+.fhv-root.fhv-workspace{--fhv-ink:#0d1a3a;--fhv-muted:#5a6784;--fhv-blue:#1f5af6;--fhv-line:#e1e8f4;background:#ffffff;color:#0d1a3a;overflow-x:clip;overflow-y:visible}
 .fhv-root.fhv-workspace.dark{--fhv-ink:#e8eeff;--fhv-muted:#93a1c7;--fhv-blue:#4d7dff;--fhv-line:#243154;background:#0b1226;color:#e8eeff}
 .fhv-root.fhv-workspace>.fhv-landscape{display:none}
 .fhv-wave-svg{display:none}

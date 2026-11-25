@@ -11459,19 +11459,17 @@ return () => window.clearInterval(timer);
       const token = localStorage.getItem("howdiSessionToken");
       const fcmToken = localStorage.getItem("howdiFcmToken") || "";
       if (token) {
-        const response = await fetch(`${SHOP_API_BASE}/api/auth/logout`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ fcm_token: fcmToken }),
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!response.ok && response.status !== 401) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.message || "Unable to sign out. Please try again.");
-        }
+        try {
+          const response = await fetch(`${SHOP_API_BASE}/api/auth/logout`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ fcm_token: fcmToken }),
+            signal: AbortSignal.timeout(5000),
+          });
+        } catch { /* best-effort server logout notification */ }
       }
       localStorage.removeItem("howdiSessionToken");
       localStorage.removeItem("howdiUser");
@@ -13489,6 +13487,11 @@ const removeNotification = async (notificationId) => {
       case "profile":
         if(ZEN_ON){openZen("home","G05");return true;}
         openHowdiAccount("profile"); return true;
+      case "account":
+      case "myhowdi":
+      case "dashboard":
+        if(ZEN_ON){openZen("home","G06");return true;}
+        openMyHowdiMenu(); return true;
       case "notifications":
         if(ZEN_ON){openZen("home","G04");return true;}
         setAccountMenuOpen(false);loadNotifications();loadWorksNotifications();loadHowdiNotifications();setNotificationOpen(true);return true;

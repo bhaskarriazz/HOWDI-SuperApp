@@ -12,7 +12,8 @@ export function resolveCustomerApiBase() {
   }
   if (typeof window !== "undefined" && window.location?.origin) {
     const h = window.location.hostname || "";
-    if (window.location.protocol === "https:" || h.includes("howdi.in") || (h && h !== "localhost" && h !== "127.0.0.1")) {
+    const p = window.location.port || "";
+    if (window.location.protocol === "https:" || h.includes("howdi.in") || p === "5050" || (h && h !== "localhost" && h !== "127.0.0.1")) {
       return window.location.origin;
     }
   }

@@ -75,11 +75,14 @@ function G05Profile({ ctx, back, say, isCurrent }) {
 
 // ---------------------------------------------------------------- G06 My HOWDI
 export function G06({ ctx, go, back }) {
+  const roleState = useMyRoles(ctx);
+  const activeCapabilities = Object.entries(ROLE_LINKS).filter(([, link]) => roleState.byCode[link.code]?.status === "ACTIVE");
+  const pendingApplications = Object.entries(ROLE_LINKS).filter(([, link]) => roleState.byCode[link.code]?.status === "PENDING");
+  const roleName = (id) => ROLES.find((role) => role[0] === id)?.[1] || id;
   const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
   const publicIdentity = rawHandle ? `@${rawHandle}` : (firstName(ctx) || "You");
   const name = firstName(ctx) || "You";
   const [so, setSo] = useState({ open: false, busy: false, err: "" });
-  const [planOpen, setPlanOpen] = useState(false);
   const closeSo = () => setSo({ open: false, busy: false, err: "" });
   const doSignOut = async () => {
     setSo((s) => ({ ...s, busy: true, err: "" }));
@@ -98,9 +101,33 @@ export function G06({ ctx, go, back }) {
         <ZRow icon={ZI.book} title="Personal vs organisation" sub="What your school or store can see" chev onClick={() => go("G08")} />
       </ZList>
 
+      <ZCard data-testid="G06-capabilities">
+        <ZSection title="Active public capabilities" action="View roles" onAction={() => go("G07")}>
+          {roleState.status === "loading" && <p className="zv-none">Checking your approved capabilities…</p>}
+          {roleState.status === "error" && <ZNote kind="err">Couldn't load role status. <ZLink onClick={roleState.reload}>Try again</ZLink></ZNote>}
+          {roleState.status === "session" && <ZNote kind="err">Your sign-in changed. Reopen My HOWDI to refresh your capabilities.</ZNote>}
+          {roleState.status === "guest" && <ZNote>Sign in to see capabilities linked to your account.</ZNote>}
+          {roleState.status === "ready" && (activeCapabilities.length
+            ? <ZList>{activeCapabilities.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Active capability" chev onClick={() => go("G07")} />)}</ZList>
+            : roleState.riderStatus === "error"
+              ? <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>
+              : <p className="zv-none">No active public capabilities are linked to this account yet.</p>)}
+          {roleState.status === "ready" && activeCapabilities.length > 0 && roleState.riderStatus === "error" && <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>}
+        </ZSection>
+        <ZSection title="Role applications in review" action={pendingApplications.length ? `${pendingApplications.length} pending` : "View roles"} onAction={() => go("G07")}>
+          {roleState.status === "loading" && <p className="zv-none">Checking application statuses…</p>}
+          {roleState.status === "error" && <ZNote kind="err">Application status is unavailable until role status can be loaded.</ZNote>}
+          {roleState.status === "ready" && (pendingApplications.length
+            ? <><ZList>{pendingApplications.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Application pending review" chev onClick={() => go("G07")} />)}</ZList>{roleState.riderStatus === "error" && <ZNote kind="err">Rider application status is unavailable right now.</ZNote>}</>
+            : roleState.riderStatus === "error"
+              ? <ZNote kind="err">Rider application status is unavailable right now.</ZNote>
+              : <p className="zv-none">No role applications are currently in review.</p>)}
+        </ZSection>
+      </ZCard>
+
       {/* 2. Membership & Plans (HOWDI Plus / Subscriptions) */}
       <ZList>
-        <ZRow icon={ZI.spark} title="Membership / Plans" sub="HOWDI Plus, Pro & subscription plans" chev onClick={() => setPlanOpen(true)} />
+        <ZRow icon={ZI.spark} title="Membership / Plans" sub="Current plan and subscription details" chev onClick={() => ctx.openZen?.("spark", "P04")} />
       </ZList>
 
       {/* 2. Activity & Content */}
@@ -114,7 +141,7 @@ export function G06({ ctx, go, back }) {
       {/* 3. Security & Privacy */}
       <ZList>
         <ZRow icon={ZI.shield} title="Account security & recovery" sub="Sign-in, devices, trusted contacts" chev onClick={() => go("G20")} />
-        <ZRow icon={ZI.lock} title="Privacy, audiences & data" sub="Sharing audiences · your data" chev onClick={() => go("G13")} />
+        <ZRow icon={ZI.lock} title="Privacy, audiences & data" sub="Sharing audiences · your data" chev onClick={() => go("G21")} />
         <ZRow icon={ZI.hand} title="Blocked and muted" sub="People you've blocked or muted" chev onClick={() => go("X07")} />
       </ZList>
 
@@ -125,6 +152,7 @@ export function G06({ ctx, go, back }) {
         <ZRow icon={ZI.msg} title="Speak your language" sub="Language and translation" chev onClick={() => go("X22")} />
         <ZRow icon={ZI.info} title="Help, support & legal" sub="Answers, a real person, terms" chev onClick={() => go("G15")} />
         <ZRow icon={ZI.spark} title="About HOWDI" sub="Version, legal, welcome animation" chev onClick={() => go("X09")} />
+        <ZRow icon={ZI.doc} title="Data & storage" sub="Device storage and network use" chev onClick={() => go("XA02")} />
       </ZList>
 
       {/* 5. Clean Sign Out */}
@@ -140,44 +168,28 @@ export function G06({ ctx, go, back }) {
           </div>
         </ZSheet>
       )}
-      {planOpen && (
-        <ZSheet title="Membership / Plans" sub="Choose your HOWDI membership tier" onClose={() => setPlanOpen(false)}>
-          <div style={{ display: "grid", gap: "12px", padding: "8px 0" }}>
-            <div style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <b>HOWDI Free</b>
-                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#ecfdf3", color: "#166534" }}>Current Plan</span>
-              </div>
-              <p style={{ margin: "6px 0 0", fontSize: "13px", color: "var(--z-muted, #64748b)" }}>Essential Connect, Shop, Move, Work and Learn features.</p>
-            </div>
-            <div style={{ padding: "14px", border: "2px solid var(--v8-primary, #1f5af6)", borderRadius: "14px", background: "#f8faff" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <b style={{ color: "var(--v8-primary, #1f5af6)" }}>HOWDI Plus</b>
-                  <small style={{ display: "block", color: "var(--z-muted, #64748b)" }}>₹99 / month</small>
-                </div>
-                <span style={{ fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px", background: "#fff7ed", color: "#9a3412" }}>Popular</span>
-              </div>
-              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
-                <li>Extra cashback offers on Shop & Services</li>
-                <li>Exclusive theme customization & personalized icons</li>
-                <li>Priority support & member badge</li>
-              </ul>
-            </div>
-            <div style={{ padding: "14px", border: "1px solid var(--z-line, #dce6f5)", borderRadius: "14px", background: "var(--z-card, #fff)" }}>
-              <b>HOWDI Pro</b>
-              <small style={{ display: "block", color: "var(--z-muted, #64748b)" }}>₹199 / month</small>
-              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
-                <li>All Plus features included</li>
-                <li>Creator tools & advanced analytics</li>
-                <li>Priority promotion and verified badge</li>
-              </ul>
-            </div>
-            <ZNote icon={ZI.info}>Non-commercial preview: Subscription billing will connect in production when payments are active.</ZNote>
-            <ZBtn onClick={() => setPlanOpen(false)}>Done</ZBtn>
-          </div>
-        </ZSheet>
-      )}
+    </Page>
+  );
+}
+
+// G28 is an explicit bridge for legacy global-account destinations that must not silently open My HOWDI Overview.
+// The destination modules remain the owners of their business logic.
+const ACCOUNT_DESTINATIONS = {
+  connect: { title: "Connect", body: "Connect is part of your HOWDI account. Continue to the current Connect experience.", action: "Open Connect", area: "connect", sub: "home" },
+  communities: { title: "Communities", body: "Communities now live in Connect. Open the existing community experience to continue.", action: "Open Communities", area: "connect", sub: "communities" },
+  requests: { title: "Requests", body: "Open Connect Messages to review the available request controls. Some request types may still be unavailable.", action: "Open Messages", area: "connect", sub: "messages" },
+  classic: { title: "Classic account page unavailable", body: "This older account page is no longer available. Your current account options remain in My HOWDI.", action: null },
+  fallback: { title: "Page unavailable", body: "We couldn't find that account page. No destination was opened.", action: null },
+};
+export function G28({ back, ctx, params }) {
+  const target = String(params?.target || "").trim().toLowerCase();
+  const item = ACCOUNT_DESTINATIONS[target] || ACCOUNT_DESTINATIONS.fallback;
+  return (
+    <Page id="G28" bare>
+      <Head title={item.title} onBack={back} />
+      <ZNote icon={ZI.info}>{item.body}</ZNote>
+      {item.action && <ZBtn onClick={() => ctx.openArea(item.area, item.sub)}>{item.action}</ZBtn>}
+      <ZBtn kind="sec" onClick={back}>Back to My HOWDI</ZBtn>
     </Page>
   );
 }
@@ -212,23 +224,23 @@ export function useMyRoles(ctx) {
   activeScope.current = scope;
   const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
   const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
-  const [st, setSt] = useState({ scope: null, status: "loading", byCode: {} }); const [n, setN] = useState(0);
+  const [st, setSt] = useState({ scope: null, status: "loading", riderStatus: "loading", byCode: {} }); const [n, setN] = useState(0);
   useEffect(() => {
-    if (!isCurrent()) { setSt({ scope, status: signedIn(ctx) ? "session" : "guest", byCode: {} }); return undefined; }
-    if (!signedIn(ctx)) { setSt({ scope, status: "guest", byCode: {} }); return undefined; }
+    if (!isCurrent()) { setSt({ scope, status: signedIn(ctx) ? "session" : "guest", riderStatus: signedIn(ctx) ? "session" : "guest", byCode: {} }); return undefined; }
+    if (!signedIn(ctx)) { setSt({ scope, status: "guest", riderStatus: "guest", byCode: {} }); return undefined; }
     let live = true;
-    setSt({ scope, status: "loading", byCode: {} });
+    setSt({ scope, status: "loading", riderStatus: "loading", byCode: {} });
     Promise.allSettled([accountCtx.api("/api/my-howdi/roles"), accountCtx.api("/api/v8/rides")]).then(([r, m]) => {
       if (!live || !isCurrent()) return;
       const byCode = {};
       if (r.status === "fulfilled") for (const x of r.value?.roles || []) byCode[String(x.code).toUpperCase()] = { status: String(x.status || "AVAILABLE").toUpperCase(), reason: x.rejectionReason || "" };
       if (m.status === "fulfilled") { const a = (m.value?.applications || [])[0]; if (a) byCode.RIDER = { status: a.state === "approved" ? "ACTIVE" : ["submitted", "in_review", "under_review"].includes(a.state) ? "PENDING" : a.state === "rejected" ? "REJECTED" : "AVAILABLE", reason: a.note || "" }; }
-      setSt({ scope, status: r.status === "fulfilled" ? "ready" : "error", byCode });
+      setSt({ scope, status: r.status === "fulfilled" ? "ready" : "error", riderStatus: m.status === "fulfilled" ? "ready" : "error", byCode });
     });
     return () => { live = false; };
   }, [accountCtx, isCurrent, n, scope]);
   const current = isCurrent();
-  const visible = current && st.scope === scope ? st : { scope, status: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", byCode: {} };
+  const visible = current && st.scope === scope ? st : { scope, status: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", riderStatus: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", byCode: {} };
   return { ...visible, scope, api: accountCtx.api, isCurrent, reload: () => setN((x) => x + 1) };
 }
 const STATUS_LABEL = { ACTIVE: "Active", PENDING: "In review", REJECTED: "Not approved", SUSPENDED: "Paused" };

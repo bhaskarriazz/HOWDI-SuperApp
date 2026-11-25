@@ -15,6 +15,7 @@ import { ChangePasswordSheet } from "./changePassword.jsx";
 import { useLifecycle } from "../../../lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../../../lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, writeStatusView } from "../../../../components/onboardingWrite.js";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../../sessionRequest.mjs";
 import "./activity.css";
 
 const RECENT_SEARCH_KEY = "howdi.zen.recentSearch";
@@ -57,9 +58,20 @@ function DeviceRow({ s, ctx, onDone }) {
 
 // ---------------------------------------------------------------- G20 Security & recovery
 export function G20({ back, ctx, say }) {
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = () => activeScope.current === scope && moduleSessionReady(ctx);
+  const accountCtx = sessionRequests(ctx);
+  return <G20Screen key={scope} back={back} ctx={accountCtx} say={say} isCurrent={isCurrent} />;
+}
+
+function G20Screen({ back, ctx, say, isCurrent }) {
   const user = signedIn(ctx);
   const [ss, retry] = useGet("/api/auth/sessions/me", ctx, user);
   const [confirm, setConfirm] = useState(false); const [busy, setBusy] = useState(false);
+  const signOutLock = useRef(false);
   const u = ctx.user || {};
   const phone = Boolean(u.phone || u.phone_number || u.mobile);
   const email = String(u.email || "");
@@ -70,18 +82,25 @@ export function G20({ back, ctx, say }) {
   const [changingPw, setChangingPw] = useState(false);
   const hasPassword = pwState.data?.password_enabled === true;
   const signOutAll = async () => {
-    if (busy) return; setBusy(true);
-    try { await ctx.api("/api/auth/logout-all-devices", { method: "POST", body: {} }); setConfirm(false); say?.("Signed out of all devices."); ctx.requireLogin?.(); }
-    catch { setBusy(false); say?.("Couldn't sign out of all devices. Try again."); }
+    if (busy || signOutLock.current || !isCurrent()) return; signOutLock.current = true; setBusy(true);
+    try {
+      await ctx.api("/api/auth/logout-all-devices", { method: "POST", body: {} });
+      if (!isCurrent()) return;
+      setConfirm(false); say?.("Signed out of all devices."); ctx.requireLogin?.();
+    } catch {
+      if (isCurrent()) { setBusy(false); say?.("Couldn't sign out of all devices. Try again."); }
+    } finally { signOutLock.current = false; }
   };
   return (
     <Page id="G20" bare>
       <Head title="Security & recovery" onBack={back} />
-      {!user ? <Guest ctx={ctx} what="your security settings" /> : <>
+      {!user ? <Guest ctx={ctx} what="your security settings" /> : !isCurrent() ? <ZNote kind="err" icon={ZI.alert}>Your sign-in changed. Reopen Security & recovery to continue.</ZNote> : <>
         <ZNote icon={ZI.shield}><span><b>Security check</b> · Passkeys and recovery contacts aren't available yet. Your sign-in methods and devices are below.</span></ZNote>
         <Group label="SIGN-IN METHODS" testid="G20-methods">
-          <ZRow title="Phone OTP" right={<ZPill>{phone ? "On" : "Off"}</ZPill>} />
+          <ZRow title="Phone number" sub="SMS sign-in codes are not active" right={<ZPill>{phone ? "On file" : "Not added"}</ZPill>} />
           <ZRow title="Email" sub={email ? mask(email) : "Not added"} right={<ZPill>{email ? "On" : "Off"}</ZPill>} />
+          <ZRow title="Change phone number" sub="Secure number changes aren't connected yet" chev onClick={() => ctx.openZen?.("home", "XA04")} />
+          <ZRow title="Change email address" sub="Email changes aren't connected yet" chev onClick={() => ctx.openZen?.("home", "X05")} />
           {user && <ZRow title="Password" data-testid="G20-password"
             sub={pwState.status === "loading" ? "Checking…" : pwState.status === "error" ? "Couldn't check. Try again later." : hasPassword ? "Added · change it" : "Not added · you sign in with a code"}
             right={<ZPill>{hasPassword ? "On" : "Off"}</ZPill>}
@@ -118,22 +137,32 @@ export function G20({ back, ctx, say }) {
 // The earlier DeleteSheet (GET/POST/DELETE /api/v8/me/deletion, closed by policy) is replaced by AccountCloseSheet.
 
 export function G21({ back, ctx, say }) {
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = () => activeScope.current === scope && moduleSessionReady(ctx);
+  return <G21Screen key={scope} back={back} ctx={sessionRequests(ctx)} say={say} isCurrent={isCurrent} />;
+}
+
+function G21Screen({ back, ctx, say, isCurrent }) {
   const user = signedIn(ctx);
   const [sheet, setSheet] = useState(false); const [busy, setBusy] = useState(false);
   const link = useRef(null);
   const download = async () => {
-    if (busy) return; setBusy(true);
+    if (busy || !isCurrent()) return; setBusy(true);
     try {
       const data = await ctx.api("/api/v8/me/export");
+      if (!isCurrent()) return;
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
       const a = link.current || document.createElement("a"); a.href = url; a.download = "howdi-my-data.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
       say?.("Your data file is downloading.");
-    } catch { say?.("We couldn't prepare your data. Try again."); } finally { setBusy(false); }
+    } catch { if (isCurrent()) say?.("We couldn't prepare your data. Try again."); } finally { if (isCurrent()) setBusy(false); }
   };
   return (
     <Page id="G21" bare>
       <Head title="Audiences & data" onBack={back} />
-      {!user ? <Guest ctx={ctx} what="your data settings" /> : <>
+      {!user ? <Guest ctx={ctx} what="your data settings" /> : !isCurrent() ? <ZNote kind="err" icon={ZI.alert}>Your sign-in changed. Reopen Audiences & data to continue.</ZNote> : <>
         <p className="zv-none" style={{ border: 0 }}><ZPill>Personal</ZPill> Organisation spaces never see these settings.</p>
         <Group label="DEFAULT AUDIENCE" testid="G21-audience">
           <Soon title="Posts" /><Soon title="Stories" /><Soon title="Moments" /><Soon title="Profile details" />
@@ -143,7 +172,7 @@ export function G21({ back, ctx, say }) {
           <p className="zv-none">Custom lists aren't available yet.</p>
         </Group>
         <Group label="YOUR DATA" testid="G21-data">
-          <ZRow title="Download my data" sub={busy ? "Preparing…" : "A file with your profile, orders and more"} chev onClick={download} />
+          <ZRow title="Download my data" sub={busy ? "Preparing your file…" : "A file with your profile, orders and more"} chev onClick={download} />
           <Soon title="Correct my data" sub="Edit your details in Profile for now" />
           <ZRow title="Clear search history" sub="This device only" chev onClick={() => { lsSet(RECENT_SEARCH_KEY, []); say?.("Search history cleared on this device."); }} />
           <ZRow title={<span style={{ color: "var(--z-err, #d92d20)" }}>Delete account</span>} sub="Request deletion; 30 days to cancel" chev onClick={() => setSheet(true)} />

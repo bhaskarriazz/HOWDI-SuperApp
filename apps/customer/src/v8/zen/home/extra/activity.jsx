@@ -216,7 +216,7 @@ function SafetySheet({ ctx, onClose, onScams }) {
   );
 }
 
-export function G23({ back, ctx, params }) {
+export function G23({ back, ctx, params, go }) {
   const user = signedIn(ctx);
   const topic = String(params?.topic || "").toLowerCase();
   const [reader, setReader] = useState(() => (topic === "safety" ? { kind: "safety" } : LEGAL_ROWS.some(([s]) => s === topic) ? { kind: "legal", slug: topic } : null));
@@ -226,7 +226,7 @@ export function G23({ back, ctx, params }) {
   const top = open[0];
   const pub = new Map((lg.data?.documents || []).map((d) => [d.slug, d]));
   const officer = lg.data?.grievance_officer;
-  const support = () => ctx.openAccount("support");
+  const support = () => go?.("G15");
   const rowTitle = reader?.kind === "legal" ? LEGAL_ROWS.find(([s]) => s === reader.slug)?.[1] : "";
   return (
     <Page id="G23" bare>

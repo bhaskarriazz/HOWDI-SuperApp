@@ -157,7 +157,9 @@ export function M01({ go, say, ctx }) {
 
           {/* Complete Services Hub Grid */}
           <div className="zmv-services-hub">
-            <button type="button" className="zmv-hub-btn active" onClick={() => {}}>
+            <button type="button" className="zmv-hub-btn active" onClick={(event) => {
+              event.currentTarget.closest('[data-testid="M01"]')?.querySelector(".zmv-ride-destination input")?.focus();
+            }}>
               <span className="ic">{ZI.car}</span>
               <span className="tx"><b>Ride</b><small>Auto & Cab</small></span>
             </button>
@@ -223,7 +225,7 @@ export function M01({ go, say, ctx }) {
             </button>
           </MoveMap>
 
-          <ZSearch value={dest} onChange={setDest} onSubmit={choose} placeholder="Where to?" />
+          <ZSearch className="zmv-ride-destination" value={dest} onChange={setDest} onSubmit={choose} placeholder="Where to?" />
 
           <div className="zmv-quick">
             {quick.map(([label, ic, p]) => (

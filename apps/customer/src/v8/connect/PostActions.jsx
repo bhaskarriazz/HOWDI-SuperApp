@@ -10,6 +10,7 @@
 //   Share   parent: onShare (native share / copy link; POST /share records it)
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useModalFocus } from "../../components/useModalFocus.js";
 import { pushOverlayBack } from "./overlayBack.js";
 import { count } from "./prompts.js";
 import { contentShareUrl } from "./contentLinks.mjs";
@@ -46,15 +47,38 @@ export function useViewOnce(ref, post, user, api, patch) {
 
 function Sheet({ title, sub, onClose, children }) {
   useBack(onClose);
-  useEffect(() => { const k = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", k, true); return () => window.removeEventListener("keydown", k, true); }, [onClose]);
+  const dialog = useModalFocus();
+  const closeButton = useRef(null);
+  useEffect(() => { closeButton.current?.focus({ preventScroll: true }); }, [title]);
+  useEffect(() => {
+    const key = (event) => {
+      if (event.key !== "Escape" || !dialog.current?.contains(document.activeElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [dialog, onClose]);
   return createPortal(<div className="rp2-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <section className="rp2 ch-sheet" role="dialog" aria-modal="true" aria-label={title}><i className="rp2-grab" />
-      <div className="rp2-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button className="rp2-x" aria-label="Close" onClick={onClose}>{AI.x}</button></div>{children}</section></div>, document.body);
+    <section ref={dialog} className="rp2 ch-sheet" role="dialog" aria-modal="true" aria-label={title}><i className="rp2-grab" />
+      <div className="rp2-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button ref={closeButton} type="button" className="rp2-x" aria-label="Close" onClick={onClose}>{AI.x}</button></div>{children}</section></div>, document.body);
 }
 
 export function PostBar({ p, user, api, patch, setToast, onPublished, onDeleted, onCheer, onComment, onSave, onShare, onBoost, resolveShareCode, onRequireLogin, trackView = false, className = "" }) {
   const ref = useRef(null); useViewOnce(ref, trackView ? p : null, user, api, patch);
   const [sheet, setSheet] = useState(""); const [q, setQ] = useState(""); const [busy, setBusy] = useState("");
+  const sheetTrigger = useRef(null);
+  const hadSheet = useRef(false);
+  useEffect(() => {
+    if (sheet) {
+      hadSheet.current = true;
+    } else if (hadSheet.current) {
+      hadSheet.current = false;
+      const trigger = sheetTrigger.current;
+      if (trigger?.isConnected && document.activeElement === document.body) trigger.focus({ preventScroll: true });
+    }
+  }, [sheet]);
   const [editText, setEditText] = useState("");
   const quoteOperation = useRef(null);
   const [shareUrl, setShareUrl] = useState(""); const [shareError, setShareError] = useState("");
@@ -142,7 +166,8 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onDeleted,
   });
   const n = (v) => (Number(v) > 0 ? count(v) : "");
   return (<>
-    <div ref={ref} className={`ch-actions bar ${className}`} role="group" aria-label="Post actions">
+    <div ref={ref} className={`ch-actions bar ${className}`} role="group" aria-label="Post actions"
+      onClickCapture={(event) => { sheetTrigger.current = event.target.closest("button"); }}>
       <button type="button" className={`ch-act${p.reacted_by_viewer ? " on" : ""}`} aria-label={`Cheer${Number(p.reaction_count) ? `, ${p.reaction_count}` : ""}`} aria-pressed={Boolean(p.reacted_by_viewer)} onClick={() => onCheer?.(p)}>{AI.heart(p.reacted_by_viewer)}<b>{n(p.reaction_count)}</b></button>
       <button type="button" className="ch-act" aria-label={`Comment${Number(p.comment_count) ? `, ${p.comment_count}` : ""}`} onClick={() => onComment?.(p)}>{AI.comment}<b>{n(p.comment_count)}</b></button>
       <button type="button" className={`ch-act${p.reposted_by_viewer ? " on" : ""}`} aria-label={`Repost or quote${Number(p.repost_count) ? `, ${p.repost_count} reposts` : ""}`} aria-haspopup="dialog" disabled={!canRepost} title={canRepost ? undefined : "The author turned off reposts"} onClick={need(() => setSheet("repost"))}>{AI.repost()}<b>{n(p.repost_count)}</b></button>
@@ -155,23 +180,7 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onDeleted,
     </div>
     {sheet === "boost" && <Sheet title="Boost post" sub="Reach more people across HOWDI Connect" onClose={() => setSheet("")}>
       <div style={{ padding: "16px 20px 24px", display: "grid", gap: "12px" }}>
-        <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "12px", padding: "12px 14px", color: "#166534", fontSize: "13px" }}>
-          <strong>Reach wider audiences</strong>
-          <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#15803d" }}>Boost places your post across District feeds, Explore topics, and Community recommendations.</p>
-        </div>
-        <div style={{ display: "grid", gap: "8px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", border: "1px solid #e2e8f0", borderRadius: "10px", fontSize: "13px" }}>
-            <span>Estimated reach</span>
-            <strong>+1,500 – 3,000 views</strong>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 12px", border: "1px solid #e2e8f0", borderRadius: "10px", fontSize: "13px" }}>
-            <span>Duration</span>
-            <strong>3 days</strong>
-          </div>
-        </div>
-        <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "10px", padding: "10px 12px", color: "#9a3412", fontSize: "12px" }}>
-          <em>Non-commercial preview: Paid promotion will connect in production.</em>
-        </div>
+        <p>Preview only. Paid promotion, reach estimates and campaign duration are unavailable.</p>
         <button
           type="button"
           style={{ height: "42px", border: 0, borderRadius: "11px", background: "var(--v8-primary, #1f5af6)", color: "#fff", fontWeight: 700, cursor: "pointer" }}
@@ -180,7 +189,7 @@ export function PostBar({ p, user, api, patch, setToast, onPublished, onDeleted,
             window.dispatchEvent(new CustomEvent("howdi:open-boost", { detail: { post: p } }));
           }}
         >
-          Configure Boost
+          Open Boost preview
         </button>
       </div></Sheet>}
     {sheet === "share" && <Sheet title="Share this post" onClose={() => setSheet("")}>

@@ -120,14 +120,21 @@ function SH03Inner({ go, back, ctx, say, params }) {
   const variants = useMemo(() => (Array.isArray(p?.variants) ? p.variants : []), [p]);
   const colours = useMemo(() => [...new Set(variants.map((v) => v.colour).filter(Boolean))], [variants]);
   const aColour = colour || (colours.length === 1 ? colours[0] : "");
-  const sizes = useMemo(() => [...new Set(variants.filter((v) => !aColour || !v.colour || v.colour === aColour).map((v) => v.size).filter(Boolean))], [variants, aColour]);
-  const aSize = size || (sizes.length === 1 ? sizes[0] : "");
-  const needsSize = variants.some((v) => v.size);
-  const variant = variants.length ? variants.find((v) => (!colours.length || v.colour === aColour) && (!needsSize || v.size === aSize)) : null;
-  const needsChoice = variants.length > 1 && !variant;
+  const availableColour = useMemo(() => colours.length && !aColour ? []
+    : variants.filter((option) => !colours.length || option.colour === aColour), [variants, colours, aColour]);
+  const sizes = useMemo(() => [...new Set(availableColour.map((option) => option.size).filter(Boolean))], [availableColour]);
+  const aSize = size || (sizes.length === 1 && availableColour.every((option) => option.size) ? sizes[0] : "");
+  const matches = availableColour.filter((option) => aSize ? option.size === aSize : !option.size);
+  // Respect a uniquely identified variant. Never send the parent product in
+  // place of an unresolved variant or guess between duplicate catalogue rows.
+  const variant = colours.length && !aColour ? null : availableColour.length === 1 ? availableColour[0]
+    : aSize && matches.length === 1 ? matches[0] : null;
+  const needsChoice = variants.length > 0 && !variant;
+  const unavailableChoice = needsChoice && (!colours.length || aColour) && (sizes.length === 0 || (aSize && matches.length !== 1));
   const soldOut = (variant?.availability || p?.availability)?.state === "out_of_stock";
   const price = variant?.price?.current ?? p?.price?.current;
   const add = async (buy) => {
+    if (!p || needsChoice || soldOut || busy) return;
     setBusy(buy ? "buy" : "add"); setErr("");
     try {
       const d = await ctx.api("/api/shop/cart/validate", { method: "POST", body: { items: [{ productId: String(p.id), variantId: variant ? String(variant.id) : null, quantity: 1 }] } });
@@ -149,7 +156,8 @@ function SH03Inner({ go, back, ctx, say, params }) {
 </div>
         {colours.length > 0 && <ZChips items={colours} value={aColour} onChange={(c) => { setColour(c); setSize(""); }} />}
         {sizes.length > 0 && <ZChips items={sizes} value={aSize} onChange={setSize} />}
-        {needsChoice && <ZNote>Choose {colours.length && !aColour ? "a colour" : "a size"} to continue.</ZNote>}
+        {needsChoice && <ZNote>{unavailableChoice ? "This option is currently unavailable."
+          : colours.length && !aColour ? "Choose a colour to continue." : "Choose a size to continue."}</ZNote>}
         <ZCard onClick={username ? () => go("SH09", { username }) : undefined} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {p.creator && <ZRow avatar={<ZAvatar name={makerName(p) || "M"} src={p.creator.avatar} size={40} />} title={makerName(p)} sub={[p.category, p.creator.city].filter(Boolean).join(" · ") || "Maker"} chev={Boolean(username)} tile={false} />}
           {(p.makerNote || p.shortDescription || p.description) && <div style={{ borderTop: "1px solid var(--z-line)", paddingTop: 10 }}>

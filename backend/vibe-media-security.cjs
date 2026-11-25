@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { pipeline } = require("node:stream");
 
 const PREFIX = "/media/vibes/";
 
@@ -60,13 +61,14 @@ function canReadVibeMedia({ rows, viewerId, folder, mediaFolderSecret }) {
   const matches = Array.isArray(rows) ? rows : [];
   const linked = matches.filter((row) => folderBelongsToUser(row.creator_user_id, folder, mediaFolderSecret));
   if (linked.length) {
-    return linked.some((row) => {
+    // A reused object has one byte stream. Every binding must allow its delivery.
+    return linked.every((row) => {
       const creator = String(row.creator_user_id || "");
       const owner = Boolean(viewer && viewer === creator);
       if (row.creator_active !== true || row.deleted_at != null) return false;
-      if (String(row.processing_status || "ready").toLowerCase() !== "ready") return false;
+      if (row.processing_status !== "ready" || row.moderation_clear !== true || row.age_restricted !== false) return false;
       if (owner && String(row.status || "").toLowerCase() === "draft") return true;
-      if (String(row.status || "").toLowerCase() !== "published") return false;
+      if (String(row.status || "").toLowerCase() !== "published" || row.publication_live !== true) return false;
       if (!owner && (row.vibe_blocked === true || row.connect_blocked === true)) return false;
       const visibility = String(row.visibility || "").toLowerCase();
       if (owner || visibility === "public") return true;
@@ -116,7 +118,9 @@ function createVibeMediaHandler({ rootDir, getViewer, findAccessRows, mediaFolde
     const baseHeaders = {
       "Cache-Control": "private, no-store",
       "Pragma": "no-cache",
-      "Vary": "Authorization, Origin",
+      "Vary": req.method === "OPTIONS"
+        ? "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+        : "Authorization, Origin",
       "Accept-Ranges": "bytes",
       "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-site",
@@ -138,8 +142,8 @@ function createVibeMediaHandler({ rootDir, getViewer, findAccessRows, mediaFolde
       const requestedMethod = String(req.headers["access-control-request-method"] || "").toUpperCase();
       const requestedHeaders = String(req.headers["access-control-request-headers"] || "")
         .split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
-      if (!new Set(["GET", "HEAD"]).has(requestedMethod)
-        || requestedHeaders.some((header) => !new Set(["authorization", "range" ]).has(header))) {
+      if (!["GET", "HEAD"].includes(requestedMethod)
+        || requestedHeaders.some((header) => !["authorization", "range"].includes(header))) {
         return fail(403, "PREFLIGHT_NOT_ALLOWED", "Media request is not allowed.");
       }
       res.writeHead(204, {
@@ -157,7 +161,11 @@ function createVibeMediaHandler({ rootDir, getViewer, findAccessRows, mediaFolde
     if (!parsed) return fail(404, "MEDIA_NOT_FOUND", "Media is unavailable.");
 
     let viewer = null;
-    try { viewer = await getViewer(req); } catch { viewer = null; }
+    if (req.headers.authorization !== undefined) {
+      try { viewer = await getViewer(req); }
+      catch { return fail(503, "MEDIA_AUTHORIZATION_UNAVAILABLE", "Media authorization is temporarily unavailable."); }
+      if (!viewer?.id) return fail(404, "MEDIA_NOT_FOUND", "Media is unavailable.");
+    }
     let rows;
     try { rows = await findAccessRows(parsed.suffix, viewer ? String(viewer.id) : null); }
     catch { return fail(503, "MEDIA_AUTHORIZATION_UNAVAILABLE", "Media authorization is temporarily unavailable."); }
@@ -187,8 +195,7 @@ function createVibeMediaHandler({ rootDir, getViewer, findAccessRows, mediaFolde
     res.writeHead(status, headers);
     if (req.method === "HEAD" || stat.size === 0) { res.end(); return true; }
     const stream = fsImpl.createReadStream(fullPath, range.kind === "range" ? { start, end } : undefined);
-    stream.on("error", () => { if (!res.headersSent) fail(404, "MEDIA_NOT_FOUND", "Media is unavailable."); else res.destroy(); });
-    stream.pipe(res);
+    pipeline(stream, res, () => { /* pipeline closes the file on disconnect or stream error. */ });
     return true;
   };
 }

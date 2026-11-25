@@ -14493,10 +14493,16 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       rootDir: VIBE_MEDIA_DIR,
       mediaFolderSecret: VIBE_MEDIA_FOLDER_SECRET,
       allowedOrigins: VIBE_MEDIA_ALLOWED_ORIGINS,
-      getViewer: getVibeViewer,
+      getViewer: getSessionUserFromRequest,
       findAccessRows: async (mediaPath, viewerId) => (await pool.query(`
         SELECT v.creator_user_id,v.status,v.visibility,v.deleted_at,
-          COALESCE(m.processing_status,'ready') AS processing_status,
+          CASE WHEN m.id IS NULL THEN 'ready' ELSE m.processing_status END AS processing_status,
+          (v.published_at IS NOT NULL AND v.published_at <= NOW()) AS publication_live,
+          (v.age_restricted IS TRUE OR v.age_min > 0) AS age_restricted,
+          (v.moderation_status='clear' AND v.manual_review_required IS FALSE AND NOT EXISTS(
+            SELECT 1 FROM vibe_content_safety_state s
+            WHERE LOWER(s.entity_type)='vibe' AND s.entity_id=v.id::text AND s.moderation_status IS DISTINCT FROM 'ACTIVE'
+          )) AS moderation_clear,
           (u.is_active IS TRUE AND UPPER(TRIM(COALESCE(u.account_status,'')))='ACTIVE') AS creator_active,
           CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
             SELECT 1 FROM vibe_follows vf WHERE vf.follower_user_id=$2 AND vf.creator_user_id=v.creator_user_id
@@ -14505,6 +14511,10 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
             SELECT 1 FROM vibe_creator_blocks vb WHERE
               (vb.blocker_user_id=$2 AND vb.blocked_creator_user_id=v.creator_user_id) OR
               (vb.blocker_user_id=v.creator_user_id AND vb.blocked_creator_user_id=$2)
+            UNION ALL
+            SELECT 1 FROM vibe_block_relationships vb WHERE
+              (vb.blocker_user_id=$2 AND vb.blocked_user_id=v.creator_user_id) OR
+              (vb.blocker_user_id=v.creator_user_id AND vb.blocked_user_id=$2)
           ) END AS vibe_blocked,
           CASE WHEN $2::text IS NULL THEN FALSE ELSE EXISTS(
             SELECT 1 FROM howdi_connect_profile_blocks cb WHERE
@@ -14513,9 +14523,10 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
           ) END AS connect_blocked
         FROM vibes v
         JOIN users u ON u.id::text=v.creator_user_id
-        LEFT JOIN vibe_media m ON m.vibe_id=v.id AND RIGHT(m.media_url,CHAR_LENGTH($1))=$1
+        LEFT JOIN vibe_media m ON m.vibe_id=v.id AND (
+          RIGHT(m.media_url,CHAR_LENGTH($1))=$1 OR RIGHT(COALESCE(m.thumbnail_url,''),CHAR_LENGTH($1))=$1
+        )
         WHERE m.id IS NOT NULL OR RIGHT(COALESCE(v.cover_url,''),CHAR_LENGTH($1))=$1
-        ORDER BY v.created_at DESC LIMIT 50
       `,[mediaPath,viewerId])).rows,
     });
 
@@ -21971,6 +21982,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           res
         ) => {
 
+          // Media preflights and byte requests share one access policy and never log the URL.
+          let mediaPath;
+          try { mediaPath = requestURL(req).pathname; } catch { mediaPath = ""; }
+          if (mediaPath.startsWith(vibeMediaSecurity.PREFIX)) {
+            try { await serveVibeStudioMedia(req, mediaPath, res); }
+            catch {
+              if (res.headersSent) res.destroy();
+              else {
+                res.writeHead(503, { "Cache-Control": "private, no-store" });
+                res.end();
+              }
+            }
+            return;
+          }
+
           // =====================================================
           // CORS
           // =====================================================
@@ -22278,16 +22304,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           // Older customer/logistics routes use `parsedUrl`; keep one request-scoped alias.
           const parsedUrl = url;
 
-          if (String(url.pathname || "").startsWith("/media/vibes/")) console.log(`[Vibe media] ${req.method} request`);
-          else console.log(`${req.method} ${req.url}`);
+          console.log(`${req.method} ${req.url}`);
 
 
           try {
-
-            // HOWDI V14.0C Vibe media. Access is checked against the current session and
-            // persisted audience/blocks before any bytes are streamed.
-            if(await serveVibeStudioMedia(req,pathname,res))return;
-
 
             // =========================================================
             // HOWDI V15.0A — VIBE COMMERCE API

@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
+const { Readable } = require("node:stream");
 const {
   parseByteRange, parseMediaPath, canReadVibeMedia, createVibeMediaHandler, opaqueFolderForUser,
 } = require("../vibe-media-security.cjs");
@@ -15,6 +16,7 @@ const OWNER_FOLDER = opaqueFolderForUser("1001", SECRET, { production: true });
 const active = (overrides = {}) => ({
   creator_user_id: "1001", creator_active: true, status: "published", visibility: "public",
   deleted_at: null, processing_status: "ready", is_follower: false, vibe_blocked: false, connect_blocked: false,
+  moderation_clear: true, age_restricted: false, publication_live: true,
   ...overrides,
 });
 const closeServer = (server) => new Promise((resolve) => {
@@ -54,6 +56,14 @@ test("audience policy permits public media, gates followers/private, and denies 
   assert.equal(canReadVibeMedia({ rows: [active({ status: "expired" })], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false);
   assert.equal(canReadVibeMedia({ rows: [active({ creator_active: false })], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false);
   assert.equal(canReadVibeMedia({ rows: [active({ processing_status: "processing" })], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false);
+  for (const state of [
+    { moderation_clear: false }, { age_restricted: true }, { publication_live: false }, { processing_status: null },
+  ]) {
+    assert.equal(canReadVibeMedia({ rows: [active(state)], viewerId: "1001", folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false);
+  }
+  assert.equal(canReadVibeMedia({
+    rows: [active(), active({ visibility: "private" })], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET,
+  }), false, "reusing an object cannot make its private binding public");
   assert.equal(canReadVibeMedia({ rows: [active()], viewerId: null, folder: "1002", mediaFolderSecret: SECRET }), false);
   assert.equal(canReadVibeMedia({ rows: [], viewerId: "1001", folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), true, "authenticated owner may preview an unlinked upload");
   assert.equal(canReadVibeMedia({ rows: [], viewerId: null, folder: OWNER_FOLDER, mediaFolderSecret: SECRET }), false, "unlinked upload is never public");
@@ -107,6 +117,12 @@ test("HTTP media handler enforces session/audience and implements GET, HEAD, 200
   assert.equal(partial.status, 206);
   assert.equal(partial.headers.get("content-range"), "bytes 2-5/10");
   assert.equal(await partial.text(), "2345");
+  const ranges = await Promise.all(["bytes=0-1", "bytes=-2"].map(async (Range) => {
+    const result = await fetch(base, { headers: { Authorization: "Bearer owner", Range } });
+    assert.equal(result.status, 206);
+    return result.text();
+  }));
+  assert.deepEqual(ranges, ["01", "89"]);
 
   const unsatisfied = await fetch(base, { headers: { Authorization: "Bearer owner", Range: "bytes=10-" } });
   assert.equal(unsatisfied.status, 416);
@@ -142,6 +158,8 @@ test("HTTP media handler enforces session/audience and implements GET, HEAD, 200
   row = active({ visibility: "public" });
   const publicAnonymous = await fetch(base);
   assert.equal(publicAnonymous.status, 200, "public Vibes remain anonymously playable");
+  const invalidSession = await fetch(base, { headers: { Authorization: "Bearer revoked", Range: "bytes=0-1" } });
+  assert.equal(invalidSession.status, 404, "an explicitly rejected session cannot downgrade to guest");
 
   const method = await fetch(base, { method: "POST" });
   assert.equal(method.status, 405);
@@ -170,17 +188,56 @@ test("HTTP media handler enforces session/audience and implements GET, HEAD, 200
   assert.equal(hostilePreflight.headers.get("access-control-allow-origin"), null);
 });
 
+test("closing the media response destroys its source stream", { timeout: 8000 }, async (t) => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "howdi-vibe-abort-"));
+  fs.mkdirSync(path.join(rootDir, OWNER_FOLDER));
+  fs.writeFileSync(path.join(rootDir, OWNER_FOLDER, "clip.mp4"), "0123456789");
+  const stream = new Readable({ read() {} });
+  const closed = new Promise((resolve) => stream.once("close", resolve));
+  const handle = createVibeMediaHandler({
+    rootDir, mediaFolderSecret: SECRET, getViewer: async () => ({ id: "1001" }),
+    findAccessRows: async () => [active({ visibility: "private" })],
+    fsImpl: { ...fs, createReadStream: () => stream },
+  });
+  const server = http.createServer((request, response) => {
+    handle(request, response, `/media/vibes/${OWNER_FOLDER}/clip.mp4`);
+  });
+  t.after(async () => {
+    await closeServer(server);
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const request = http.get({
+    hostname: "127.0.0.1", port: server.address().port, headers: { Authorization: "Bearer owner" },
+  }, (response) => response.once("data", () => response.destroy()));
+  request.on("error", () => {});
+  stream.push("0");
+  await closed;
+  assert.equal(stream.destroyed, true);
+});
+
 test("authorization lookup failure is fail closed and returns no media bytes", async () => {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "howdi-vibe-media-fail-"));
   try {
     fs.mkdirSync(path.join(rootDir, OWNER_FOLDER));
     fs.writeFileSync(path.join(rootDir, OWNER_FOLDER, "clip.mp4"), "secret");
-    const handler = createVibeMediaHandler({ rootDir, mediaFolderSecret: SECRET, getViewer: async () => ({ id: "1001" }), findAccessRows: async () => { throw new Error("db offline"); } });
+    let lookupAttempted = false;
+    const handler = createVibeMediaHandler({
+      rootDir, mediaFolderSecret: SECRET,
+      getViewer: async () => { throw new Error("session lookup offline"); },
+      findAccessRows: async () => { lookupAttempted = true; throw new Error("db offline"); },
+    });
     const response = await new Promise((resolve, reject) => {
       const server = http.createServer(async (req, res) => { await handler(req, res, `/media/vibes/${OWNER_FOLDER}/clip.mp4`); });
       server.listen(0, "127.0.0.1", async () => {
         try {
-          const result = await fetch(`http://127.0.0.1:${server.address().port}/media/vibes/${OWNER_FOLDER}/clip.mp4`);
+          const url = `http://127.0.0.1:${server.address().port}/media/vibes/${OWNER_FOLDER}/clip.mp4`;
+          const sessionResult = await fetch(url, { headers: { Authorization: "Bearer owner" } });
+          assert.equal(sessionResult.status, 503);
+          assert.equal(lookupAttempted, false);
+          await sessionResult.text();
+          const result = await fetch(url);
+          assert.equal(lookupAttempted, true);
           resolve({ status: result.status, body: await result.text() });
         } catch (error) { reject(error); }
         finally { await closeServer(server); }

@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Founder approved scoped disposable document acceptance; database-owner target and SQL safety gates still required)  
+**Last Updated:** 26 November 2026 (Global Documents runtime acceptance: no local PG listener/cluster; DBA provisioning and bounded Customer SQL pending)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -277,3 +277,9 @@ GitHub commit `11ec3e1c9db63d5556934d718f530103d5ca4c21` is one commit ahead of 
 - **Permitted after prerequisites:** Review exact schema/DDL, narrow roles/grants, synthetic account/organisation/document fixtures, teardown with database-cluster identity checks, execute authenticated A/B account and selected-Space capability isolation, Shop/Learn/Org PDF responses and real browser download/print/session-switch checks, record PASS/FAIL with evidence. Never silently improvise schema or broaden privileges; exact execution artifacts still need review/authorization by database owner before running. Keep test fixture cleanup bounded to owned disposable resources.
 - **Excluded:** Existing databases, real users/credentials, HPay Gate 1 resources, Razorpay/Cashfree Gate 2/3 activation, payment provider requests, real financial operations, live email sending, protected merges and any deployment. `MONEY_DISABLED=true` enforced.
 - **Current gate status:** Founder scope authorization **GRANTED**; database-owner exact target/schema/grants/fixtures/cleanup approval **PENDING**. No claim that DB acceptance has run or passed.
+
+## 34. Global Documents Acceptance — Cluster Not Provisioned (26 November 2026)
+
+- **Codex reported:** On `codex/document-acceptance-fix-20261126` @ `d5b2c6cc9679c0cf6d733fec1117d42178f84d7f` (GitHub commit independently confirmed), `127.0.0.1:55662` has no listener and proposed data directory is absent. No cluster provisioned; no system identifier or database OID exists. No database was contacted. A/B, Space isolation, Shop/Learn/Org PDF responses and authenticated browser download/print checks **BLOCKED / NOT RUN**.
+- **Founder scoped authorization from §33 remains granted**, but cannot substitute for an actual database owner confirmation of exact disposable infrastructure and bounded execution artifacts. Required next actions: Codex prepare and publish the *minimal, complete Customer schema/fixture/role/grant/cleanup artifact* plus already pinned Organisation SQL; authorized database owner provisions independently isolated new PostgreSQL 16 cluster or designates an equivalent explicit disposable target; owner confirms cluster ID/path/port/empty databases, narrow grants and identity-bound teardown, then signs off on applying reviewed SQL. Historical archive must **not** be restored wholesale; contains unrelated financial definitions and misses Learn reference table.
+- **Execution after explicit owner signoff:** use exact candidate with session fix, `MONEY_DISABLED=true`, synthetic identities only, run scoped runtime/browser acceptance and issue PASS/FAIL receipt. No existing database/HPay Gate 1 access, real user data, live provider/payment/email, protected merge or deployment. Do not call an unrun gate failed or passed.

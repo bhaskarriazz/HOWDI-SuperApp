@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Gate 1 bootstrap privilege and rollback corrections required)  
+**Last Updated:** 26 November 2026 (HPay Gate 1 corrected preflight proposal received; Founder execution approval pending)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -137,3 +137,11 @@ Founder explicitly selected **Disposable PostgreSQL=prepare** and **Razorpay/Cas
 - **Execution identity:** `howdi_b0_dba` has `NOLOGIN` by default. Supply exact privileged login to `SET ROLE howdi_b0_dba` or equivalent; confirm ownership/privileges on schema `public` and no superuser/BYPASSRLS for owner/runtime. Prove actual local `howdi_local_owner` and existing role membership. Cluster-level `CREATE ROLE` is not confined to a single database, so audit collisions and rollback scope.
 - **Isolation/teardown:** enforce target absent before CREATE, record cluster system identifier + database OID + creation marker; before DROP recheck identity/OID and object scope, never drop a preexisting database merely because its name matches. Drop only roles demonstrably created by this Gate 1 and free of external dependencies; preserve preexisting cluster roles.
 - **Gate decision:** Founder has approved preparation only. Do **not** authorize Gate 1 DDL until these targeted corrections are accepted. Cashfree synthetic test phone remains pending, but only blocks later provider acceptance. `MONEY_DISABLED=true`; no provider calls, secret provisioning, merges, deployment.
+
+## 16. TRK-03 Corrected Gate 1 Execution Proposal (26 November 2026)
+
+- **Antigravity correction receipt:** No execution. Proposed identity permissions now revoke table-wide `SELECT` on `public.users` and grant runtime only `SELECT(id,is_active)`. Owner-side FK privileges remain with `howdi_b0_dba` and runtime gets no users REFERENCES permission. Negative privilege tests proposed for `password_hash`, `email` and `SELECT *`.
+- **Proposed execution identity:** authenticated cluster admin `howdi_local_owner` with controlled `SET ROLE howdi_b0_dba` (NOLOGIN, NOSUPERUSER, NOBYPASSRLS); `howdi_b0_runtime` remains LOGIN restricted role with no DBA membership. These identities/role memberships must be inspected on the exact scratch cluster before execution.
+- **Proposed target identity:** absent `howdi_disposable_payment_sandbox_20261126` on loopback PostgreSQL `127.0.0.1:55439`; before creation record cluster `system_identifier` and afterward record immutable database OID/name/owner. Verify before any teardown. **Important:** `DO` identity verification and subsequent `DROP DATABASE` are distinct statements, so fail-closed against time-of-check/time-of-use changes; no unattended name-only cleanup. Preserve existing cluster roles and databases.
+- **Scope:** Gate 1 only covers approved creation-stage roles if absent, fresh disposable DB, minimal synthetic users bootstrap, and `phase3-sandbox-checkout.sql` prerequisite. It excludes payment-provider SQL, HMAC insertion, gateway requests, webhook activation, merges, hosting and deployment.
+- **Current authorization:** PREPARE ONLY. Gate 1 execution requires separate explicit Founder consent. Cashfree provider-approved synthetic identity remains pending and is not a Gate 1 blocker. `MONEY_DISABLED=true`.

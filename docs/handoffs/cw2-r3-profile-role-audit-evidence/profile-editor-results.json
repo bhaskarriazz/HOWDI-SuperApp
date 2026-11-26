@@ -1,0 +1,50 @@
+{
+  "mode": "Mounted React with intercepted HTTP fixtures",
+  "results": [
+    {
+      "width": 390,
+      "height": 844,
+      "missingFromG05": true,
+      "studentCreatorSameCategories": 21,
+      "studentDefault": "GENERAL",
+      "relabelledDegreeRetained": true,
+      "personalHidesCategory": true,
+      "fit": {
+        "viewport": 390,
+        "document": 390,
+        "editor": 390
+      },
+      "pageErrors": []
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "missingFromG05": true,
+      "studentCreatorSameCategories": 21,
+      "studentDefault": "GENERAL",
+      "relabelledDegreeRetained": true,
+      "personalHidesCategory": true,
+      "fit": {
+        "viewport": 768,
+        "document": 768,
+        "editor": 678
+      },
+      "pageErrors": []
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "missingFromG05": true,
+      "studentCreatorSameCategories": 21,
+      "studentDefault": "GENERAL",
+      "relabelledDegreeRetained": true,
+      "personalHidesCategory": true,
+      "fit": {
+        "viewport": 1440,
+        "document": 1440,
+        "editor": 678
+      },
+      "pageErrors": []
+    }
+  ]
+}

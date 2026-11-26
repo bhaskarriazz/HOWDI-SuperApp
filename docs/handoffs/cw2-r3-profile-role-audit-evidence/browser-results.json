@@ -1,0 +1,96 @@
+{
+  "source": "131651d4ccb61b8e6bb81e81cd554a03c898ea1c",
+  "mode": "Mounted React with intercepted HTTP fixtures. No real authentication, delivery, or persistence.",
+  "results": [
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "founderPillarPreferences": true,
+      "nativeRoleForm": true,
+      "sharedRoleFieldCarryover": true,
+      "crossAccountLocalDraftCarryover": true,
+      "saveFailureRetainsValues": true,
+      "personaRequestExcludesDetails": true,
+      "capabilitiesSeparated": true,
+      "fit": {
+        "founderFit": {
+          "viewport": 390,
+          "document": 390,
+          "roleForm": null
+        },
+        "roleFit": {
+          "viewport": 390,
+          "document": 390,
+          "roleForm": 390
+        },
+        "hubFit": {
+          "viewport": 390,
+          "document": 390,
+          "roleForm": null
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "theme": "light",
+      "founderPillarPreferences": true,
+      "nativeRoleForm": true,
+      "sharedRoleFieldCarryover": true,
+      "crossAccountLocalDraftCarryover": true,
+      "saveFailureRetainsValues": true,
+      "personaRequestExcludesDetails": true,
+      "capabilitiesSeparated": true,
+      "fit": {
+        "founderFit": {
+          "viewport": 768,
+          "document": 768,
+          "roleForm": null
+        },
+        "roleFit": {
+          "viewport": 768,
+          "document": 768,
+          "roleForm": 768
+        },
+        "hubFit": {
+          "viewport": 768,
+          "document": 768,
+          "roleForm": null
+        }
+      },
+      "pageErrors": []
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "founderPillarPreferences": true,
+      "nativeRoleForm": true,
+      "sharedRoleFieldCarryover": true,
+      "crossAccountLocalDraftCarryover": true,
+      "saveFailureRetainsValues": true,
+      "personaRequestExcludesDetails": true,
+      "capabilitiesSeparated": true,
+      "fit": {
+        "founderFit": {
+          "viewport": 1440,
+          "document": 1440,
+          "roleForm": null
+        },
+        "roleFit": {
+          "viewport": 1440,
+          "document": 1440,
+          "roleForm": 1440
+        },
+        "hubFit": {
+          "viewport": 1440,
+          "document": 1440,
+          "roleForm": null
+        }
+      },
+      "pageErrors": []
+    }
+  ]
+}

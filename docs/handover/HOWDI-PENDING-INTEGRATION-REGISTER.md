@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (HPay Gate 1 operator execution PASS reported; Spark News code independently verified on GitHub)  
+**Last Updated:** 26 November 2026 (HPay Gate 1 redacted operator receipt publication verified on GitHub)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -164,3 +164,9 @@ Antigravity execution receipt at `2026-11-26T06:21:00+05:30` claims PostgreSQL 1
 
 ### Spark News — GitHub independently verified published source
 GitHub commit `11ec3e1c9db63d5556934d718f530103d5ca4c21` is one commit ahead of `e578440254cffb0eb03c04d752b1d3310957f179` on `cw2/spark-global-intelligence-20261126`; 27 changed files. `docs/handover/spark-global-intelligence/README.md` confirms Spark News SP07 using Connect visibility-filtered `trendingArticles`, authenticated SmartView search and safe-link, regional World/India/Telangana/user-typed Local choices. CW2 reports 4 logic tests, 13 mounted browser fixture scenarios and Customer build PASS; synthetic sessions/content screenshots only, no live-provider or authenticated backend acceptance. Main six-pillar dock unmodified according to handoff; no independent UI visual approval. Remain in Founder visual review; no integration, protected merge or deployment. Videos, Music, Learn, Utilities stay separate/gated.
+
+## 19. TRK-03 Gate 1 Receipt Published (26 November 2026)
+
+- **Verified in GitHub:** `docs/hpay-gate1-receipt-20261126` @ `1a932a8480a5a20b940d973c056cdb3a0f2c330f`; one changed file, `docs/handover/hpay-sandbox-security-20261126/gate1-execution-receipt.md`. GitHub source-read confirms the operator-reported PostgreSQL Gate 1 identity/privilege evidence is documented. The raw runner and evidence JSON remain in local `scratch/` (not present in this publication commit).
+- **Verification boundary:** Independent GitHub publication **confirmed**; execution of local database SQL and negative privileges is evidenced by the local operator report and **not independently replayed** in this session. Database identity reported: local loopback `127.0.0.1:55439`, cluster `7711940884358064796`, DB `howdi_disposable_payment_sandbox_20261126` OID `57347`, owner `howdi_b0_dba`.
+- **Current status:** Gate 1 operator-reported PASS and receipt published; no rerun needed. Gate 2 provider-specific DDL/actor keys and Gate 3 Razorpay/Cashfree external tests remain **NOT AUTHORIZED**; no provider credentials, webhooks, protected merges or deployment; `MONEY_DISABLED=true`.

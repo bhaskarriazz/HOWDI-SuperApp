@@ -25,9 +25,9 @@
 
 Codex did not connect to PostgreSQL. These identity and inventory values are based on the Founder's report and must be confirmed in the owner's protected run record.
 
-## Hard gate still pending
+## Preflight result reported by Founder; recheck before provisioning
 
-The packet's `guard-cluster.psql` requires the current connection to use `howdi_doc_cluster_admin`, requires `current_user = session_user`, and requires **`rolsuper = true`**. The role name “Admin” does not prove superuser capability. Owner must verify the query in `DB-OWNER-VERIFICATION-20261126.md`; if `rolsuper` is false, stop and request a reviewed packet revision—do not bypass the guard or broaden another role.
+The Founder reports the live read-only preflight returned `session_user=current_user=howdi_doc_cluster_admin` and **`rolsuper=true`**. The database owner must re-run the preflight immediately before provisioning and preserve the result. If any value differs or `rolsuper` is false, stop and request a reviewed packet revision—do not bypass the guard or broaden another role.
 
 ## Exact proposed scope — owner approval required
 
@@ -44,7 +44,8 @@ The packet's `guard-cluster.psql` requires the current connection to use `howdi_
 
 - Authorized database owner full name and role:
 - Confirmation of control/authority over the exact cluster:
-- `rolsuper=true`, `current_user=session_user`, endpoint, version, system ID and data directory rechecked: YES / NO
+- Founder-reported `rolsuper=true`, `current_user=session_user`, endpoint, version, system ID and data directory recorded: YES / NO
+- Rechecked immediately before provisioning; `rolsuper=true`, `current_user=session_user`, endpoint, version, system ID and data directory match: YES / NO
 - Fresh database and absent packet-role inventory rechecked: YES / NO
 - Run ID confirmed unused: YES / NO
 - Exact packet commit and 21 manifest entries reviewed: YES / NO

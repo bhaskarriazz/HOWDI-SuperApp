@@ -20,10 +20,12 @@ All 21 SQL/psql files listed in `SHA256SUMS.txt` were recomputed locally and mat
 | Host / port | `127.0.0.1:55662` | Founder-reported; no connection made |
 | System identifier | `7712403410607178248` | Founder-reported; no connection made |
 | Data directory | `C:/HOWDI/postgres-documents-acceptance` | Founder-reported; no connection made |
-| Operator/admin role | `howdi_doc_cluster_admin` | Founder-reported; `rolsuper` not confirmed |
+| Operator/admin role | `howdi_doc_cluster_admin` | Founder-reported read-only result: `rolsuper=true`, `current_user=session_user`; Codex did not connect |
 | Non-template database inventory | `postgres` only | Founder-reported; no connection made |
 | Five packet roles | absent | Founder-reported; no connection made |
 | Owner authority | Founder says they control this isolated cluster and can act as its authorized DB owner | Attestation received; full owner name/signature not in the record |
+
+The PostgreSQL 16.15 client is available locally at `C:\Program Files\PostgreSQL\16\bin\psql.exe`. `psql --version` returned 16.15; this did not connect to the cluster or parse/run any packet SQL.
 
 ## Exact scope for owner review
 
@@ -37,8 +39,8 @@ All 21 SQL/psql files listed in `SHA256SUMS.txt` were recomputed locally and mat
 ## Remaining pre-execution checks
 
 1. The owner must inspect the exact branch head and all 21 manifest hashes, then record their full name/role and approval reference in a controlled run record.
-2. `guard-cluster.psql` requires the active connection to be `howdi_doc_cluster_admin`, `current_user=session_user`, and **`rolsuper=true`**. The role being named “Admin” does not prove that requirement. If it is not a superuser, stop; do not change the packet guard or widen privileges.
-3. The owner must confirm the run ID is unused, recheck the database and role inventories, isolation, and physical identity through the exact read-only preflight.
+2. The Founder-provided result satisfies the `guard-cluster.psql` role requirement: active session role `howdi_doc_cluster_admin`, `current_user=session_user`, and **`rolsuper=true`**. The owner must repeat this exact preflight immediately before provisioning. If any value differs, stop; do not change the packet guard or widen privileges.
+3. The owner must confirm the run ID is unused, recheck the database and role inventories, isolation, and physical identity through the exact read-only preflight immediately before provisioning.
 4. The owner must authorize both exact database names/owners, the scripts/fixtures/grants, and guarded cleanup by signing `DB-OWNER-APPROVAL.template.md` with the final branch head and manifest hash.
 5. Only after that sign-off may provisioning begin. No target database has been created and no DDL/fixture/cleanup command has been run in this task.
 
@@ -69,4 +71,4 @@ WHERE rolname IN ('howdi_doc_accept_owner','howdi_doc_accept_app',
                   'howdi_org_owner','howdi_migrator','howdi_app');
 ```
 
-The connection must be to `postgres`; expected values must match the table above and `rolsuper` must be `true`. Preserve the complete owner-side output in the controlled run record, redact host secrets, and do not paste credentials here.
+The Founder has reported a successful result with `session_user=current_user=howdi_doc_cluster_admin` and `rolsuper=true`. Re-run after the signed approval and immediately before provisioning. The connection must be to `postgres`; expected values must match the table above and `rolsuper` must be `true`. Preserve the complete owner-side output in the controlled run record, redact host secrets, and do not paste credentials here.

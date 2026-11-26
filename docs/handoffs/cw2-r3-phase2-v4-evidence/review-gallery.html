@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HOWDI R3 Phase 2 — Full-page onboarding review</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 Inter, system-ui, sans-serif; background: #f1f4fa; color: #172239; }
+    body { margin: 0; }
+    main { width: min(1440px, calc(100% - 32px)); margin: 0 auto; padding: 32px 0 72px; }
+    h1 { margin: 0; font-size: clamp(26px, 4vw, 42px); line-height: 1.1; }
+    h2 { margin: 42px 0 14px; }
+    h3 { margin: 20px 0 10px; }
+    p { max-width: 80ch; }
+    .status { padding: 16px 20px; margin: 20px 0 28px; border: 1px solid #c79a34; border-radius: 14px; background: #fff8df; color: #5a4515; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
+    figure, article { min-width: 0; margin: 0; padding: 14px; border: 1px solid #d5deed; border-radius: 16px; background: #fff; box-shadow: 0 8px 28px #23345a0c; }
+    figure img { display: block; width: 100%; height: auto; border-radius: 8px; background: #0c1428; }
+    figcaption { margin-top: 9px; font-weight: 650; }
+    video { display: block; width: 100%; max-height: 74vh; background: #080f22; border-radius: 12px; }
+    .wide video { max-width: 560px; }
+    .journey { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+    .shell { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+    .note { color: #43516b; }
+    a { color: #234fbd; }
+    @media (min-width: 1000px) { .journey { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>HOWDI R3 Phase 2 — full-page onboarding correction</h1>
+  <div class="status"><strong>Founder review pending.</strong> The prior centered-popup submission was rejected. This gallery shows the corrected mounted Customer React page and its real shared shell. It is not Founder approval or authenticated backend acceptance.</div>
+  <p class="note">Each walkthrough uses one synthetic signed-in account and a synthetic API fixture. The same account, @handle, avatar, theme and selected role are maintained through selection, completed Teacher details, a matching persona response and the existing HOWDI workspace.</p>
+
+  <h2>Rejected popup vs corrected page</h2>
+  <div class="row">
+    <figure><img src="./after/dark-390-select.png" alt="Previously rejected centered onboarding popup on a dark mobile background"><figcaption>Previous V4 centered popup — rejected</figcaption></figure>
+    <figure><img src="./corrected/dark-390-step-01-role-selected.png" alt="Corrected dark mobile onboarding page with the actual HOWDI header and six-pillar dock"><figcaption>Corrected full-page onboarding — same HOWDI account and real shared dock</figcaption></figure>
+    <figure><img src="./corrected/dark-390-approved-identity-card.png" alt="Crop of the existing approved HOWDI Identity Card"><figcaption>Reused Founder Identity Card component</figcaption></figure>
+  </div>
+
+  <h2>Desktop comparison: actual shell, page and identity</h2>
+  <div class="shell">
+    <figure><img src="./corrected/dark-1440-approved-shell.png" alt="Actual 1440 pixel HOWDI shell before onboarding"><figcaption>Actual 1440px desktop shell before the role page</figcaption></figure>
+    <figure><img src="./corrected/dark-1440-step-01-role-selected.png" alt="Role selection integrated beneath the same desktop header and beside the real sidebar"><figcaption>Full-page role screen integrated with the same real header and six-pillar rail</figcaption></figure>
+    <figure><img src="./corrected/dark-1440-approved-identity-card.png" alt="Shared Identity Card crop from the 1440 pixel role page"><figcaption>Identity Card from that role page</figcaption></figure>
+  </div>
+
+  <h2>Continuous journey recordings</h2>
+  <p class="note">Each recording shows the mounted browser as the test selects the role, selects Teacher, fills the existing fields, submits the existing persona request, reaches the app only after a matching persona response, and opens the existing Learn destination.</p>
+  <section class="wide">
+    <h3>Phone — 390 × 844</h3>
+    <div class="row">
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/dark-390-same-account-onboarding.webm"></video><p>Dark · same-account journey</p></article>
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/light-390-same-account-onboarding.webm"></video><p>Light · same-account journey</p></article>
+    </div>
+    <h3>Tablet — 768 × 1024</h3>
+    <div class="row">
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/dark-768-same-account-onboarding.webm"></video><p>Dark · same-account journey</p></article>
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/light-768-same-account-onboarding.webm"></video><p>Light · same-account journey</p></article>
+    </div>
+    <h3>Laptop — 1280 × 800</h3>
+    <div class="row">
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/dark-1280-same-account-onboarding.webm"></video><p>Dark · same-account journey</p></article>
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/light-1280-same-account-onboarding.webm"></video><p>Light · same-account journey</p></article>
+    </div>
+    <h3>Desktop — 1440 × 900</h3>
+    <div class="row">
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/dark-1440-same-account-onboarding.webm"></video><p>Dark · same-account journey</p></article>
+      <article><video controls preload="metadata" src="./corrected/walkthroughs/light-1440-same-account-onboarding.webm"></video><p>Light · same-account journey</p></article>
+    </div>
+  </section>
+
+  <h2>All screenshot states</h2>
+  <div id="journeys"></div>
+  <p class="note">See the <a href="./README.md">evidence README</a>, <a href="./corrected/browser-results.json">viewport/theme JSON</a>, <a href="./phase1-regression-results.json">privacy regression JSON</a>, and <a href="./corrected-checksums.sha256">SHA-256 manifest</a> for source-rendered captures and exact test results.</p>
+</main>
+<script>
+  const states = [
+    ["step-01-role-selected", "Step 1 · Teacher/Student primary role selected"],
+    ["step-02-teacher-details", "Step 2 · Teacher selected and fields completed"],
+    ["step-03-ready", "Step 3 · Matching persona response and workspace"],
+  ];
+  const specs = [[390,844],[768,1024],[1280,800],[1440,900]];
+  const root = document.querySelector("#journeys");
+  for (const theme of ["dark", "light"]) for (const [width,height] of specs) {
+    const section = document.createElement("section");
+    section.innerHTML = `<h3>${width} × ${height} · ${theme}</h3>`;
+    const row = document.createElement("div"); row.className = "journey";
+    for (const [suffix,label] of states) {
+      const figure = document.createElement("figure");
+      const img = document.createElement("img");
+      img.src = `./corrected/${theme}-${width}-${suffix}.png`;
+      img.alt = `${label}, ${theme} theme, ${width} pixels wide`;
+      const caption = document.createElement("figcaption"); caption.textContent = label;
+      figure.append(img, caption); row.append(figure);
+    }
+    section.append(row); root.append(section);
+  }
+</script>
+</body>
+</html>

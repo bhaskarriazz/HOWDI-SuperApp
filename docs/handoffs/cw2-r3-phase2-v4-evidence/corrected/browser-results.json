@@ -1,0 +1,979 @@
+{
+  "baseline": false,
+  "mode": "Mounted Customer React with intercepted synthetic HTTP fixtures",
+  "results": [
+    {
+      "width": 390,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 14,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 137.328125,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 260.65625,
+            "y": 358.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 14,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 137.328125,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 260.65625,
+            "y": 418.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60
+      },
+      "dockGeometry": [
+        {
+          "x": 23,
+          "y": 771,
+          "width": 55.65625,
+          "height": 58,
+          "current": "page"
+        },
+        {
+          "x": 80.65625,
+          "y": 771,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 138.328125,
+          "y": 763,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 196,
+          "y": 771,
+          "width": 55.65625,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 253.65625,
+          "y": 771,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 311.328125,
+          "y": 771,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 23.03125,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 142.8125,
+            "y": 410.078125,
+            "width": 111.796875,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 262.609375,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 23.03125,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 142.8125,
+            "y": 478.078125,
+            "width": 111.796875,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 262.609375,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 768,
+        "height": 68
+      },
+      "dockGeometry": [
+        {
+          "x": 26,
+          "y": 936,
+          "width": 115.15625,
+          "height": 62,
+          "current": "page"
+        },
+        {
+          "x": 146.15625,
+          "y": 936,
+          "width": 115.171875,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 266.328125,
+          "y": 928,
+          "width": 115.15625,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 386.484375,
+          "y": 936,
+          "width": 115.171875,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 506.65625,
+          "y": 936,
+          "width": 115.171875,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 626.828125,
+          "y": 936,
+          "width": 115.15625,
+          "height": 62,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 266.390625,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 426.921875,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 587.453125,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 266.390625,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 426.921875,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 587.453125,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 68
+      },
+      "dockGeometry": [
+        {
+          "x": 14,
+          "y": 86,
+          "width": 162,
+          "height": 44,
+          "current": "page"
+        },
+        {
+          "x": 14,
+          "y": 140,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 194,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 248,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 302,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 356,
+          "width": 162,
+          "height": 44,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 271.1875,
+            "y": 453.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 456.78125,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 642.390625,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 271.1875,
+            "y": 521.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 456.78125,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 642.390625,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 68
+      },
+      "dockGeometry": [
+        {
+          "x": 14,
+          "y": 86,
+          "width": 162,
+          "height": 44,
+          "current": "page"
+        },
+        {
+          "x": 14,
+          "y": 140,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 194,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 248,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 302,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 356,
+          "width": 162,
+          "height": 44,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 14,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 137.328125,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 260.65625,
+            "y": 358.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 14,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 137.328125,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 260.65625,
+            "y": 418.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60
+      },
+      "dockGeometry": [
+        {
+          "x": 23,
+          "y": 771,
+          "width": 55.65625,
+          "height": 58,
+          "current": "page"
+        },
+        {
+          "x": 80.65625,
+          "y": 771,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 138.328125,
+          "y": 763,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 196,
+          "y": 771,
+          "width": 55.65625,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 253.65625,
+          "y": 771,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        },
+        {
+          "x": 311.328125,
+          "y": 771,
+          "width": 55.671875,
+          "height": 58,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 23.03125,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 142.8125,
+            "y": 410.078125,
+            "width": 111.796875,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 262.609375,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 23.03125,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 142.8125,
+            "y": 478.078125,
+            "width": 111.796875,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 262.609375,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 768,
+        "height": 68
+      },
+      "dockGeometry": [
+        {
+          "x": 26,
+          "y": 936,
+          "width": 115.15625,
+          "height": 62,
+          "current": "page"
+        },
+        {
+          "x": 146.15625,
+          "y": 936,
+          "width": 115.171875,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 266.328125,
+          "y": 928,
+          "width": 115.15625,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 386.484375,
+          "y": 936,
+          "width": 115.171875,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 506.65625,
+          "y": 936,
+          "width": 115.171875,
+          "height": 62,
+          "current": null
+        },
+        {
+          "x": 626.828125,
+          "y": 936,
+          "width": 115.15625,
+          "height": 62,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 266.390625,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 426.921875,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 587.453125,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 266.390625,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 426.921875,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 587.453125,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 68
+      },
+      "dockGeometry": [
+        {
+          "x": 14,
+          "y": 86,
+          "width": 162,
+          "height": 44,
+          "current": "page"
+        },
+        {
+          "x": 14,
+          "y": 140,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 194,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 248,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 302,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 356,
+          "width": 162,
+          "height": 44,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 271.1875,
+            "y": 453.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 456.78125,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 642.390625,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 271.1875,
+            "y": 521.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 456.78125,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 642.390625,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 68
+      },
+      "dockGeometry": [
+        {
+          "x": 14,
+          "y": 86,
+          "width": 162,
+          "height": 44,
+          "current": "page"
+        },
+        {
+          "x": 14,
+          "y": 140,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 194,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 248,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 302,
+          "width": 162,
+          "height": 44,
+          "current": null
+        },
+        {
+          "x": 14,
+          "y": 356,
+          "width": 162,
+          "height": 44,
+          "current": null
+        }
+      ],
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 1,
+      "checks": 12
+    }
+  ],
+  "confirmationGuard": {
+    "check": "mismatched 2xx persona response stays unconfirmed",
+    "pass": true
+  },
+  "failures": []
+}

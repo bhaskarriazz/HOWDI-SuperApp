@@ -4,7 +4,7 @@ import HowdiAuthV2 from "./HowdiAuthV2.jsx";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
-import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
+import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, NativeRoleWorkspaceReady, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
 import { accountKey } from "../v8/connect/connect-auth-lifecycle.mjs";
 import { discardRoleDraft, LEGACY_ROLE_DRAFT_KEY, tabRoleStorage } from "./nativeRoleDraft.mjs";
@@ -64,8 +64,8 @@ function InterestPicker({ onDone }) {
 
   const isLight = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("theme") === "light";
 
-  return createPortal(
-    <div className={`glow5-onb-root${isLight ? " light" : " dark"}`} role="dialog" aria-modal="true" aria-labelledby="glow5-onb-h">
+  return (
+    <section className={`glow5-onb-root nr4-interest-page${isLight ? " light" : " dark"}`} aria-labelledby="glow5-onb-h">
       <div className="glow5-onb-wrap">
         {/* Top Glowing Squircle HOWDI App Icon */}
         <div className="glow5-icon-glow" aria-hidden="true">
@@ -128,9 +128,34 @@ function InterestPicker({ onDone }) {
           </button>
         </div>
       </div>
-    </div>,
-    document.body
+    </section>
   );
+}
+
+function NativeOnboardingPage({ children }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const host = ref.current?.parentElement;
+    const app = host?.querySelector(".howdi-app");
+    if (!app) return undefined;
+    const oldInert = app.inert;
+    const oldHidden = app.getAttribute("aria-hidden");
+    const oldVisibility = app.style.visibility;
+    app.inert = true;
+    app.setAttribute("aria-hidden", "true");
+    app.style.visibility = "hidden";
+    return () => {
+      app.inert = oldInert;
+      app.style.visibility = oldVisibility;
+      if (oldHidden === null) app.removeAttribute("aria-hidden");
+      else app.setAttribute("aria-hidden", oldHidden);
+    };
+  }, []);
+  return <main ref={ref} className="nr4-onboarding-page" data-howdi-onboarding-page aria-label="HOWDI account setup">{children}</main>;
+}
+
+function onboardingMountTarget() {
+  return document.querySelector(".howdi-founder-pillar-host") || document.getElementById("root") || document.body;
 }
 
 function browserSessionFor(user) {
@@ -145,6 +170,17 @@ function subscribeToBrowserSession(update) {
   const events = ["storage", "howdi:auth-change", "howdi:user", "pageshow"];
   for (const event of events) window.addEventListener(event, update);
   return () => { for (const event of events) window.removeEventListener(event, update); };
+}
+
+export function NativeOnboardingCompletion({ ready, sessionScope, user, apiBase, onContinue, onDismiss }) {
+  const token = React.useSyncExternalStore(subscribeToBrowserSession, () => browserSessionFor(user), () => "");
+  const isCurrent = () => Boolean(token && ready.isCurrent() && sessionScope.isCurrent() && browserSessionFor(user) === token);
+  if (!isCurrent()) return null;
+  return <NativeRoleWorkspaceReady
+    user={user} apiBase={apiBase} sessionToken={token} isCurrent={isCurrent} persona={ready.persona}
+    onContinue={() => { if (isCurrent()) onContinue(ready.persona); }}
+    onDismiss={onDismiss}
+  />;
 }
 
 function NativeOnboardingBoundary({ sessionScope, user, ...props }) {
@@ -167,18 +203,27 @@ function NativeOnboardingBoundary({ sessionScope, user, ...props }) {
   if (!isCurrent()) {
     const checking = sessionScope?.phase === "hydrating" && token;
     return createPortal(
-      <div className="hv2-onb">
+      <NativeOnboardingPage>
+        <section className="nr4-session-required" aria-labelledby="nr4-session-title">
+        <h1 id="nr4-session-title">Continue with your HOWDI account</h1>
         <p role="status">{checking ? "Checking your HOWDI session…" : "Sign in again to continue onboarding."}</p>
         <a href="/auth/login">Sign in</a>
-      </div>,
-      document.body
+        </section>
+      </NativeOnboardingPage>,
+      onboardingMountTarget()
     );
   }
-  return <OnboardingFlow key={boundary} user={user} sessionToken={token} isCurrent={isCurrent} requestedStep={requestedStep} {...props} />;
+  return createPortal(
+    <NativeOnboardingPage>
+      <OnboardingFlow key={boundary} user={user} sessionToken={token} isCurrent={isCurrent} requestedStep={requestedStep} {...props} />
+    </NativeOnboardingPage>,
+    onboardingMountTarget()
+  );
 }
 
 function OnboardingFlow({ apiBase, user, sessionToken, isCurrent, requestedStep, onRequestLocation, onDone, onUpdateUser }) {
   const who = onboardingWho(user);
+  const [confirmedPersona, setConfirmedPersona] = React.useState(null);
   const [step, setStep] = React.useState(() => {
     if (requestedStep) return requestedStep;
     const resume = savedOnboardingStep(who);
@@ -187,17 +232,27 @@ function OnboardingFlow({ apiBase, user, sessionToken, isCurrent, requestedStep,
   React.useEffect(() => {
     if (isCurrent() && step !== "restore-area") saveOnboardingStep(who, step);
   }, [who, step]);
+  React.useLayoutEffect(() => {
+    const title = document.querySelector("[data-howdi-onboarding-page] h1");
+    if (!title) return;
+    if (!title.hasAttribute("tabindex")) title.setAttribute("tabindex", "-1");
+    title.focus({ preventScroll: true });
+  }, [step]);
 
   const finish = (list, opts) => {
     if (!isCurrent()) return;
     discardRoleDraft(tabRoleStorage());
     saveOnboardingStep(who, null);
-    onDone && onDone(list, opts);
+    const persona = opts?.persona || confirmedPersona;
+    const workspace = persona && !opts?.organisation && !opts?.kisan ? { persona, isCurrent } : null;
+    onDone?.(list, { ...opts, workspace });
   };
 
   const restoreArea = useLifecycle({ kind: "read", method: "GET", signedIn: true });
   React.useEffect(() => {
-    if (step !== "restore-area" || !isCurrent()) return;
+    const resumed = ["restore-area", "area", "general-area", "kisan-language", "kisan-area", "interests"].includes(step);
+    if (!resumed || confirmedPersona || !isCurrent()) return;
+    let active = true;
     // The old area step did not distinguish Kisan. Only the current account's
     // server persona can recover that branch after the device draft is retired.
     void restoreArea.run(async (signal) => {
@@ -205,12 +260,15 @@ function OnboardingFlow({ apiBase, user, sessionToken, isCurrent, requestedStep,
         method: "GET",
         headers: { Authorization: `Bearer ${sessionToken}` },
       }, signal);
-      if (!signal.aborted && isCurrent() && res.ok && res.json?.state) {
-        setStep(res.json.state.primary_persona === "KISAN" ? "kisan-area" : "general-area");
+      if (active && !signal.aborted && isCurrent() && res.ok && res.json?.state) {
+        const savedPersona = res.json.state.primary_persona;
+        setConfirmedPersona(savedPersona || null);
+        if (step === "restore-area") setStep(savedPersona === "KISAN" ? "kisan-area" : "general-area");
       }
       return res;
     });
-  }, [apiBase, sessionToken, step, restoreArea.run]);
+    return () => { active = false; };
+  }, [apiBase, sessionToken, step, confirmedPersona, restoreArea.run]);
 
   const kisanLife = useLifecycle({ kind: "write", method: "PUT" });
   const kisanView = lifecycleView(kisanLife);
@@ -239,47 +297,42 @@ function OnboardingFlow({ apiBase, user, sessionToken, isCurrent, requestedStep,
   };
 
   if (step === "handle") {
-    return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={onHandleDone} isCurrent={isCurrent} />, document.body);
+    return <HandleStep apiBase={apiBase} user={user} onNext={onHandleDone} isCurrent={isCurrent} />;
   }
   if (step === "role") {
-    return createPortal(
-      <RoleSelectStep
+    return <RoleSelectStep
         apiBase={apiBase}
+        user={user}
         sessionToken={sessionToken}
         isCurrent={isCurrent}
         onBack={() => setStep("handle")}
         onNext={(persona) => {
-          if (persona === "ORGANISATION") finish(null, { organisation: true });
+          setConfirmedPersona(persona);
+          if (persona === "ORGANISATION") finish(null, { organisation: true, persona });
           else setStep(persona === "KISAN" ? "kisan-language" : "general-area");
         }}
-      />,
-      document.body
-    );
+      />;
   }
   if (step === "kisan-language") {
-    return createPortal(<KisanLanguageStep apiBase={apiBase} sessionToken={sessionToken} isCurrent={isCurrent} onBack={() => setStep("role")} onNext={() => { if (isCurrent()) setStep("kisan-area"); }} />, document.body);
+    return <KisanLanguageStep apiBase={apiBase} sessionToken={sessionToken} isCurrent={isCurrent} onBack={() => setStep("role")} onNext={() => { if (isCurrent()) setStep("kisan-area"); }} />;
   }
   if (step === "restore-area") {
-    return createPortal(
-      <div className="hv2-onb">
+    return (
+      <section className="hv2-onb nr4-page-stage nr4-restore-page">
         <p role="status">{restoreArea.phase === "failed" || restoreArea.phase === "done" ? "Couldn't confirm your onboarding step." : "Checking your onboarding step…"}</p>
         <button type="button" onClick={() => setStep("role")}>Choose role again</button>
-      </div>,
-      document.body
+      </section>
     );
   }
   if (step === "area" || step === "general-area" || step === "kisan-area") {
     const kisan = step === "kisan-area";
-    return createPortal(
-      <AreaRoleStep
+    return <AreaRoleStep
         onRequestLocation={onRequestLocation}
         status={kisanStatus}
         busy={kisanLife.phase === "loading"}
         onBack={() => setStep(kisan ? "kisan-language" : "role")}
         onNext={(v) => (kisan ? finishKisan(v?.area) : setStep("interests"))}
-      />,
-      document.body
-    );
+      />;
   }
 
   return <InterestPicker onDone={(list) => finish(list)} />;

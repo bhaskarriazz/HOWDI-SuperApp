@@ -334,6 +334,7 @@ async function runViewport(browser, width) {
       { person: "B", body: { language_code: "te" } },
       { person: "B", body: { location_text: "Sample locality" } },
     ]);
+    assert.equal(await page.getByTestId("native-role-workspace-ready").count(), 0, "Kisan must complete its existing language/location path without the generic ready layer");
     ok("Kisan resumes the previously owned Area step from the current server persona");
 
     await openNativeRole(page);
@@ -341,6 +342,7 @@ async function runViewport(browser, width) {
     await nextRole(page).click();
     await page.getByText("Organization discovery", { exact: true }).first().waitFor();
     assert.deepEqual(api.writes.at(-1), { person: "B", body: { persona: "ORGANISATION", primary: true } });
+    assert.equal(await page.getByTestId("native-role-workspace-ready").count(), 0, "Organisation must continue to its existing registration/verification workflow");
     ok("Organisation reaches its existing registration destination");
 
     assert.deepEqual(pageErrors, []);

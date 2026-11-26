@@ -6,6 +6,7 @@ import HowdiIcon from '../../components/HowdiIcon.jsx';
 import HowdiRibbonMark from '../../components/HowdiRibbonMark.jsx';
 import { Companion as ShellCompanion, DESTINATIONS as NATIVE_DESTINATIONS } from './FounderDesktopShell.jsx';
 import FounderWelcomeScreen from './FounderWelcomeScreen.jsx';
+import FounderIdentityCard from './FounderIdentityCard.jsx';
 import {
   ASSISTANT_STYLES,
   PASS_FINISHES,
@@ -680,18 +681,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
               </div>
               <div className="hos-panel">
                 {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
-                <div className={`hos-pass-card theme-${auraForRender} finish-${passFinish}`}>
-                  <div className="hos-pass-top">
-                    <span className="hos-card-logo">
-                      <HowdiRibbonMark size={34} label="" />
-                    </span>
-                    <strong>HOWDI</strong>
-                    <span className="hos-pass-badge">Member</span>
-                  </div>
-                  <div className="hos-pass-identity">
-                    <h2>{user.name}</h2>
-                    <p className="hos-pass-handle">{user.public_username ? `@${String(user.public_username).replace(/^@/, '')}` : 'Public username setup pending'}</p>
-                  </div>
+                <FounderIdentityCard user={user} styleKey={auraForRender} finish={passFinish}>
                   <div className="hos-pass-meta">
                     <div className="hos-pass-meta-row">
                       <span className="hos-pass-meta-label">Joined:</span>
@@ -710,7 +700,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                     <span>Six pillars available</span>
                     <span>HPay payments disabled in beta</span>
                   </div>
-                </div>
+                </FounderIdentityCard>
                 <button
                   type="button"
                   className="hos-text-btn"

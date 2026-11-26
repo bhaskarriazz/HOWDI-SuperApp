@@ -15,7 +15,9 @@ import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView, writeStatusView } from "./onboardingWrite.js";
 import { discardRoleDraft, emptyRoleDraft, readRoleDraft, saveRoleDraft, selectDraftRole, selectDraftSubrole, tabRoleStorage } from "./nativeRoleDraft.mjs";
 import "./HowdiAuthV2.css";
+import FounderIdentityCard, { useNativeRoleIdentity } from "../v8/founder-flow/FounderIdentityCard.jsx";
 import "./HowdiKisanOnboarding.css";
+import "./native-role-ui-v4.css";
 
 export const WELCOME_SEEN_KEY = "howdiWelcomeSeen";
 export const ONB_STEP_KEY = "howdiOnboardingStep";
@@ -73,7 +75,6 @@ const authHeaders = () => { let t = ""; try { t = localStorage.getItem("howdiSes
 
 // 09 · Choose your handle
 export function HandleStep({ apiBase, user, onNext, onBack, isCurrent: boundaryCurrent }) {
-  const trap = useModalFocus();
   const sessionHeaders = useRef(authHeaders()).current;
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -126,7 +127,7 @@ export function HandleStep({ apiBase, user, onNext, onBack, isCurrent: boundaryC
   const submit = (e) => { e.preventDefault(); doSave(); };
   const msg = { ok: [`@${h} is available`, "ok"], wait: ["Checking…", "wait"], taken: [`@${h} is taken. Try another.`, "bad"], invalid: ["Use 3–30 letters, numbers, dots or underscores.", "bad"], error: ["Couldn't check right now. You can still continue.", "wait"] }[state];
   return (
-    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Pick your handle">
+    <section className="hv2-onb nr4-page-stage" aria-label="Pick your handle">
     <form className="hv2-onb-form" data-howdi-onboarding="handle" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
@@ -147,7 +148,7 @@ export function HandleStep({ apiBase, user, onNext, onBack, isCurrent: boundaryC
         <div className="cta"><button type="submit" className="hv2-btn" disabled={busy || state === "taken" || state === "invalid" || state === "wait"}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
     </form>
-    </div>
+    </section>
   );
 }
 
@@ -168,9 +169,9 @@ const ROLE_OPTIONS = [
   { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "available" },
 ];
 const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
-export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurrent }) {
-  const trap = useModalFocus();
+export function RoleSelectStep({ onNext, onBack, apiBase, user, sessionToken, isCurrent }) {
   const fieldsId = useId();
+  const identity = useNativeRoleIdentity({ user, apiBase, sessionToken, isCurrent });
   const [draft, setDraft] = useState(() => emptyRoleDraft());
   const [restoring, setRestoring] = useState(true);
   const mounted = useRef(false);
@@ -237,22 +238,35 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
     e.preventDefault();
     if (!ready || !current()) return;
     const persona = personaOf();
-    const res = await personaSave.run((signal) => jsonWrite(`${apiBase}/api/onboarding/persona`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${sessionToken}` },
-      body: { persona, primary: true },
-    }, signal));
+    const res = await personaSave.run(async (signal) => {
+      const result = await jsonWrite(`${apiBase}/api/onboarding/persona`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${sessionToken}` },
+        body: { persona, primary: true },
+      }, signal);
+      // A bare 2xx is not confirmation. The existing API returns the primary persona in state.
+      if (result.ok && result.json?.state?.primary_persona !== persona) {
+        return { ...result, ok: false, status: result.status || 502, json: { status: "error", code: "PERSONA_NOT_CONFIRMED" } };
+      }
+      return result;
+    });
     if (res?.ok && current()) onNext?.(persona);
   };
   return (
-    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?">
-    <form className="hv2-onb-form" data-howdi-onboarding="role" onSubmit={submit} aria-busy={locked} noValidate>
-      <div className="wrap">
-        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" disabled={busy} onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
-        <div className="center">
-          <div className="hv2-step" aria-hidden="true">Step 2 of 3</div>
-          <h1>How will you use HOWDI?</h1>
-          <p className="later">You can add more roles later.</p>
+    <section className="hv2-onb nr4 nr4-page-stage" aria-labelledby={fieldsId + "-roles"}>
+    <form className="hv2-onb-form nr4-form" data-howdi-onboarding="role" onSubmit={submit} aria-busy={locked} noValidate>
+      <div className="nr4-shell">
+        <header className="nr4-header">
+          {onBack && <button type="button" className="nr4-back" aria-label="Back" disabled={busy} onClick={onBack}><Svg d={P.back} size={20} /></button>}
+          <span className="nr4-step">Step 2 of 3</span>
+          <div className="nr4-progress" aria-label="Step 2 of 3" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={2}><span /><span /><span /></div>
+        </header>
+        <div className="nr4-body">
+          <section className="nr4-selection" aria-labelledby={fieldsId + "-roles"}>
+            <h1 id={fieldsId + "-roles"}>How will you use <span>HOWDI?</span></h1>
+            <p className="nr4-intro">Choose your primary role. You can add more later.</p>
+            {identity && <FounderIdentityCard user={identity} variant="native" testId="native-role-identity" />}
+            <h2 className="nr4-role-title">Select your role</h2>
           <div className="rsel-grid" role="radiogroup" aria-label="How will you use HOWDI?">
             {ROLE_OPTIONS.map((o) => {
               const on = sel === o.id; const off = o.status !== "available";
@@ -261,13 +275,20 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                   tabIndex={o.id === tabStop ? 0 : -1} onKeyDown={(e) => arrow(e, avail, pick, cardRefs)}
                   disabled={locked} className={"rsel-card" + (on ? " on" : "") + (off ? " off" : "")} onClick={() => pick(o)}>
                   {on && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
-                  <Svg d={P[o.icon] || P.user} size={22} />
+                  <Svg d={P[o.icon] || P.user} size={19} />
                   <span className="rsel-label">{o.label}</span>
                   {off && <span className="rsel-note">Temporarily unavailable</span>}
                 </button>);
             })}
           </div>
           {opt && opt.status === "unavailable" && <p className="later" role="status">{opt.reason}</p>}
+          </section>
+          <section className="nr4-details" data-testid="native-role-details" aria-labelledby={fieldsId + "-details"}>
+            <h2 id={fieldsId + "-details"}>Role details</h2>
+            {!opt && <p className="nr4-details-empty">Select a role to see its setup fields.</p>}
+            {opt?.id === "personal" && <p className="nr4-intro">Continue with your personal account.</p>}
+            {opt?.secondary && <p className="nr4-intro">Choose whether you are joining as a teacher or a student.</p>}
+
           {opt && opt.secondary && (
             <div className="rsel-sub" role="radiogroup" aria-label="Teacher or student">
               {TEACHER_SUB.map((t) => (
@@ -279,11 +300,10 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                 </button>))}
             </div>)}
 
-          {/* Conditional Role Continuation Fields */}
           {opt && (
-            <div style={{ width: "100%", marginTop: "16px", textAlign: "left" }}>
+            <div className="nr4-fields">
               {opt.id === "teacher" && sub === "LEARNER" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="nr4-fields-group">
                   <label className="lbl" htmlFor={fieldsId + "-1"}>School, College or Institution</label>
                   <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Hyderabad Public School, IIT Delhi…" />
                   <label className="lbl" htmlFor={fieldsId + "-2"}>Class, Grade or Field of Study</label>
@@ -291,7 +311,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                 </div>
               )}
               {opt.id === "teacher" && sub === "TEACHER" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="nr4-fields-group">
                   <label className="lbl" htmlFor={fieldsId + "-1"}>School or Educational Institution</label>
                   <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. DPS, University of Hyderabad…" />
                   <label className="lbl" htmlFor={fieldsId + "-2"}>Subject or Domain</label>
@@ -299,7 +319,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                 </div>
               )}
               {opt.id === "business" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="nr4-fields-group">
                   <label className="lbl" htmlFor={fieldsId + "-1"}>Store or Business Name</label>
                   <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Royal Organics, Sharma Textiles…" />
                   <label className="lbl" htmlFor={fieldsId + "-2"}>Business Category</label>
@@ -307,7 +327,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                 </div>
               )}
               {opt.id === "worker" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="nr4-fields-group">
                   <label className="lbl" htmlFor={fieldsId + "-1"}>Primary Skill or Service</label>
                   <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Electrician, Carpenter, Driver, Delivery…" />
                   <label className="lbl" htmlFor={fieldsId + "-2"}>Experience & Availability</label>
@@ -315,7 +335,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                 </div>
               )}
               {opt.id === "organisation" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="nr4-fields-group">
                   <label className="lbl" htmlFor={fieldsId + "-1"}>Organisation or Institution Name</label>
                   <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Kendriya Vidyalaya, ABC Foundation…" />
                   <label className="lbl" htmlFor={fieldsId + "-2"}>Your Official Designation / Title</label>
@@ -323,7 +343,7 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
                 </div>
               )}
               {opt.id === "kisan" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div className="nr4-fields-group">
                   <label className="lbl" htmlFor={fieldsId + "-1"}>Farm Type or Crops</label>
                   <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Rice, Cotton, Horticulture, Dairy…" />
                 </div>
@@ -331,12 +351,17 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
             </div>
           )}
 
-          {personaView.state && <LifecycleStatus state={personaView.state} text={personaView.text} variant="inline" method="PUT" onRetry={() => submit({ preventDefault() {} })} />}
+          </section>
         </div>
-        <div className="cta"><button type="submit" className="hv2-btn" disabled={!ready} aria-disabled={!ready || undefined}>{busy ? "Saving…" : "Continue"}</button></div>
+        <footer className="nr4-footer">
+          {personaView.state && <LifecycleStatus state={personaView.state} text={personaView.text} variant="inline" method="PUT" onRetry={() => submit({ preventDefault() {} })} />}
+          <button type="submit" className="nr4-primary" disabled={!ready} aria-disabled={!ready || undefined}>
+            {busy ? "Saving…" : "Continue"} <Svg d={P.arrow} size={18} />
+          </button>
+        </footer>
       </div>
     </form>
-    </div>
+    </section>
   );
 }
 
@@ -344,7 +369,6 @@ export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurren
 // Language list matches the app's existing preference options (howdiNewPrefs.js). Native radios give keyboard and screen-reader behaviour.
 export const KISAN_LANGUAGES = [["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["gu", "Gujarati"], ["kn", "Kannada"], ["ml", "Malayalam"], ["pa", "Punjabi"]];
 export function KisanLanguageStep({ apiBase, onNext, onBack, sessionToken, isCurrent }) {
-  const trap = useModalFocus();
   const [lang, setLang] = useState("");
   // Shared lifecycle: one read (prefill) and one write (save). Writes are never replayed automatically; retry is a person's action.
   const read = useLifecycle({ kind: "read", method: "GET" });
@@ -366,7 +390,7 @@ export function KisanLanguageStep({ apiBase, onNext, onBack, sessionToken, isCur
   };
   const busy = save.phase === "loading";
   return (
-    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Choose your language">
+    <section className="hv2-onb nr4-page-stage" aria-label="Choose your language">
     <form className="hv2-onb-form" data-howdi-onboarding="kisan-language" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
@@ -388,12 +412,11 @@ export function KisanLanguageStep({ apiBase, onNext, onBack, sessionToken, isCur
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!lang || busy}>{busy ? "Saving…" : "Continue"}</button></div>
       </div>
     </form>
-    </div>
+    </section>
   );
 }
 
 export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }) {
-  const trap = useModalFocus();
   const [area, setArea] = useState(() => store.get(AREA_KEY) || "");
   const [locMsg, setLocMsg] = useState("");
   const useMine = () => {
@@ -402,7 +425,7 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }
   };
   const submit = (e) => { e.preventDefault(); store.set(AREA_KEY, area.trim() || null); onNext?.({ area: area.trim() }); };
   return (
-    <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="Where are you?">
+    <section className="hv2-onb nr4-page-stage" aria-label="Where are you?">
     <form className="hv2-onb-form" data-howdi-onboarding="area" onSubmit={submit} noValidate>
       <div className="wrap">
         <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
@@ -421,6 +444,56 @@ export function AreaRoleStep({ onNext, onBack, onRequestLocation, status, busy }
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!!busy}>{busy ? "Saving…" : "Finish and continue"}</button></div>
       </div>
     </form>
-    </div>
+    </section>
+  );
+}
+
+export const NATIVE_WORKSPACE_NEXT = Object.freeze({
+  TEACHER: { label: "Go to Learn", destination: "learn", view: "discover" },
+  STUDENT: { label: "Go to Learn", destination: "learn", view: "discover" },
+  SELLER: { label: "Go to Shop", destination: "shop", view: "catalogue" },
+  WORKER: { label: "Go to Work", destination: "works", view: "find" },
+  KISAN: { label: "Continue to Kisan Home" },
+  ORGANISATION: { label: "Continue to registration" },
+});
+
+const NATIVE_PERSONA_LABEL = Object.freeze({
+  PERSONAL: "Personal",
+  SELLER: "Business / Seller",
+  WORKER: "Worker",
+  TEACHER: "Teacher",
+  STUDENT: "Student",
+  KISAN: "Kisan / Farmer",
+  ORGANISATION: "Organisation",
+});
+
+export function NativeRoleWorkspaceReady({ user, apiBase, sessionToken, isCurrent, persona, onContinue, onDismiss }) {
+  const identity = useNativeRoleIdentity({ user, apiBase, sessionToken, isCurrent });
+  const titleId = useId();
+  const titleRef = useRef(null);
+  useLayoutEffect(() => {
+    const title = titleRef.current;
+    if (!title) return;
+    title.focus();
+  }, []);
+  if (!identity) return null;
+  return (
+    <section className="nr4-ready" data-testid="native-role-workspace-ready" aria-labelledby={titleId}>
+      <div className="nr4-ready-inner">
+        <div className="nr4-ready-copy">
+          <p className="nr4-confirmation"><Svg d={P.check} size={16} /> Setup saved</p>
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>Your HOWDI workspace is ready</h2>
+          <p className="nr4-ready-role" data-testid="native-role-confirmed-persona">Selected role · {NATIVE_PERSONA_LABEL[persona] || "Personal"}</p>
+          <p>Your account is ready to explore. Roles that require review follow their existing approval process.</p>
+        </div>
+        <FounderIdentityCard user={identity} variant="native" testId="native-role-ready-identity" />
+        <div className="nr4-ready-actions">
+          <button type="button" className="nr4-primary" onClick={onContinue}>
+            {NATIVE_WORKSPACE_NEXT[persona]?.label || "Continue to HOWDI Home"} <Svg d={P.arrow} size={18} />
+          </button>
+          <button type="button" className="nr4-secondary" onClick={onDismiss}>Dismiss</button>
+        </div>
+      </div>
+    </section>
   );
 }

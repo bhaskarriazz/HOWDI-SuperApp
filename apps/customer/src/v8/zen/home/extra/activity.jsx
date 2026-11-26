@@ -206,12 +206,14 @@ function ReceiptSheet({ item, ctx, go, onClose, say }) {
 }
 
 export function G22(props) {
-  return <ActivityReceipts key={moduleSessionKey(props.ctx)} {...props} />;
+  const initial = FILTERS.some(([key]) => key === props.params?.filter) ? props.params.filter : "all";
+  // Keep the navigation choice while the session hydrates. The keyed child
+  // still clears every account record, receipt sheet, and Organisation selection.
+  const [filter, setFilter] = useState(initial);
+  return <ActivityReceipts key={moduleSessionKey(props.ctx)} {...props} filter={filter} setFilter={setFilter} />;
 }
 
-function ActivityReceipts({ go, back, ctx, say, params }) {
-  const initial = FILTERS.some(([k]) => k === params?.filter) ? params.filter : "all";
-  const [filter, setFilter] = useState(initial);
+function ActivityReceipts({ go, back, ctx, say, filter, setFilter }) {
   const [open, setOpen] = useState(null);
   const signed = signedIn(ctx);
   const user = signed && filter !== "documents";

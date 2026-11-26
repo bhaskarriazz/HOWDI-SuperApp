@@ -2805,9 +2805,13 @@ function App() {
         setHowdiOnboardingPending(true);
       } else if (sessionStorage.getItem("howdiPostLogout") === "1") {
         sessionStorage.removeItem("howdiPostLogout");
-        setAuthMode("login");
-        setShowLogin(true);
-        setPostLogoutState(true);
+        // Auth V3 can handle the next sign-in before this native App mounts again.
+        // A marker from the preceding session must not open legacy sign-in over My HOWDI.
+        if (!currentUser) {
+          setAuthMode("login");
+          setShowLogin(true);
+          setPostLogoutState(true);
+        }
       }
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps

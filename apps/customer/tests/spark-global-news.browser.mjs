@@ -91,6 +91,18 @@ try {
       await page.locator('[data-zen-screen="SV02"]').waitFor({ state: "attached" });
       await page.locator(".sv-frame-wrap").waitFor();
       assert.deepEqual(externalRequests, ["https://news.example.test/story/1"]);
+      // Separate source-rendered founder-review capture at the requested desktop size.
+      // The external page is explicitly synthetic and its request is intercepted above.
+      const reviewPage = await open("dark", { width: 1440, height: 900 });
+      try {
+        await reviewPage.getByRole("button", { name: "India", exact: true }).click();
+        await reviewPage.getByRole("button", { name: "Find coverage", exact: true }).click();
+        await reviewPage.getByText("Synthetic source attribution for local UI test").waitFor();
+        await reviewPage.getByRole("button", { name: "Open Synthetic external result in SmartView" }).click();
+        await reviewPage.locator('[data-zen-screen="SV02"]').waitFor({ state: "attached" });
+        await reviewPage.locator(".sv-frame-wrap").waitFor();
+        await reviewPage.screenshot({ path: path.join(out, "spark-news-smartview-1440-dark-synthetic-fixture.png"), fullPage: true });
+      } finally { await reviewPage.close(); }
       return { query, target: "SmartView SV02", externalRequestsAfterUserClick: externalRequests.length, synthetic: true };
     } finally { await page.close(); }
   });

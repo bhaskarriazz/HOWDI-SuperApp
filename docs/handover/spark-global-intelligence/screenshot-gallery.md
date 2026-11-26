@@ -10,3 +10,5 @@ All images are rendered from the React `ZenHost` fixture with the real `ZenSpark
 | 1440 × 900 | ![Spark News 1440 light](evidence/spark-news-1440-light-synthetic-fixture.png) | ![Spark News 1440 dark](evidence/spark-news-1440-dark-synthetic-fixture.png) |
 
 Additional interaction scenarios are listed in `evidence/browser-results.json` and `evidence/browser.log`.
+
+Founder-requested captures: [390 × 844 Light News](evidence/spark-news-390-light-synthetic-fixture.png) and [1440 × 900 Dark SmartView](evidence/spark-news-smartview-1440-dark-synthetic-fixture.png). The latter was reached from News through an explicit **Open safely** click; the displayed publisher page is an intercepted synthetic fixture, not a live publisher. Capture details: `evidence/smartview-capture-results.json`.

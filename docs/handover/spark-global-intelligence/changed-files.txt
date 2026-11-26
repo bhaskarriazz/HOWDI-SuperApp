@@ -24,3 +24,5 @@ docs/handover/spark-global-intelligence/evidence/spark-news-768-light-synthetic-
 docs/handover/spark-global-intelligence/evidence/unit.log
 docs/handover/spark-global-intelligence/integration-contract.md
 docs/handover/spark-global-intelligence/screenshot-gallery.md
+docs/handover/spark-global-intelligence/evidence/smartview-capture-results.json
+docs/handover/spark-global-intelligence/evidence/spark-news-smartview-1440-dark-synthetic-fixture.png

@@ -23,6 +23,8 @@
 
 See [screenshots](screenshot-gallery.md), [API/provider status](api-provider-status.md), [integration contract](integration-contract.md), and test/build receipts in `evidence/`.
 
+The requested Founder-review views are available directly: 390 × 844 Light News and 1440 × 900 Dark SmartView after an explicit source-open interaction. Both are source-rendered from the mounted React fixture; the account/content and publisher iframe remain synthetic and intercepted. See `screenshot-gallery.md` and `evidence/smartview-capture-results.json`.
+
 ## Remaining Spark Global work
 
 This commit is not the full Spark program. Official Videos provider/API and licensing, structured knowledge/academic sources, Weather and Kisan provider contracts, general utility integrations, and Voice availability remain unimplemented or gated. Current provider commercial terms, caching, quota, attribution and billing approval must be verified before a live provider is enabled. No keys, migrations, protected merges, dock changes, paid-provider configuration, or deployment are included.

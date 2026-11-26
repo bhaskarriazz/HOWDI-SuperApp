@@ -162,6 +162,8 @@ export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, 
   const hasReturn = Boolean(returnStatus?.returns?.length);
   const addr = [order.delivery_address_line1, order.delivery_address_line2, order.delivery_city, order.delivery_state, order.delivery_pincode].filter(Boolean).join(", ");
   const payLabel = order.payment_method === "COD" ? "Cash on Delivery" : order.payment_method ? human(order.payment_method) : "Not recorded";
+  const canRequestPaymentReceipt = [order.payment_status, order.payment_lifecycle?.payment_status]
+    .some((value) => ["PAID", "REFUND_PENDING", "REFUNDED"].includes(String(value || "").toUpperCase()));
   return (
     <PpSheet title={`Order #${order.order_number || "—"}`} onBack={onBack} onClose={onClose} label="Order details">
       <section className="ppv8-card ppv8-status" aria-label="Order status">
@@ -209,7 +211,7 @@ export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, 
           </dl>
         </details>
         <div className="ppv8-row is-static"><RowIcon name="pay" /><span><b>Payment</b><small>{payLabel} · {human(order.payment_lifecycle?.payment_status || order.payment_status) || "Status not recorded"}</small></span></div>
-        {String(order.payment_status||"").toUpperCase()==="PAID"?<button type="button" className="ppv8-link ppv8-summary-download" onClick={onExportReceipt} disabled={!onExportReceipt||documentDownloadBusy}>{documentDownloadBusy?"Preparing receipt…":"Download payment receipt PDF"}</button>:null}
+        {canRequestPaymentReceipt?<button type="button" className="ppv8-link ppv8-summary-download" onClick={onExportReceipt} disabled={!onExportReceipt||documentDownloadBusy}>{documentDownloadBusy?"Preparing receipt…":"Download payment receipt PDF"}</button>:null}
         <button type="button" className="ppv8-row" onClick={onTrack} disabled={t.cancelled}><RowIcon name="track" /><span><b>View tracking</b><small>{t.trackingNo ? `Tracking ${t.trackingNo}` : t.steps[2].done ? "Shipped · tracking reference not available" : "Tracking reference generated after dispatch"}</small></span><i aria-hidden="true">›</i></button>
         <button type="button" className={`ppv8-row${cancelAllowed ? " is-danger" : ""}`} onClick={onCancel} disabled={!cancelAllowed}><RowIcon name="cancel" /><span><b>Cancel Order</b><small>{t.cancelled ? "Order already cancelled" : cancelAllowed ? "Available until shipped" : cancellation ? "Not available for this order now" : "Checking cancellation availability…"}</small></span><i aria-hidden="true">›</i></button>
         <button type="button" className="ppv8-row" onClick={hasReturn ? onRefund : onReturn} disabled={!hasReturn && !eligible}><RowIcon name="ret" /><span><b>{hasReturn ? "Return & refund status" : "Return or refund"}</b><small>{hasReturn ? human(returnStatus.returns[0].status) + (returnStatus.returns[0].refund_status ? ` · refund ${String(returnStatus.returns[0].refund_status).toLowerCase()}` : "") : eligible ? `${returnStatus.eligibility.eligible_items?.length || 0} item(s) can be returned` : returnStatus ? (returnStatus.eligibility?.reasons || []).map(human).join(" · ") || "Not eligible" : "Checking eligibility…"}</small></span><i aria-hidden="true">›</i></button>

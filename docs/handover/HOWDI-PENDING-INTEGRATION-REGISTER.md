@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Antigravity HPay local disposable environment proposal received)  
+**Last Updated:** 26 November 2026 (HPay execution approval-readiness receipt received; Gate 1 remains held)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -121,3 +121,11 @@ Founder explicitly selected **Disposable PostgreSQL=prepare** and **Razorpay/Cas
 - **Reported SQL hashes:** `backend/sql/phase3-sandbox-payment-providers.sql` SHA256 `44267642a83c33b52fb257f37a2c5f8525f6654f077a8e687ec8a0e916919f9d`; prerequisite `backend/sql/phase3-sandbox-checkout.sql` SHA256 `aa8ff2ff73efabe751ade65c7e375548264f77d33f2108febc86f93a3133cfb9`. No execution.
 - **Unresolved execution prerequisites:** Confirm named authorized DB operator and actual role membership; reconcile proposed role/bootstrap sequence; validate scratch cluster/target absence and schema; protected actor-context key storage; test provider credentials and secrets; dedicated isolated HTTPS callback origin. Receipt is internally inconsistent on whether the synthetic Cashfree phone is provider-approved; confirm without sharing personal identifiers or secrets.
 - **Founder approval to date:** preparation only. Separate explicit approval required before DB/role creation, prerequisite checkout schema, payment SQL, actor key insertion, gateway calls, callback activation, migrations, merges, or deployment. Preserve `MONEY_DISABLED=true` and all protected-environment holds.
+
+## 14. TRK-03 Approval-Readiness Receipt (26 November 2026)
+
+- **Antigravity proposed bootstrap order:** verify scratch PG16 loopback `127.0.0.1:55439` and absent target `howdi_disposable_payment_sandbox_20261126`; provision `howdi_b0_dba`/`howdi_b0_runtime` subject to exact owner privileges; create target and capture OID; bootstrap `public.users`; apply prerequisite checkout SQL SHA256 `aa8ff2ff73efabe751ade65c7e375548264f77d33f2108febc86f93a3133cfb9`; apply payment proposal SQL SHA256 `44267642a83c33b52fb257f37a2c5f8525f6654f077a8e687ec8a0e916919f9d`; insert protected HMAC key row.
+- **Approval status:** Sequence is a *proposal*, **not approved for execution**. Founder previously authorized environment preparation only. No DDL, secret provisioning, provider requests, merge or deployment.
+- **Specific remaining execution-readiness issues:** the operator remains identified by role/title rather than accountable named/operator identity; proposed DBA/runtime roles and actual effective grants/membership must be confirmed before applying; precise approved core-identity bootstrap definitions or commands are not named; ensure creation-stage cluster/target guards independently enforce isolation before payment SQL preflight. Record database OID only after expressly authorized creation.
+- **Cashfree synthetic phone:** Antigravity now explicitly confirms **PENDING** provider/merchant-operator validation; mock value `9999999999` is *not* authorized as a real sandbox identity. No real-world SMS or test provider activity before confirmation and separate approval.
+- **Next Founder gate:** Request an explicit **narrow Gate 1 authorization** only once exact operator identity, verified role/bootstrap steps, target-absence checks and rollback are supplied. Gate 1 should not imply Gate 2 payment DDL/HMAC provisioning or Gate 3 provider requests. `MONEY_DISABLED=true` always.

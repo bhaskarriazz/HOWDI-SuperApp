@@ -3,7 +3,8 @@
 const crypto = require('node:crypto');
 const { environmentAllowed, databaseAllowed } = require('./phase3-preview-gate.cjs');
 const { mayAct } = require('./account-status.cjs');
-const { actorContextConfigured, beginActorTransaction, withActorTransaction, withWebhookTransaction } = require('./sandbox-payment-db-context.cjs');
+const { actorContextConfigured, beginActorTransaction, trackClient, rollbackAndGetDiscardError,
+  withActorTransaction, withWebhookTransaction } = require('./sandbox-payment-db-context.cjs');
 
 const BASE = '/api/v8/sandbox/checkout';
 const TABLE_MARKER = 'howdi-sandbox-provider-orders-v3-rls';
@@ -176,6 +177,14 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_actor_id()','EXECUTE') AND
       pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_webhook_scope(text,text)','EXECUTE') AND
       pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_actor_context_ready()','EXECUTE') AND
+      CASE WHEN pg_catalog.to_regprocedure('public.howdi_sandbox_payment_authorize_actor_context()') IS NOT NULL
+        THEN pg_catalog.has_function_privilege(current_user,
+          pg_catalog.to_regprocedure('public.howdi_sandbox_payment_authorize_actor_context()')::oid,'EXECUTE')
+        ELSE FALSE END AND
+      CASE WHEN pg_catalog.to_regprocedure('public.howdi_sandbox_payment_authorize_webhook_context()') IS NOT NULL
+        THEN pg_catalog.has_function_privilege(current_user,
+          pg_catalog.to_regprocedure('public.howdi_sandbox_payment_authorize_webhook_context()')::oid,'EXECUTE')
+        ELSE FALSE END AND
       NOT pg_catalog.has_function_privilege(current_user,'public.howdi_sandbox_payment_cleanup_context_nonces()','EXECUTE') AND
       COALESCE(public.howdi_sandbox_payment_actor_context_ready(),false) AS ready`,
     [TABLE_MARKER, EVENT_MARKER, REFUND_MARKER, REFUND_EVENT_MARKER, ACTOR_KEY_MARKER, CONTEXT_NONCE_MARKER]);
@@ -316,6 +325,8 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
 
   async function createProviderOrder(uid, provider, items, requestKey, requestHash) {
     const db = await pool.connect();
+    const tracked = trackClient(db);
+    let discardError = null;
     let row, duplicate = false;
     try {
       await beginActorTransaction(db, uid, env);
@@ -344,8 +355,8 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
           provider === 'cashfree_sandbox' ? code : null]);
       }
       await db.query('COMMIT');
-    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
-    finally { db.release(); }
+    } catch (e) { discardError = await rollbackAndGetDiscardError(db, tracked, e); throw e; }
+    finally { tracked.release(discardError); }
     if (duplicate) return { row, duplicate: true };
 
     let providerCreated = false;
@@ -418,6 +429,8 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
 
   async function recordRefundReconciliation(refund, state, eventId, payloadHash, providerRefundId) {
     const db = await pool.connect();
+    const tracked = trackClient(db);
+    let discardError = null;
     try {
       await beginActorTransaction(db, refund.user_id, env);
       const current = await one(db, `SELECT * FROM public.howdi_sandbox_provider_refunds
@@ -445,12 +458,14 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
       [current.code,state,providerRefundId,current.user_id]);
       await db.query('COMMIT');
       return { row: updated, duplicate: false };
-    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
-    finally { db.release(); }
+    } catch (e) { discardError = await rollbackAndGetDiscardError(db, tracked, e); throw e; }
+    finally { tracked.release(discardError); }
   }
 
   async function createProviderRefund(uid, orderCode, amountPaise, requestKey, requestHash) {
     const db = await pool.connect();
+    const tracked = trackClient(db);
+    let discardError = null;
     let order, refund, duplicate = false;
     try {
       await beginActorTransaction(db, uid, env);
@@ -484,8 +499,8 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
           order.provider === 'cashfree_sandbox' ? newRefundCode : null,amountPaise,order.currency]);
       }
       await db.query('COMMIT');
-    } catch(e) { await db.query('ROLLBACK').catch(()=>{}); throw e; }
-    finally { db.release(); }
+    } catch(e) { discardError = await rollbackAndGetDiscardError(db, tracked, e); throw e; }
+    finally { tracked.release(discardError); }
     if (duplicate) return { row: refund, duplicate: true };
 
     let external;
@@ -571,6 +586,8 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
 
   async function recordReconciliation(row, evidence, eventId, payloadHash) {
     const db = await pool.connect();
+    const tracked = trackClient(db);
+    let discardError = null;
     try {
       await beginActorTransaction(db, row.user_id, env);
       const current = await one(db, `SELECT * FROM public.howdi_sandbox_provider_orders
@@ -602,8 +619,8 @@ function createSandboxPaymentProviders({ pool, getBody, getSessionUserFromReques
         evidence.paymentSessionId, evidence.paymentId]);
       await db.query('COMMIT');
       return { row: updated, duplicate: !event };
-    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; }
-    finally { db.release(); }
+    } catch (e) { discardError = await rollbackAndGetDiscardError(db, tracked, e); throw e; }
+    finally { tracked.release(discardError); }
   }
 
   async function webhook(req, res, provider) {

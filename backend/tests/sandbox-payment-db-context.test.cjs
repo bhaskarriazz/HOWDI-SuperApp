@@ -2,8 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
 const {
-  actorContextConfigured, signActorContext, signWebhookContext,
+  actorContextConfigured, isFatalDatabaseError, signActorContext, signWebhookContext,
   withActorTransaction, withWebhookTransaction,
 } = require('../sandbox-payment-db-context.cjs');
 
@@ -95,4 +96,64 @@ test('database rejection of actor context fails closed and rolls back before rel
   await assert.rejects(withActorTransaction(pool, 17, ENV, async () => 'should not run'),
     { code: 'DB_ACTOR_CONTEXT_REJECTED' });
   assert.deepEqual(calls.slice(-2), ['ROLLBACK', 'RELEASE']);
+});
+
+test('fatal PostgreSQL connection and protocol failures discard pooled clients', async () => {
+  const connectionError = Object.assign(new Error('socket reset'), { code: 'ECONNRESET' });
+  const protocolError = new Error('Connection terminated unexpectedly');
+  assert.equal(isFatalDatabaseError(connectionError), true);
+  assert.equal(isFatalDatabaseError(Object.assign(new Error('server rejected statement'), { code: '23505' })), false);
+  assert.equal(isFatalDatabaseError(protocolError), true);
+
+  const calls = [];
+  class Client extends EventEmitter {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.includes('authorize_actor_context')) return { rows: [{ authorized: true }] };
+      if (sql === 'SELECT socket failure') { this.emit('error', connectionError); throw connectionError; }
+      return { rows: [] };
+    }
+    release(error) { calls.push({ releaseError: error }); }
+  }
+  const client = new Client();
+  const pool = { async connect() { return client; } };
+  await assert.rejects(withActorTransaction(pool, 17, ENV, db => db.query('SELECT socket failure')), connectionError);
+  assert.equal(calls.at(-2), 'ROLLBACK');
+  assert.equal(calls.at(-1).releaseError, connectionError);
+});
+
+test('protocol parser failure is passed to pg-pool release for disposal', async () => {
+  const protocolError = new Error('invalid message length');
+  const calls = [];
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.includes('authorize_actor_context')) return { rows: [{ authorized: true }] };
+      if (sql === 'SELECT protocol failure') throw protocolError;
+      return { rows: [] };
+    },
+    release(error) { calls.push({ releaseError: error }); },
+  };
+  const pool = { async connect() { return client; } };
+  await assert.rejects(withActorTransaction(pool, 17, ENV, db => db.query('SELECT protocol failure')), protocolError);
+  assert.equal(calls.at(-1).releaseError, protocolError);
+});
+
+test('failed rollback discards the pooled connection even after a recoverable statement error', async () => {
+  const statementError = Object.assign(new Error('constraint violation'), { code: '23514' });
+  const rollbackError = Object.assign(new Error('connection lost during rollback'), { code: '08006' });
+  const calls = [];
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql.includes('authorize_actor_context')) return { rows: [{ authorized: true }] };
+      if (sql === 'SELECT statement failure') throw statementError;
+      if (sql === 'ROLLBACK') throw rollbackError;
+      return { rows: [] };
+    },
+    release(error) { calls.push({ releaseError: error }); },
+  };
+  const pool = { async connect() { return client; } };
+  await assert.rejects(withActorTransaction(pool, 17, ENV, db => db.query('SELECT statement failure')), statementError);
+  assert.equal(calls.at(-1).releaseError, rollbackError);
 });

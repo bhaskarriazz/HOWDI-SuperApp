@@ -7,7 +7,47 @@ const WEBHOOK_PREFIX = 'howdi-payment-sandbox-webhook-v1';
 const MAX_CONTEXT_AGE_SECONDS = 60;
 const SECRET_ENV = 'HOWDI_SANDBOX_DB_ACTOR_HMAC_SECRET';
 const KEY_ID_ENV = 'HOWDI_SANDBOX_DB_ACTOR_KEY_ID';
+const FATAL_CONNECTION_CODES = new Set([
+  'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNREFUSED', 'ENOTCONN', 'EHOSTUNREACH',
+  'EHOSTDOWN', 'ERR_STREAM_DESTROYED', 'ERR_SOCKET_CLOSED',
+  '57P01', '57P02', '57P03', '57P04',
+]);
+const FATAL_PROTOCOL_MESSAGE = /^(?:connection terminated unexpectedly|connection terminated due to connection timeout|invalid message length\b|unexpected message type\b|protocol violation\b)/i;
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code });
+
+function isFatalDatabaseError(error) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const message = typeof error?.message === 'string' ? error.message.trim() : '';
+  return code.startsWith('08') || FATAL_CONNECTION_CODES.has(code) || FATAL_PROTOCOL_MESSAGE.test(message);
+}
+
+function trackClient(client) {
+  let connectionError = null;
+  let released = false;
+  const onError = error => { connectionError ||= error || new Error('PostgreSQL client emitted an error.'); };
+  if (typeof client.on === 'function') client.on('error', onError);
+  return {
+    get connectionError() { return connectionError; },
+    release(error = null) {
+      if (released) return;
+      released = true;
+      if (typeof client.removeListener === 'function') client.removeListener('error', onError);
+      const discardError = error || connectionError;
+      client.release(discardError && (connectionError || isFatalDatabaseError(discardError)) ? discardError : undefined);
+    },
+  };
+}
+
+async function rollbackAndGetDiscardError(client, tracked, originalError) {
+  try {
+    await client.query('ROLLBACK');
+  } catch (rollbackError) {
+    // A failed rollback leaves transaction/protocol state unknown; never pool it.
+    return rollbackError;
+  }
+  if (tracked.connectionError) return tracked.connectionError;
+  return isFatalDatabaseError(originalError) ? originalError : null;
+}
 
 function secretBytes(env = process.env) {
   const value = env[SECRET_ENV];
@@ -86,16 +126,18 @@ async function beginWebhookTransaction(client, provider, providerOrderId, env = 
 
 async function withTransaction(pool, begin, fn) {
   const client = await pool.connect();
+  const tracked = trackClient(client);
+  let discardError = null;
   try {
     await begin(client);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
+    discardError = await rollbackAndGetDiscardError(client, tracked, error);
     throw error;
   } finally {
-    client.release();
+    tracked.release(discardError);
   }
 }
 
@@ -114,6 +156,7 @@ function actorContextConfigured(env = process.env) {
 
 module.exports = {
   ACTOR_PREFIX, WEBHOOK_PREFIX, MAX_CONTEXT_AGE_SECONDS, SECRET_ENV, KEY_ID_ENV,
+  isFatalDatabaseError, trackClient, rollbackAndGetDiscardError,
   actorContextConfigured, signActorContext, signWebhookContext,
   beginActorTransaction, beginWebhookTransaction, withActorTransaction, withWebhookTransaction,
 };

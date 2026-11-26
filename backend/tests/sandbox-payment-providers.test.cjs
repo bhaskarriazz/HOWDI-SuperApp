@@ -191,6 +191,8 @@ test('Razorpay sandbox creation uses server pricing and omits all customer PII',
   assert.equal(headerWrites, 1, 'matched provider route sets cache policy exactly once');
   assert.match(f.readinessSql, /has_column_privilege\(current_user,'public\.howdi_sandbox_provider_orders','state','UPDATE'\)/);
   assert.match(f.readinessSql, /has_column_privilege\(current_user,'public\.howdi_sandbox_provider_orders','updated_at','UPDATE'\)/);
+  assert.match(f.readinessSql, /to_regprocedure\('public\.howdi_sandbox_payment_authorize_actor_context\(\)'\)[\s\S]*?has_function_privilege\(current_user,/);
+  assert.match(f.readinessSql, /to_regprocedure\('public\.howdi_sandbox_payment_authorize_webhook_context\(\)'\)[\s\S]*?has_function_privilege\(current_user,/);
   assert.doesNotMatch(f.readinessSql, /has_table_privilege\(current_user,'public\.howdi_sandbox_provider_orders','UPDATE'\)/);
   assert.equal(res.status, 201, JSON.stringify(res.payload));
   assert.equal(res.payload.order.total_paise, 45000);

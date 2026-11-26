@@ -177,6 +177,70 @@ try {
       return { viewport: "1440x900", theme: "dark", synthetic: true };
     } finally { await page.close(); }
   });
+  await check("Spark Utilities creates a local QR and clears it when leaving the screen", async () => {
+    const page = await open("light");
+    try {
+      await page.getByRole("button", { name: "Utilities", exact: true }).click();
+      await page.locator('.zen-host[data-zen-screen="SP10"]').waitFor({ state: "attached" });
+      await page.getByLabel("Text or URL").fill("https://howdi.in");
+      await page.getByRole("button", { name: "Create QR code" }).click();
+      const output = page.locator("img[data-qr-output]");
+      await output.waitFor();
+      const src = await output.getAttribute("src");
+      assert.match(src || "", /^data:image\/png;base64,/);
+      const download = page.getByRole("link", { name: "Download PNG" });
+      assert.match(await download.getAttribute("href") || "", /^data:image\/png;base64,/);
+      assert.equal(await download.getAttribute("download"), "howdi-qr.png");
+      await page.screenshot({ path: path.join(out, "spark-utilities-390-light-synthetic-fixture.png"), fullPage: true });
+      const apiCallsBeforeLeaving = await page.evaluate(() => window.sparkNewsTest.calls);
+      assert.deepEqual(apiCallsBeforeLeaving, []);
+      await page.getByRole("button", { name: "Clear" }).click();
+      assert.equal(await page.getByLabel("Text or URL").inputValue(), "");
+      assert.equal(await output.count(), 0);
+      await page.getByRole("button", { name: /Weather & Kisan/ }).click();
+      await page.locator('.zen-host[data-zen-screen="SP09"]').waitFor({ state: "attached" });
+      await page.getByRole("button", { name: "Utilities", exact: true }).click();
+      await page.locator('.zen-host[data-zen-screen="SP10"]').waitFor({ state: "attached" });
+      assert.equal(await page.getByLabel("Text or URL").inputValue(), "");
+      assert.equal(await page.locator("img[data-qr-output]").count(), 0);
+      const apiCalls = await page.evaluate(() => window.sparkNewsTest.calls);
+      assert.deepEqual(apiCalls.map((call) => call.type), ["kisan-profile"]);
+      return { qrGeneratedLocally: true, noQrApiCall: true, outputClearedAfterNavigation: true, onlyOtherRouteCall: "existing Kisan profile GET", syntheticHost: true };
+    } finally { await page.close(); }
+  });
+  await check("Spark Utilities 1440px dark QR result", async () => {
+    const page = await open("dark", { width: 1440, height: 900 }, "SP10");
+    try {
+      await page.getByLabel("Text or URL").fill("HOWDI · useful every day");
+      await page.getByRole("button", { name: "Create QR code" }).click();
+      await page.locator("img[data-qr-output]").waitFor();
+      await page.screenshot({ path: path.join(out, "spark-utilities-1440-dark-synthetic-fixture.png"), fullPage: true });
+      return { viewport: "1440x900", theme: "dark", localOnly: true, syntheticHost: true };
+    } finally { await page.close(); }
+  });
+  await check("Spark Learn, Kisan, and Utilities responsive Light/Dark captures", async () => {
+    const targets = [
+      { screen: "SP08", name: "learn", ready: async () => {} },
+      { screen: "SP09", name: "kisan", ready: async (page) => { await page.getByText("Synthetic farm area A", { exact: true }).waitFor(); } },
+      { screen: "SP10", name: "utilities", ready: async (page) => {
+        await page.getByLabel("Text or URL").fill("HOWDI utility preview");
+        await page.getByRole("button", { name: "Create QR code" }).click();
+        await page.locator("img[data-qr-output]").waitFor();
+      } },
+    ];
+    const sizes = [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }];
+    for (const target of targets) for (const viewport of sizes) for (const theme of ["light", "dark"]) {
+      const page = await open(theme, viewport, target.screen);
+      try {
+        await target.ready(page);
+        const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
+        assert.ok(width.document <= width.viewport + 1, `${target.name} overflow at ${viewport.width}px: ${JSON.stringify(width)}`);
+        const file = `spark-${target.name}-${viewport.width}-${theme}-synthetic-fixture.png`;
+        await page.screenshot({ path: path.join(out, file), fullPage: true });
+      } finally { await page.close(); }
+    }
+    return { screens: targets.map(({ name }) => name), viewports: sizes.map(({ width, height }) => `${width}x${height}`), themes: ["light", "dark"], captures: 24, overflow: false, synthetic: true };
+  });
   await check("Local region requires a typed location and makes no geolocation request", async () => {
     const page = await open("light");
     try {

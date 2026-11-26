@@ -93,7 +93,80 @@
       "pass": true,
       "query": "latest India news",
       "target": "SmartView SV02",
-      "externalRequestsAfterUserClick": 1,
+      "externalRequestsAfterUserClick": 2,
+      "synthetic": true
+    },
+    {
+      "name": "Spark Learn uses existing destinations and labels research-provider gates",
+      "pass": true,
+      "destination": [
+        "learn",
+        "L01"
+      ],
+      "smartViewScreen": "SV01",
+      "noAcademicProviderData": true,
+      "syntheticSession": true
+    },
+    {
+      "name": "Spark Kisan profile reuses the owner API and clears on account change",
+      "pass": true,
+      "profileReads": 2,
+      "previousAccountAreaCleared": true,
+      "providerDataDisplayed": false,
+      "synthetic": true
+    },
+    {
+      "name": "Spark Kisan profile error retries safely and guest state shows no private area",
+      "pass": true,
+      "errorRecovered": true,
+      "guestProfileReads": 3,
+      "privateAreaCleared": true,
+      "synthetic": true
+    },
+    {
+      "name": "Spark Kisan 1440px dark profile view",
+      "pass": true,
+      "viewport": "1440x900",
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Spark Utilities creates a local QR and clears it when leaving the screen",
+      "pass": true,
+      "qrGeneratedLocally": true,
+      "noQrApiCall": true,
+      "outputClearedAfterNavigation": true,
+      "onlyOtherRouteCall": "existing Kisan profile GET",
+      "syntheticHost": true
+    },
+    {
+      "name": "Spark Utilities 1440px dark QR result",
+      "pass": true,
+      "viewport": "1440x900",
+      "theme": "dark",
+      "localOnly": true,
+      "syntheticHost": true
+    },
+    {
+      "name": "Spark Learn, Kisan, and Utilities responsive Light/Dark captures",
+      "pass": true,
+      "screens": [
+        "learn",
+        "kisan",
+        "utilities"
+      ],
+      "viewports": [
+        "390x844",
+        "768x1024",
+        "1280x800",
+        "1440x900"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "captures": 24,
+      "overflow": false,
       "synthetic": true
     },
     {
@@ -126,6 +199,7 @@
   "pageErrors": [],
   "mutations": [],
   "externalRequests": [
+    "https://news.example.test/story/1",
     "https://news.example.test/story/1"
   ]
 }

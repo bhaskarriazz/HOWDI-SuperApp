@@ -22,7 +22,7 @@ export function SparkSectionNav({ active = "news", go }) {
     { id: "videos", label: "Videos", unavailable: "Official video provider integration is not available in this build." },
     { id: "music", label: "Music", unavailable: "Music is delivered on its separate review branch." },
     { id: "learn", label: "Learn", screen: "SP08" },
-    { id: "utilities", label: "Utilities", unavailable: "Utility providers are not connected in this build." },
+    { id: "utilities", label: "Utilities", screen: "SP10" },
   ];
   return <nav className="spark-section-nav" aria-label="Spark sections">
     {entries.map((entry) => <button

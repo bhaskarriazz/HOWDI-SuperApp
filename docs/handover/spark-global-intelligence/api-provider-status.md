@@ -13,7 +13,9 @@
 | Kisan profile context | Existing `GET /api/kisan/profile` via `useKisanProfile(ctx)` | `SP09` reads the signed-in person's own saved area/language and links to the existing Kisan profile screen. | Browser fixture is synthetic. Authenticated permission/account isolation still needs backend verification. |
 | Weather forecast | No verified eligible provider consumer | Explicitly unavailable in `SP09`; no geolocation or inferred data. | Provider terms, source attribution, quota/cache rules and integration are not approved/verified. |
 | Mandi and crop data | Existing role screen labels these unavailable; no live data contract is used by `SP09` | Explicitly unavailable; no sample prices/crop advice shown. | AGMARKNET or another approved source, attribution, freshness and quota/caching contract needed. |
-| Utilities, Spark voice | No new contract consumed in News/Knowledge batches | Utilities are in the next batch; Spark voice remains unverified. | Use existing authorized APIs or keep capabilities unavailable. |
+| QR code generator | Existing installed `qrcode` package, browser-only | `SP10` encodes user-entered text/URLs in component memory and offers local PNG download; no API/storage/payment. | Local library only; no external provider or authenticated acceptance. |
+| Plant ID, official transit, food lookup, PIN lookup, holidays, public-domain books | No verified provider consumer added | Explicitly unavailable; no sample results. | Each source needs current commercial terms, attribution, quotas, caching/retention and security review. |
+| Spark voice | No verified voice routing/recognition contract consumed | Not activated by these screens. | Keep unavailable until source and permission contract are verified. |
 
 ## Privacy and data boundaries
 

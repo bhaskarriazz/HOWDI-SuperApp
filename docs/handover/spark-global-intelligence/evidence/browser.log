@@ -1,0 +1,22 @@
+Mounted Spark News 390px light PASS
+Mounted Spark News 390px dark PASS
+Mounted Spark News 768px light PASS
+Mounted Spark News 768px dark PASS
+Mounted Spark News 1280px light PASS
+Mounted Spark News 1280px dark PASS
+Mounted Spark News 1440px light PASS
+Mounted Spark News 1440px dark PASS
+Regional search attribution, publication-time disclosure, and SmartView action PASS
+Local region requires a typed location and makes no geolocation request PASS
+Guest search opens sign-in and sends no SmartView request PASS
+Connect article errors can recover through retry PASS
+Session switch discards prior result state PASS
+{
+  "pass": 13,
+  "fail": [],
+  "pageErrors": [],
+  "mutations": [],
+  "externalRequests": [
+    "https://news.example.test/story/1"
+  ]
+}

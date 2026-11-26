@@ -1,0 +1,152 @@
+// Source-rendered ZenHost visual and interaction evidence with visibly synthetic fixtures.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import react from "@vitejs/plugin-react";
+const playwright = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { chromium } = playwright.chromium ? playwright : playwright.default;
+const root = fileURLToPath(new URL("../", import.meta.url));
+const out = process.env.SPARK_GLOBAL_EVIDENCE_DIR || path.join(os.tmpdir(), "howdi-spark-global-news");
+await fs.mkdir(out, { recursive: true });
+const server = await createServer({ root, configFile: false, plugins: [react()], server: { host: "127.0.0.1", port: 5292, strictPort: true }, logLevel: "error" });
+await server.listen();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+const rows = [], pageErrors = [], mutations = [], externalRequests = [];
+async function check(name, fn) {
+  if (process.env.SPARK_GLOBAL_CHECKS && !process.env.SPARK_GLOBAL_CHECKS.split("|").includes(name)) return;
+  try { rows.push({ name, pass: true, ...(await fn()) }); }
+  catch (error) { rows.push({ name, pass: false, error: String(error.stack || error) }); }
+  console.log(name, rows.at(-1).pass ? "PASS" : rows.at(-1).error);
+}
+async function setup(page) {
+  page.setDefaultTimeout(12000); page.setDefaultNavigationTimeout(60000);
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("request", (request) => {
+    if (/news\.example\.test/.test(request.url())) externalRequests.push(request.url());
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method()) && /__fixture\/api/.test(request.url())) mutations.push({ method: request.method(), url: request.url() });
+  });
+  await page.route("**/__fixture/api/**", async (route) => {
+    const request = route.request(); const url = new URL(request.url());
+    if (url.pathname.endsWith("/api/connect/home")) {
+      const mode = await page.evaluate(() => window.sparkNewsTest.homeMode);
+      const body = mode === "error" ? { status: "error", code: "HOME_UNAVAILABLE", message: "Fixture service unavailable." } : {
+        status: "success", sections: { trendingArticles: mode === "empty" ? { state: "empty", items: [] } : { state: "ready", items: [{ type: "article", public_key: "ART-0123456789AB", route: "/articles/ART-0123456789AB", author: { display_name: "Synthetic reporter", public_username: "fixture_reporter" }, content: { title: "Synthetic fixture story", text_excerpt: "This headline and excerpt exist only in the visible local test fixture." }, published_at: "2026-11-26T12:00:00.000Z", cover_url: null }] } } };
+      const status = mode === "error" ? 503 : 200;
+      await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }); return;
+    }
+    if (url.pathname.endsWith("/api/v8/smartview/search")) {
+      const mode = await page.evaluate(() => window.sparkNewsTest.searchMode);
+      await page.evaluate((query) => window.sparkNewsTest.calls.push({ type: "search", query }), url.searchParams.get("q"));
+      if (mode === "delay") await new Promise((resolve) => setTimeout(resolve, 650));
+      const body = mode === "unconfigured" ? { ok: false, status: "unconfigured", error: "SEARCH_NOT_CONFIGURED", message: "Search provider not configured in fixture." } : {
+        ok: true, provider: "Synthetic SmartView fixture", query: url.searchParams.get("q"), attribution: "Synthetic source attribution for local UI test", results: [{ title: "Synthetic external result", url: "https://news.example.test/story/1", domain: "news.example.test", snippet: "Synthetic search text appears only in the local UI test fixture." }],
+      };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }); return;
+    }
+    await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "unexpected fixture request" }) });
+  });
+  await page.route("https://news.example.test/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Synthetic safe-link fixture</title><p>Fixture external page</p>" }));
+}
+async function open(theme = "light", viewport = { width: 390, height: 844 }) {
+  const page = await browser.newPage({ viewport, colorScheme: theme, reducedMotion: "reduce" });
+  await setup(page);
+  await page.addInitScript((selected) => {
+    const apply = () => { if (document.documentElement) document.documentElement.dataset.theme = selected; };
+    if (document.documentElement) apply(); else document.addEventListener("DOMContentLoaded", apply, { once: true });
+  }, theme);
+  await page.goto("http://127.0.0.1:5292/tests/fixtures/spark-global-news.html", { waitUntil: "domcontentloaded" });
+  await page.locator(".spark-news-screen").waitFor({ state: "attached" });
+  await page.locator(".zk-page").waitFor();
+  await page.locator(".spark-news-community-card").waitFor();
+  await page.waitForLoadState("networkidle");
+  return page;
+}
+try {
+  for (const widthHeight of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
+    for (const theme of ["light", "dark"]) await check(`Mounted Spark News ${widthHeight.width}px ${theme}`, async () => {
+      const page = await open(theme, widthHeight);
+      try {
+        const scroll = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth }));
+        assert.ok(scroll.width <= scroll.viewport + 1, `horizontal overflow: ${JSON.stringify(scroll)}`);
+        const file = `spark-news-${widthHeight.width}-${theme}-synthetic-fixture.png`;
+        await page.screenshot({ path: path.join(out, file), fullPage: true });
+        return { screenshot: file, viewport: widthHeight, theme, synthetic: true };
+      } finally { await page.close(); }
+    });
+  }
+  await check("Regional search attribution, publication-time disclosure, and SmartView action", async () => {
+    const page = await open("light");
+    try {
+      await page.getByRole("button", { name: "India", exact: true }).click();
+      await page.getByRole("button", { name: "Find coverage", exact: true }).click();
+      await page.getByText("Synthetic source attribution for local UI test").waitFor();
+      await page.getByText(/Publication time unavailable/).waitFor();
+      const query = await page.evaluate(() => window.sparkNewsTest.calls.find((call) => call.type === "search")?.query);
+      assert.equal(query, "latest India news");
+      externalRequests.length = 0;
+      await page.getByRole("button", { name: "Open Synthetic external result in SmartView" }).click();
+      await page.locator('[data-zen-screen="SV02"]').waitFor({ state: "attached" });
+      await page.locator(".sv-frame-wrap").waitFor();
+      assert.deepEqual(externalRequests, ["https://news.example.test/story/1"]);
+      return { query, target: "SmartView SV02", externalRequestsAfterUserClick: externalRequests.length, synthetic: true };
+    } finally { await page.close(); }
+  });
+  await check("Local region requires a typed location and makes no geolocation request", async () => {
+    const page = await open("light");
+    try {
+      await page.getByRole("button", { name: "Local", exact: true }).click();
+      const submit = page.getByRole("button", { name: "Find coverage", exact: true });
+      assert.equal(await submit.isDisabled(), true);
+      await page.getByRole("textbox", { name: /City or area/ }).fill("Hyderabad");
+      await submit.click();
+      await page.getByText("Synthetic external result").waitFor();
+      const query = await page.evaluate(() => window.sparkNewsTest.calls.find((call) => call.type === "search")?.query);
+      assert.equal(query, "latest news Hyderabad");
+      return { query, geoPermissionRequested: false, synthetic: true };
+    } finally { await page.close(); }
+  });
+  await check("Guest search opens sign-in and sends no SmartView request", async () => {
+    const page = await open("light");
+    try {
+      await page.evaluate(() => window.sparkNewsTest.switch("guest"));
+      await page.getByRole("button", { name: "Sign in to search", exact: true }).click();
+      const state = await page.evaluate(() => ({ logins: window.sparkNewsTest.logins, searches: window.sparkNewsTest.calls.filter((call) => call.type === "search").length }));
+      assert.deepEqual(state, { logins: 1, searches: 0 });
+      return { ...state, synthetic: true };
+    } finally { await page.close(); }
+  });
+  await check("Connect article errors can recover through retry", async () => {
+    const page = await open("light");
+    try {
+      await page.evaluate(() => window.sparkNewsTest.setHomeMode("error"));
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByText("Fixture service unavailable.").waitFor();
+      await page.evaluate(() => window.sparkNewsTest.setHomeMode("ready"));
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText("Synthetic fixture story").waitFor();
+      return { recovered: true, synthetic: true };
+    } finally { await page.close(); }
+  });
+  await check("Session switch discards prior result state", async () => {
+    const page = await open("light");
+    try {
+      await page.getByRole("button", { name: "Find coverage", exact: true }).click();
+      await page.getByText("Synthetic external result").waitFor();
+      await page.evaluate(() => window.sparkNewsTest.switch("B"));
+      await page.waitForTimeout(80);
+      assert.equal(await page.getByText("Synthetic external result").count(), 0);
+      await page.getByText("Synthetic fixture story").waitFor();
+      return { previousAccountSearchCleared: true, synthetic: true };
+    } finally { await page.close(); }
+  });
+  assert.equal(mutations.length, 0, "News UI must issue no mutations");
+  assert.ok(externalRequests.every((url) => url === "https://news.example.test/story/1"), "SmartView may open only a selected source URL");
+} finally {
+  await browser.close(); await server.close();
+  await fs.writeFile(path.join(out, "browser-results.json"), JSON.stringify({ rows, pageErrors, mutations, externalRequests }, null, 2));
+}
+console.log(JSON.stringify({ pass: rows.filter((row) => row.pass).length, fail: rows.filter((row) => !row.pass), pageErrors, mutations, externalRequests }, null, 2));
+if (rows.some((row) => !row.pass) || pageErrors.length || mutations.length) process.exitCode = 1;

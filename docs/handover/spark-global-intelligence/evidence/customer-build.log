@@ -1,0 +1,62 @@
+
+> howdi-customer@16.6.0 build
+> vite build
+
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 450 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/learn-earn.html                                 0.56 kB │ gzip:   0.34 kB
+dist/index.html                                      1.09 kB │ gzip:   0.51 kB
+dist/assets/onb-v2-icon-DtaBhM3W.png                10.08 kB
+dist/assets/onb-v2-3-CldMH-fA.jpg                   58.65 kB
+dist/assets/onb-v2-2-CVesA53Q.jpg                   78.81 kB
+dist/assets/onb-v2-1-BGZUiSRn.jpg                   88.36 kB
+dist/assets/howdi-ribbon-C9HRjml5.png               94.52 kB
+dist/assets/howdi-welcome-approved-Dc0iImUK.png  1,726.80 kB
+dist/assets/learn-B-vISddF.css                       8.87 kB │ gzip:   2.35 kB
+dist/assets/zrKit-CFaAPOix.css                       9.76 kB │ gzip:   2.31 kB
+dist/assets/homeShared-CGAwA-fN.css                 11.36 kB │ gzip:   2.45 kB
+dist/assets/ZenLearn-DiK30PVA.css                   13.35 kB │ gzip:   2.83 kB
+dist/assets/ZenWork-DWducihT.css                    13.96 kB │ gzip:   2.90 kB
+dist/assets/ZenHome-boPrD342.css                    13.98 kB │ gzip:   3.18 kB
+dist/assets/ZenMove-Da-UMhXE.css                    15.56 kB │ gzip:   3.25 kB
+dist/assets/rolesShared-BYHx-66x.css                18.73 kB │ gzip:   3.47 kB
+dist/assets/ZenSpark-DyxKYnwz.css                   68.98 kB │ gzip:  13.08 kB
+dist/assets/main-DY42NlRi.css                    1,672.87 kB │ gzip: 276.18 kB
+dist/assets/homeShared-Rcu7P5pl.js                   2.61 kB │ gzip:   1.25 kB
+dist/assets/ContentReport-CmO9jNfb.js                2.66 kB │ gzip:   1.36 kB
+dist/assets/accountStorageScope-Cs1ai8rq.js          4.29 kB │ gzip:   1.82 kB
+dist/assets/sparkChat-BAcOnnpg.js                    6.26 kB │ gzip:   2.96 kB
+dist/assets/zrKit-B626M_C7.js                        6.66 kB │ gzip:   2.64 kB
+dist/assets/rolesShared-DiWoaNQ4.js                  7.44 kB │ gzip:   2.85 kB
+dist/assets/connection-BGP31HjC.js                   7.51 kB │ gzip:   2.64 kB
+dist/assets/V8System-Bu0SMNFz.js                    13.50 kB │ gzip:   5.69 kB
+dist/assets/BecomeWorker-DbRLuEXE.js                14.29 kB │ gzip:   4.44 kB
+dist/assets/learn-BOfvTNup.js                       18.89 kB │ gzip:   5.59 kB
+dist/assets/WorkerDesk-C4Dwde_9.js                  21.96 kB │ gzip:   6.08 kB
+dist/assets/learnTeach-ChtlpHnv.js                  24.10 kB │ gzip:   6.70 kB
+dist/assets/ZenRoles-DhMf-sDp.js                    35.21 kB │ gzip:  10.45 kB
+dist/assets/ZenBizB-DisfJVIJ.js                     58.91 kB │ gzip:  17.46 kB
+dist/assets/ZenShop-sWQME79k.js                    101.91 kB │ gzip:  30.42 kB
+dist/assets/ZenWork-CcerhXUM.js                    105.06 kB │ gzip:  30.91 kB
+dist/assets/ZenMove-CkrRC_PY.js                    124.22 kB │ gzip:  36.94 kB
+dist/assets/ZenSpark-C4_y2nyR.js                   139.78 kB │ gzip:  39.19 kB
+dist/assets/ZenLearn-DXIjA-IW.js                   178.38 kB │ gzip:  49.16 kB
+dist/assets/jsx-runtime-9wh948A2.js                220.26 kB │ gzip:  68.92 kB
+dist/assets/ZenHome-CCeugNYs.js                    537.93 kB │ gzip: 137.83 kB
+dist/assets/main-KjuDtiRs.js                     2,382.83 kB │ gzip: 583.25 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 3.53s
+[33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 2.3s of this 3.5s build (66%).
+3 callbacks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with `node --cpu-prof`:
+  - plugin vite:css transform (82 calls)
+  - plugin vite:asset load (5 calls)
+  - plugin vite:build-html transform (2 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.

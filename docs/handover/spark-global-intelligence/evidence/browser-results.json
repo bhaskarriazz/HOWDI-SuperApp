@@ -1,0 +1,131 @@
+{
+  "rows": [
+    {
+      "name": "Mounted Spark News 390px light",
+      "pass": true,
+      "screenshot": "spark-news-390-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 390px dark",
+      "pass": true,
+      "screenshot": "spark-news-390-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 768px light",
+      "pass": true,
+      "screenshot": "spark-news-768-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 768px dark",
+      "pass": true,
+      "screenshot": "spark-news-768-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1280px light",
+      "pass": true,
+      "screenshot": "spark-news-1280-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1280px dark",
+      "pass": true,
+      "screenshot": "spark-news-1280-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1440px light",
+      "pass": true,
+      "screenshot": "spark-news-1440-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1440px dark",
+      "pass": true,
+      "screenshot": "spark-news-1440-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Regional search attribution, publication-time disclosure, and SmartView action",
+      "pass": true,
+      "query": "latest India news",
+      "target": "SmartView SV02",
+      "externalRequestsAfterUserClick": 1,
+      "synthetic": true
+    },
+    {
+      "name": "Local region requires a typed location and makes no geolocation request",
+      "pass": true,
+      "query": "latest news Hyderabad",
+      "geoPermissionRequested": false,
+      "synthetic": true
+    },
+    {
+      "name": "Guest search opens sign-in and sends no SmartView request",
+      "pass": true,
+      "logins": 1,
+      "searches": 0,
+      "synthetic": true
+    },
+    {
+      "name": "Connect article errors can recover through retry",
+      "pass": true,
+      "recovered": true,
+      "synthetic": true
+    },
+    {
+      "name": "Session switch discards prior result state",
+      "pass": true,
+      "previousAccountSearchCleared": true,
+      "synthetic": true
+    }
+  ],
+  "pageErrors": [],
+  "mutations": [],
+  "externalRequests": [
+    "https://news.example.test/story/1"
+  ]
+}

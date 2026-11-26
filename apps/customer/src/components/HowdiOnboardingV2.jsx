@@ -2,9 +2,9 @@
 // Frame 11 is the existing approved interest picker (HowdiAuthPortal InterestPicker) and frame 12 is Home (ledger G01).
 // Illustrations are taken from the founder's board image until the original artwork files are supplied (asset gap, reported).
 // Data: handle → existing PATCH /api/connect/social-profile (server validates, reserves and de-duplicates); one line about you →
-// existing PUT /api/connect/profile/me {headline}; area and role are device-local preferences (no role is granted here — each
-// role keeps its own approved application journey). Interrupted onboarding resumes at the saved step.
-import { useEffect, useRef, useState } from "react";
+// existing PUT /api/connect/profile/me {headline}; the persona is saved through the existing server contract.
+// Optional role details remain a private draft for the current browser session.
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useModalFocus } from "./useModalFocus.js";
 import art2 from "../assets/onboarding/onb-v2-1.jpg";
 import art3 from "../assets/onboarding/onb-v2-2.jpg";
@@ -13,6 +13,7 @@ import onbIcon from "../assets/onboarding/onb-v2-icon.png";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView, writeStatusView } from "./onboardingWrite.js";
+import { discardRoleDraft, emptyRoleDraft, readRoleDraft, saveRoleDraft, selectDraftRole, selectDraftSubrole, tabRoleStorage } from "./nativeRoleDraft.mjs";
 import "./HowdiAuthV2.css";
 import "./HowdiKisanOnboarding.css";
 
@@ -21,9 +22,9 @@ export const ONB_STEP_KEY = "howdiOnboardingStep";
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ } } };
 export const welcomeSeen = () => store.get(WELCOME_SEEN_KEY) === "1";
 export const markWelcomeSeen = () => store.set(WELCOME_SEEN_KEY, "1");
-export const savedOnboardingStep = (who) => { try { const v = JSON.parse(store.get(ONB_STEP_KEY) || "null"); return v && v.who === who ? v.step : null; } catch { return null; } };
-export const onboardingWho = (user) => String(user?.id || user?.phone || user?.email || "me");
-export const saveOnboardingStep = (who, step) => store.set(ONB_STEP_KEY, step ? JSON.stringify({ who, step }) : null);
+export const savedOnboardingStep = (who) => { try { const v = JSON.parse(store.get(ONB_STEP_KEY) || "null"); return who && v?.who === who ? v.step : null; } catch { return null; } };
+export const onboardingWho = (user) => String(user?.id || user?.phone || user?.email || user?.public_username || user?.username || "").trim();
+export const saveOnboardingStep = (who, step) => { if (who) store.set(ONB_STEP_KEY, step ? JSON.stringify({ who, step }) : null); };
 
 const Svg = ({ d, size = 22, stroke = 2 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const P = {
@@ -156,7 +157,6 @@ export const ROLE_KEY = "howdiOnboardingRoles";
 
 // 10 · Location & role (optional)
 // 9b · How will you use HOWDI? — founder-approved six-option role selection (single select, Continue gated).
-export const ROLE_KEY2 = "howdiOnboardingRole";
 const ROLE_OPTIONS = [
   { id: "personal", label: "Personal", icon: "individual", stores: "individual", status: "available" },
   { id: "business", label: "Business / Seller", icon: "business", stores: "business", status: "available" },
@@ -168,32 +168,63 @@ const ROLE_OPTIONS = [
   { id: "organisation", label: "Organisation", icon: "business", stores: null, status: "available" },
 ];
 const TEACHER_SUB = [{ id: "TEACHER", label: "Teacher" }, { id: "LEARNER", label: "Student" }];
-export function RoleSelectStep({ onNext, onBack, apiBase }) {
+export function RoleSelectStep({ onNext, onBack, apiBase, sessionToken, isCurrent }) {
   const trap = useModalFocus();
-  const saved = (() => { try { return JSON.parse(store.get(ROLE_KEY2) || "null"); } catch { return null; } })();
-  const [sel, setSel] = useState(saved?.id || null);
-  const [sub, setSub] = useState(saved?.sub || null);
-  const [roleDetail1, setRoleDetail1] = useState(saved?.detail1 || "");
-  const [roleDetail2, setRoleDetail2] = useState(saved?.detail2 || "");
-  const personaSave = useLifecycle({ kind: "write", method: "PUT" });
+  const fieldsId = useId();
+  const [draft, setDraft] = useState(() => emptyRoleDraft());
+  const [restoring, setRestoring] = useState(true);
+  const mounted = useRef(false);
+  const revision = useRef(0);
+  const { role: sel, sub, detail1: roleDetail1, detail2: roleDetail2 } = draft;
+  const personaSave = useLifecycle({ kind: "write", method: "PUT", signedIn: true });
   const busy = personaSave.phase === "loading";
+  const locked = busy || restoring;
   const personaView = writeStatusView(personaSave);
-  const [err, setErr] = useState("");
   const opt = ROLE_OPTIONS.find((o) => o.id === sel);
-  const ready = !!opt && opt.status === "available" && (!opt.secondary || !!sub) && !busy;
-  const pick = (o) => { if (o.status !== "available" || busy) return; setSel(o.id); setErr(""); if (!o.secondary) setSub(null); };
+  const ready = !!opt && opt.status === "available" && (!opt.secondary || !!sub) && !locked;
+  const current = () => mounted.current && isCurrent();
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const thisRevision = ++revision.current;
+    const canRestore = () => current() && revision.current === thisRevision;
+    void readRoleDraft(tabRoleStorage(), sessionToken, canRestore).then((saved) => {
+      if (!canRestore()) return;
+      if (saved) setDraft(saved);
+      setRestoring(false);
+    });
+    return () => { mounted.current = false; revision.current += 1; };
+  }, [sessionToken]); // The host remounts this flow when its verified session boundary changes.
+
+  const updateDraft = (next) => {
+    if (next === draft || locked || !current()) return;
+    setDraft(next);
+    const storage = tabRoleStorage();
+    if (next.role !== draft.role || next.sub !== draft.sub) discardRoleDraft(storage);
+    const thisRevision = ++revision.current;
+    void saveRoleDraft(storage, sessionToken, next, () => current() && revision.current === thisRevision);
+  };
+  const pick = (o) => {
+    if (o.status !== "available" || o.id === sel || locked || !current()) return;
+    personaSave.reset();
+    updateDraft(selectDraftRole(draft, o.id));
+  };
+  const pickSubrole = (id) => {
+    if (id === sub || locked || !current()) return;
+    personaSave.reset();
+    updateDraft(selectDraftSubrole(draft, id));
+  };
   // Radio-group keyboard pattern: one Tab stop (the selected option, else the first available one); arrows, Home and End move
   // focus and selection. Unavailable options are skipped by the arrows but stay in the group, marked aria-disabled.
   const cardRefs = useRef({}); const subRefs = useRef({});
   const avail = ROLE_OPTIONS.filter((o) => o.status === "available");
   const tabStop = sel && avail.some((o) => o.id === sel) ? sel : avail[0]?.id;
   const subStop = sub || TEACHER_SUB[0]?.id;
-  const arrow = (e, list, current, choose, refs) => {
+  const arrow = (e, list, choose, refs) => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!step && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    if (busy || !list.length) return;
-    let i = list.findIndex((x) => x.id === current);
+    if (locked || !current() || !list.length) return;
+    let i = list.findIndex((x) => refs.current[x.id] === e.currentTarget);
     if (e.key === "Home") i = 0;
     else if (e.key === "End") i = list.length - 1;
     else { if (i < 0) i = step > 0 ? -1 : 0; i = (i + step + list.length) % list.length; }
@@ -204,19 +235,20 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
   const personaOf = () => (opt.id === "teacher" ? (sub === "LEARNER" ? "STUDENT" : "TEACHER") : PERSONA_FOR[opt.id]);
   const submit = async (e) => {
     e.preventDefault();
-    if (!ready || busy) return;
-    setErr("");
+    if (!ready || !current()) return;
     const persona = personaOf();
-    const res = await personaSave.run((signal) => jsonWrite(`${apiBase}/api/onboarding/persona`, { method: "PUT", headers: authHeaders(), body: { persona, primary: true } }, signal));
-    if (!res.ok) return; // the status line explains it; the selection is kept and nothing is claimed as saved
-    store.set(ROLE_KEY2, JSON.stringify({ id: opt.id, sub: sub || null, persona, detail1: roleDetail1, detail2: roleDetail2 }));
-    onNext?.({ role: opt.id, persona, detail1: roleDetail1, detail2: roleDetail2 });
+    const res = await personaSave.run((signal) => jsonWrite(`${apiBase}/api/onboarding/persona`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${sessionToken}` },
+      body: { persona, primary: true },
+    }, signal));
+    if (res?.ok && current()) onNext?.(persona);
   };
   return (
     <div ref={trap} className="hv2-onb" role="dialog" aria-modal="true" aria-label="How will you use HOWDI?">
-    <form className="hv2-onb-form" data-howdi-onboarding="role" onSubmit={submit} noValidate>
+    <form className="hv2-onb-form" data-howdi-onboarding="role" onSubmit={submit} aria-busy={locked} noValidate>
       <div className="wrap">
-        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
+        <div className="top">{onBack ? <button type="button" className="hv2-back" aria-label="Back" disabled={busy} onClick={onBack}><Svg d={P.back} /></button> : <span />}</div>
         <div className="center">
           <div className="hv2-step" aria-hidden="true">Step 2 of 3</div>
           <h1>How will you use HOWDI?</h1>
@@ -226,8 +258,8 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
               const on = sel === o.id; const off = o.status !== "available";
               return (
                 <button key={o.id} ref={(n) => { cardRefs.current[o.id] = n; }} type="button" role="radio" aria-checked={on} aria-disabled={off || undefined}
-                  tabIndex={o.id === tabStop ? 0 : -1} onKeyDown={(e) => arrow(e, avail, sel, pick, cardRefs)}
-                  disabled={busy} className={"rsel-card" + (on ? " on" : "") + (off ? " off" : "")} onClick={() => pick(o)}>
+                  tabIndex={o.id === tabStop ? 0 : -1} onKeyDown={(e) => arrow(e, avail, pick, cardRefs)}
+                  disabled={locked} className={"rsel-card" + (on ? " on" : "") + (off ? " off" : "")} onClick={() => pick(o)}>
                   {on && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
                   <Svg d={P[o.icon] || P.user} size={22} />
                   <span className="rsel-label">{o.label}</span>
@@ -239,9 +271,9 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
           {opt && opt.secondary && (
             <div className="rsel-sub" role="radiogroup" aria-label="Teacher or student">
               {TEACHER_SUB.map((t) => (
-                <button key={t.id} ref={(n) => { subRefs.current[t.id] = n; }} type="button" role="radio" aria-checked={sub === t.id} disabled={busy}
-                  tabIndex={t.id === subStop ? 0 : -1} onKeyDown={(e) => arrow(e, TEACHER_SUB, sub, (x) => setSub(x.id), subRefs)}
-                  className={"rsel-card" + (sub === t.id ? " on" : "")} onClick={() => setSub(t.id)}>
+                <button key={t.id} ref={(n) => { subRefs.current[t.id] = n; }} type="button" role="radio" aria-checked={sub === t.id} disabled={locked}
+                  tabIndex={t.id === subStop ? 0 : -1} onKeyDown={(e) => arrow(e, TEACHER_SUB, (x) => pickSubrole(x.id), subRefs)}
+                  className={"rsel-card" + (sub === t.id ? " on" : "")} onClick={() => pickSubrole(t.id)}>
                   {sub === t.id && <span className="rsel-tick" aria-hidden="true"><Svg d={P.check} size={11} stroke={3.5} /></span>}
                   <span className="rsel-label">{t.label}</span>
                 </button>))}
@@ -252,54 +284,53 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
             <div style={{ width: "100%", marginTop: "16px", textAlign: "left" }}>
               {opt.id === "teacher" && sub === "LEARNER" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <label className="lbl">School, College or Institution</label>
-                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Hyderabad Public School, IIT Delhi…" />
-                  <label className="lbl">Class, Grade or Field of Study</label>
-                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. 10th Standard, B.Tech CSE…" />
+                  <label className="lbl" htmlFor={fieldsId + "-1"}>School, College or Institution</label>
+                  <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Hyderabad Public School, IIT Delhi…" />
+                  <label className="lbl" htmlFor={fieldsId + "-2"}>Class, Grade or Field of Study</label>
+                  <input className="in" id={fieldsId + "-2"} value={roleDetail2} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail2: e.target.value })} placeholder="e.g. 10th Standard, B.Tech CSE…" />
                 </div>
               )}
               {opt.id === "teacher" && sub === "TEACHER" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <label className="lbl">School or Educational Institution</label>
-                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. DPS, University of Hyderabad…" />
-                  <label className="lbl">Subject or Domain</label>
-                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. Mathematics, Physics, English…" />
+                  <label className="lbl" htmlFor={fieldsId + "-1"}>School or Educational Institution</label>
+                  <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. DPS, University of Hyderabad…" />
+                  <label className="lbl" htmlFor={fieldsId + "-2"}>Subject or Domain</label>
+                  <input className="in" id={fieldsId + "-2"} value={roleDetail2} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail2: e.target.value })} placeholder="e.g. Mathematics, Physics, English…" />
                 </div>
               )}
               {opt.id === "business" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <label className="lbl">Store or Business Name</label>
-                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Royal Organics, Sharma Textiles…" />
-                  <label className="lbl">Business Category</label>
-                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. Grocery, Fashion, Electronics, Services…" />
+                  <label className="lbl" htmlFor={fieldsId + "-1"}>Store or Business Name</label>
+                  <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Royal Organics, Sharma Textiles…" />
+                  <label className="lbl" htmlFor={fieldsId + "-2"}>Business Category</label>
+                  <input className="in" id={fieldsId + "-2"} value={roleDetail2} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail2: e.target.value })} placeholder="e.g. Grocery, Fashion, Electronics, Services…" />
                 </div>
               )}
               {opt.id === "worker" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <label className="lbl">Primary Skill or Service</label>
-                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Electrician, Carpenter, Driver, Delivery…" />
-                  <label className="lbl">Experience & Availability</label>
-                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. 5+ years, Full-time / Weekends…" />
+                  <label className="lbl" htmlFor={fieldsId + "-1"}>Primary Skill or Service</label>
+                  <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Electrician, Carpenter, Driver, Delivery…" />
+                  <label className="lbl" htmlFor={fieldsId + "-2"}>Experience & Availability</label>
+                  <input className="in" id={fieldsId + "-2"} value={roleDetail2} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail2: e.target.value })} placeholder="e.g. 5+ years, Full-time / Weekends…" />
                 </div>
               )}
               {opt.id === "organisation" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <label className="lbl">Organisation or Institution Name</label>
-                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Kendriya Vidyalaya, ABC Foundation…" />
-                  <label className="lbl">Your Official Designation / Title</label>
-                  <input className="in" value={roleDetail2} onChange={(e) => setRoleDetail2(e.target.value)} placeholder="e.g. Principal, Administrator, Director…" />
+                  <label className="lbl" htmlFor={fieldsId + "-1"}>Organisation or Institution Name</label>
+                  <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Kendriya Vidyalaya, ABC Foundation…" />
+                  <label className="lbl" htmlFor={fieldsId + "-2"}>Your Official Designation / Title</label>
+                  <input className="in" id={fieldsId + "-2"} value={roleDetail2} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail2: e.target.value })} placeholder="e.g. Principal, Administrator, Director…" />
                 </div>
               )}
               {opt.id === "kisan" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  <label className="lbl">Farm Type or Crops</label>
-                  <input className="in" value={roleDetail1} onChange={(e) => setRoleDetail1(e.target.value)} placeholder="e.g. Rice, Cotton, Horticulture, Dairy…" />
+                  <label className="lbl" htmlFor={fieldsId + "-1"}>Farm Type or Crops</label>
+                  <input className="in" id={fieldsId + "-1"} value={roleDetail1} readOnly={locked} onChange={(e) => updateDraft({ ...draft, detail1: e.target.value })} placeholder="e.g. Rice, Cotton, Horticulture, Dairy…" />
                 </div>
               )}
             </div>
           )}
 
-          {err && <p className="later" role="alert">{err}</p>}
           {personaView.state && <LifecycleStatus state={personaView.state} text={personaView.text} variant="inline" method="PUT" onRetry={() => submit({ preventDefault() {} })} />}
         </div>
         <div className="cta"><button type="submit" className="hv2-btn" disabled={!ready} aria-disabled={!ready || undefined}>{busy ? "Saving…" : "Continue"}</button></div>
@@ -311,28 +342,27 @@ export function RoleSelectStep({ onNext, onBack, apiBase }) {
 
 // Kisan language — persists to the Kisan profile only (kisan_profiles.language_code). Language never changes identity or roles.
 // Language list matches the app's existing preference options (howdiNewPrefs.js). Native radios give keyboard and screen-reader behaviour.
-// Device-local onboarding choice only: the server stores the persona. Used to pick the Kisan path in this flow.
-export const isOrganisationRoleSelected = () => { try { return JSON.parse(store.get(ROLE_KEY2) || "null")?.persona === "ORGANISATION"; } catch { return false; } };
-export const isKisanRoleSelected = () => { try { return JSON.parse(store.get(ROLE_KEY2) || "null")?.persona === "KISAN"; } catch { return false; } };
 export const KISAN_LANGUAGES = [["en", "English"], ["hi", "Hindi"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"], ["mr", "Marathi"], ["gu", "Gujarati"], ["kn", "Kannada"], ["ml", "Malayalam"], ["pa", "Punjabi"]];
-export function KisanLanguageStep({ apiBase, onNext, onBack }) {
+export function KisanLanguageStep({ apiBase, onNext, onBack, sessionToken, isCurrent }) {
   const trap = useModalFocus();
   const [lang, setLang] = useState("");
   // Shared lifecycle: one read (prefill) and one write (save). Writes are never replayed automatically; retry is a person's action.
   const read = useLifecycle({ kind: "read", method: "GET" });
   const save = useLifecycle({ kind: "write", method: "PUT" });
   useEffect(() => {
-    read.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "GET", headers: authHeaders() }, signal))
-      .then((res) => { if (res.ok && res.json?.profile?.language_code) setLang(res.json.profile.language_code); });
+    read.run((signal) => isCurrent()
+      ? jsonWrite(`${apiBase}/api/kisan/profile`, { method: "GET", headers: { Authorization: `Bearer ${sessionToken}` } }, signal)
+      : { ok: false, aborted: true })
+      .then((res) => { if (res?.ok && isCurrent() && res.json?.profile?.language_code) setLang(res.json.profile.language_code); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiBase]);
   const readView = lifecycleView(read);
   const saveView = lifecycleView(save);
   const submit = async (e) => {
     e.preventDefault();
-    if (!lang || save.phase === "loading") return;
-    const res = await save.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: authHeaders(), body: { language_code: lang } }, signal));
-    if (res.ok) onNext?.({ language: lang });
+    if (!lang || save.phase === "loading" || !isCurrent()) return;
+    const res = await save.run((signal) => jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: { Authorization: `Bearer ${sessionToken}` }, body: { language_code: lang } }, signal));
+    if (res?.ok && isCurrent()) onNext?.({ language: lang });
   };
   const busy = save.phase === "loading";
   return (

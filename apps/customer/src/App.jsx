@@ -22841,6 +22841,7 @@ const removeNotification = async (notificationId) => {
           onOtpSuccess={handleOtpSuccess}
           onSignupComplete={handleSignupComplete}
           onboardingPending={howdiOnboardingPending}
+          onboardingSessionScope={cw2CustomerScope()}
           onCloseOnboarding={closeHowdiOnboarding}
           onUpdateUser={(updated) => {
             setCurrentUser(updated);

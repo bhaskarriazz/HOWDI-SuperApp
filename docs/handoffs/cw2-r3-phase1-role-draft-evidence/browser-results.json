@@ -1,0 +1,89 @@
+{
+  "mode": "Mounted React with intercepted synthetic HTTP fixtures",
+  "results": [
+    {
+      "width": 390,
+      "height": 844,
+      "checks": [
+        "Founder signup, preferences, companion, Identity and Home",
+        "unknown-owner legacy draft discarded",
+        "radio keyboard and associated text labels",
+        "Student to Seller to Student clears incompatible fields and subrole",
+        "same-session page refresh restores own draft",
+        "another tab signs into B while A document remains mounted and late A response cannot advance or restore draft",
+        "A logs out, B signs in with empty draft and can submit their own selection",
+        "Kisan resumes the previously owned Area step from the current server persona",
+        "Organisation reaches its existing registration destination"
+      ],
+      "fit": {
+        "viewport": 390,
+        "document": 390,
+        "role": 390
+      },
+      "delayedPersona": "response released"
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "checks": [
+        "Founder signup, preferences, companion, Identity and Home",
+        "unknown-owner legacy draft discarded",
+        "radio keyboard and associated text labels",
+        "Student to Seller to Student clears incompatible fields and subrole",
+        "same-session page refresh restores own draft",
+        "another tab signs into B while A document remains mounted and late A response cannot advance or restore draft",
+        "A logs out, B signs in with empty draft and can submit their own selection",
+        "Kisan resumes the previously owned Area step from the current server persona",
+        "Organisation reaches its existing registration destination"
+      ],
+      "fit": {
+        "viewport": 768,
+        "document": 768,
+        "role": 768
+      },
+      "delayedPersona": "response released"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "checks": [
+        "Founder signup, preferences, companion, Identity and Home",
+        "unknown-owner legacy draft discarded",
+        "radio keyboard and associated text labels",
+        "Student to Seller to Student clears incompatible fields and subrole",
+        "same-session page refresh restores own draft",
+        "another tab signs into B while A document remains mounted and late A response cannot advance or restore draft",
+        "A logs out, B signs in with empty draft and can submit their own selection",
+        "Kisan resumes the previously owned Area step from the current server persona",
+        "Organisation reaches its existing registration destination"
+      ],
+      "fit": {
+        "viewport": 1280,
+        "document": 1280,
+        "role": 1280
+      },
+      "delayedPersona": "response released"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "checks": [
+        "Founder signup, preferences, companion, Identity and Home",
+        "unknown-owner legacy draft discarded",
+        "radio keyboard and associated text labels",
+        "Student to Seller to Student clears incompatible fields and subrole",
+        "same-session page refresh restores own draft",
+        "another tab signs into B while A document remains mounted and late A response cannot advance or restore draft",
+        "A logs out, B signs in with empty draft and can submit their own selection",
+        "Kisan resumes the previously owned Area step from the current server persona",
+        "Organisation reaches its existing registration destination"
+      ],
+      "fit": {
+        "viewport": 1440,
+        "document": 1440,
+        "role": 1440
+      },
+      "delayedPersona": "response released"
+    }
+  ]
+}

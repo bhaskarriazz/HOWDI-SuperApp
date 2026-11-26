@@ -3,6 +3,8 @@
 // so the next person on the device never sees the previous account's messages,
 // payment methods, wallet, orders or settings.
 
+import { LEGACY_ROLE_DRAFT_KEY, NATIVE_ROLE_DRAFT_KEY } from "./components/nativeRoleDraft.mjs";
+
 // Exact keys written by the customer app that carry account data.
 export const ACCOUNT_CACHE_KEYS = [
   "howdiMessages",
@@ -21,6 +23,7 @@ export const ACCOUNT_CACHE_KEYS = [
   "howdi_connect_profile",
   "howdiConnectViewerKey",
   "howdiPendingRole",
+  LEGACY_ROLE_DRAFT_KEY,
   "howdiAuthToken",
   "howdiSignupToken",
   "howdiSecuritySessions",
@@ -109,6 +112,7 @@ export function releaseAccountCaches({ storage } = {}) {
   try {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem("howdi.work.bookdraft.v1");
+      sessionStorage.removeItem(NATIVE_ROLE_DRAFT_KEY);
       sessionStorage.removeItem("howdiSignupToken");
       sessionStorage.removeItem("howdiAuthToken");
     }

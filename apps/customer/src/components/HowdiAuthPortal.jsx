@@ -4,8 +4,10 @@ import HowdiAuthV2 from "./HowdiAuthV2.jsx";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
-import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, isKisanRoleSelected, isOrganisationRoleSelected, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
+import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
+import { accountKey } from "../v8/connect/connect-auth-lifecycle.mjs";
+import { discardRoleDraft, LEGACY_ROLE_DRAFT_KEY, tabRoleStorage } from "./nativeRoleDraft.mjs";
 
 // GLOW 5 · KEYBOARD FOCUS — Approved Interest-Selection Onboarding (Founder visual freeze)
 // Responsive Light/Dark layout, 2-column grid, 6 visible interest tiles, selected & focus states, Continue & Skip.
@@ -131,32 +133,84 @@ function InterestPicker({ onDone }) {
   );
 }
 
-function kisanAuthHeaders() {
+function browserSessionFor(user) {
   try {
-    const t = localStorage.getItem("howdiSessionToken") || "";
-    return t ? { Authorization: `Bearer ${t}` } : {};
-  } catch {
-    return {};
-  }
+    const owner = accountKey(user);
+    const stored = JSON.parse(localStorage.getItem("howdiUser") || "null");
+    return owner && owner === accountKey(stored) ? localStorage.getItem("howdiSessionToken") || "" : "";
+  } catch { return ""; }
 }
 
-function OnboardingFlow({ apiBase, user, onRequestLocation, onDone, onUpdateUser }) {
+function subscribeToBrowserSession(update) {
+  const events = ["storage", "howdi:auth-change", "howdi:user", "pageshow"];
+  for (const event of events) window.addEventListener(event, update);
+  return () => { for (const event of events) window.removeEventListener(event, update); };
+}
+
+function NativeOnboardingBoundary({ sessionScope, user, ...props }) {
+  const token = React.useSyncExternalStore(subscribeToBrowserSession, () => browserSessionFor(user), () => "");
+  // Capture the native entry before destination routing normalizes the URL.
+  const [requestedStep] = React.useState(() => new URLSearchParams(window.location.search).get("step"));
+  const boundary = sessionScope?.boundary;
+  const [binding, setBinding] = React.useState(() => ({ boundary, token }));
+  const previousToken = React.useRef(token);
+  React.useLayoutEffect(() => {
+    if (previousToken.current && previousToken.current !== token) discardRoleDraft(tabRoleStorage());
+    previousToken.current = token;
+  }, [token]);
+  if (binding.boundary !== boundary) {
+    setBinding({ boundary, token });
+    return null;
+  }
+  // Only a fresh verified host boundary may accept a replacement credential.
+  const isCurrent = () => Boolean(token && binding.token === token && sessionScope?.isCurrent() && browserSessionFor(user) === token);
+  if (!isCurrent()) {
+    const checking = sessionScope?.phase === "hydrating" && token;
+    return createPortal(
+      <div className="hv2-onb">
+        <p role="status">{checking ? "Checking your HOWDI session…" : "Sign in again to continue onboarding."}</p>
+        <a href="/auth/login">Sign in</a>
+      </div>,
+      document.body
+    );
+  }
+  return <OnboardingFlow key={boundary} user={user} sessionToken={token} isCurrent={isCurrent} requestedStep={requestedStep} {...props} />;
+}
+
+function OnboardingFlow({ apiBase, user, sessionToken, isCurrent, requestedStep, onRequestLocation, onDone, onUpdateUser }) {
   const who = onboardingWho(user);
   const [step, setStep] = React.useState(() => {
-    try {
-      const p = new URLSearchParams(window.location.search).get("step");
-      if (p) return p;
-    } catch {}
-    return savedOnboardingStep(who) || "handle";
+    if (requestedStep) return requestedStep;
+    const resume = savedOnboardingStep(who);
+    return resume === "area" ? "restore-area" : resume || "handle";
   });
   React.useEffect(() => {
-    saveOnboardingStep(who, step);
+    if (isCurrent() && step !== "restore-area") saveOnboardingStep(who, step);
   }, [who, step]);
 
   const finish = (list, opts) => {
+    if (!isCurrent()) return;
+    discardRoleDraft(tabRoleStorage());
     saveOnboardingStep(who, null);
     onDone && onDone(list, opts);
   };
+
+  const restoreArea = useLifecycle({ kind: "read", method: "GET", signedIn: true });
+  React.useEffect(() => {
+    if (step !== "restore-area" || !isCurrent()) return;
+    // The old area step did not distinguish Kisan. Only the current account's
+    // server persona can recover that branch after the device draft is retired.
+    void restoreArea.run(async (signal) => {
+      const res = await jsonWrite(`${apiBase}/api/onboarding/state`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      }, signal);
+      if (!signal.aborted && isCurrent() && res.ok && res.json?.state) {
+        setStep(res.json.state.primary_persona === "KISAN" ? "kisan-area" : "general-area");
+      }
+      return res;
+    });
+  }, [apiBase, sessionToken, step, restoreArea.run]);
 
   const kisanLife = useLifecycle({ kind: "write", method: "PUT" });
   const kisanView = lifecycleView(kisanLife);
@@ -165,13 +219,15 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone, onUpdateUser
   ) : null;
 
   const finishKisan = async (area) => {
+    if (!isCurrent()) return;
     const res = await kisanLife.run((signal) =>
-      jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: kisanAuthHeaders(), body: { location_text: area || null } }, signal)
+      jsonWrite(`${apiBase}/api/kisan/profile`, { method: "PUT", headers: { Authorization: `Bearer ${sessionToken}` }, body: { location_text: area || null } }, signal)
     );
-    if (res.ok) finish(null, { kisan: true });
+    if (res.ok && isCurrent()) finish(null, { kisan: true });
   };
 
   const onHandleDone = (res) => {
+    if (!isCurrent()) return;
     if (res?.handle) {
       const updated = { ...(user || {}), public_username: res.handle };
       try {
@@ -183,33 +239,44 @@ function OnboardingFlow({ apiBase, user, onRequestLocation, onDone, onUpdateUser
   };
 
   if (step === "handle") {
-    return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={onHandleDone} />, document.body);
+    return createPortal(<HandleStep apiBase={apiBase} user={user} onNext={onHandleDone} isCurrent={isCurrent} />, document.body);
   }
   if (step === "role") {
     return createPortal(
       <RoleSelectStep
         apiBase={apiBase}
+        sessionToken={sessionToken}
+        isCurrent={isCurrent}
         onBack={() => setStep("handle")}
-        onNext={() =>
-          isOrganisationRoleSelected()
-            ? finish(null, { organisation: true })
-            : setStep(isKisanRoleSelected() ? "kisan-language" : "area")
-        }
+        onNext={(persona) => {
+          if (persona === "ORGANISATION") finish(null, { organisation: true });
+          else setStep(persona === "KISAN" ? "kisan-language" : "general-area");
+        }}
       />,
       document.body
     );
   }
   if (step === "kisan-language") {
-    return createPortal(<KisanLanguageStep apiBase={apiBase} onBack={() => setStep("role")} onNext={() => setStep("area")} />, document.body);
+    return createPortal(<KisanLanguageStep apiBase={apiBase} sessionToken={sessionToken} isCurrent={isCurrent} onBack={() => setStep("role")} onNext={() => { if (isCurrent()) setStep("kisan-area"); }} />, document.body);
   }
-  if (step === "area") {
+  if (step === "restore-area") {
+    return createPortal(
+      <div className="hv2-onb">
+        <p role="status">{restoreArea.phase === "failed" || restoreArea.phase === "done" ? "Couldn't confirm your onboarding step." : "Checking your onboarding step…"}</p>
+        <button type="button" onClick={() => setStep("role")}>Choose role again</button>
+      </div>,
+      document.body
+    );
+  }
+  if (step === "area" || step === "general-area" || step === "kisan-area") {
+    const kisan = step === "kisan-area";
     return createPortal(
       <AreaRoleStep
         onRequestLocation={onRequestLocation}
         status={kisanStatus}
         busy={kisanLife.phase === "loading"}
-        onBack={() => setStep(isKisanRoleSelected() ? "kisan-language" : "role")}
-        onNext={(v) => (isKisanRoleSelected() ? finishKisan(v?.area) : setStep("interests"))}
+        onBack={() => setStep(kisan ? "kisan-language" : "role")}
+        onNext={(v) => (kisan ? finishKisan(v?.area) : setStep("interests"))}
       />,
       document.body
     );
@@ -235,16 +302,21 @@ export default function HowdiAuthPortal({
   onOtpSuccess,
   onSignupComplete,
   onboardingPending,
+  onboardingSessionScope,
   onCloseOnboarding,
   onUpdateUser,
   user,
   apiBase,
   onRequestLocation,
 }) {
+  React.useEffect(() => {
+    try { discardRoleDraft(localStorage, LEGACY_ROLE_DRAFT_KEY); } catch { /* storage blocked */ }
+  }, []);
   if (!open) return null;
   if (onboardingPending) {
     return (
-      <OnboardingFlow
+      <NativeOnboardingBoundary
+        sessionScope={onboardingSessionScope}
         apiBase={apiBase}
         user={user}
         onRequestLocation={onRequestLocation}

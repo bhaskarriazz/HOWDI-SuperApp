@@ -20,6 +20,7 @@
     const connectPublicRefs = require("./connect-public-refs.cjs");
     const connectOrderProjection = require("./connect-order-projection.cjs");
     const { renderOrderSummaryPdf, renderCommerceTaxDocumentPdf, renderPaymentReceiptPdf, safePdfFilename } = require("./commerce-document-pdf.cjs");
+    const globalDocumentServiceV1 = require("./global-document-service.cjs");
     const { invoiceIssuanceBlockReason, taxDocumentDownloadBlockReason } = require("./commerce-document-policy.cjs");
     const vibeMediaSecurity = require("./vibe-media-security.cjs");
     const adminPlatformControlRead = require("./admin-platform-control-read.cjs");
@@ -20944,14 +20945,20 @@ async function queueDocumentNotificationV153S(client,{documentId,userId,channel=
   return {channel:row.channel,status:row.status,delivery_integrated:ch==='IN_APP',message:ch==='IN_APP'?'Available in HOWDI Document Center':'Queued as a delivery foundation; no external provider send is claimed.'};
 }
 async function documentCenterV153S(client,userId){
-  const rows=(await client.query(`SELECT d.*,o.order_number,src.document_number source_document_number,
+  const rows=(await client.query(`SELECT d.*,o.order_number,o.coupon_discount_total,o.shipping_total,src.document_number source_document_number,
     (SELECT COUNT(*)::int FROM commerce_tax_document_lines l WHERE l.document_id=d.id) line_count
     FROM commerce_tax_documents d JOIN orders o ON o.id=d.order_id LEFT JOIN commerce_tax_documents src ON src.id=d.source_document_id
     WHERE o.user_id=$1 AND d.status<>'VOID' ORDER BY d.issued_at DESC,d.document_number DESC LIMIT 250`,[userId])).rows;
-  return rows.map(d=>({document_number:d.document_number,document_type:d.document_type,status:d.status,order_id:d.order_id,order_number:d.order_number,
-    seller:d.seller_snapshot,grand_total:Number(d.grand_total||0),tax_total:Number(d.tax_total||0),currency:d.currency,issued_at:d.issued_at,
-    document_version:Number(d.document_version||1),source_document_number:d.source_document_number||null,line_count:Number(d.line_count||0),
-    integrity_status:d.integrity_status,can_export:true}));
+  return rows.map(d=>{const document={document_number:d.document_number,document_type:d.document_type,status:d.status,seller:d.seller_snapshot,source_document_number:d.source_document_number||null};
+    const downloadBlock=taxDocumentDownloadBlockReason({couponDiscountTotal:d.coupon_discount_total||0,shippingTotal:d.shipping_total||0,document});
+    return {document_number:d.document_number,document_type:d.document_type,status:d.status,order_id:d.order_id,order_number:d.order_number,
+      seller:d.seller_snapshot,grand_total:Number(d.grand_total||0),tax_total:Number(d.tax_total||0),currency:d.currency,issued_at:d.issued_at,
+      document_version:Number(d.document_version||1),source_document_number:d.source_document_number||null,line_count:Number(d.line_count||0),
+      integrity_status:d.integrity_status,can_export:!downloadBlock,download_block_reason:downloadBlock};});
+}
+async function globalDocumentCenterV1(client,userId){
+  const shopDocuments=await documentCenterV153S(client,userId);
+  return globalDocumentServiceV1.buildPersonalDocumentCenterV1({client,userId,shopDocuments});
 }
 
 
@@ -36290,8 +36297,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const order=await customerOrderReadV153G(client,customerOrderSummaryPdfV153G[1],customer.id);
                 if(!order)return sendJSON(res,404,{status:'error',message:'Order not found'});
                 const pdf=await renderOrderSummaryPdf(order),filename=safePdfFilename(order.order_number,'HOWDI-Order-Summary');
-                res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${filename}"`,'Content-Length':String(pdf.length),
-                  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});return res.end(pdf);
+                return globalDocumentServiceV1.sendPrivatePdf(res,pdf,filename);
               }catch(error){return sendJSON(res,error.statusCode||500,{status:'error',code:error.code||'ORDER_SUMMARY_PDF_UNAVAILABLE',message:error.statusCode?error.message:'Unable to prepare order summary PDF'})}
               finally{client.release()}
             }
@@ -36413,8 +36419,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!result.receipt)return sendJSON(res,409,{status:'error',code:result.ambiguous?'PAYMENT_RECEIPT_RECONCILIATION_REQUIRED':'PAYMENT_RECEIPT_UNAVAILABLE',
                   message:result.ambiguous?'More than one paid transaction needs reconciliation before a receipt can be generated':'No confirmed paid transaction is recorded for this order'});
                 const pdf=await renderPaymentReceiptPdf(result.receipt),filename=safePdfFilename(result.receipt.transaction_code,'HOWDI-Payment-Receipt');
-                res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${filename}"`,'Content-Length':String(pdf.length),
-                  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});return res.end(pdf);
+                return globalDocumentServiceV1.sendPrivatePdf(res,pdf,filename);
               }catch(error){return sendJSON(res,error.statusCode||500,{status:'error',code:error.code||'PAYMENT_RECEIPT_UNAVAILABLE',message:error.statusCode?error.message:'Unable to prepare payment receipt'})}
               finally{client.release()}
             }
@@ -36443,8 +36448,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 if(!document||String(document.status||'').toUpperCase()==='VOID')return sendJSON(res,404,{status:'error',message:'Document not found'});
                 if(document.download_available===false)return sendJSON(res,409,{status:'error',code:document.download_block_reason||'DOCUMENT_UNAVAILABLE',message:'Tax document is unavailable pending reconciliation'});
                 const pdf=await renderCommerceTaxDocumentPdf(printableTaxDocumentV153R(document)),filename=safePdfFilename(document.document_number,'HOWDI');
-                res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="${filename}"`,'Content-Length':String(pdf.length),
-                  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});return res.end(pdf);
+                return globalDocumentServiceV1.sendPrivatePdf(res,pdf,filename);
               }catch(error){return sendJSON(res,error.statusCode||500,{status:'error',code:error.code||'TAX_DOCUMENT_PDF_UNAVAILABLE',message:error.statusCode?error.message:'Unable to prepare document PDF'})}
               finally{client.release()}
             }
@@ -36463,6 +36467,55 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
               const client=await pool.connect();try{return sendJSON(res,200,{status:'success',version:'V15.3S',documents:await documentCenterV153S(client,customer.id)})}
               catch(e){return sendJSON(res,500,{status:'error',message:'Unable to load document center'})}finally{client.release()}
+            }
+            if(req.method==='GET'&&pathname==='/api/global-documents/me'){
+              const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
+              const client=await pool.connect();try{return sendJSON(res,200,{status:'success',version:'GLOBAL-DOCS-1',documents:await globalDocumentCenterV1(client,customer.id),
+                scope:{personal:'AVAILABLE',organizations:'AVAILABLE_BY_SELECTED_SPACE',organization_endpoint:'/api/v8/org/documents/me',organization_selection_header:'X-HOWDI-Space',note:'Organisation documents are listed separately for the selected active Space after membership and capability checks.'}})}
+              catch(e){return sendJSON(res,503,{status:'error',code:'DOCUMENT_SOURCE_UNAVAILABLE',message:'One or more document sources are not ready.'})}finally{client.release()}
+            }
+            const globalOrderSummaryV1=pathname.match(/^\/api\/global-documents\/shop\/orders\/([^/]+)\/summary\.pdf\/?$/i);
+            if(req.method==='GET'&&globalOrderSummaryV1){
+              const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
+              const orderRef=decodeURIComponent(globalOrderSummaryV1[1]);const client=await pool.connect();try{
+                const row=(await client.query(`SELECT id FROM orders WHERE order_number=$1 AND user_id=$2`,[orderRef,customer.id])).rows[0];
+                if(!row)return sendJSON(res,404,{status:'error',message:'Order not found'});
+                const order=await customerOrderReadV153G(client,row.id,customer.id);if(!order)return sendJSON(res,404,{status:'error',message:'Order not found'});
+                const pdf=await renderOrderSummaryPdf(order);return globalDocumentServiceV1.sendPrivatePdf(res,pdf,safePdfFilename(order.order_number,'HOWDI-Order-Summary'));
+              }catch(e){return sendJSON(res,e.statusCode||500,{status:'error',code:e.code||'ORDER_SUMMARY_PDF_UNAVAILABLE',message:'Unable to prepare order summary PDF'})}finally{client.release()}
+            }
+            const globalTaxDocumentV1=pathname.match(/^\/api\/global-documents\/shop\/tax-documents\/([^/]+)\.pdf\/?$/i);
+            if(req.method==='GET'&&globalTaxDocumentV1){
+              const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
+              const documentRef=decodeURIComponent(globalTaxDocumentV1[1]),client=await pool.connect();try{
+                const owners=(await client.query(`SELECT d.order_id FROM commerce_tax_documents d JOIN orders o ON o.id=d.order_id WHERE d.document_number=$1 AND o.user_id=$2 AND d.status<>'VOID' LIMIT 2`,[documentRef,customer.id])).rows;
+                if(!owners.length)return sendJSON(res,404,{status:'error',message:'Document not found'});
+                if(owners.length!==1)return sendJSON(res,409,{status:'error',code:'DOCUMENT_REFERENCE_AMBIGUOUS',message:'Document reference needs reconciliation'});
+                const documents=await customerTaxDocumentsV153Q(client,owners[0].order_id,customer.id);
+                const document=documents?.find(x=>String(x.document_number)===documentRef);
+                if(!document)return sendJSON(res,404,{status:'error',message:'Document not found'});
+                if(document.download_available===false)return sendJSON(res,409,{status:'error',code:document.download_block_reason||'DOCUMENT_UNAVAILABLE',message:'Tax document is unavailable pending reconciliation'});
+                const pdf=await renderCommerceTaxDocumentPdf(printableTaxDocumentV153R(document));
+                return globalDocumentServiceV1.sendPrivatePdf(res,pdf,safePdfFilename(document.document_number,'HOWDI'));
+              }catch(e){return sendJSON(res,e.statusCode||500,{status:'error',code:e.code||'TAX_DOCUMENT_PDF_UNAVAILABLE',message:'Unable to prepare document PDF'})}finally{client.release()}
+            }
+            const globalPaymentReceiptV1=pathname.match(/^\/api\/global-documents\/shop\/payment-receipts\/([^/]+)\.pdf\/?$/i);
+            if(req.method==='GET'&&globalPaymentReceiptV1){
+              const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
+              const transactionRef=decodeURIComponent(globalPaymentReceiptV1[1]),client=await pool.connect();try{
+                const rows=(await client.query(`SELECT o.id FROM orders o JOIN payment_transactions p ON p.order_id=o.id AND p.customer_user_id=o.user_id
+                  WHERE o.user_id=$1 AND p.transaction_code=$2 AND p.source='CHECKOUT' AND p.provider<>'HOWDI'
+                    AND p.status IN ('PAID','REFUND_PENDING','REFUNDED') AND p.paid_at IS NOT NULL AND NULLIF(p.provider_payment_id,'') IS NOT NULL
+                    AND (SELECT COUNT(*) FROM payment_transactions p2 WHERE p2.order_id=o.id AND p2.customer_user_id=o.user_id AND p2.source='CHECKOUT'
+                      AND p2.provider<>'HOWDI' AND p2.status IN ('PAID','REFUND_PENDING','REFUNDED') AND p2.paid_at IS NOT NULL AND NULLIF(p2.provider_payment_id,'') IS NOT NULL)=1
+                  LIMIT 2`,[customer.id,transactionRef])).rows;
+                if(!rows.length)return sendJSON(res,404,{status:'error',message:'Payment receipt not found'});
+                if(rows.length!==1)return sendJSON(res,409,{status:'error',code:'PAYMENT_RECEIPT_RECONCILIATION_REQUIRED',message:'Payment receipt reference is ambiguous'});
+                const result=await customerPaymentReceiptReadV153G(client,rows[0].id,customer.id);
+                if(!result.receipt||String(result.receipt.transaction_code)!==transactionRef)return sendJSON(res,409,{status:'error',code:'PAYMENT_RECEIPT_RECONCILIATION_REQUIRED',message:'Payment receipt needs reconciliation'});
+                const pdf=await renderPaymentReceiptPdf(result.receipt);
+                return globalDocumentServiceV1.sendPrivatePdf(res,pdf,safePdfFilename(transactionRef,'HOWDI-Payment-Receipt'));
+              }catch(e){return sendJSON(res,e.statusCode||500,{status:'error',code:e.code||'PAYMENT_RECEIPT_UNAVAILABLE',message:'Unable to prepare payment receipt'})}finally{client.release()}
             }
             const docTokenV153S=pathname.match(/^\/api\/orders\/([0-9a-f-]{36})\/tax-documents\/([^/]+)\/export-token\/?$/i);
             if(req.method==='POST'&&docTokenV153S){

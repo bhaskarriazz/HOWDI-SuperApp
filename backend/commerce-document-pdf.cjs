@@ -50,7 +50,7 @@ function collectPdf(render) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     const pdf = new PDFDocument({ size: 'A4', margins: { top: 46, bottom: 52, left: 48, right: 48 }, compress: true,
-      info: { Author: 'HOWDI', Creator: 'HOWDI commerce documents' } });
+      info: { Author: 'HOWDI', Creator: 'HOWDI Global Documents' } });
     pdf.registerFont('Howdi', FONT_REGULAR).registerFont('HowdiBold', FONT_BOLD)
       .registerFont('HowdiDevanagari', FONT_DEVANAGARI_REGULAR).registerFont('HowdiDevanagariBold', FONT_DEVANAGARI_BOLD);
     pdf.on('data', (chunk) => chunks.push(chunk));
@@ -255,9 +255,153 @@ async function renderPaymentReceiptPdf(receipt) {
   });
 }
 
+async function renderLearnCertificatePdf(certificate) {
+  const learner = text(certificate?.learner?.display_name || certificate?.learner?.name ||
+    (certificate?.learner?.public_username ? `@${String(certificate.learner.public_username).replace(/^@/, '')}` : ''), '');
+  if (!certificate || String(certificate.status || '').toUpperCase() !== 'ACTIVE' || certificate.revoked_at ||
+      !String(certificate.certificate_number || '').trim() || !String(certificate.course_title || '').trim() || !learner ||
+      !String(certificate.issuer || '').trim() || !certificate.issued_at || date(certificate.issued_at) === 'Not recorded') {
+    throw Object.assign(new Error('Active owner certificate record is unavailable'), { statusCode: 409, code: 'CERTIFICATE_UNAVAILABLE' });
+  }
+  return collectPdf((pdf) => {
+    startPage(pdf, 'LEARN & EARN CERTIFICATE COPY', text(certificate.certificate_number), certificate.issued_at);
+    heading(pdf, 'Recorded certificate');
+    row(pdf, 'Course', text(certificate.course_title));
+    row(pdf, 'Learner', learner);
+    row(pdf, 'Certificate number', text(certificate.certificate_number));
+    row(pdf, 'Issued by', text(certificate.issuer));
+    row(pdf, 'Issue date', date(certificate.issued_at));
+    row(pdf, 'Recorded status', 'ACTIVE');
+    pdf.moveDown(0.8).font('Howdi').fontSize(8).fillColor('#475569')
+      .text('Private owner copy of the current HOWDI Learn certificate record. The existing source does not preserve an issue-time learner-name/course-title snapshot, so those labels reflect current source records. This is not a grade transcript, external accreditation, government recognition, or public verification result.');
+  });
+}
+
+async function renderLearnEnrollmentConfirmationPdf(enrollment) {
+  const learner = text(enrollment?.learner?.display_name || enrollment?.learner?.name ||
+    (enrollment?.learner?.public_username ? `@${String(enrollment.learner.public_username).replace(/^@/, '')}` : ''), '');
+  const allowedAccess = new Set(['FREE', 'PURCHASE', 'OTHER']);
+  const allowedStatus = new Set(['ENROLLED', 'IN_PROGRESS', 'COMPLETED']);
+  if (!enrollment || !String(enrollment.course_code || '').trim() || !String(enrollment.course_title || '').trim() || !learner ||
+      !String(enrollment.provider_name || '').trim() || !enrollment.enrolled_at || date(enrollment.enrolled_at) === 'Not recorded' ||
+      !allowedAccess.has(String(enrollment.access_type || '').toUpperCase()) || !allowedStatus.has(String(enrollment.status || '').toUpperCase())) {
+    throw Object.assign(new Error('Active owner enrollment record is unavailable'), { statusCode: 409, code: 'ENROLLMENT_UNAVAILABLE' });
+  }
+  const accessType = String(enrollment.access_type).toUpperCase();
+  const accessLabel = accessType === 'FREE' ? 'FREE COURSE ACCESS' : accessType === 'PURCHASE' ? 'PURCHASE-TYPE ACCESS RECORDED' : 'OTHER COURSE ACCESS';
+  return collectPdf((pdf) => {
+    startPage(pdf, 'COURSE ENROLLMENT CONFIRMATION', text(enrollment.course_code), enrollment.enrolled_at);
+    heading(pdf, 'Enrollment record');
+    row(pdf, 'Learner', learner);
+    row(pdf, 'Course', text(enrollment.course_title));
+    row(pdf, 'Course reference', text(enrollment.course_code));
+    row(pdf, 'Course provider', text(enrollment.provider_name));
+    row(pdf, 'Enrollment date', date(enrollment.enrolled_at));
+    row(pdf, 'Enrollment status', text(enrollment.status).toUpperCase());
+    row(pdf, 'Access classification', accessLabel);
+    pdf.moveDown(0.8).font('Howdi').fontSize(8).fillColor('#475569')
+      .text('Enrollment confirmation only. It is not proof of fee payment, course completion, a certificate, or an external qualification.');
+  });
+}
+
+async function renderSkillPassportPdf(passport) {
+  const learner = text(passport?.learner?.display_name || passport?.learner?.name ||
+    (passport?.learner?.public_username ? `@${String(passport.learner.public_username).replace(/^@/, '')}` : ''), '');
+  const skills = Array.isArray(passport?.verified_skills) ? passport.verified_skills : [];
+  const progress = Array.isArray(passport?.course_progress) ? passport.course_progress : [];
+  if (!passport || !learner || skills.length > 200 || progress.length > 100) {
+    throw Object.assign(new Error('Owner skill passport is unavailable'), { statusCode: 409, code: 'SKILL_PASSPORT_UNAVAILABLE' });
+  }
+  return collectPdf((pdf) => {
+    startPage(pdf, 'PRIVATE SKILL PASSPORT', 'Owner record snapshot', passport.generated_at || new Date().toISOString());
+    heading(pdf, 'Learner');
+    row(pdf, 'Name', learner);
+    if (passport.learner?.public_username) row(pdf, 'Public username', `@${String(passport.learner.public_username).replace(/^@/, '')}`);
+    heading(pdf, 'Verified skills and credentials');
+    if (!skills.length) pdf.font('Howdi').fontSize(8).fillColor('#475569').text('No active verified credentials or teacher-approved skills are recorded.');
+    for (const skill of skills) {
+      row(pdf, 'Skill / course', text(skill.skill));
+      row(pdf, 'Evidence basis', text(skill.basis));
+      if (skill.issued_by) row(pdf, 'Issuer / reviewer', text(skill.issued_by));
+      if (skill.verified_at) row(pdf, 'Verified on', date(skill.verified_at));
+      if (skill.level) row(pdf, 'Reviewed level', text(skill.level));
+      pdf.moveDown(0.3);
+    }
+    heading(pdf, 'Learning progress (not a credential)');
+    if (!progress.length) pdf.font('Howdi').fontSize(8).fillColor('#475569').text('No active course progress is recorded.');
+    for (const course of progress) {
+      row(pdf, 'Course', text(course.title));
+      row(pdf, 'Recorded progress', `${Math.max(0, Math.min(100, Number(course.progress) || 0))}%`);
+      row(pdf, 'Enrollment status', text(course.status));
+      pdf.moveDown(0.3);
+    }
+    pdf.moveDown(0.8).font('Howdi').fontSize(8).fillColor('#475569')
+      .text('Private owner copy. Verified skills are limited to active HOWDI certificates and teacher-reviewed evidence. Course progress is not a credential. Self-reported or unverified skills are excluded. No public verification link is created.');
+  });
+}
+
+async function renderOrgHrTextDocumentPdf(document) {
+  const allowedScopes = new Set(['company', 'personal', 'hr_only']);
+  const body = String(document?.body || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, 5000);
+  if (!document || !String(document.document_code || '').trim() || !String(document.title || '').trim() || !body ||
+      !String(document.organization_ref || '').trim() || !allowedScopes.has(String(document.scope || '').toLowerCase()) || !document.created_at) {
+    throw Object.assign(new Error('Authorized organisation document record is unavailable'), { statusCode: 409, code: 'ORG_DOCUMENT_UNAVAILABLE' });
+  }
+  return collectPdf((pdf) => {
+    startPage(pdf, 'ORGANISATION DOCUMENT COPY', text(document.document_code), document.created_at);
+    heading(pdf, 'Record');
+    row(pdf, 'Organisation reference', text(document.organization_ref));
+    row(pdf, 'Title', text(document.title, 'Not recorded'));
+    row(pdf, 'Category', text(document.category || 'general'));
+    row(pdf, 'Visibility scope', String(document.scope).toUpperCase());
+    heading(pdf, 'Document text');
+    ensureSpace(pdf, 60);
+    pdf.font('Howdi').fontSize(9).fillColor('#1f2937');
+    textWithFallbackFont(pdf, body, { width: pdf.page.width - pdf.page.margins.left - pdf.page.margins.right, lineGap: 3 }, 'Howdi');
+    pdf.moveDown(1).font('Howdi').fontSize(8).fillColor('#475569')
+      .text('Private copy of an existing organisation HR text record. This is not a payslip, salary statement, tax invoice, payment receipt, or proof of payment. Access was checked against the selected active organisation membership and document visibility scope.');
+  });
+}
+
+async function renderOrgPosBillRecordPdf(bill) {
+  const lines = Array.isArray(bill?.lines) ? bill.lines : [];
+  const totalPaise = Number(bill?.total_paise);
+  const discountPaise = Number(bill?.discount_paise || 0);
+  if (!bill || String(bill.status || '').toLowerCase() !== 'finalised' || !String(bill.number || '').trim() ||
+      !String(bill.organization_ref || '').trim() || !bill.finalised_at || !Number.isSafeInteger(totalPaise) || totalPaise < 0 ||
+      !Number.isSafeInteger(discountPaise) || discountPaise < 0 || lines.length > MAX_LINES || !lines.length) {
+    throw Object.assign(new Error('Finalised organisation POS bill record is unavailable'), { statusCode: 409, code: 'ORG_POS_BILL_UNAVAILABLE' });
+  }
+  for (const item of lines) if (!String(item.name || '').trim() || !Number.isSafeInteger(Number(item.qty)) || Number(item.qty) < 1 ||
+      !Number.isSafeInteger(Number(item.price_paise)) || Number(item.price_paise) < 0 ||
+      !Number.isSafeInteger(Number(item.line_paise)) || Number(item.line_paise) < 0) {
+    throw Object.assign(new Error('POS bill lines are incomplete'), { statusCode: 409, code: 'ORG_POS_BILL_UNAVAILABLE' });
+  }
+  return collectPdf((pdf) => {
+    startPage(pdf, 'ORGANISATION POS BILL RECORD', text(bill.number), bill.finalised_at);
+    heading(pdf, 'Record');
+    row(pdf, 'Organisation reference', text(bill.organization_ref));
+    row(pdf, 'Bill number', text(bill.number));
+    row(pdf, 'Finalised at', date(bill.finalised_at));
+    row(pdf, 'Tender label', text(bill.tender));
+    row(pdf, 'Items', lines.length);
+    heading(pdf, 'Recorded bill lines');
+    for (const item of lines) {
+      row(pdf, text(item.name), `${Number(item.qty)} × ${amount(Number(item.price_paise) / 100, 'INR')}`);
+      row(pdf, 'Recorded line total', Number(item.line_paise) / 100);
+    }
+    if (discountPaise) row(pdf, 'Recorded discount', discountPaise / 100);
+    row(pdf, 'Recorded bill total', totalPaise / 100, { strong: true });
+    pdf.moveDown(0.8).font('Howdi').fontSize(8).fillColor('#475569')
+      .text('POS bill record only. The organisation POS source records a tender label and explicitly does not collect or settle payment. This document is not proof of payment, a tax invoice/GST document, a refund, or settlement confirmation.');
+  });
+}
+
 function safePdfFilename(value, prefix = 'HOWDI') {
   const slug = String(value || '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
   return `${prefix}-${slug || 'document'}.pdf`;
 }
 
-module.exports = { renderOrderSummaryPdf, renderCommerceTaxDocumentPdf, renderPaymentReceiptPdf, safePdfFilename };
+module.exports = { renderOrderSummaryPdf, renderCommerceTaxDocumentPdf, renderPaymentReceiptPdf,
+  renderLearnCertificatePdf, renderLearnEnrollmentConfirmationPdf, renderSkillPassportPdf,
+  renderOrgHrTextDocumentPdf, renderOrgPosBillRecordPdf, safePdfFilename };

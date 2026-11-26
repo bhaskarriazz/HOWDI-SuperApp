@@ -1,0 +1,101 @@
+{
+  "mode": "synthetic-mounted-react",
+  "realFirebase": false,
+  "realAuthenticatedBackend": false,
+  "results": [
+    {
+      "width": 390,
+      "theme": "light",
+      "permission": "denied",
+      "switchCount": 1,
+      "switchDisabled": true,
+      "tokenStored": false,
+      "overflow": false,
+      "pageErrors": 0,
+      "serviceWorkers": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "permission": "denied",
+      "switchCount": 1,
+      "switchDisabled": true,
+      "tokenStored": false,
+      "overflow": false,
+      "pageErrors": 0,
+      "serviceWorkers": []
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "permission": "denied",
+      "switchCount": 1,
+      "switchDisabled": true,
+      "tokenStored": false,
+      "overflow": false,
+      "pageErrors": 0,
+      "serviceWorkers": []
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "permission": "denied",
+      "switchCount": 1,
+      "switchDisabled": true,
+      "tokenStored": false,
+      "overflow": false,
+      "pageErrors": 0,
+      "serviceWorkers": []
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "permission": "denied",
+      "switchCount": 1,
+      "switchDisabled": true,
+      "tokenStored": false,
+      "overflow": false,
+      "pageErrors": 0,
+      "serviceWorkers": []
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "permission": "denied",
+      "switchCount": 1,
+      "switchDisabled": true,
+      "tokenStored": false,
+      "overflow": false,
+      "pageErrors": 0,
+      "serviceWorkers": []
+    },
+    {
+      "serviceWorkerStateHandshake": "pass",
+      "notificationsSent": false,
+      "workerState": {
+        "worker": "http://127.0.0.1:5173/howdi-fcm-sw.js",
+        "enabledAck": {
+          "ok": true
+        },
+        "enabledState": {
+          "enabled": true,
+          "accountScope": "synthetic-account-A"
+        },
+        "offAck": {
+          "ok": true
+        },
+        "offState": {
+          "enabled": false,
+          "accountScope": ""
+        }
+      }
+    },
+    {
+      "permissionGranted": true,
+      "firebaseConfigured": false,
+      "errorIsHonest": true,
+      "retryEnabled": true,
+      "tokenStored": false
+    }
+  ]
+}

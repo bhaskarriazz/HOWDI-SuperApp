@@ -11,6 +11,8 @@ import { Bar, BusyButton, SaveState, Spin } from "./WaitKit.jsx";
 import { fromAccount, toAccount } from "./notifSync.mjs";
 import { safetyApi, describeError, REPORT_REASONS, validHandle, cleanHandle } from "./safetyClient.mjs";
 import { sessionRequests } from "../sessionRequest.mjs";
+import { HOWDI_FCM_ACCOUNT_KEY, HOWDI_FCM_ACTIVE_KEY, HOWDI_FCM_TOKEN_KEY, accountScopeForPush } from "../../push/push-core.mjs";
+import { enableHowdiPush, disableHowdiPush } from "../../push/howdi-push.mjs";
 import pkg from "../../../../package.json";
 import ribbon from "../../../assets/howdi-ribbon.png";
 import "./home-more.css";
@@ -45,6 +47,12 @@ function writeX07Local(scope, value) {
 export function XA01({ back, go, say, ctx }) {
   const [n, setN] = useState(() => loadPrefs().notif);
   const [perm, setPerm] = useState(() => (typeof Notification === "undefined" ? "unsupported" : Notification.permission));
+  useEffect(() => {
+    const refreshPermission = () => setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+    window.addEventListener("focus", refreshPermission);
+    document.addEventListener("visibilitychange", refreshPermission);
+    return () => { window.removeEventListener("focus", refreshPermission); document.removeEventListener("visibilitychange", refreshPermission); };
+  }, []);
   const signedIn = Boolean(ctx?.user && ctx?.api);
   // Notification preferences are account-scoped on the server. Re-load when the authenticated account changes,
   // and never let a late response from the previous account update this screen.
@@ -58,6 +66,8 @@ export function XA01({ back, go, say, ctx }) {
   const [resolvedScope, setResolvedScope] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState("");
   const scopedSync = Object.is(resolvedScope, accountScope) ? sync : signedIn ? "loading" : "local";
   const scopedSaveError = saveError && Object.is(saveError.scope, accountScope) ? saveError.patch : null;
   useEffect(() => {
@@ -86,17 +96,64 @@ export function XA01({ back, go, say, ctx }) {
   const upd = (patch) => { setN(setPref("notif", patch).notif); if (accountReady) void save(patch); };
   const accountBusy = signedIn && (scopeLoading || scopedSync === "loading" || saving);
   const retryLoad = () => setLoadAttempt((v) => v + 1);
-  const turnPush = (on) => { if (on && perm === "default") { go("X10"); return; } upd({ push: on }); };
+  const localPushMatches = () => {
+    try { return Boolean(localStorage.getItem(HOWDI_FCM_ACTIVE_KEY) === "1" && localStorage.getItem(HOWDI_FCM_TOKEN_KEY) && localStorage.getItem(HOWDI_FCM_ACCOUNT_KEY) === accountScopeForPush(ctx?.user)); }
+    catch { return false; }
+  };
+  const pushOn = signedIn ? Boolean(shownN.push && localPushMatches()) : Boolean(shownN.push);
+  const turnPush = async (on) => {
+    if (pushBusy) return;
+    setPushError("");
+    if (on && perm === "default") { go("X10"); return; }
+    if (!signedIn) { ctx?.requireLogin?.(); say?.("Sign in to enable push notifications"); return; }
+    if (!accountReady) { setPushError("Account notification settings are unavailable. Retry loading them before changing push."); return; }
+    setPushBusy(true);
+    try {
+      if (on) {
+        const isCurrent = () => Object.is(currentScope.current, accountScope) && Boolean(ctx?.isCurrentBoundary?.(ctx.sessionBoundary));
+        const result = await enableHowdiPush({ user: ctx.user, api: accountCtx.api, isCurrent });
+        if (!result.ok) {
+          const label = ({ FIREBASE_CONFIG_MISSING: "Push is not configured for this HOWDI build.", PERMISSION_DENIED: "Notifications are blocked in browser settings.", PERMISSION_REQUIRED: "Allow browser notifications first.", ACCOUNT_SCOPE_MISMATCH: "This device still has a token bound to another account. Sign out of that account and retry.", TOKEN_SCOPE_UNKNOWN: "An older push token has no verified account binding. Sign out and contact support before enabling push.", SERVICE_WORKER_CONFLICT: "Another service worker is active on this site; push setup is paused.", PUSH_UNSUPPORTED: "Web push is unavailable in this browser or connection.", MESSAGING_UNSUPPORTED: "This browser does not support Firebase Web Messaging.", TOKEN_UNAVAILABLE: "Firebase did not provide a push token.", SESSION_CHANGED: "Your account changed during setup. Please retry." })[result.code] || "Push could not be enabled. Please retry.";
+          setPushError(label); return;
+        }
+        try {
+          await accountCtx.api("/api/notifications/preferences/me", { method: "PUT", body: { push_enabled: true } });
+        } catch {
+          const rollback = await disableHowdiPush({ user: ctx.user, api: accountCtx.api });
+          setPushError(rollback.ok
+            ? "The device registered, but HOWDI could not save this preference. Push registration was rolled back; retry later."
+            : "HOWDI could not save the preference or confirm token revocation. Push may still be registered; retry turning it off.");
+          return;
+        }
+        setN(setPref("notif", { push: true }).notif); setSync("account"); say?.("Push is on for this browser");
+      } else {
+        const result = await disableHowdiPush({ user: ctx.user, api: accountCtx.api });
+        if (!result.ok) {
+          setPushError(result.code === "ACCOUNT_SCOPE_MISMATCH"
+            ? "This device's token belongs to a different account. Sign out of that account to revoke it."
+            : result.code === "WORKER_STATE_UNAVAILABLE"
+              ? "HOWDI couldn't confirm this browser's push worker stopped. The setting remains on; retry."
+              : "HOWDI could not confirm token revocation. Push remains on; retry.");
+          return;
+        }
+        setN(setPref("notif", { push: false }).notif);
+        try { await accountCtx.api("/api/notifications/preferences/me", { method: "PUT", body: { push_enabled: false } }); setSync("account"); }
+        catch { setPushError("This browser's token was revoked, but the account preference could not be synced. Retry saving account settings."); }
+      }
+    } finally { setPushBusy(false); }
+  };
   const off = !shownN.push;
   return (
     <Page id="XA01" bare>
       <Head title="Notifications" onBack={back} />
-      {scopedSync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings, so changes are saved on this device only. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
+      {scopedSync === "load-error" ? <ZNote kind="err">Couldn't reach your account settings. Account-level changes won't sync until you retry. <ZLink onClick={retryLoad} aria-label="Retry loading account notification settings">Retry</ZLink></ZNote>
         : scopedSaveError ? <ZNote kind="err">Couldn't save the last change to your account. It is kept on this device. <ZLink onClick={() => void save(scopedSaveError)} disabled={saving} aria-label="Retry saving account notification settings">Retry</ZLink></ZNote>
           : <ZPreviewBanner>{saving ? "Saving your account settings…" : scopedSync === "account" ? "Push, messages, orders, offers, email and quiet hours are saved to your account. Mentions, followers, likes and rides are saved on this device." : scopedSync === "loading" ? "Loading your account settings…" : "Sign in to save these to your account. For now they are saved on this device."}</ZPreviewBanner>}
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there to receive any.</ZNote>}
-      {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications. Your choices are still saved.</ZNote>}
-      <ZList><Switch title="Push notifications" sub="Turn all off in one tap" on={shownN.push && perm !== "denied"} onChange={turnPush} disabled={perm === "denied" || accountBusy} /></ZList>
+      {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications. Push delivery is unavailable here.</ZNote>}
+      {signedIn && shownN.push && !localPushMatches() && <ZNote icon={ZI.info}>Push preferences are on for your account, but this browser has no confirmed HOWDI device registration.</ZNote>}
+      {pushError && <ZNote kind="err">{pushError}</ZNote>}
+      <ZList><Switch title="Push notifications" sub="Register or revoke this browser's device token" on={pushOn && perm !== "denied"} onChange={turnPush} disabled={perm === "denied" || perm === "unsupported" || accountBusy || pushBusy} /></ZList>
       <div className="zm-lbl">Activity</div>
       <ZList>
         <Switch title="Messages" on={shownN.messages} onChange={(v) => upd({ messages: v })} disabled={off || accountBusy} />
@@ -125,15 +182,57 @@ export function XA01({ back, go, say, ctx }) {
 }
 
 // ---------------------------------------------------------------- X10 Permission prompt (priming before the system dialog)
-export function X10({ back, say }) {
+export function X10({ back, say, ctx }) {
   const supported = typeof Notification !== "undefined";
   const [perm, setPerm] = useState(() => (supported ? Notification.permission : "unsupported"));
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const accountCtx = useMemo(() => sessionRequests(ctx), [ctx]);
+  useEffect(() => {
+    const refreshPermission = () => setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+    window.addEventListener("focus", refreshPermission);
+    document.addEventListener("visibilitychange", refreshPermission);
+    return () => { window.removeEventListener("focus", refreshPermission); document.removeEventListener("visibilitychange", refreshPermission); };
+  }, []);
   const ask = async () => {
     if (!supported) return;
-    setBusy(true);
-    try { const r = await Notification.requestPermission(); setPerm(r); setPref("notif", { push: r === "granted" }); say(r === "granted" ? "Notifications are on" : "No problem. You can turn them on later in Settings"); if (r !== "default") back(); }
-    catch { say("Couldn't ask this device. Try again later"); }
+    setBusy(true); setError("");
+    try {
+      const r = perm === "default" ? await Notification.requestPermission() : Notification.permission; setPerm(r);
+      if (r !== "granted") { say("No problem. You can turn notifications on later in Settings"); if (r === "denied") back(); return; }
+      if (!ctx?.user || typeof ctx?.api !== "function") {
+        setError("Browser permission is granted. Sign in to HOWDI before this browser can register for account notifications.");
+        return;
+      }
+      const isCurrent = () => Boolean(ctx?.isCurrentBoundary?.(ctx.sessionBoundary));
+      const result = await enableHowdiPush({ user: ctx.user, api: accountCtx.api, isCurrent });
+      if (!result.ok) {
+        const messages = {
+          FIREBASE_CONFIG_MISSING: "Browser permission is granted, but Firebase Web Push is not configured for this build.",
+          ACCOUNT_SCOPE_MISMATCH: "This browser still has a push token for another account. Sign out of that account to continue.",
+          TOKEN_SCOPE_UNKNOWN: "An older push token has no verified account binding. Sign out and contact support before enabling push.",
+          SERVICE_WORKER_CONFLICT: "Another service worker is active, so HOWDI has paused push setup.",
+          PUSH_UNSUPPORTED: "This browser or connection does not support web push.",
+          MESSAGING_UNSUPPORTED: "This browser does not support Firebase Web Messaging.",
+          SESSION_CHANGED: "Your account changed during setup. Please retry.",
+        };
+        setError(messages[result.code] || "HOWDI could not register this browser for push. Please retry.");
+        return;
+      }
+      try {
+        await accountCtx.api("/api/notifications/preferences/me", { method: "PUT", body: { push_enabled: true } });
+      } catch {
+        const rollback = await disableHowdiPush({ user: ctx.user, api: accountCtx.api });
+        setError(rollback.ok
+          ? "The token registered, but HOWDI could not save your preference. The registration was rolled back; retry later."
+          : "HOWDI could not save your preference or confirm token revocation. Push may still be registered; retry in Settings.");
+        return;
+      }
+      setPref("notif", { push: true });
+      say("Push is on for this browser");
+      back();
+    }
+    catch { setError("HOWDI couldn't finish push setup. Your browser permission is unchanged; retry in Settings."); }
     finally { setBusy(false); }
   };
   return (
@@ -146,8 +245,9 @@ export function X10({ back, say }) {
       </ZList>
       {perm === "denied" && <ZNote kind="err" icon={ZI.alert}>Notifications are blocked for HOWDI in your browser or phone settings. Allow them there, then come back.</ZNote>}
       {perm === "unsupported" && <ZNote icon={ZI.info}>This browser can't show notifications.</ZNote>}
+      {error && <ZNote kind="err">{error}</ZNote>}
       <div style={{ flex: 1 }} />
-      <BusyButton busy={busy} busyLabel="Asking" onClick={ask} disabled={perm !== "default"}>Allow notifications</BusyButton>
+      <BusyButton busy={busy} busyLabel={perm === "granted" ? "Registering" : "Asking"} onClick={ask} disabled={perm === "denied" || perm === "unsupported"}>{perm === "granted" ? (error ? "Retry setup" : "Enable notifications") : "Allow notifications"}</BusyButton>
       <ZBtn kind="ghost" onClick={back}>Not now</ZBtn>
       <p className="zm-sub" style={{ textAlign: "center" }}>Camera, contacts, location and microphone are asked only when you use something that needs them.</p>
     </Page>

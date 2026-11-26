@@ -6,6 +6,7 @@ import { ConnectionBanner } from './v8/lifecycle/LifecycleStatus.jsx';
 import FounderOnboardingHome, { FOUNDER_ROUTES, isFounderRoute } from './v8/founder-flow/FounderOnboardingHome.jsx';
 import { FounderDesktopHeader, FounderPillarDock, DESTINATIONS } from './v8/founder-flow/FounderDesktopShell.jsx';
 import { applyPrefs } from './howdiNewPrefs.js';
+import { startHowdiPushRuntime } from './v8/push/howdi-push.mjs';
 import './App.css';
 import './ux-recovery.css';
 import './howdi-theme-v8.css';
@@ -17,6 +18,7 @@ const showStates = Boolean(MessagingStates) && new URLSearchParams(window.locati
 
 // Re-apply device-local accessibility / language preferences before the first paint.
 applyPrefs();
+startHowdiPushRuntime();
 // Auth V3 is mounted on its eight explicit routes and is the default customer experience at root.
 // The isolated review flag is respected when explicitly specified; defaults to active.
 const PROTECTED_HOWDI_DESTS = new Set(['profile', 'hpay', 'messages', 'wallet', 'account', 'settings']);

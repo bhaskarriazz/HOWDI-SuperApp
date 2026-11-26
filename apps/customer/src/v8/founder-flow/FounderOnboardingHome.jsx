@@ -719,6 +719,14 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                 >
                   {customizePassOpen ? 'Hide card customization' : 'Customize card look'}
                 </button>
+                <button
+                  type="button"
+                  className="hos-text-btn"
+                  style={{ marginLeft: 12, color: 'var(--hos-muted, #777)' }}
+                  onClick={() => setNotice('Physical HOWDI Pass card checkout is unavailable pending approved fulfillment and payment provider activation. Your digital pass is active.')}
+                >
+                  Order physical PVC card
+                </button>
                 {customizePassOpen && (
                   <div className="hos-customize-box">
                     <div className="hos-customize-row">

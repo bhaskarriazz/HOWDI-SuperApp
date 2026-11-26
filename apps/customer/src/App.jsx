@@ -11100,10 +11100,16 @@ return () => window.clearInterval(timer);
     }catch(e){setOrdersNotice(e.message||"Unable to submit delivery action")}finally{setDeliveryActionBusy("")}
   }
 
-  async function loadDocumentCenter(){
+  async function loadDocumentCenter(spaceCode){
     setDocumentCenterBusy(true);
-    try{const r=await fetch(`${API_BASE}/api/documents/me`,{cache:"no-store",headers:customerSessionHeaders()});const d=await r.json().catch(()=>({}));
-      if(!r.ok)throw new Error(d.message||"Unable to load documents");setDocumentCenter(Array.isArray(d.documents)?d.documents:[]);setDocumentCenterOpen(true);
+    try{
+      const url = spaceCode ? `${API_BASE}/api/v8/org/documents/me` : `${API_BASE}/api/global-documents/me`;
+      const headers = { ...customerSessionHeaders(), ...(spaceCode ? { "X-HOWDI-Space": spaceCode } : {}) };
+      const r = await fetch(url, { cache: "no-store", headers });
+      const d = await r.json().catch(() => ({}));
+      if(!r.ok)throw new Error(d.message||"Unable to load documents");
+      setDocumentCenter(Array.isArray(d.documents)?d.documents:[]);
+      setDocumentCenterOpen(true);
     }catch(e){setOrdersNotice(e.message||"Unable to load documents")}finally{setDocumentCenterBusy(false)}
   }
   async function downloadCustomerPdf(url,filename){
@@ -15806,11 +15812,31 @@ const removeNotification = async (notificationId) => {
                     {documentCenterOpen && (
                       <div className="hv153s-center-overlay" onMouseDown={(e)=>e.target===e.currentTarget&&setDocumentCenterOpen(false)}>
                         <div className="hv153s-center">
-                          <div className="hv153s-center-head"><div><small>HOWDI DOCUMENT CENTER</small><h3>Invoices & credit notes</h3><p>All available commerce documents across your orders.</p></div><button type="button" onClick={()=>setDocumentCenterOpen(false)}>×</button></div>
-                          {!documentCenter.length?<div className="hv153r-empty">No documents are available yet.</div>:<div className="hv153s-center-list">{documentCenter.map((d,i)=><div className="hv153s-center-row" key={`${d.document_number}-${i}`}>
-                            <div><b>{d.document_type==="CREDIT_NOTE"?"Credit Note":"Tax Invoice"}</b><span>{d.document_number}</span><small>Order #{d.order_number||"—"} · Version {d.document_version||1} · {d.integrity_status||"UNVERIFIED"}</small></div>
-                            <div><strong>₹{Number(d.grand_total||0).toFixed(2)}</strong><button type="button" onClick={()=>secureExportDocument(d.order_id,d.document_number)}>Secure Export</button></div>
-                          </div>)}</div>}
+                          <div className="hv153s-center-head"><div><small>HOWDI DOCUMENT CENTER</small><h3>Documents & Invoices</h3><p>Official order summaries, tax invoices, receipts, certificates and organisation copies.</p></div><button type="button" onClick={()=>setDocumentCenterOpen(false)}>×</button></div>
+                          {!documentCenter.length?<div className="hv153r-empty">No documents are available yet.</div>:<div className="hv153s-center-list">{documentCenter.map((d,i)=>{
+                            const ref = d.document_ref || d.document_number;
+                            const type = d.document_type ? String(d.document_type).replace(/_/g," ") : "Document";
+                            const amt = d.amount != null ? d.amount : d.grand_total;
+                            const isOrg = d.scope?.type === "ORGANIZATION";
+                            return (<div className="hv153s-center-row" key={`${ref}-${i}`}>
+                              <div><b>{d.title || type}</b><span>{ref}</span>
+                                {d.order_number&&<small>Order #{d.order_number}</small>}
+                                {isOrg&&<small style={{color:"var(--z-muted,#777)"}}>Organisation record copy · Not a statutory tax invoice or payment receipt</small>}
+                                {d.status==="DOWNLOAD_BLOCKED"&&<small style={{color:"#b45309"}}>{d.availability_reason || "Download blocked pending reconciliation"}</small>}
+                                {d.status==="REVOKED"&&<small style={{color:"#b91c1c"}}>Revoked certificate</small>}
+                              </div>
+                              <div>
+                                {amt!=null&&<strong>₹{Number(amt||0).toFixed(2)}</strong>}
+                                {d.download?.href ? (
+                                  <button type="button" onClick={()=>downloadCustomerPdf(d.download.href.startsWith("http")?d.download.href:`${API_BASE}${d.download.href}`, `${ref}.pdf`)}>Download PDF</button>
+                                ) : d.order_id && d.document_number ? (
+                                  <button type="button" onClick={()=>secureExportDocument(d.order_id,d.document_number)}>Secure Export</button>
+                                ) : (
+                                  <span style={{fontSize:12,color:"#888"}}>Unavailable</span>
+                                )}
+                              </div>
+                            </div>);
+                          })}</div>}
                         </div>
                       </div>
                     )}

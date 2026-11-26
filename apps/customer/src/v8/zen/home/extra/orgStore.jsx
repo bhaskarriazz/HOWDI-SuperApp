@@ -77,11 +77,26 @@ function OpenShift({ space, ctx, go }) {
   return <Read st={cur} retry={reload} what="your shift">{(d) => d.shift ? <><ZCard><div className="zk-rt"><b>Shift open on {d.shift.counter}</b><small>{d.shift.branch} · float {rupees(d.shift.opening_float_paise)} · since {when(d.shift.opened_at)}</small></div></ZCard><ZBtn onClick={() => go("POS004", { space: space.code })}>Start selling</ZBtn></>
     : <Make title="Open a shift" ok="Shift opened." done={reload} run={(v) => send(ctx, space.code, PS + "/shift/open", { counter: v.counter.trim(), opening_float_paise: toPaise(v.float) })} fields={[{ k: "counter", label: "Counter code", max: 16 }, { k: "float", label: "Cash in the drawer, ₹", opt: true, max: 12 }]} />}</Read>;
 }
-function BillView({ bill }) {
+function BillView({ bill, space, ctx }) {
+  const downloadPosPdf = async (number) => {
+    try {
+      const url = `/api/v8/org/pos/bill-record.pdf?number=${encodeURIComponent(number)}`;
+      const res = await fetch(url, { cache: "no-store", credentials: "include", headers: { ...(ctx?.headers ? ctx.headers() : {}), "X-HOWDI-Space": space?.code || "" } });
+      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.message || "PDF unavailable"); }
+      const blob = await res.blob();
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = href; a.download = `HOWDI-POS-${number}.pdf`; a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 15000);
+    } catch (e) { alert(e.message || "Failed to download bill record PDF"); }
+  };
   return <ZCard><div className="zk-rt"><b>{bill.number} · {human(bill.status)}</b></div>
     {bill.lines.map((l, i) => <div key={i} className="zk-rt"><span>{i + 1}. {l.name} × {l.qty}{l.batch_code ? ` (batch ${l.batch_code})` : ""}</span><small>{rupees(l.line_paise)}</small></div>)}
     {bill.discount_paise > 0 && <div className="zk-rt"><small>Discount {rupees(bill.discount_paise)} · {human(bill.discount_status)}</small></div>}
-    <div className="zk-rt"><b>Total {rupees(bill.total_paise)}</b>{bill.receipt_no && <small>Receipt {bill.receipt_no} · paid by {bill.tender}</small>}</div></ZCard>;
+    <div className="zk-rt"><b>Total {rupees(bill.total_paise)}</b>{bill.receipt_no && <small>Receipt {bill.receipt_no} · paid by {bill.tender}</small>}</div>
+    {bill.status === "finalised" && <div style={{ marginTop: 8 }}>
+      <button type="button" className="zk-link" onClick={() => downloadPosPdf(bill.number)}>Download bill record PDF</button>
+      <ZNote kind="info" style={{ marginTop: 6 }}>Internal store register bill copy. Not a verified payment receipt or statutory tax invoice.</ZNote>
+    </div>}</ZCard>;
 }
 function Sale({ space, ctx, go }) {
   const [bill, setBill] = useState(null); const [msg, setMsg] = useState(null); const [code, setCode] = useState(""); const [qty, setQty] = useState("1"); const [disc, setDisc] = useState(""); const [why, setWhy] = useState("");
@@ -130,7 +145,11 @@ function Discounts({ space, ctx }) {
 function Receipts({ space, ctx }) {
   const [st, retry] = useGet(PS + "/bills?status=finalised", space.code, { ctx }); const [open, setOpen] = useState(null); const [b, setB] = useState(null);
   const show = async (n) => { setOpen(n); setB(null); try { setB((await ctx.api(`${PS}/bill?number=${n}`, { headers: { "X-HOWDI-Space": space.code } })).bill); } catch { setB(null); } };
-  return <><Read st={st} retry={retry} what="receipts">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.receipt_no} · ${rupees(x.total_paise)}`} sub={`${x.number} · ${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => show(x.number)}>View</button>} />)}</ZList> : <None t="No receipts yet." />}</Read>{open && b && <BillView bill={b} />}</>;
+  return <><Read st={st} retry={retry} what="receipts">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.receipt_no} · ${rupees(x.total_paise)}`} sub={`${x.number} · ${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => show(x.number)}>View</button>} />)}</ZList> : <None t="No receipts yet." />}</Read>
+    {open && b && <BillView bill={b} space={space} ctx={ctx} />}
+    <div style={{ marginTop: 12 }}>
+      <ZRow icon={ZI.doc} title="Organisation documents (HR & POS)" sub="Download official copies using your Space membership" chev onClick={() => ctx.openArea ? ctx.openArea("home", "G22") : null} />
+    </div></>;
 }
 const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return recorded. No refund has been issued." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/return", { number: v.number.trim(), sku: v.sku.trim(), qty: Number(v.qty), batch: (v.batch || "").trim() || undefined, reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24, ph: "B12" }, { k: "sku", label: "Item SKU", max: 32 }, { k: "qty", label: "Quantity", max: 6 }, { k: "batch", label: "Batch (for batch-tracked items)", max: 24, opt: true }, { k: "reason", label: "Reason", max: 200 }]} /><Pay />
   <ZNote kind="shield"><span>Needs approval rights, and not on your own bill.</span></ZNote></>;

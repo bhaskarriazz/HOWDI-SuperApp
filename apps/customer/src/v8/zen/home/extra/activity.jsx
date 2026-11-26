@@ -47,21 +47,32 @@ function useLoad(load, deps) {
 }
 
 // A cursor-paged GET (first page replaces, "Show more" appends).
-function usePaged(ctx, path, enabled) {
+function usePaged(ctx, path, enabled, opts) {
   const [s, setS] = useState({ status: "loading", items: [], next: null, extra: null, more: false, moreFailed: false });
   const gen = useRef(0);
   const run = useCallback(async (cursor) => {
     const my = ++gen.current;
     setS((p) => (cursor ? { ...p, more: true, moreFailed: false } : { status: "loading", items: [], next: null, extra: null, more: false, moreFailed: false }));
     try {
-      const d = await ctx.api(`${path}${path.includes("?") ? "&" : "?"}limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      const d = await ctx.api(`${path}${path.includes("?") ? "&" : "?"}limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, opts);
       if (my !== gen.current) return;
-      setS((p) => ({ status: "ready", items: cursor ? [...p.items, ...(Array.isArray(d?.items) ? d.items : [])] : (Array.isArray(d?.items) ? d.items : []), next: d?.next_cursor || null, extra: d, more: false, moreFailed: false }));
+      const rawList = Array.isArray(d?.documents) ? d.documents.map((doc) => ({
+        key: `doc-${doc.scope?.type || "P"}-${doc.document_ref}`,
+        title: doc.title,
+        pillar: doc.source === "SHOP" ? "Shop" : doc.source === "LEARN" ? "Learn" : doc.source === "ORG" ? "Organisation" : "Document",
+        at: doc.issued_at || doc.recorded_at,
+        amount: doc.amount,
+        receipt: Boolean(doc.download),
+        money_label: doc.status === "DOWNLOAD_BLOCKED" ? "Blocked" : doc.status === "REVOKED" ? "Revoked" : doc.download ? "PDF" : "Unavailable",
+        doc,
+        kind: doc.source === "SHOP" ? "order" : doc.source === "LEARN" ? "course" : "doc",
+      })) : (Array.isArray(d?.items) ? d.items : []);
+      setS((p) => ({ status: "ready", items: cursor ? [...p.items, ...rawList] : rawList, next: d?.next_cursor || null, extra: d, more: false, moreFailed: false }));
     } catch (e) {
       if (my !== gen.current) return;
       setS((p) => (cursor ? { ...p, more: false, moreFailed: true } : { status: failKind(e), items: [], next: null, extra: null, more: false, moreFailed: false }));
     }
-  }, [ctx, path]);
+  }, [ctx, path, opts]);
   useEffect(() => { if (enabled) run(null); }, [run, enabled]);
   useEffect(() => {
     if (s.status !== "offline") return undefined;
@@ -99,15 +110,34 @@ const KIND_ICON = { order: ZI.bag, booking: ZI.tool, ride: ZI.car, course: ZI.bo
 const PILLAR_ICON = { Shop: ZI.bag, Work: ZI.tool, Move: ZI.car, Learn: ZI.book, Account: ZI.user };
 
 // ---------------------------------------------------------------- G22 Activity & receipts
-const FILTERS = [["all", "All"], ["orders", "Orders"], ["bookings", "Bookings"], ["rides", "Rides"], ["payments", "Payments"], ["learning", "Learning"]];
-const EMPTY_COPY = { all: "Orders, bookings, rides and course payments you make show up here.", orders: "When you buy something, the order shows up here.", bookings: "Work bookings you make show up here.", rides: "Rides you take show up here.", payments: "Payments and refunds show up here once money has moved.", learning: "Courses you pay for show up here." };
+const FILTERS = [["all", "All"], ["orders", "Orders"], ["bookings", "Bookings"], ["rides", "Rides"], ["payments", "Payments"], ["learning", "Learning"], ["documents", "Documents"]];
+const EMPTY_COPY = {
+  all: "Orders, bookings, rides and course payments you make show up here.",
+  orders: "When you buy something, the order shows up here.",
+  bookings: "Work bookings you make show up here.",
+  rides: "Rides you take show up here.",
+  payments: "Payments and refunds show up here once money has moved.",
+  learning: "Courses you pay for show up here.",
+  documents: "Official invoices, order summaries, receipts, and Learn certificates will appear here once issued.",
+};
 
 function ReceiptSheet({ item, ctx, go, onClose, say }) {
-  const [st, retry] = useLoad(() => ctx.api(`/api/v8/activity/receipts/${encodeURIComponent(item.key)}`), [item.key, ctx]);
+  const [st, retry] = useLoad(() => item.doc ? Promise.resolve({ doc: item.doc }) : ctx.api(`/api/v8/activity/receipts/${encodeURIComponent(item.key)}`), [item.key, item.doc, ctx]);
   const r = st.data?.receipt;
+  const doc = item.doc || st.data?.doc;
   const gone = st.status === "error" && st.error?.status === 404;
-  const title = item.receipt ? "Receipt" : "Details";
-  const rows = r ? [
+  const title = doc ? doc.title : item.receipt ? "Receipt" : "Details";
+  const rows = doc ? [
+    ["Reference", doc.document_ref],
+    ["Type", doc.document_type ? String(doc.document_type).replace(/_/g, " ") : null],
+    ["Source", doc.source],
+    ["Date", fmtDayTime(doc.issued_at || doc.recorded_at)],
+    ["Status", doc.status],
+    doc.issuer_display && ["Issuer", doc.issuer_display],
+    doc.recipient_display && ["Recipient", doc.recipient_display],
+    doc.scope?.organization_ref && ["Organisation Space", doc.scope.organization_ref],
+    doc.currency && doc.amount != null && ["Amount", `${doc.amount.toFixed(2)} ${doc.currency}`],
+  ].filter((x) => x && x[1]) : (r ? [
     r.number && ["Number", r.number],
     ["Date", fmtDayTime(r.placed_at || r.at)],
     ["Status", r.state_label],
@@ -117,14 +147,45 @@ function ReceiptSheet({ item, ctx, go, onClose, say }) {
     r.deliver_to && ["Delivery to", r.deliver_to],
     r.route?.from && ["From", r.route.from],
     r.route?.to && ["To", r.route.to],
-  ].filter((x) => x && x[1]) : [];
+  ].filter((x) => x && x[1]) : []);
+
+  const downloadPdf = async (href, filename) => {
+    try {
+      const url = href.startsWith("http") ? href : `${ctx.apiBase || ""}${href}`;
+      const res = await fetch(url, { cache: "no-store", credentials: "include", headers: ctx.headers ? ctx.headers() : {} });
+      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.message || "Unable to download PDF"); }
+      const blob = await res.blob();
+      const obj = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = obj;
+      a.download = filename || "document.pdf";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(obj), 15000);
+    } catch (e) {
+      say(e.message || "Failed to download PDF document");
+    }
+  };
+
   return (
     <ZSheet title={title} sub={item.title} onClose={onClose}>
       <div data-testid="G22-receipt" className="zv-sheetbody">
         {st.status === "loading" && <div aria-busy="true" aria-label="Loading" style={{ display: "grid", gap: 10 }}><Skel h={16} w="70%" /><Skel h={14} /><Skel h={14} /><Skel h={14} w="80%" /></div>}
         {gone && <ZNote>We couldn't find this record any more.</ZNote>}
         {!gone && ["error", "slow", "offline"].includes(st.status) && <Notice kind={st.status} what="This receipt" onRetry={retry} />}
-        {r && <>
+        {doc && <>
+          <ZKeyVal rows={rows} />
+          {doc.scope?.type === "ORGANIZATION" && <ZNote kind="info">Internal organisation record copy. Not a verified receipt or statutory tax invoice.</ZNote>}
+          {doc.download?.href ? (
+            <div style={{ marginTop: 12 }}>
+              <ZBtn kind="sec" icon={ZI.download} onClick={() => downloadPdf(doc.download.href, `${doc.document_ref || "document"}.pdf`)}>Download PDF document</ZBtn>
+            </div>
+          ) : (
+            <div style={{ marginTop: 12 }}>
+              <ZNote kind="lock">{doc.availability_reason || (doc.status === "DOWNLOAD_BLOCKED" ? "Download is currently blocked pending reconciliation." : doc.status === "REVOKED" ? "This certificate has been revoked and cannot be downloaded as an active certificate." : "PDF document is currently unavailable.")}</ZNote>
+            </div>
+          )}
+        </>}
+        {!doc && r && <>
           <ZKeyVal rows={rows} />
           {r.lines?.length > 0 && <div className="zv-lines" role="list">{r.lines.map((l, i) => <div className="zv-line" role="listitem" key={i}><span><b>{l.qty > 1 ? `${l.qty} × ` : ""}{l.label}</b>{l.detail && <small>{l.detail}</small>}</span><b>{rup(l.amount)}</b></div>)}</div>}
           <ZKeyVal rows={[...(r.totals || []).map((t) => [t.label, rup(t.amount)]), ["Total", r.total != null ? rup(r.total) : "—", true]]} />
@@ -146,7 +207,10 @@ export function G22({ go, back, ctx, say, params }) {
   const [filter, setFilter] = useState(initial);
   const [open, setOpen] = useState(null);
   const user = signedIn(ctx);
-  const [s, retry, more] = usePaged(ctx, `/api/v8/activity/receipts?filter=${filter}`, user);
+  const docPath = params?.space ? `/api/v8/org/documents/me` : `/api/global-documents/me`;
+  const fetchPath = filter === "documents" ? docPath : `/api/v8/activity/receipts?filter=${filter}`;
+  const fetchOpts = useMemo(() => (filter === "documents" && params?.space ? { headers: { "X-HOWDI-Space": params.space } } : undefined), [filter, params?.space]);
+  const [s, retry, more] = usePaged(ctx, fetchPath, user, fetchOpts);
   const groups = useMemo(() => { const m = new Map(); for (const it of s.items) { const k = monthKey(it.at); if (!m.has(k)) m.set(k, []); m.get(k).push(it); } return [...m.entries()]; }, [s.items]);
   const stmt = s.extra?.statement;
   return (

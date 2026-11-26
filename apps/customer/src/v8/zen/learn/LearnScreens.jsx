@@ -179,6 +179,17 @@ export function L04({ go, back, ctx, say, params }) {
         <ContentReport ctx={ctx} entityType="COURSE" entityId={code} label="course" />
         {c.free && <ZNote kind="shield">Free forever — no fees, no lock-in, selling is your choice</ZNote>}
         {c.enrolled && !c.is_mine && <ZRow icon={ZI.book} title="Practice, batches and doubts" sub="Quizzes, join a batch, ask your teacher" chev onClick={() => go("LNX01", { code })} className="zk-card" />}
+        {c.enrolled && <ZRow icon={ZI.doc} title="Enrollment confirmation" sub="Official course enrollment confirmation PDF" chev onClick={async () => {
+          try {
+            const url = `${ctx.apiBase || ""}/api/v8/learn/courses/${encodeURIComponent(code)}/enrollment-confirmation.pdf`;
+            const res = await fetch(url, { cache: "no-store", credentials: "include", headers: ctx.headers ? ctx.headers() : {} });
+            if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.message || "Enrollment confirmation PDF unavailable"); }
+            const blob = await res.blob();
+            const href = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = href; a.download = `HOWDI-Enrollment-${code}.pdf`; a.click();
+            setTimeout(() => URL.revokeObjectURL(href), 15000);
+          } catch (e) { say(e.message || "Failed to download enrollment confirmation"); }
+        }} className="zk-card" />}
         {c.certificate ? <ZRow icon={ZI.award} title={`Certificate ${c.certificate.code}`} sub="Course completed" chev onClick={() => go("L08", { code: c.certificate.code })} className="zk-card" />
           : c.enrolled ? (resume?.kind === "lesson" ? <ZBtn onClick={() => go("L03", { code: resume.key })}>{resume.label}</ZBtn>
             : resume?.kind === "completion" ? <ZBtn onClick={() => go("R12", { code, certificate: null })}>View course completion</ZBtn>
@@ -280,7 +291,20 @@ export function L06({ go, back, home, ctx, say }) {
           <ZNote kind="info">This file includes your display name, public username, valid certificates and course progress shown above. Only the recipient you choose receives the copy. No public link or verification page is created.</ZNote>
           {shareError && <ZNote kind="err">{shareError}</ZNote>}
           <ZBtn disabled={shareBusy} onClick={async () => { if (!moduleSessionReady(ctx) || shareBusy) return; setShareBusy(true); setShareError(""); try { const message = await shareLearningFile(passportFile(u, V), "HOWDI Skill Passport"); if (moduleSessionReady(ctx)) { say(message); setSharing(false); } } catch (error) { if (error.name !== "AbortError" && moduleSessionReady(ctx)) setShareError(error.message || "Unable to share. Download a copy instead."); } finally { setShareBusy(false); } }}>Choose where to share</ZBtn>
-          <ZBtn kind="sec" disabled={shareBusy} onClick={() => { if (moduleSessionReady(ctx)) downloadLearningFile(passportFile(u, V)); }}>Download private copy</ZBtn>
+          <ZBtn kind="sec" disabled={shareBusy} onClick={async () => {
+            if (!moduleSessionReady(ctx)) return;
+            try {
+              const url = `${ctx.apiBase || ""}/api/v8/me/skills/verified/passport.pdf`;
+              const res = await fetch(url, { cache: "no-store", credentials: "include", headers: ctx.headers ? ctx.headers() : {} });
+              if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.message || "Skill Passport PDF unavailable"); }
+              const blob = await res.blob();
+              const href = URL.createObjectURL(blob);
+              const a = document.createElement("a"); a.href = href; a.download = "HOWDI-Skill-Passport.pdf"; a.click();
+              setTimeout(() => URL.revokeObjectURL(href), 15000);
+            } catch (e) {
+              if (moduleSessionReady(ctx)) downloadLearningFile(passportFile(u, V));
+            }
+          }}>Download private copy (PDF)</ZBtn>
           <ZBtn kind="ghost" disabled={shareBusy} onClick={() => setSharing(false)}>Cancel</ZBtn>
         </ZSheet>}
       </>}
@@ -317,11 +341,27 @@ export function L08({ back, ctx, say, params }) {
   const r = useLoad(() => (code ? ctx.api(`/api/v8/learn/certificates/${code}`) : null), [code]); const c = r.data?.certificate;
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   // A private, printable copy built only from the learner's own certificate record (nothing is uploaded or shared). Revoked certificates cannot be downloaded.
-  const download = () => {
+  const download = async () => {
     if (!c || c.status !== "valid" || !moduleSessionReady(ctx)) return;
-    const who = c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner");
-    const html = `<!doctype html><meta charset="utf-8"><title>Certificate ${esc(c.number)}</title><style>body{font:16px Georgia,serif;margin:0;padding:40px;background:#fff;color:#222}.c{max-width:720px;margin:auto;border:6px double #1a7f6b;padding:48px;text-align:center}h1{font-size:15px;letter-spacing:.2em;color:#1a7f6b}h2{font-size:30px;margin:24px 0}small{color:#666}</style><div class="c"><h1>HOWDI LEARN &amp; EARN</h1><small>Certificate of skill</small><h2>${esc(c.course)}</h2><p>Awarded to <b>${esc(who)}</b></p><p>Issued on ${esc(day(c.issued_at))}</p><p><small>Certificate no. ${esc(c.number)}</small></p></div>`;
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = `howdi-certificate-${c.number}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    try {
+      const url = `${ctx.apiBase || ""}/api/v8/learn/certificates/${encodeURIComponent(c.number)}/pdf`;
+      const res = await fetch(url, { cache: "no-store", credentials: "include", headers: ctx.headers ? ctx.headers() : {} });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || "Unable to download certificate PDF");
+      }
+      const blob = await res.blob();
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `howdi-certificate-${c.number}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(href), 15000);
+    } catch {
+      const who = c.learner?.display_name || (c.learner ? `@${c.learner.public_username}` : "a HOWDI learner");
+      const html = `<!doctype html><meta charset="utf-8"><title>Certificate ${esc(c.number)}</title><style>body{font:16px Georgia,serif;margin:0;padding:40px;background:#fff;color:#222}.c{max-width:720px;margin:auto;border:6px double #1a7f6b;padding:48px;text-align:center}h1{font-size:15px;letter-spacing:.2em;color:#1a7f6b}h2{font-size:30px;margin:24px 0}small{color:#666}</style><div class="c"><h1>HOWDI LEARN &amp; EARN</h1><small>Certificate of skill</small><h2>${esc(c.course)}</h2><p>Awarded to <b>${esc(who)}</b></p><p>Issued on ${esc(day(c.issued_at))}</p><p><small>Certificate no. ${esc(c.number)}</small></p></div>`;
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = `howdi-certificate-${c.number}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
   };
   const share = () => { if (c?.status === "valid" && moduleSessionReady(ctx)) { setShareError(""); setSharing(true); } };
   return (

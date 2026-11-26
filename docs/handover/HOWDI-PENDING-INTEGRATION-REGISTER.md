@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Founder froze Connect media / Spark AI / Learn education ownership)  
+**Last Updated:** 26 November 2026 (CW2 current run protected; Codex order/invoice download completion audit assigned)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -181,3 +181,9 @@ GitHub commit `11ec3e1c9db63d5556934d718f530103d5ca4c21` is one commit ahead of 
 - **Six-pillar dock remains FROZEN:** Connect · Shop · Spark · Move · Work · Learn, Spark center; Home via HOWDI logo, not seventh dock entry. No icon, spacing, selected state, semantics, global shell or responsive dock restyling.
 - **CW2 published Spark News** `11ec3e1c9db63d5556934d718f530103d5ca4c21` remains intact, but placement in Spark is **not accepted**; plan minimal-diff Connect News routing and reuse Connect visibility filtering + SmartView services; synthetic fixture proofs do not constitute live acceptance. **CW2 Music** `9e6dca5be2896f905d3a83db48cc8ecc260cd627` (reported) remains preserved and Founder-rejected visually; Connect media home in future. Trending Videos to Connect. Do not trash or prematurely merge branches.
 - **Implementation status:** This is DOCUMENTATION-ONLY architecture freeze, **NOT** code relocation, visual acceptance, integration approval or deployment. CW2 to return changed-path/route ownership and targeted screenshots/test plan; Antigravity to HOLD media-in-Spark integration pending Founder approval.
+
+## 21. Founder Direction — CW2 Finish First and Codex Order Documents (26 November 2026)
+
+- **CW2:** Founder directs existing active CW2 process to finish without interruption. Once a checkpoint is delivered, reconcile the media ownership change (Connect primary Music/News/Trending Videos; Spark AI) in an isolated subsequent handoff. No immediate migration, protected merge or deploy authorized.
+- **Codex assignment proposed:** Trace existing HOWDI Shop order-summary generation, receipt/invoice/credit-note rendering and download/print endpoints, plus provider and organisational document flows as applicable; distinguish present UI from working user-authorized backend generation. Inspected `apps/customer/src/components/ShopPostPurchaseV8.jsx` shows 'Receipt & invoices' and View/Export button callbacks `onPrint(doc)` / `onExport(doc)`, but callback handlers, PDF response and authenticated end-to-end acceptance remain **UNVERIFIED**. Do not claim implemented solely from buttons.
+- **Required Codex output:** specific file-path/route inventory, status per function (IMPLEMENTED+VERIFIED/PARTIAL/MISSING/BLOCKED), smallest isolated implementation batch for real customer-facing Shop order summary and invoice/receipt downloadable documents, ownership/auth/tenant isolation tests, server-trusted totals/GST/credit note logic, no new money activation. No payment provider call, migration, protected merge or deployment without separate approval; `MONEY_DISABLED=true`.

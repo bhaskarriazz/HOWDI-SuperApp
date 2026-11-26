@@ -106,6 +106,27 @@ try {
       return { query, target: "SmartView SV02", externalRequestsAfterUserClick: externalRequests.length, synthetic: true };
     } finally { await page.close(); }
   });
+  await check("Spark Learn uses existing destinations and labels research-provider gates", async () => {
+    let destination;
+    const page = await open("light");
+    try {
+      await page.getByRole("button", { name: "Learn", exact: true }).click();
+      await page.getByRole("heading", { name: "Academic and structured research" }).waitFor();
+      await page.screenshot({ path: path.join(out, "spark-learn-390-light-synthetic-fixture.png"), fullPage: true });
+      await page.getByRole("button", { name: "Open HOWDI Learn" }).click();
+      destination = await page.evaluate(() => window.sparkNewsTest.calls.find((call) => call.type === "openZen")?.args);
+      assert.deepEqual(destination, ["learn", "L01"]);
+      await page.getByRole("button", { name: "Open SmartView search" }).click();
+      await page.locator('[data-zen-screen="SV01"]').waitFor({ state: "attached" });
+    } finally { await page.close(); }
+    const desktop = await open("dark", { width: 1440, height: 900 });
+    try {
+      await desktop.getByRole("button", { name: "Learn", exact: true }).click();
+      await desktop.getByRole("heading", { name: "Academic and structured research" }).waitFor();
+      await desktop.screenshot({ path: path.join(out, "spark-learn-1440-dark-synthetic-fixture.png"), fullPage: true });
+    } finally { await desktop.close(); }
+    return { destination, smartViewScreen: "SV01", noAcademicProviderData: true, syntheticSession: true };
+  });
   await check("Local region requires a typed location and makes no geolocation request", async () => {
     const page = await open("light");
     try {

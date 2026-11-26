@@ -8,8 +8,9 @@
 | Publication time | SmartView search contract currently returns title, URL, domain and snippet only | UI displays `Publication time unavailable` on external results; it does not infer a timestamp. | Requires an approved source field/provider contract to show a verified time. |
 | Read aloud | Existing `SV05` local `speechSynthesis` reader flow | Reused; not changed. | Device/browser support only; no external voice provider. |
 | Official videos | No verified official-provider consumer contract in this slice | Disabled in Spark internal navigation. | Provider API, commercial terms, keys/quota and embed requirements need verification. |
-| Structured knowledge / research | Generic SmartView search exists; no verified Wikipedia/OpenAlex/World Bank consumer was added here | Disabled in Spark internal navigation. | Source licensing, attribution, caching and provider-specific contracts remain to be checked. |
-| Weather/Kisan, utilities, Spark voice | No new contract consumed | Disabled in Spark internal navigation. Existing role/Move features are not duplicated. | Requires exact authorized data/API contracts and provider review. |
+| Learn / general knowledge | Existing HOWDI Learn `L01` route and SmartView `SV01` | Enabled as a source-backed navigation bridge; no additional search/result client is added. | Runtime depends on host navigation and the existing SmartView provider configuration. |
+| Structured knowledge / research | Generic SmartView search exists; no verified Wikipedia/OpenAlex/World Bank consumer was added here | Clearly labelled unavailable in `SP08`; no sample results. | Source licensing, attribution, caching, quotas, security and provider-specific contracts remain to be checked. |
+| Weather/Kisan, utilities, Spark voice | No new contract consumed in News/Knowledge batches | Weather/Kisan and Utilities still await implementation; Spark voice remains unverified. | Use an existing authorized profile/provider contract or keep the feature unavailable. |
 
 ## Privacy and data boundaries
 

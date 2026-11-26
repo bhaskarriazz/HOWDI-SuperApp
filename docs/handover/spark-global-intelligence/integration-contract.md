@@ -6,13 +6,14 @@
 - `SparkAurora.jsx` renders the internal `SparkSectionNav` with Discover selected.
 - `SparkNews.jsx` exports `SP07` and `SparkSectionNav`. The module receives the existing ZenKit screen props: `{ ctx, go, back }`.
 - The News page uses `ctx.api(path, { signal })`, `ctx.openRoute(route, articleDto)` for K5A article details, `ctx.requireLogin()` for guest external search, and `go("SV02", { url })` for the existing SmartView viewer.
+- `SP08` is the Spark Learn/Knowledge bridge. It delegates to existing `go("SV01")` for SmartView and `ctx.openZen("learn", "L01")` (falling back to `ctx.openArea("learn")`) for HOWDI Learn. No structured research provider is enabled.
 - No new backend endpoint, application session prop, router adapter or main-shell dependency is added.
 
 ## Navigation lock
 
 This patch does not contain or modify the global dock, logo, global header, shell CSS, shared design tokens, or main navigation files. Spark's sub-navigation is within the Spark screen only. Canonical dock order remains Connect · Shop · Spark · Move · Work · Learn; Spark remains the center item; Home remains accessible from the HOWDI logo.
 
-The internal tabs currently route Discover to `SP01` and News to `SP07`. Videos, Music, Learn and Utilities are intentionally disabled and have accessible reason text. Antigravity should enable an item only when its reviewed module/contract is registered. Music is isolated on `cw2/spark-music-v1-20261126` at `9e6dca5be2896f905d3a83db48cc8ecc260cd627`; do not copy its source into this branch or replace a later Antigravity base while reconciling.
+The internal tabs route Discover to `SP01`, News to `SP07`, and Learn to `SP08`. Learn links only to existing SmartView and HOWDI Learn routes; Wikipedia/Wikimedia/OpenAlex/World Bank remain unavailable. Videos and Music remain disabled; Utilities is the next implementation batch. Music is isolated on `cw2/spark-music-v1-20261126` at `9e6dca5be2896f905d3a83db48cc8ecc260cd627`; do not copy its source into this branch or replace a later Antigravity base while reconciling.
 
 ## Integration checks
 

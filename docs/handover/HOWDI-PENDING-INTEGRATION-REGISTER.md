@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (HPay Gate 1 redacted operator receipt publication verified on GitHub)  
+**Last Updated:** 26 November 2026 (Founder froze Connect media / Spark AI / Learn education ownership)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -170,3 +170,14 @@ GitHub commit `11ec3e1c9db63d5556934d718f530103d5ca4c21` is one commit ahead of 
 - **Verified in GitHub:** `docs/hpay-gate1-receipt-20261126` @ `1a932a8480a5a20b940d973c056cdb3a0f2c330f`; one changed file, `docs/handover/hpay-sandbox-security-20261126/gate1-execution-receipt.md`. GitHub source-read confirms the operator-reported PostgreSQL Gate 1 identity/privilege evidence is documented. The raw runner and evidence JSON remain in local `scratch/` (not present in this publication commit).
 - **Verification boundary:** Independent GitHub publication **confirmed**; execution of local database SQL and negative privileges is evidenced by the local operator report and **not independently replayed** in this session. Database identity reported: local loopback `127.0.0.1:55439`, cluster `7711940884358064796`, DB `howdi_disposable_payment_sandbox_20261126` OID `57347`, owner `howdi_b0_dba`.
 - **Current status:** Gate 1 operator-reported PASS and receipt published; no rerun needed. Gate 2 provider-specific DDL/actor keys and Gate 3 Razorpay/Cashfree external tests remain **NOT AUTHORIZED**; no provider credentials, webhooks, protected merges or deployment; `MONEY_DISABLED=true`.
+
+## 20. Founder-Frozen Connect, Spark and Learn Ownership (26 November 2026)
+
+**Founder decision:** `HOWDI-ARCH-20261126-CONNECT-SPARK-LEARN-01` — FROZEN. Full decision at `docs/handover/HOWDI-FOUNDER-FROZEN-PILLAR-OWNERSHIP-20261126.md` (docs branch).
+
+- **Connect owns** primary music library/player/playlists, videos and trending video discovery, news/headline browsing, social media, posts/stories/creators. Connect = Watch/Listen/Read/Share/Interact.
+- **Spark owns** cross-pillar conversational AI, voice, research/explanations, AI tutoring/translation/planning, summarization, safe contextual results, command routing. Spark = Ask/Understand/Create/AI-assisted Learn/Act; **not** primary music/news/video browsing.
+- **Learn owns** courses/classes/practice/exams/certifications/skill passport. Spark may tutor and route to Learn.
+- **Six-pillar dock remains FROZEN:** Connect · Shop · Spark · Move · Work · Learn, Spark center; Home via HOWDI logo, not seventh dock entry. No icon, spacing, selected state, semantics, global shell or responsive dock restyling.
+- **CW2 published Spark News** `11ec3e1c9db63d5556934d718f530103d5ca4c21` remains intact, but placement in Spark is **not accepted**; plan minimal-diff Connect News routing and reuse Connect visibility filtering + SmartView services; synthetic fixture proofs do not constitute live acceptance. **CW2 Music** `9e6dca5be2896f905d3a83db48cc8ecc260cd627` (reported) remains preserved and Founder-rejected visually; Connect media home in future. Trending Videos to Connect. Do not trash or prematurely merge branches.
+- **Implementation status:** This is DOCUMENTATION-ONLY architecture freeze, **NOT** code relocation, visual acceptance, integration approval or deployment. CW2 to return changed-path/route ownership and targeted screenshots/test plan; Antigravity to HOLD media-in-Spark integration pending Founder approval.

@@ -1,29 +1,32 @@
 # Global Documents disposable acceptance packet
 
-**Status: OWNER REVIEW REQUIRED — NO SQL HAS BEEN RUN.** Founder scope approval is recorded in the task. The authorized PostgreSQL/infrastructure owner has not yet supplied the physical cluster identity and sign-off, so provisioning, DDL, fixtures, runtime tests, and teardown remain pending.
+**Status: DATABASE-OWNER EXECUTION SIGN-OFF PENDING — NO SQL HAS BEEN RUN.** Founder scope approval and cluster identity details have been supplied. Codex has not connected to the cluster or independently queried it. Provisioning, DDL, fixtures, runtime tests, and teardown remain pending until the database owner reviews the exact packet, confirms the startup guard requirements, and signs the execution record.
 
 ## Scope and pinned source
 
 - Application candidate: `d5b2c6cc9679c0cf6d733fec1117d42178f84d7f`.
 - Packet branch base: `d5b2c6cc9679c0cf6d733fec1117d42178f84d7f`.
-- Proposed fresh PostgreSQL 16 loopback cluster: `127.0.0.1:55662`.
+- Founder-reported isolated PostgreSQL 16.15 loopback cluster: `127.0.0.1:55662`, system identifier `7712403410607178248`, data directory `C:/HOWDI/postgres-documents-acceptance`.
+- Founder-reported cluster administrator/operator role: `howdi_doc_cluster_admin`. The packet requires this connected role to be a PostgreSQL superuser (`rolsuper=true`), with `current_user=session_user`; that exact privilege has not been independently confirmed by Codex.
+- Founder-reported inventory: only non-template database `postgres`; all five packet-created roles absent. These facts have not been re-queried by Codex.
 - Customer DB: `howdi_documents_disposable_preview`, owner `howdi_doc_accept_owner`.
 - Organisation DB: `howdi_documents_org_disposable_preview`, owner `howdi_org_owner`.
 - Persistent `howdi_b0_preview`, HPay resources, Wave 5 DBs, and all production or shared services are out of scope. The source schema archive was read as a local schema-only artifact; this packet never connects to its source database.
 - `MONEY_DISABLED=true` is required for the eventual test server. No payment provider, live email, production migration, or release action is part of this packet.
 
-The intended owner is the actual infrastructure/database administrator who controls the isolated PostgreSQL cluster. That person's name and the cluster's system identifier, physical data directory, owner role, and approval have **not** been verified yet. Do not infer them from prior operator names or the proposed endpoint.
+The Founder reports control of this isolated cluster and ability to act as its authorized database owner. The full owner name and a signed execution approval have not been supplied. The cluster identity values above are Founder-provided, not an independent Codex connection receipt. Do not infer additional permissions from the role label `admin`.
 
 ## Owner sign-off required before running any script
 
-The authorized database owner must first provision/designate a fresh isolated PostgreSQL 16 cluster and independently verify:
+Before any script runs, the authorized database owner must review the exact packet and independently verify the current connection against the reported isolated PostgreSQL 16.15 cluster:
 
-1. It listens only on loopback at port `55662`; record its PostgreSQL system identifier, canonical `data_directory`, host, and version.
+1. It listens only on loopback at port `55662`; system identifier is `7712403410607178248`, canonical `data_directory` is `C:/HOWDI/postgres-documents-acceptance`, host is `127.0.0.1`, and version is PostgreSQL `16.15`.
 2. It is physically and administratively separate from production, `howdi_b0_preview`, HPay Gate 1 resources, and the preserved Wave 5 environments.
-3. It contains no non-template database other than the default `postgres` database and no roles named by this packet.
+3. It contains no non-template database other than `postgres` and none of the five roles created by the packet. The Founder reports these checks passed; repeat them as part of the signed preflight.
 4. The owner has reviewed this exact packet commit and every `.psql`/`.sql` SHA in `SHA256SUMS.txt`, including both database names, the exact tables and fixtures, privilege limits, and cleanup script.
-5. The owner signs the copy of `DB-OWNER-APPROVAL.template.md` in the controlled run record. Approval must identify the physical cluster, system ID, data directory, packet SHA/hash manifest, operator role, run ID, exact database names, and authorization for guarded cleanup.
-6. Owner-controlled connection secrets are entered only through the approved secret store or masked local `psql` prompt. No credentials, URLs, password hashes, or test passphrases go into this Git branch, command history, logs, or chat.
+5. The owner confirms the connected role is exactly `howdi_doc_cluster_admin`, `current_user=session_user`, and `rolsuper=true`. The guard compares `session_user` with the supplied `operator_role` variable and independently requires `current_user=session_user` and a superuser role; the signed run record and invocation must bind `operator_role` to the verified role. If any check fails, this packet cannot run under the current design and must not be widened or bypassed.
+6. The owner signs the copy of `DB-OWNER-APPROVAL.template.md` in the controlled run record. Approval must identify the physical cluster, system ID, data directory, packet SHA/hash manifest, operator role, run ID, exact database names, and authorization for guarded cleanup.
+7. Owner-controlled connection secrets are entered only through the approved secret store or masked local `psql` prompt. No credentials, URLs, password hashes, or test passphrases go into this Git branch, command history, logs, or chat.
 
 Founder scope approval does not replace database-owner verification. If any check differs, stop; do not adapt the target names or relax the guards.
 
@@ -49,9 +52,9 @@ The fixture script sets a synthetic Org GUC context only while the `howdi_org_ow
 
 ## Guarded execution order (owner after sign-off only)
 
-The scripts are deliberately not self-authorizing. `guard-cluster.psql` requires `psql` variables `operator_role`, `cluster_id`, `data_dir`, and `run_id` and checks the real endpoint/version/system ID/data directory/current superuser. The run ID must match `documents-<lowercase alphanumeric/hyphen token>` and the fixed marker binds both target databases to this packet SHA.
+The scripts are deliberately not self-authorizing. `guard-cluster.psql` requires `psql` variables `operator_role`, `cluster_id`, `data_dir`, and `run_id` and checks the real endpoint/version/system ID/data directory/current superuser. The proposed reserved run ID is `documents-20261126-8bbdd651`; the database owner must confirm it has not been used in any run record before sign-off. The fixed database marker is `howdi-documents-acceptance:<run_id>:d5b2c6cc9679c0cf6d733fec1117d42178f84d7f` and binds the databases to the pinned **application candidate SHA**, not the packet commit.
 
-1. Owner records a read-only cluster identity result and completes the sign-off template.
+1. Owner rechecks the read-only cluster identity, current role/superuser requirement, empty-database/absent-role inventory, and unique run ID; then completes and signs the execution template.
 2. On the approved isolated cluster, from database `postgres`, run `guard-cluster.psql`, then `provision-databases.psql`. It refuses a non-empty cluster, preexisting target DBs/roles, wrong endpoint, wrong cluster or wrong run marker. Database creation closes connections until the marker is installed and `PUBLIC` database access is revoked.
 3. Run `configure-logins.psql`; `psql` prompts for the two runtime-role passwords using its masked `\password` prompt. Put only the resulting local test connection secrets into the approved protected secret store.
 4. Connect to the Customer DB as the same verified isolated-cluster administrator (`operator_role`) so the physical-cluster guard can recheck the system ID/data directory. Run `customer-install.psql`, then `customer-grants.psql` and `customer-fixtures.psql`; these scripts `SET ROLE howdi_doc_accept_owner` for object creation/seeding. Never connect the application as the owner. The fixture script requires two test-only server-format `scrypt$...` hashes in the local process environment; derive them with HOWDI's existing SR-02 password hashing implementation from synthetic, high-entropy test passphrases stored outside the repository. It rejects an unexpected target, invalid hashes, or fixture-ID collision.
@@ -107,8 +110,8 @@ This packet tests PDF response and download/print handling for **synthetic accep
 
 ## Pending owner actions / release boundary
 
-- **Database owner:** identify self and verify fresh physical cluster; approve exact script hashes and fixture plan; provision the isolated PostgreSQL 16 cluster; provide OIDs/owner/read-only identity receipt and secure access.
+- **Database owner:** provide the full owner identity in the controlled run record; confirm `howdi_doc_cluster_admin` is the connected `rolsuper=true` role and `current_user=session_user`; recheck fresh inventory; review exact script hashes/fixtures; sign the packet-bound run ID and guarded cleanup authorization.
 - **Infrastructure/runtime owner:** confirm the loopback-only callback-free test process, protected DB URLs, test role secrets, and safe port availability.
-- **Codex after owner sign-off:** execute only these guarded scripts, then run the authenticated tests on the same pinned application candidate and report evidence; stop on any guard or privilege discrepancy.
+- **Codex after owner sign-off:** execute only these guarded scripts, then run authenticated tests on the same pinned application candidate and report evidence; stop on any guard or privilege discrepancy.
 
 No provider calls, live email, HPay DB use, migrations outside this packet, protected merge, production deployment, or money activation is authorized. After acceptance, both disposable DBs and their roles must be removed using the exact guarded cleanup and the owner must confirm teardown.

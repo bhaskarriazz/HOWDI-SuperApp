@@ -1,0 +1,12 @@
+✔ regional news queries are explicit; local search never guesses location (1.654136ms)
+✔ community article section accepts only visible public article codes with matching routes (1.413383ms)
+✔ Connect API failures and malformed payloads remain errors rather than empty results (0.803373ms)
+✔ article cover URLs allow only http(s), same-origin paths and bounded image data (6.350012ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 208.432701

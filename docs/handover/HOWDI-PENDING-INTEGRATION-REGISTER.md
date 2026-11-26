@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (HPay Gate 1 corrected preflight proposal received; Founder execution approval pending)  
+**Last Updated:** 26 November 2026 (Founder explicitly authorized restricted HPay Gate 1 local disposable DB execution; execution evidence pending)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -145,3 +145,13 @@ Founder explicitly selected **Disposable PostgreSQL=prepare** and **Razorpay/Cas
 - **Proposed target identity:** absent `howdi_disposable_payment_sandbox_20261126` on loopback PostgreSQL `127.0.0.1:55439`; before creation record cluster `system_identifier` and afterward record immutable database OID/name/owner. Verify before any teardown. **Important:** `DO` identity verification and subsequent `DROP DATABASE` are distinct statements, so fail-closed against time-of-check/time-of-use changes; no unattended name-only cleanup. Preserve existing cluster roles and databases.
 - **Scope:** Gate 1 only covers approved creation-stage roles if absent, fresh disposable DB, minimal synthetic users bootstrap, and `phase3-sandbox-checkout.sql` prerequisite. It excludes payment-provider SQL, HMAC insertion, gateway requests, webhook activation, merges, hosting and deployment.
 - **Current authorization:** PREPARE ONLY. Gate 1 execution requires separate explicit Founder consent. Cashfree provider-approved synthetic identity remains pending and is not a Gate 1 blocker. `MONEY_DISABLED=true`.
+
+## 17. TRK-03 Founder Gate 1 Execution Authorization (26 November 2026)
+
+**Explicit Founder authorization received:** Execute **Gate 1 only** on verified isolated local PostgreSQL cluster `127.0.0.1:55439`, for **fresh absent** database `howdi_disposable_payment_sandbox_20261126`: scoped role setup, new disposable database creation, minimal identity bootstrap with column-limited `public.users` access, and `backend/sql/phase3-sandbox-checkout.sql` prerequisite checkout tables (SHA256 `aa8ff2ff73efabe751ade65c7e375548264f77d33f2108febc86f93a3133cfb9`). Authorization does **not** certify the target exists or commands have executed.
+
+**Execution safeguards (mandatory):** validate actual loopback endpoint, PG cluster system identifier, target database absent, operator/role identities and existing cluster-wide role collisions **before any mutation**; abort on mismatch. Record created database OID, owner and creation evidence. Use authenticated `howdi_local_owner` + `SET ROLE howdi_b0_dba` only as intended. Protect users columns (`GRANT SELECT(id,is_active)` only to runtime; no table-wide users SELECT/REFERENCES for runtime). Verify runtime negative privilege checks and lack of superuser/BYPASSRLS/owner membership. Existing roles/databases preserved. Record exact affected commands and rollback procedure; a standalone separate `DO` then `DROP DATABASE` is not a race-free authorization: do not use unattended cleanup without re-verifying identity immediately beforehand; stop on uncertainty.
+
+**Absolutely excluded:** `backend/sql/phase3-sandbox-payment-providers.sql`, provider/order/event/refund/actor-key tables, context secrets or HMAC key rows, any Razorpay or Cashfree API calls, external HTTPS callbacks or webhook activation, test money movements, protected merges, deployments, migrations in shared/preview/prod DBs. `MONEY_DISABLED=true` enforced.
+
+**Gate status:** **FOUNDER AUTHORIZED / EXECUTION NOT YET VERIFIED**. Require an operator-supplied Gate 1 receipt: actual cluster ID, database OID and owner, role privilege evidence, applied prerequisite SQL hash, effective runtime permission checks, current status of existing databases, error/rollback details. Gate 2 and Gate 3 remain HOLD pending separate explicit Founder authorizations; Cashfree synthetic identity remains pending approval.

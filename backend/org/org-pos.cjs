@@ -133,7 +133,8 @@ async function lines(q, ctx, b) {
 async function view(q, ctx, b) {
   const ls = await lines(q, ctx, b), sub = ls.reduce((a, l) => a + l.line_paise, 0);
   return { number: b.number, status: b.status, lines: ls, subtotal_paise: sub, discount_paise: b.discount_paise, discount_status: b.discount_status, discount_reason: b.discount_reason,
-    total_paise: b.status === 'finalised' ? b.total_paise : Math.max(0, sub - (b.discount_status === 'approved' ? b.discount_paise : 0)), tender: b.tender, receipt_no: b.receipt_no, ...NOPAY };
+    total_paise: b.status === 'finalised' ? b.total_paise : Math.max(0, sub - (b.discount_status === 'approved' ? b.discount_paise : 0)), tender: b.tender, receipt_no: b.receipt_no,
+    created_at: b.created_at, finalised_at: b.finalised_at, ...NOPAY };
 }
 async function newBill(db, ctx) {
   need(ctx, 'pos.sell');
@@ -157,7 +158,7 @@ async function listBills(db, ctx, input) {
   const all = ctx.can('pos.view'); if (!all) need(ctx, 'pos.sell');
   const st = ['draft', 'held', 'finalised', 'voided'].includes(input && input.status) ? input.status : null;
   return db.asTenant(ctx, async (q) => (await q.query(
-    `SELECT b.number, b.status, b.discount_status, b.total_paise, b.tender, b.receipt_no, b.created_at, c.code AS counter
+    `SELECT b.number, b.status, b.discount_status, b.total_paise, b.tender, b.receipt_no, b.created_at, b.finalised_at, c.code AS counter
      FROM howdi_org.howdi_org_pos_bills b JOIN howdi_org.howdi_org_pos_shifts s ON s.id = b.shift_id JOIN howdi_org.howdi_org_pos_counters c ON c.id = s.counter_id
      WHERE b.tenant_id = $1 AND ($2 OR s.user_id = $3) AND ($4::text IS NULL OR b.status = $4) ORDER BY b.id DESC LIMIT 100`, [ctx.tenantId, all, ctx.userId, st])).rows);
 }

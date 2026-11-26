@@ -236,7 +236,8 @@ async function createDocument(db, ctx, input) {
 }
 async function listDocuments(db, ctx) {
   need(ctx, 'self.work', 'hr.docs');
-  return db.asTenant(ctx, async (q) => (await q.query(`SELECT code, title, category, scope, about_user_id, created_at FROM ${T}hr_documents WHERE tenant_id = $1 AND ($2 OR scope = 'company' OR (scope = 'personal' AND about_user_id = $3)) ORDER BY id DESC LIMIT 200`, [ctx.tenantId, ctx.can('hr.docs'), String(ctx.userId)])).rows);
+  // The target account id is used only by the owner/HR filter and is never a public document field.
+  return db.asTenant(ctx, async (q) => (await q.query(`SELECT code, title, category, scope, created_at FROM ${T}hr_documents WHERE tenant_id = $1 AND ($2 OR scope = 'company' OR (scope = 'personal' AND about_user_id = $3)) ORDER BY id DESC LIMIT 200`, [ctx.tenantId, ctx.can('hr.docs'), String(ctx.userId)])).rows);
 }
 async function viewDocument(db, ctx, input) {
   need(ctx, 'self.work', 'hr.docs');
@@ -244,7 +245,7 @@ async function viewDocument(db, ctx, input) {
     const d = await row(q, ctx, 'hr_documents', input.code, 'document'); const hr = ctx.can('hr.docs'), mine = d.scope === 'personal' && same(d.about_user_id, ctx.userId);
     if (!hr && !(d.scope === 'company' || mine)) throw NOTFOUND('document');
     if (d.scope !== 'company' && !mine) await audit(q, ctx, 'hr.document_viewed', 'document', d.code, { scope: d.scope });
-    return { code: d.code, title: d.title, category: d.category, scope: d.scope, about_user_id: d.about_user_id, body: d.body };
+    return { code: d.code, title: d.title, category: d.category, scope: d.scope, created_at: d.created_at, body: d.body };
   });
 }
 // ================================================================ performance and exit

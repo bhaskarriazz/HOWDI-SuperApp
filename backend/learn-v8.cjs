@@ -13,6 +13,8 @@
 // =====================================================================================
 const crypto = require('node:crypto');
 const { createTeach } = require('./learn-teach-v8.cjs');
+const { renderLearnCertificatePdf, renderLearnEnrollmentConfirmationPdf, renderSkillPassportPdf, safePdfFilename } = require('./commerce-document-pdf.cjs');
+const { sendPrivatePdf } = require('./global-document-service.cjs');
 const CATEGORIES = ['Crochet & Handmade', 'Tailoring & Textiles', 'Cooking', 'Digital skills', 'Business & Selling', 'Languages', 'Wellness'];
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
 const ROLE_FORMS = {
@@ -75,6 +77,28 @@ function createLearnV8(deps) {
     const r = (await pool.query(`SELECT ${authorCols('bu.id', 't_')} FROM users bu ${authorJoins('bu.id', 't_')} WHERE bu.id=$1`, [uid])).rows[0];
     return r ? authorDto(r, 't_') : null;
   }
+  async function verifiedSkillPassportOf(uid) {
+    const certs = (await pool.query(`SELECT c.title, cert.issued_at, cert.issued_by FROM user_learning_certificates cert
+      JOIN learning_courses c ON c.id=cert.course_id WHERE cert.user_id=$1 AND cert.status='ACTIVE' AND cert.revoked_at IS NULL
+      ORDER BY cert.issued_at DESC, cert.id DESC LIMIT 100`, [uid])).rows;
+    const evidence = (await pool.query(`SELECT c.title AS course, e.evidence_type, MAX(e.skill_label) AS label, MAX(e.skill_level) AS level,
+      COUNT(*)::int AS n, MAX(e.verified_at) AS at FROM learning_skill_passport_evidence e JOIN learning_courses c ON c.id=e.course_id
+      WHERE e.user_id=$1 AND e.verification_status='VERIFIED' AND e.verified_by IS NOT NULL GROUP BY c.title,e.evidence_type
+      ORDER BY MAX(e.verified_at) DESC LIMIT 100`, [uid])).rows;
+    const progress = (await pool.query(`SELECT c.title,e.progress,e.status FROM user_course_enrollments e
+      JOIN learning_courses c ON c.id=e.course_id JOIN learning_course_entitlements ent ON ent.user_id=e.user_id AND ent.course_id=e.course_id
+      WHERE e.user_id=$1 AND ent.entitlement_status='ACTIVE' AND c.is_active ORDER BY e.updated_at DESC LIMIT 100`, [uid])).rows;
+    const GENERIC = /^(practice|project) evidence$/i;
+    return {
+      verified_skills: [
+        ...certs.map(r => ({ skill: line(r.title, 120), basis: 'HOWDI Learn certificate', issued_by: line(r.issued_by, 80) || 'HOWDI', verified_at: iso(r.issued_at) })),
+        ...evidence.map(r => ({ skill: line(r.label && !GENERIC.test(String(r.label).trim()) ? r.label : r.course, 120),
+          basis: r.evidence_type === 'PROJECT' ? 'Project reviewed by a teacher' : 'Practice reviewed by a teacher',
+          issued_by: null, level: r.level ? line(r.level, 30) : null, verified_at: iso(r.at) })),
+      ],
+      course_progress: progress.map(r => ({ title: line(r.title, 120), progress: Math.max(0, Math.min(100, Number(r.progress) || 0)), status: line(r.status, 30).toUpperCase() })),
+    };
+  }
   async function courseCard(c, uid) {
     const n = Number((await pool.query(`SELECT COUNT(*) n FROM learning_course_lessons l JOIN learning_course_modules m ON m.id=l.module_id WHERE m.course_id=$1 AND l.is_active AND m.is_active`, [c.id])).rows[0].n);
     const st = await stateOf(uid, c.id, n);
@@ -91,8 +115,22 @@ function createLearnV8(deps) {
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, '') || '/';
     if (p.startsWith('/api/admin/v8/roles/')) return admin(req, res, url, p);
-    if (!/^\/api\/v8\/(learn|roles)(\/|$)/.test(p) && p !== '/api/v8/me/skills/verified') return false;
+    if (!/^\/api\/v8\/(learn|roles)(\/|$)/.test(p) && !['/api/v8/me/skills/verified', '/api/v8/me/skills/verified/passport.pdf'].includes(p)) return false;
     let m;
+    if (p === '/api/v8/me/skills/verified/passport.pdf' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const vc = await viewer(req);
+      if (!vc) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to download your Skill Passport.'); return true; }
+      try {
+        const learnerRow = (await pool.query(`SELECT u.full_name,cp.public_username FROM users u LEFT JOIN howdi_connect_profiles cp ON cp.user_id=u.id WHERE u.id=$1`, [vc.id])).rows[0];
+        if (!learnerRow) { fail(res, 404, 'NOT_FOUND', 'Account not found.'); return true; }
+        const passport = await verifiedSkillPassportOf(vc.id);
+        passport.learner = { display_name: line(learnerRow.full_name, 120), public_username: learnerRow.public_username || null };
+        passport.generated_at = new Date().toISOString();
+        const pdf = await renderSkillPassportPdf(passport);
+        sendPrivatePdf(res, pdf, safePdfFilename('skill-passport', 'HOWDI')); return true;
+      } catch (error) { fail(res, error.statusCode || 503, error.code || 'SKILL_PASSPORT_UNAVAILABLE', 'The private Skill Passport is unavailable.'); return true; }
+    }
     // Certificate detail: signed-in owner only. Public verification and sharing are OFF until learner consent, privacy controls
     // and revocation rules exist (founder decision 2026-10-22). Anyone else gets the same 404 as an unknown number.
     if ((m = p.match(/^\/api\/v8\/learn\/certificates\/([A-Z0-9-]{6,80})$/)) && req.method === 'GET') {
@@ -102,6 +140,49 @@ function createLearnV8(deps) {
       const c = (await pool.query(`SELECT cert.certificate_code, cert.status, cert.issued_at, c.title, ${authorCols('cert.user_id', 'l_')} FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id ${authorJoins('cert.user_id', 'l_')} WHERE cert.certificate_code=$1 AND cert.user_id=$2`, [m[1], vc.id])).rows[0];
       if (!c) { fail(res, 404, 'NOT_FOUND', 'No HOWDI certificate has this number.'); return true; }
       ok(res, { certificate: { number: c.certificate_code, course: c.title, learner: authorDto(c, 'l_'), issued_at: iso(c.issued_at), status: String(c.status || 'ACTIVE') === 'ACTIVE' ? 'valid' : 'revoked' } }); return true;
+    }
+    if ((m = p.match(/^\/api\/v8\/learn\/certificates\/([A-Z0-9-]{6,80})\/pdf$/)) && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const vc = await viewer(req);
+      if (!vc) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to download your certificate.'); return true; }
+      const c = (await pool.query(`SELECT cert.certificate_code,cert.status,cert.revoked_at,cert.issued_at,cert.issued_by,c.title AS course_title,
+        u.full_name AS learner_name,cp.public_username FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id
+        JOIN users u ON u.id=cert.user_id LEFT JOIN howdi_connect_profiles cp ON cp.user_id=cert.user_id
+        WHERE cert.certificate_code=$1 AND cert.user_id=$2`, [m[1], vc.id])).rows[0];
+      if (!c) { fail(res, 404, 'NOT_FOUND', 'Certificate not found.'); return true; }
+      if (String(c.status || '').toUpperCase() !== 'ACTIVE' || c.revoked_at) { fail(res, 409, 'CERTIFICATE_REVOKED', 'This certificate is revoked and cannot be downloaded as an active certificate.'); return true; }
+      try {
+        const pdf = await renderLearnCertificatePdf({ certificate_number: c.certificate_code, status: c.status, revoked_at: c.revoked_at,
+          issued_at: c.issued_at, issued_by: c.issued_by, course_title: c.course_title,
+          learner: { display_name: line(c.learner_name, 120), public_username: c.public_username || null }, issuer: line(c.issued_by, 180) });
+        sendPrivatePdf(res, pdf, safePdfFilename(c.certificate_code, 'HOWDI-Learn-Certificate')); return true;
+      } catch (error) { fail(res, error.statusCode || 503, error.code || 'CERTIFICATE_UNAVAILABLE', 'The certificate PDF is unavailable.'); return true; }
+    }
+    if ((m = p.match(/^\/api\/v8\/learn\/courses\/(CRS-[0-9A-F]{12})\/enrollment-confirmation\.pdf$/)) && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const vc = await viewer(req);
+      if (!vc) { fail(res, 401, 'SIGN_IN_REQUIRED', 'Sign in to download your enrollment confirmation.'); return true; }
+      const courseId = await key(m[1], 'LCRS');
+      const enrollment = courseId ? (await pool.query(`SELECT refs.public_code AS course_code,c.title AS course_title,e.status,
+        e.started_at AS enrolled_at,ent.source AS access_type,u.full_name AS learner_name,learner.public_username,
+        CASE WHEN c.v8_teacher_user_id IS NULL THEN 'HOWDI Learn'
+          WHEN NULLIF(provider.public_username,'') IS NOT NULL THEN '@'||provider.public_username
+          ELSE COALESCE(NULLIF(provider_user.full_name,''),'HOWDI Learn') END AS provider_name
+        FROM user_course_enrollments e JOIN learning_course_entitlements ent ON ent.user_id=e.user_id AND ent.course_id=e.course_id
+        JOIN learning_courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id
+        LEFT JOIN howdi_connect_profiles learner ON learner.user_id=e.user_id
+        LEFT JOIN users provider_user ON provider_user.id=c.v8_teacher_user_id
+        LEFT JOIN howdi_connect_profiles provider ON provider.user_id=c.v8_teacher_user_id
+        JOIN howdi_v8_refs2 refs ON refs.entity_key=c.id::text AND refs.entity_type='LCRS'
+        WHERE e.user_id=$1 AND e.course_id=$2 AND ent.entitlement_status='ACTIVE'`, [vc.id, courseId])).rows[0] : null;
+      if (!enrollment) { fail(res, 404, 'NOT_FOUND', 'Active enrollment not found.'); return true; }
+      try {
+        const access = String(enrollment.access_type || '').toUpperCase();
+        const document = { ...enrollment, access_type: ['FREE', 'PURCHASE'].includes(access) ? access : 'OTHER',
+          status: String(enrollment.status || '').toUpperCase(), learner: { display_name: line(enrollment.learner_name, 120), public_username: enrollment.public_username || null } };
+        const pdf = await renderLearnEnrollmentConfirmationPdf(document);
+        sendPrivatePdf(res, pdf, safePdfFilename(enrollment.course_code, 'HOWDI-Learn-Enrollment')); return true;
+      } catch (error) { fail(res, error.statusCode || 503, error.code || 'ENROLLMENT_UNAVAILABLE', 'The enrollment confirmation is unavailable.'); return true; }
     }
     const v = await viewer(req);
     const uid = v ? v.id : null;

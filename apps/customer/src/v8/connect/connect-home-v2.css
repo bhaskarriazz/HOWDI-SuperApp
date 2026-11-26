@@ -63,6 +63,13 @@
 .ch .ch-media { position: relative; display: block; border-radius: 14px; background: var(--z-tile); overflow: hidden; width: 100%; max-height: min(68vh, 680px); aspect-ratio: 1; }
 .ch .ch-media.sm { max-height: 150px; }
 .ch .ch-media img, .ch .ch-media video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ch .ch-media-nav { position: absolute; top: 50%; z-index: 2; width: 36px; height: 36px; display: grid; place-items: center; transform: translateY(-50%); border: 1px solid rgba(255,255,255,.72); border-radius: 50%; background: rgba(13,26,58,.78); color: #fff; cursor: pointer; }
+.ch .ch-media-nav.prev { left: 10px; }
+.ch .ch-media-nav.next { right: 10px; }
+.ch .ch-media-nav.next svg { transform: rotate(180deg); }
+.ch .ch-media-nav:disabled { opacity: .42; cursor: default; }
+.ch .ch-media-nav:focus-visible { outline: 3px solid #78c8ff; outline-offset: 2px; }
+.ch .ch-media-position { position: absolute; z-index: 2; right: 10px; bottom: 10px; min-width: 44px; height: 24px; padding: 0 8px; display: grid; place-items: center; border-radius: 999px; background: rgba(13,26,58,.78); color: #fff; font: 600 11px Inter, var(--v8-font); }
 .ch .ch-dur { position: absolute; left: 10px; bottom: 10px; height: 24px; padding: 0 8px; border-radius: 999px; background: #0d1a3a; color: #fff; font: 600 11px Inter, var(--v8-font); display: flex; align-items: center; gap: 4px; }
 .ch .ch-text { margin: 0; font: 500 14px/1.45 Inter, var(--v8-font); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ch .ch-actions { display: flex; align-items: center; gap: 4px; margin-left: -8px; }

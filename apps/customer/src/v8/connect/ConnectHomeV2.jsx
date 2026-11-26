@@ -28,6 +28,7 @@ import "./connect-home-v2.css";
 import { REQUEST_GATE, boundaryOf, gateError, mayStartRequest, settleIfCurrent } from "./connect-request-gate.mjs";
 import { scopeOf, useScopedState } from "./connect-scoped-state.mjs";
 import { mediaAspectRatio, mediaAspectRatioFromPost } from "./connect-media-layout.mjs";
+import { connectPostMediaItems } from "./connect-post-media.mjs";
 
 const PRODUCT_RE = /\/shop\/product\/(\d+)\/?$/;
 const I = {
@@ -73,22 +74,36 @@ const stamp = (v, ref) => (v ? { ...(typeof v === "object" ? v : {}), __scope: r
 
 export function ConnectPostMedia({ post, compact }) { // preserve intrinsic proportions for mixed-aspect feed media
   const [dur, setDur] = useState(0);
-  const m = post.media_data;
-  const knownRatio = mediaAspectRatioFromPost(post);
+  const items = connectPostMediaItems(post);
+  const [index, setIndex] = useState(0);
+  const active = items[Math.min(index, Math.max(0, items.length - 1))];
+  const m = active?.src || "";
+  const knownRatio = index === 0 ? mediaAspectRatioFromPost(post) : null;
   const [ratio, setRatio] = useState(knownRatio);
+  useEffect(() => { setIndex(0); setRatio(knownRatio); setDur(0); }, [post.id, post.media_data, post.media_gallery]);
   useEffect(() => { setRatio(knownRatio); setDur(0); }, [post.id, m, knownRatio]);
   const measure = (element) => {
     const measured = mediaAspectRatio(element?.naturalWidth || element?.videoWidth, element?.naturalHeight || element?.videoHeight);
     if (measured) setRatio(measured);
   };
-  if (!m) return null;
+  if (!active) return null;
   const frameStyle = { aspectRatio: String(ratio || 1) };
-  if (String(post.media_type || "").startsWith("video/")) return (
-    <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"}>
-      <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => { measure(e.currentTarget); if (Number.isFinite(e.target.duration)) setDur(e.target.duration); }} />
-      {dur > 0 && <span className="ch-dur">{I.play}{mmss(dur)}</span>}
+  const move = (event, next) => {
+    event.stopPropagation();
+    setIndex(Math.max(0, Math.min(items.length - 1, next)));
+  };
+  return (
+    <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"} role={items.length > 1 ? "group" : undefined} aria-label={items.length > 1 ? `Post media, ${items.length} items` : undefined}>
+      {active.type === "video"
+        ? <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => { measure(e.currentTarget); if (Number.isFinite(e.target.duration)) setDur(e.target.duration); }} />
+        : <img src={m} alt="" loading="lazy" onLoad={(e) => measure(e.currentTarget)} />}
+      {active.type === "video" && dur > 0 && <span className="ch-dur">{I.play}{mmss(dur)}</span>}
+      {items.length > 1 && <>
+        <span className="ch-media-position" aria-live="polite">{index + 1} / {items.length}</span>
+        <button type="button" className="ch-media-nav prev" disabled={index === 0} aria-label="Previous post media item" onClick={(event) => move(event, index - 1)}>{I.back}</button>
+        <button type="button" className="ch-media-nav next" disabled={index === items.length - 1} aria-label="Next post media item" onClick={(event) => move(event, index + 1)}>{I.back}</button>
+      </>}
     </span>);
-  return isImg(m) ? <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"}><img src={m} alt="" loading="lazy" onLoad={(e) => measure(e.currentTarget)} /></span> : null;
 }
 
 // Quote / Repost rows (Codex contract 16 Oct 2026): post_type QUOTE|REPOST + parent_post_id; `source_post` is present only while the original is still visible.
@@ -556,7 +571,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>
         : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span><button type="button" className="ch-follow pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ marginTop: 12 }}>Create post</button></div>
         : shown.map((p) => <article key={p.id} className="ch-card ch-post">
-          <div className="ch-body" onClick={(e) => setView({ kind: "post", post: p, opener: e.currentTarget })} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setView({ kind: "post", post: p, opener: e.currentTarget })}>
+          <div className="ch-body" onClick={(e) => { if (e.target.closest?.("button, a, video")) return; setView({ kind: "post", post: p, opener: e.currentTarget }); }} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setView({ kind: "post", post: p, opener: e.currentTarget })}>
             <Author p={p} onOpen={onOpenProfile} api={api} />
             <ConnectPostMedia post={p} compact />
             {p.content && <p className="ch-text">{p.content}</p>}

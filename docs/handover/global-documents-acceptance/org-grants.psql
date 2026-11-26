@@ -1,0 +1,8 @@
+\set ON_ERROR_STOP on
+\ir guard-org.psql
+GRANT CONNECT ON DATABASE howdi_documents_org_disposable_preview TO howdi_app;
+SELECT has_database_privilege('howdi_app','howdi_documents_org_disposable_preview','CONNECT') AS app_connect,
+       NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreatedb AND NOT r.rolcreaterole
+         AND NOT pg_has_role('howdi_app','howdi_org_owner','MEMBER')
+         AND NOT pg_has_role('howdi_app','howdi_migrator','MEMBER') AS app_restricted
+FROM pg_roles r WHERE r.rolname='howdi_app';

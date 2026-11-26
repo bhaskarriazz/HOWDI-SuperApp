@@ -1,0 +1,93 @@
+\set ON_ERROR_STOP on
+\ir guard-customer.psql
+\getenv doc_a_hash HOWDI_DOC_TEST_ACCOUNT_A_SCRYPT_HASH
+\getenv doc_b_hash HOWDI_DOC_TEST_ACCOUNT_B_SCRYPT_HASH
+
+SELECT (left(:'doc_a_hash', 7) = 'scrypt$' AND length(:'doc_a_hash') >= 80
+    AND left(:'doc_b_hash', 7) = 'scrypt$' AND length(:'doc_b_hash') >= 80) AS hashes_ok \gset
+\if :hashes_ok
+\else
+  \warn Refusing: set two test-only SR-02 scrypt hashes via the protected local process environment.
+  SELECT 1/0;
+\endif
+
+BEGIN;
+SET LOCAL ROLE howdi_doc_accept_owner;
+DO $$ BEGIN
+  IF current_database() <> 'howdi_documents_disposable_preview'
+     OR current_user <> 'howdi_doc_accept_owner'
+     OR EXISTS (SELECT 1 FROM public.users WHERE id IN (910001,910002)) THEN
+    RAISE EXCEPTION 'Customer fixture target is wrong or fixture IDs already exist';
+  END IF;
+END $$;
+
+INSERT INTO public.users(id,full_name,email,phone,password_hash,role,is_active,howdi_id,account_type_id,account_status,password_enabled)
+VALUES
+  (910001,'Synthetic Documents Account A','documents-a@example.test',NULL,:'doc_a_hash','customer',TRUE,NULL,1,'ACTIVE',TRUE),
+  (910002,'Synthetic Documents Account B','documents-b@example.test',NULL,:'doc_b_hash','customer',TRUE,NULL,1,'ACTIVE',TRUE);
+INSERT INTO public.howdi_connect_profiles(user_id,public_username)
+VALUES (910001,'docaccepta'),(910002,'docacceptb');
+
+INSERT INTO public.orders(id,order_number,user_id,status,payment_status,payment_method,subtotal,discount_total,shipping_total,tax_total,grand_total,currency,
+  delivery_name,delivery_address_line1,delivery_city,delivery_state,delivery_pincode,delivery_country,coupon_discount_total,confirmation_state,confirmed_at)
+VALUES
+  ('00000000-0000-4000-8000-000000009101','DOC-ORDER-A-0001',910001,'DELIVERED','PAID','SYNTHETIC_TEST',100,0,0,0,100,'INR','Synthetic Buyer A','1 Test Lane','Test City','TS','500001','India',0,'CONFIRMED_PAID',NOW()),
+  ('00000000-0000-4000-8000-000000009102','DOC-ORDER-B-0001',910002,'DELIVERED','PAID','SYNTHETIC_TEST',75,0,0,0,75,'INR','Synthetic Buyer B','2 Test Lane','Test City','TS','500002','India',0,'CONFIRMED_PAID',NOW());
+INSERT INTO public.order_items(id,order_id,product_name,quantity,unit_price,discount_amount,line_total,hsn_sac_code,taxable_value)
+VALUES
+  ('00000000-0000-4000-8000-000000009111','00000000-0000-4000-8000-000000009101','Synthetic document test item A',1,100,0,100,'TEST-01',100),
+  ('00000000-0000-4000-8000-000000009112','00000000-0000-4000-8000-000000009102','Synthetic document test item B',1,75,0,75,'TEST-02',75);
+INSERT INTO public.commerce_order_tax_lines(order_id,order_item_id,hsn_sac_code,jurisdiction,taxable_value,total_tax)
+VALUES
+  ('00000000-0000-4000-8000-000000009101','00000000-0000-4000-8000-000000009111','TEST-01','TEST',100,0),
+  ('00000000-0000-4000-8000-000000009102','00000000-0000-4000-8000-000000009112','TEST-02','TEST',75,0);
+
+INSERT INTO public.payment_transactions(transaction_code,order_id,customer_user_id,provider,provider_payment_id,method,amount,currency,status,source,reference,paid_at)
+VALUES
+  ('DOC-TEST-TX-A','00000000-0000-4000-8000-000000009101',910001,'SYNTHETIC_TEST','synthetic-provider-payment-a','TEST',100,'INR','PAID','CHECKOUT','SYNTHETIC-ONLY',NOW()),
+  ('DOC-TEST-TX-B','00000000-0000-4000-8000-000000009102',910002,'SYNTHETIC_TEST','synthetic-provider-payment-b','TEST',75,'INR','PAID','CHECKOUT','SYNTHETIC-ONLY',NOW());
+
+-- This test-only format value is copied from the existing source test fixture.
+-- The seller is explicitly synthetic; this is not a statutory/tax document.
+INSERT INTO public.commerce_tax_documents(document_number,document_type,order_id,seller_key,status,currency,subtotal,taxable_total,grand_total,
+  seller_snapshot,buyer_snapshot,tax_snapshot,integrity_status,document_hash,issued_at)
+VALUES
+  ('DOC-TEST-INV-A','TAX_INVOICE','00000000-0000-4000-8000-000000009101','SYNTHETIC-A','ISSUED','INR',100,100,100,
+   '{"business_name":"SYNTHETIC TEST SELLER A - NOT FOR TAX","address":"1 Synthetic Lane","state":"Telangana","synthetic_acceptance":true}',
+   '{"name":"Synthetic Buyer A","address_line1":"1 Test Lane","city":"Test City","state":"TS","country":"India"}',
+   '{"synthetic_acceptance":true,"tax_amount":0}', 'VERIFIED', repeat('a',64), NOW()),
+  ('DOC-TEST-INV-B','TAX_INVOICE','00000000-0000-4000-8000-000000009102','SYNTHETIC-B','ISSUED','INR',75,75,75,
+   '{"business_name":"SYNTHETIC TEST SELLER B - NOT FOR TAX","address":"2 Synthetic Lane","state":"Telangana","synthetic_acceptance":true}',
+   '{"name":"Synthetic Buyer B","address_line1":"2 Test Lane","city":"Test City","state":"TS","country":"India"}',
+   '{"synthetic_acceptance":true,"tax_amount":0}', 'VERIFIED', repeat('b',64), NOW());
+INSERT INTO public.commerce_tax_document_lines(document_id,order_item_id,product_id,description,hsn_sac_code,quantity,unit_price,taxable_value,line_total,tax_snapshot)
+SELECT d.id, oi.id, 'SYNTHETIC-ITEM', oi.product_name, oi.hsn_sac_code, oi.quantity, oi.unit_price, oi.taxable_value, oi.line_total,
+       '{"synthetic_acceptance":true,"cgst_rate":0,"sgst_rate":0,"igst_rate":0,"cess_rate":0}'::jsonb
+FROM public.commerce_tax_documents d JOIN public.order_items oi ON oi.order_id=d.order_id
+WHERE d.document_number IN ('DOC-TEST-INV-A','DOC-TEST-INV-B');
+
+-- Learn reference, entitlement, enrollment and certificate rows are all
+-- synthetic, tied only to the two synthetic Customer fixtures.
+INSERT INTO public.learning_courses(id,title,description,category,level,duration_minutes,is_active,publish_status,price,currency,purchase_mode,certificate_enabled)
+VALUES
+  ('00000000-0000-4000-8000-000000009201','Synthetic Learn Document Course A','Acceptance-only course; no accreditation claim.','TEST','BEGINNER',1,TRUE,'PUBLISHED',0,'INR','FREE',TRUE),
+  ('00000000-0000-4000-8000-000000009202','Synthetic Learn Document Course B','Acceptance-only course; no accreditation claim.','TEST','BEGINNER',1,TRUE,'PUBLISHED',0,'INR','FREE',TRUE);
+INSERT INTO public.howdi_v8_refs2(entity_type,entity_key,public_code)
+VALUES
+  ('LCRS','00000000-0000-4000-8000-000000009201','CRS-000000000001'),
+  ('LCRS','00000000-0000-4000-8000-000000009202','CRS-000000000002');
+INSERT INTO public.learning_course_entitlements(user_id,course_id,entitlement_status,source)
+VALUES (910001,'00000000-0000-4000-8000-000000009201','ACTIVE','FREE'),(910002,'00000000-0000-4000-8000-000000009202','ACTIVE','FREE');
+INSERT INTO public.user_course_enrollments(user_id,course_id,progress,status)
+VALUES (910001,'00000000-0000-4000-8000-000000009201',0,'ENROLLED'),(910002,'00000000-0000-4000-8000-000000009202',0,'ENROLLED');
+INSERT INTO public.user_learning_certificates(user_id,course_id,certificate_code,status,issued_by)
+VALUES
+  (910001,'00000000-0000-4000-8000-000000009201','DOC-TEST-CERT-A','ACTIVE','Synthetic HOWDI acceptance'),
+  (910002,'00000000-0000-4000-8000-000000009202','DOC-TEST-CERT-B','ACTIVE','Synthetic HOWDI acceptance');
+INSERT INTO public.learning_skill_passport_evidence(user_id,course_id,evidence_type,evidence_ref,title,skill_label,verification_status,verified_by,metadata)
+VALUES
+  (910001,'00000000-0000-4000-8000-000000009201','PRACTICE','00000000-0000-4000-8000-000000009211','Synthetic evidence A','Synthetic verification evidence','VERIFIED','00000000-0000-4000-8000-000000009221','{"synthetic_acceptance":true}'),
+  (910002,'00000000-0000-4000-8000-000000009202','PRACTICE','00000000-0000-4000-8000-000000009212','Synthetic evidence B','Synthetic verification evidence','VERIFIED','00000000-0000-4000-8000-000000009222','{"synthetic_acceptance":true}');
+
+COMMIT;
+RESET ROLE;

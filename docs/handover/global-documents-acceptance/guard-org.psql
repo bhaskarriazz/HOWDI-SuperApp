@@ -1,0 +1,11 @@
+\ir guard-cluster.psql
+SELECT COALESCE(current_database() = 'howdi_documents_org_disposable_preview'
+  AND EXISTS (SELECT 1 FROM pg_database WHERE datname = current_database()
+    AND oid::text = :'org_oid' AND pg_get_userbyid(datdba) = 'howdi_org_owner'
+    AND shobj_description(oid, 'pg_database') = :'marker'), false) AS eligible_database
+\gset
+\if :eligible_database
+\else
+  \warn Refusing: Organisation database name, owner, OID or run marker did not match.
+  SELECT 1/0;
+\endif

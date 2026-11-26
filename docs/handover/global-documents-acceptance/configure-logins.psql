@@ -1,0 +1,20 @@
+\set ON_ERROR_STOP on
+\ir guard-cluster.psql
+SELECT current_database() = 'postgres' AS on_admin_db \gset
+\if :on_admin_db
+\else
+  \warn Refusing: run from postgres on the reviewed disposable cluster.
+  SELECT 1/0;
+\endif
+
+-- Password input is performed by psql's masked prompt, never a command-line
+-- argument. Store the chosen local-only credentials in the approved secret
+-- store used by the isolated backend process.
+ALTER ROLE howdi_doc_accept_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+ALTER ROLE howdi_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+\password howdi_doc_accept_app
+\password howdi_app
+
+SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+FROM pg_roles WHERE rolname IN ('howdi_doc_accept_app','howdi_app','howdi_doc_accept_owner','howdi_org_owner','howdi_migrator')
+ORDER BY rolname;

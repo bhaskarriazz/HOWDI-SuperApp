@@ -1,0 +1,23 @@
+\set ON_ERROR_STOP on
+\set QUIET on
+SET statement_timeout = '10s';
+SET lock_timeout = '3s';
+SELECT COALESCE(
+  inet_server_addr() = inet '127.0.0.1'
+  AND inet_server_port() = 55662
+  AND current_setting('server_version_num')::int BETWEEN 160000 AND 169999
+  AND session_user = :'operator_role'
+  AND current_user = session_user
+  AND (SELECT rolsuper FROM pg_roles WHERE rolname = session_user)
+  AND (pg_control_system()).system_identifier::text = :'cluster_id'
+  AND lower(rtrim(replace(current_setting('data_directory'), chr(92), '/'), '/'))
+      = lower(rtrim(replace(:'data_dir', chr(92), '/'), '/'))
+  AND :'run_id' ~ '^documents-[a-z0-9][a-z0-9-]{7,45}$',
+  false) AS eligible_cluster
+\gset
+\if :eligible_cluster
+\else
+  \warn Refusing: cluster, data directory, PostgreSQL version, operator or run ID did not match.
+  SELECT 1/0;
+\endif
+\set marker 'howdi-documents-acceptance:' :run_id ':d5b2c6cc9679c0cf6d733fec1117d42178f84d7f'

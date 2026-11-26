@@ -1,0 +1,69 @@
+\ir guard-cluster.psql
+
+-- Non-default scope must be selected deliberately. Use a single scope only
+-- to finish after a previous cleanup partially succeeded.
+SELECT current_database() = 'postgres'
+  AND :'cleanup_scope' IN ('both','customer','org','roles-only')
+  AND (
+    (:'cleanup_scope' = 'roles-only' AND :'customer_oid' = '0' AND :'org_oid' = '0'
+      AND NOT EXISTS (SELECT 1 FROM pg_database WHERE datname IN (
+        'howdi_documents_disposable_preview','howdi_documents_org_disposable_preview')))
+    OR (:'cleanup_scope' <> 'roles-only' AND :'customer_oid' ~ '^[0-9]+$' AND :'org_oid' ~ '^[0-9]+$'
+      AND :'customer_oid' <> :'org_oid')
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_database WHERE NOT datistemplate AND datname NOT IN (
+      'postgres','howdi_documents_disposable_preview','howdi_documents_org_disposable_preview'
+    )
+  ) AS scope_ok
+\gset
+\if :scope_ok
+\else
+  \warn Refusing: cleanup expected postgres on the dedicated cluster and an explicit scope.
+  SELECT 1/0;
+\endif
+
+WITH expected(name, db_oid, owner, selected) AS (
+  VALUES
+    ('howdi_documents_disposable_preview', :'customer_oid', 'howdi_doc_accept_owner', :'cleanup_scope' IN ('both','customer')),
+    ('howdi_documents_org_disposable_preview', :'org_oid', 'howdi_org_owner', :'cleanup_scope' IN ('both','org'))
+)
+SELECT NOT EXISTS (
+  SELECT 1 FROM expected e LEFT JOIN pg_database d ON d.datname = e.name
+  WHERE (e.selected AND d.oid IS NULL)
+     OR (d.oid IS NOT NULL AND (
+       d.oid::text <> e.db_oid OR pg_get_userbyid(d.datdba) <> e.owner
+       OR shobj_description(d.oid, 'pg_database') IS DISTINCT FROM :'marker'
+       OR EXISTS (SELECT 1 FROM pg_stat_activity WHERE datid = d.oid)
+       OR EXISTS (SELECT 1 FROM pg_prepared_xacts WHERE database = d.datname)
+     ))
+) AS safe_to_drop
+\gset
+\if :safe_to_drop
+\else
+  \warn Refusing: target absent, unexpected database exists, marker/owner/OID mismatch, or active/prepared work.
+  SELECT 1/0;
+\endif
+
+-- Do not use FORCE or terminate other sessions. A concurrent connection
+-- makes DROP fail and requires fresh owner verification before retrying.
+SELECT 'DROP DATABASE howdi_documents_disposable_preview'
+WHERE :'cleanup_scope' IN ('both','customer')
+\gexec
+SELECT 'DROP DATABASE howdi_documents_org_disposable_preview'
+WHERE :'cleanup_scope' IN ('both','org')
+\gexec
+
+BEGIN;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_database WHERE datname IN (
+    'howdi_documents_disposable_preview','howdi_documents_org_disposable_preview')) THEN
+    RAISE NOTICE 'At least one authorized disposable database remains; preserving all test roles for the remaining guarded cleanup.';
+  ELSE
+    EXECUTE 'REVOKE howdi_org_owner FROM howdi_migrator';
+    EXECUTE 'DROP ROLE howdi_doc_accept_app, howdi_doc_accept_owner';
+    EXECUTE 'DROP ROLE howdi_migrator, howdi_app, howdi_org_owner';
+  END IF;
+END $$;
+COMMIT;
+SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname;

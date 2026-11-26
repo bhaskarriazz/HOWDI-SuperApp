@@ -1,0 +1,18 @@
+\set ON_ERROR_STOP on
+\ir guard-org.psql
+\set app_role howdi_app
+\ir org/org-roles-and-schema.sql
+SET ROLE howdi_org_owner;
+\ir org/0001_org_core.up.sql
+\ir org/0002_org_rls.up.sql
+\ir org/0003_org_seed.up.sql
+\ir org/0007_org_structure_hr.up.sql
+\ir org/0008_org_store_ops.up.sql
+\ir org/0009_org_pos.up.sql
+\ir org/0015_org_hr_workflows.up.sql
+
+-- Only the columns consumed by the POS bill-record renderer are supplemented
+-- from 0026_org_operations.up.sql:34. The unrelated 0026 migration is not run.
+ALTER TABLE howdi_org.howdi_org_pos_bill_lines
+  ADD COLUMN batch_code VARCHAR(24), ADD COLUMN expiry_on DATE;
+RESET ROLE;

@@ -1,0 +1,38 @@
+\set ON_ERROR_STOP on
+\ir guard-customer.psql
+SET ROLE howdi_doc_accept_owner;
+DO $$ BEGIN
+  IF current_database() <> 'howdi_documents_disposable_preview'
+     OR current_user <> 'howdi_doc_accept_owner' THEN
+    RAISE EXCEPTION 'Customer grant target/role guard failed';
+  END IF;
+END $$;
+
+GRANT CONNECT ON DATABASE howdi_documents_disposable_preview TO howdi_doc_accept_app;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO howdi_doc_accept_app;
+GRANT SELECT ON TABLE
+  public.account_types, public.users, public.user_sessions, public.user_security_events,
+  public.howdi_auth_throttle, public.howdi_connect_profiles,
+  public.orders, public.order_items, public.order_shipments, public.order_shipment_items,
+  public.shipment_exceptions, public.commerce_fulfillment_events,
+  public.commerce_payment_attempts, public.payment_transactions, public.payment_refunds,
+  public.commerce_delivery_resolution_cases, public.commerce_delivery_resolution_events,
+  public.commerce_replacement_events, public.commerce_resolution_decisions,
+  public.commerce_order_resolution_limits, public.commerce_resolution_finance_events,
+  public.commerce_order_tax_lines, public.commerce_tax_documents,
+  public.commerce_tax_document_lines, public.commerce_document_sequences,
+  public.learning_courses, public.user_course_enrollments,
+  public.learning_course_entitlements, public.user_learning_certificates,
+  public.learning_skill_passport_evidence, public.howdi_v8_refs2
+TO howdi_doc_accept_app;
+
+-- Authentication and session writes only. No Customer account, order, payment,
+-- invoice, refund or Learn record writes are granted to the runtime role.
+GRANT INSERT ON public.user_sessions, public.user_security_events, public.howdi_auth_throttle TO howdi_doc_accept_app;
+GRANT UPDATE (last_seen_at, session_token_hash, is_active, revoked_at, revoked_reason)
+  ON public.user_sessions TO howdi_doc_accept_app;
+GRANT UPDATE (attempts, window_start, locked_until, updated_at) ON public.howdi_auth_throttle TO howdi_doc_accept_app;
+GRANT DELETE ON public.howdi_auth_throttle TO howdi_doc_accept_app;
+GRANT USAGE ON SEQUENCE public.user_security_events_id_seq TO howdi_doc_accept_app;
+RESET ROLE;

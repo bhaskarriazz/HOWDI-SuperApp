@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (CW2 Connect post-media review published and source evidence inspected)  
+**Last Updated:** 26 November 2026 (Founder visually approved CW2 Connect post-media gallery controls)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -239,3 +239,9 @@ GitHub commit `11ec3e1c9db63d5556934d718f530103d5ca4c21` is one commit ahead of 
 - **Scope:** Existing `ConnectHomeV2.jsx`, `connect-post-media.mjs`, CSS; primary post image/video and `media_gallery` stay in Connect card between author and caption/actions, with responsive gallery and controls only for multiple items. No new API, global dock changes, deployment or payments. **Distinct from moving News/Music/Trending Videos browsing from Spark to Connect**; that architecture relocation is still pending.
 - **Evidence:** `apps/customer/evidence/connect-media-placement/README.md`, `verification.json`, screenshots/checksums and `apps/customer/tests/connect-post-media.test.mjs`. CW2 reports 35/35 focused tests, Vite 448 modules build PASS with existing chunk warning, Chromium 156 390/768/1280/1440 light/dark fixture with no console errors/failed requests/overflow. GitHub verified published source and evidence manifest, not independently reproduced browser tests. Fixture uses generated imagery with no authenticated backend, as clearly labeled. C01/C02 visual references demonstrate media slot only, not new multi-image arrow/counter visual approval.
 - **Known gaps (unchanged):** `CreateV2` composer only one media item; quoted/reposted `source_post` excludes original `media_gallery`. Keep separate scope. No authenticated feed acceptance or founder approval of new gallery control styling. **Status: SOURCE DELIVERED + SYNTHETIC VERIFICATION REPORTED; INTEGRATION HOLD.**
+
+## 29. Founder Approval — Connect Post-Media Visuals (26 November 2026)
+
+- **Founder decision:** “approved” in response to review handoff for `cw2/connect-media-placement-20261126` @ `326ce09fa3bec7f98d02c3c57029f5cdc083bcb1`. **VISUAL APPROVED**, explicitly including the responsive multi-image gallery arrows/counter that were not covered by the preexisting single-media C01/C02 reference. The existing media slot after author and before caption/actions remains approved.
+- **Scope of approval:** Presentation/visual review of published Connect post-media component. Published synthetic fixture evidence and reported 35/35 focused tests remain as documented. This does **not** establish authenticated Connect feed backend acceptance, CreateV2 multi-photo composition, `source_post.media_gallery` quote/repost data, or the broader News/Music/Trending Videos Connect relocation.
+- **Disposition:** Preserve published approved code baseline for Antigravity integration planning when available. No automatic protected merge, deploy, provider activation or payment changes. Frozen six-pillar dock untouched; `MONEY_DISABLED=true`.

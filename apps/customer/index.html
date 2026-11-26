@@ -6,30 +6,6 @@
     <meta name="theme-color" content="#183d31" />
     <meta name="build-version" content="R4.8-dda4bf9" />
     <title>HOWDI</title>
-    <script>
-      // Preserve only HOWDI's explicitly owned FCM worker. Await this cleanup
-      // before registration so startup never races and unregisters the new worker.
-      window.__howdiServiceWorkerCleanup = ('serviceWorker' in navigator)
-        ? navigator.serviceWorker.getRegistrations().then(function(regs) {
-            return Promise.all(regs.map(function(registration) {
-              var script = registration.active && registration.active.scriptURL ||
-                registration.waiting && registration.waiting.scriptURL ||
-                registration.installing && registration.installing.scriptURL || '';
-              try {
-                if (script && new URL(script).origin === location.origin && new URL(script).pathname === '/howdi-fcm-sw.js') {
-                  return Promise.resolve(false);
-                }
-              } catch (_) {}
-              return registration.unregister();
-            }));
-          }).catch(function() {})
-        : Promise.resolve();
-      if (window.caches) {
-        window.__howdiCacheCleanup = caches.keys().then(function(keys) {
-          return Promise.all(keys.map(function(key) { return caches.delete(key); }));
-        }).catch(function() {});
-      }
-    </script>
   </head>
   <body>
     <div id="root"></div>

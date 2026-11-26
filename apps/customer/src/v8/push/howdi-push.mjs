@@ -6,6 +6,7 @@ import {
   accountScopeForPush,
   createPushWorkflow,
   getFirebaseWebConfig,
+  hasRootServiceWorkerConflict,
   isSecurePushContext,
   notificationTag,
   readPushSession,
@@ -58,14 +59,10 @@ async function workerRegistration() {
   if (!globalThis.navigator?.serviceWorker || !isSecurePushContext(globalThis)) {
     throw Object.assign(new Error("Web push needs a supported browser and secure origin."), { code: "PUSH_UNSUPPORTED" });
   }
-  try { await globalThis.__howdiServiceWorkerCleanup; } catch { /* registration performs its own conflict check below */ }
   const registrations = await navigator.serviceWorker.getRegistrations();
-  const conflict = registrations.find((registration) => {
-    const script = registration.active?.scriptURL || registration.waiting?.scriptURL || registration.installing?.scriptURL || "";
-    try { return script && new URL(script).origin === location.origin && new URL(script).pathname !== HOWDI_FCM_WORKER; }
-    catch { return Boolean(script); }
-  });
-  if (conflict) throw Object.assign(new Error("Another service worker controls this site. Push setup is paused to avoid replacing it."), { code: "SERVICE_WORKER_CONFLICT" });
+  if (hasRootServiceWorkerConflict(registrations, location.origin, HOWDI_FCM_WORKER)) {
+    throw Object.assign(new Error("Another root service worker is registered for this site. Push setup is paused to avoid replacing it."), { code: "SERVICE_WORKER_CONFLICT" });
+  }
   return navigator.serviceWorker.register(HOWDI_FCM_WORKER, { scope: "/", updateViaCache: "none" });
 }
 

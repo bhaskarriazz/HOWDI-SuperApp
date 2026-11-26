@@ -8,6 +8,7 @@ import {
   accountScopeForPush,
   createPushWorkflow,
   getFirebaseWebConfig,
+  hasRootServiceWorkerConflict,
   isSecurePushContext,
   notificationTag,
   readPushSession,
@@ -53,6 +54,16 @@ test("secure context and notification routes fail safely", () => {
   assert.equal(safeNotificationRoute("https://evil.test/login", "https://beta.howdi.in"), "/");
   assert.equal(safeNotificationRoute("//evil.test/path", "https://beta.howdi.in"), "/");
   assert.equal(safeNotificationRoute("/\\evil.test", "https://beta.howdi.in"), "/");
+});
+
+test("push registration preserves nested workers and blocks replacing another root worker", () => {
+  const origin = "https://beta.howdi.in";
+  const nestedWorker = { scope: `${origin}/learn/`, active: { scriptURL: `${origin}/learn/sw.js` } };
+  const howdiWorker = { scope: `${origin}/`, active: { scriptURL: `${origin}/howdi-fcm-sw.js` } };
+  const otherRootWorker = { scope: `${origin}/`, active: { scriptURL: `${origin}/sw.js` } };
+  assert.equal(hasRootServiceWorkerConflict([nestedWorker], origin), false);
+  assert.equal(hasRootServiceWorkerConflict([howdiWorker], origin), false);
+  assert.equal(hasRootServiceWorkerConflict([otherRootWorker], origin), true);
 });
 
 test("notification tags deduplicate repeated provider payloads", () => {

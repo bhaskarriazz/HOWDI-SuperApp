@@ -29,6 +29,21 @@ export function isSecurePushContext({ isSecureContext, protocol, hostname } = {}
   return isSecureContext === true || protocol === "https:" || hostname === "localhost" || hostname === "127.0.0.1";
 }
 
+export function hasRootServiceWorkerConflict(registrations = [], origin = "", workerPath = HOWDI_FCM_WORKER) {
+  let rootScope;
+  try { rootScope = new URL("/", origin).href; }
+  catch { return true; }
+  return registrations.some((registration) => {
+    try {
+      if (new URL(registration.scope).href !== rootScope) return false;
+      const script = registration.active?.scriptURL || registration.waiting?.scriptURL || registration.installing?.scriptURL || "";
+      if (!script) return true;
+      const scriptUrl = new URL(script);
+      return scriptUrl.origin !== origin || scriptUrl.pathname !== workerPath;
+    } catch { return true; }
+  });
+}
+
 export function safeNotificationRoute(raw, origin = "https://beta.howdi.in") {
   const value = String(raw || "").trim();
   if (!value || value.startsWith("//") || value.includes("\\")) return "/";

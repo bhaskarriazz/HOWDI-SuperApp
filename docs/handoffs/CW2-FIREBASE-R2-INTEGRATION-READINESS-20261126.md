@@ -1,9 +1,9 @@
 # HOWDI Firebase R2 Integration Readiness
 
-**Date:** 26 November 2026  
-**Owner:** CW2  
-**Branch:** `cw2/firebase-auth-fcm-20261126`  
-**Source base:** `e7cccc67e0b473cabb3ee5e7cfc722046fe6a7ab`  
+**Date:** 26 November 2026
+**Owner:** CW2
+**Branch:** `cw2/firebase-auth-fcm-20261126`
+**Source base:** `e7cccc67e0b473cabb3ee5e7cfc722046fe6a7ab`
 **Status:** READY FOR CONTROLLED INTEGRATION REVIEW; NOT LIVE FIREBASE ACCEPTANCE
 
 ## Scope and result

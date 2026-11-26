@@ -1,7 +1,16 @@
 const MEDIA_GALLERY_LIMIT = 6;
 
-const isImageSource = (value) => /^(data:image\/|https?:\/\/)/i.test(String(value || ""));
-const isVideoSource = (value) => /^data:video\//i.test(String(value || ""));
+const isSafeRasterData = (value) => /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i.test(String(value || ""));
+const isSafeVideoData = (value) => /^data:video\/[a-z0-9.+-]+;base64,/i.test(String(value || ""));
+const isSafeHttps = (value) => {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
+const isImageSource = (value) => isSafeRasterData(value) || isSafeHttps(value);
 
 /**
  * Normalize ordinary Connect post media for the post's existing media slot.
@@ -13,7 +22,7 @@ export function connectPostMediaItems(post) {
   const items = [];
   const primary = String(post.media_data || "").trim();
   const primaryType = String(post.media_type || "").trim().toLowerCase();
-  if (primary && (primaryType.startsWith("video/") || isVideoSource(primary))) {
+  if (primary && (isSafeVideoData(primary) || (primaryType.startsWith("video/") && isSafeHttps(primary)))) {
     items.push({ src: primary, type: "video" });
   } else if (isImageSource(primary)) {
     items.push({ src: primary, type: "image" });
@@ -25,7 +34,7 @@ export function connectPostMediaItems(post) {
   for (const candidate of gallery) {
     if (items.length >= maxItems) break;
     const src = typeof candidate === "string" ? candidate.trim() : "";
-    if (!src || !/^data:image\//i.test(src) || seen.has(src)) continue;
+    if (!src || !isSafeRasterData(src) || seen.has(src)) continue;
     seen.add(src);
     items.push({ src, type: "image" });
   }

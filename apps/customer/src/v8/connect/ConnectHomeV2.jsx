@@ -80,8 +80,9 @@ export function ConnectPostMedia({ post, compact }) { // preserve intrinsic prop
   const m = active?.src || "";
   const knownRatio = index === 0 ? mediaAspectRatioFromPost(post) : null;
   const [ratio, setRatio] = useState(knownRatio);
-  useEffect(() => { setIndex(0); setRatio(knownRatio); setDur(0); }, [post.id, post.media_data, post.media_gallery]);
-  useEffect(() => { setRatio(knownRatio); setDur(0); }, [post.id, m, knownRatio]);
+  const [mediaState, setMediaState] = useState("loading");
+  useEffect(() => { setIndex(0); setRatio(knownRatio); setDur(0); setMediaState("loading"); }, [post.id, post.media_data, post.media_gallery]);
+  useEffect(() => { setRatio(knownRatio); setDur(0); setMediaState("loading"); }, [post.id, m, knownRatio]);
   const measure = (element) => {
     const measured = mediaAspectRatio(element?.naturalWidth || element?.videoWidth, element?.naturalHeight || element?.videoHeight);
     if (measured) setRatio(measured);
@@ -93,10 +94,12 @@ export function ConnectPostMedia({ post, compact }) { // preserve intrinsic prop
     setIndex(Math.max(0, Math.min(items.length - 1, next)));
   };
   return (
-    <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"} role={items.length > 1 ? "group" : undefined} aria-label={items.length > 1 ? `Post media, ${items.length} items` : undefined}>
-      {active.type === "video"
-        ? <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => { measure(e.currentTarget); if (Number.isFinite(e.target.duration)) setDur(e.target.duration); }} />
-        : <img src={m} alt="" loading="lazy" onLoad={(e) => measure(e.currentTarget)} />}
+    <span className={`ch-media${compact ? " sm" : ""}`} style={frameStyle} data-media-aspect={ratio || "unmeasured"} role={items.length > 1 ? "group" : undefined} aria-label={items.length > 1 ? `Post media, ${items.length} items` : undefined} aria-busy={mediaState === "loading"}>
+      {mediaState === "error" ? <span className="ch-media-error" role="status">Media unavailable</span>
+        : active.type === "video"
+          ? <video src={m} playsInline preload="metadata" controls={!compact} onLoadedMetadata={(e) => { measure(e.currentTarget); if (Number.isFinite(e.target.duration)) setDur(e.target.duration); setMediaState("loaded"); }} onError={() => setMediaState("error")} />
+          : <img src={m} alt="" loading="lazy" onLoad={(e) => { measure(e.currentTarget); setMediaState("loaded"); }} onError={() => setMediaState("error")} />}
+      {mediaState === "loading" && <span className="ch-media-loading" role="status">Loading media…</span>}
       {active.type === "video" && dur > 0 && <span className="ch-dur">{I.play}{mmss(dur)}</span>}
       {items.length > 1 && <>
         <span className="ch-media-position" aria-live="polite">{index + 1} / {items.length}</span>

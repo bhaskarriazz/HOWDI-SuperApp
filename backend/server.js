@@ -20958,7 +20958,7 @@ async function documentCenterV153S(client,userId){
 }
 async function globalDocumentCenterV1(client,userId){
   const shopDocuments=await documentCenterV153S(client,userId);
-  return globalDocumentServiceV1.buildPersonalDocumentCenterV1({client,userId,shopDocuments});
+  return globalDocumentServiceV1.buildPersonalDocumentCenterV1({client,userId,shopDocuments,includeLearn:v8CustomerPreviewOn});
 }
 
 
@@ -36469,6 +36469,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               catch(e){return sendJSON(res,500,{status:'error',message:'Unable to load document center'})}finally{client.release()}
             }
             if(req.method==='GET'&&pathname==='/api/global-documents/me'){
+              res.setHeader('Cache-Control','private, no-store');
               const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
               const client=await pool.connect();try{return sendJSON(res,200,{status:'success',version:'GLOBAL-DOCS-1',documents:await globalDocumentCenterV1(client,customer.id),
                 scope:{personal:'AVAILABLE',organizations:'AVAILABLE_BY_SELECTED_SPACE',organization_endpoint:'/api/v8/org/documents/me',organization_selection_header:'X-HOWDI-Space',note:'Organisation documents are listed separately for the selected active Space after membership and capability checks.'}})}

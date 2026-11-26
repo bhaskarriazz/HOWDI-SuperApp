@@ -10,8 +10,10 @@
 //   POS009 Returns  POS010 Void with approval  POS011 Held bills  POS013 Close shift & cash count  POS014 Daily summary
 // Not built, so they stay "not available": STR009 barcode labels, POS002 cashier PIN, POS012 offline queue. No payment is collected and no refund is issued:
 // tender is a label and returns only restore stock. The server decides who may do what and its refusal is shown in words.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
+import { PrivatePdfButton } from "../../PrivatePdfButton.jsx";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../../sessionRequest.mjs";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
 
@@ -128,9 +130,34 @@ function Discounts({ space, ctx }) {
     <ZNote kind="shield"><span>You can't approve a discount on your own bill.</span></ZNote></>;
 }
 function Receipts({ space, ctx }) {
-  const [st, retry] = useGet(PS + "/bills?status=finalised", space.code, { ctx }); const [open, setOpen] = useState(null); const [b, setB] = useState(null);
-  const show = async (n) => { setOpen(n); setB(null); try { setB((await ctx.api(`${PS}/bill?number=${n}`, { headers: { "X-HOWDI-Space": space.code } })).bill); } catch { setB(null); } };
-  return <><Read st={st} retry={retry} what="receipts">{(d) => d.bills.length ? <ZList>{d.bills.map((x) => <ZRow key={x.number} icon={ZI.doc} title={`${x.receipt_no} · ${rupees(x.total_paise)}`} sub={`${x.number} · ${x.counter} · ${when(x.created_at)}`} right={<button type="button" className="zk-link" onClick={() => show(x.number)}>View</button>} />)}</ZList> : <None t="No receipts yet." />}</Read>{open && b && <BillView bill={b} />}</>;
+  if (!ctx.user || !moduleSessionReady(ctx)) return null;
+  return <ScopedReceipts key={JSON.stringify([moduleSessionKey(ctx), space.code])} space={space.code} ctx={ctx} />;
+}
+
+function ScopedReceipts({ space, ctx }) {
+  const requests = useMemo(() => sessionRequests(ctx), [ctx]);
+  const [st, retry] = useGet(PS + "/bills?status=finalised", space, { ctx: requests });
+  const [open, setOpen] = useState(null);
+  return <>
+    <Read st={st} retry={retry} what="receipts">{(d) => d.space === space && d.bills.length ? <ZList>{d.bills.map((bill) => (
+      <ZRow key={bill.number} icon={ZI.doc} title={`${bill.receipt_no} · ${rupees(bill.total_paise)}`} sub={`${bill.number} · ${bill.counter} · ${when(bill.created_at)}`}
+        right={<button type="button" className="zk-link" onClick={() => setOpen(bill.number)}>View</button>} />
+    ))}</ZList> : <None t="No receipts yet." />}</Read>
+    {open && <ReceiptDetail key={open} number={open} space={space} requests={requests} ctx={ctx} />}
+  </>;
+}
+
+function ReceiptDetail({ number, space, requests, ctx }) {
+  const query = `?number=${encodeURIComponent(number)}`;
+  const [st, retry] = useGet(PS + "/bill" + query, space, { ctx: requests });
+  return <Read st={st} retry={retry} what="the bill record">{({ bill, space: recordSpace }) => (
+    recordSpace === space && bill?.number === number ? <>
+      <BillView bill={bill} />
+      {bill.status === "finalised" && <PrivatePdfButton ctx={ctx} path={PS + "/bill-record.pdf" + query} spaceCode={space} filename={`HOWDI-ORG-POS-${number}.pdf`}>
+        Download bill record PDF
+      </PrivatePdfButton>}
+    </> : <None t="This bill record is unavailable." />
+  )}</Read>;
 }
 const Returns = ({ space, ctx }) => <><Make title="Record a return" ok="Return recorded. No refund has been issued." done={() => {}} run={(v) => send(ctx, space.code, PS + "/bill/return", { number: v.number.trim(), sku: v.sku.trim(), qty: Number(v.qty), batch: (v.batch || "").trim() || undefined, reason: v.reason.trim() })} fields={[{ k: "number", label: "Bill number", max: 24, ph: "B12" }, { k: "sku", label: "Item SKU", max: 32 }, { k: "qty", label: "Quantity", max: 6 }, { k: "batch", label: "Batch (for batch-tracked items)", max: 24, opt: true }, { k: "reason", label: "Reason", max: 200 }]} /><Pay />
   <ZNote kind="shield"><span>Needs approval rights, and not on your own bill.</span></ZNote></>;

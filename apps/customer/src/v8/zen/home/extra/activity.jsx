@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZChips, ZField, ZInput, ZKeyVal, ZLink, ZList, ZNote, ZPill, ZProgress, ZRow, ZSection, ZSheet, ZToggle, money, useDirtyGuard } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet, lsSet, clock } from "../homeShared.jsx";
+import { PrivatePdfButton } from "../../PrivatePdfButton.jsx";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../../sessionRequest.mjs";
 import "./activity.css";
 
 // ---------------------------------------------------------------- shared helpers
@@ -64,9 +66,9 @@ function usePaged(ctx, path, enabled) {
   }, [ctx, path]);
   useEffect(() => { if (enabled) run(null); }, [run, enabled]);
   useEffect(() => {
-    if (s.status !== "offline") return undefined;
+    if (!enabled || s.status !== "offline") return undefined;
     const on = () => run(null); window.addEventListener("online", on); return () => window.removeEventListener("online", on);
-  }, [s.status, run]);
+  }, [s.status, run, enabled]);
   return [s, () => run(null), () => run(s.next)];
 }
 
@@ -99,8 +101,70 @@ const KIND_ICON = { order: ZI.bag, booking: ZI.tool, ride: ZI.car, course: ZI.bo
 const PILLAR_ICON = { Shop: ZI.bag, Work: ZI.tool, Move: ZI.car, Learn: ZI.book, Account: ZI.user };
 
 // ---------------------------------------------------------------- G22 Activity & receipts
-const FILTERS = [["all", "All"], ["orders", "Orders"], ["bookings", "Bookings"], ["rides", "Rides"], ["payments", "Payments"], ["learning", "Learning"]];
+const FILTERS = [["all", "All"], ["orders", "Orders"], ["bookings", "Bookings"], ["rides", "Rides"], ["payments", "Payments"], ["learning", "Learning"], ["documents", "Documents"]];
 const EMPTY_COPY = { all: "Orders, bookings, rides and course payments you make show up here.", orders: "When you buy something, the order shows up here.", bookings: "Work bookings you make show up here.", rides: "Rides you take show up here.", payments: "Payments and refunds show up here once money has moved.", learning: "Courses you pay for show up here." };
+
+function DocumentRows({ state, retry, ctx, spaceCode }) {
+  if (state.status === "loading") return <div role="status" aria-label="Loading documents"><SkelRows n={2} /></div>;
+  if (state.status !== "ready") return <Notice kind={state.status} what="Documents" onRetry={retry} />;
+  const rows = state.data.filter(({ scope }) => spaceCode
+    ? scope?.type === "ORGANIZATION" && scope.organization_ref === spaceCode
+    : scope?.type === "PERSONAL");
+  if (!rows.length) return <ZNote>There are no documents to show.</ZNote>;
+  return <ZList>{rows.map((doc) => (
+    <ZRow key={`${doc.source}:${doc.document_type}:${doc.document_ref}`} icon={ZI.doc}
+      title={doc.title} sub={[doc.document_ref, doc.issuer_display, fmtDay(doc.issued_at || doc.recorded_at)].filter(Boolean).join(" · ")}
+      right={doc.download?.format === "PDF"
+        ? <PrivatePdfButton ctx={ctx} path={doc.download.href} filename={`HOWDI-${doc.document_type}-${doc.document_ref}.pdf`} spaceCode={spaceCode}>Download PDF</PrivatePdfButton>
+        : <small>{doc.status === "REVOKED" ? "Revoked" : "PDF unavailable"}</small>}
+    />
+  ))}</ZList>;
+}
+
+async function readDocuments(ctx, spaceCode) {
+  const result = await sessionRequests(ctx).api(
+    spaceCode ? "/api/v8/org/documents/me" : "/api/global-documents/me",
+    { cache: "no-store", headers: spaceCode ? { "X-HOWDI-Space": spaceCode } : {} },
+  );
+  if ((spaceCode && result?.space !== spaceCode) || !Array.isArray(result?.documents)) {
+    throw new Error("Documents are unavailable.");
+  }
+  return result.documents;
+}
+
+function OrganisationDocuments({ ctx, spaceCode }) {
+  const [state, retry] = useLoad(() => readDocuments(ctx, spaceCode), [spaceCode]);
+  return <DocumentRows state={state} retry={retry} ctx={ctx} spaceCode={spaceCode} />;
+}
+
+function DocumentHistory({ ctx }) {
+  const [personal, retryPersonal] = useLoad(() => readDocuments(ctx), []);
+  const [memberships, retryMemberships] = useLoad(async () => {
+    const data = await sessionRequests(ctx).api("/api/v8/org/spaces", { cache: "no-store" });
+    if (!Array.isArray(data?.spaces)) throw new Error("Organisation spaces are unavailable.");
+    return data.spaces.filter((space) => space?.code && space?.name);
+  }, []);
+  const [choice, setChoice] = useState("");
+  const spaces = memberships.data || [];
+  const space = spaces.find((entry) => entry.code === choice);
+  return <>
+    <ZSection title="Personal documents">
+      <DocumentRows state={personal} retry={retryPersonal} ctx={ctx} />
+    </ZSection>
+    <ZSection title="Organisation documents">
+      {memberships.status === "loading" && <div role="status" aria-label="Loading organisation spaces"><SkelRows n={1} /></div>}
+      {["error", "slow", "offline"].includes(memberships.status) && <Notice kind={memberships.status} what="Organisation spaces" onRetry={retryMemberships} />}
+      {memberships.status === "ready" && !spaces.length && <ZNote>No organisation spaces are available to this account.</ZNote>}
+      {spaces.length > 0 && <ZField label="Organisation space">
+        <select className="zk-input" value={space?.code || ""} onChange={(event) => setChoice(event.target.value)}>
+          <option value="">Choose a space</option>
+          {spaces.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </ZField>}
+      {space && <OrganisationDocuments key={space.code} ctx={ctx} spaceCode={space.code} />}
+    </ZSection>
+  </>;
+}
 
 function ReceiptSheet({ item, ctx, go, onClose, say }) {
   const [st, retry] = useLoad(() => ctx.api(`/api/v8/activity/receipts/${encodeURIComponent(item.key)}`), [item.key, ctx]);
@@ -141,19 +205,27 @@ function ReceiptSheet({ item, ctx, go, onClose, say }) {
   );
 }
 
-export function G22({ go, back, ctx, say, params }) {
+export function G22(props) {
+  return <ActivityReceipts key={moduleSessionKey(props.ctx)} {...props} />;
+}
+
+function ActivityReceipts({ go, back, ctx, say, params }) {
   const initial = FILTERS.some(([k]) => k === params?.filter) ? params.filter : "all";
   const [filter, setFilter] = useState(initial);
   const [open, setOpen] = useState(null);
-  const user = signedIn(ctx);
+  const signed = signedIn(ctx);
+  const user = signed && filter !== "documents";
   const [s, retry, more] = usePaged(ctx, `/api/v8/activity/receipts?filter=${filter}`, user);
   const groups = useMemo(() => { const m = new Map(); for (const it of s.items) { const k = monthKey(it.at); if (!m.has(k)) m.set(k, []); m.get(k).push(it); } return [...m.entries()]; }, [s.items]);
   const stmt = s.extra?.statement;
   return (
     <Page id="G22" bare>
       <Head title="Activity & receipts" onBack={back} />
-      <ZChips items={FILTERS} value={filter} onChange={setFilter} className="zv-chips" />
-      {!user && <Guest ctx={ctx} what="your activity and receipts" icon={ZI.doc} />}
+      <ZChips items={FILTERS} value={filter} onChange={(next) => { setOpen(null); setFilter(next); }} className="zv-chips" />
+      {!signed && <Guest ctx={ctx} what="your activity and receipts" icon={ZI.doc} />}
+      {signed && filter === "documents" && (moduleSessionReady(ctx)
+        ? <DocumentHistory ctx={ctx} />
+        : <ZNote>Sign in again to see your documents.</ZNote>)}
       {user && s.status === "loading" && <div role="status" aria-label="Loading your activity"><SkelRows n={5} /></div>}
       {user && ["error", "slow", "offline"].includes(s.status) && <Notice kind={s.status} what="Your activity" onRetry={retry} />}
       {user && s.status === "ready" && s.extra?.partial && <ZNote icon={ZI.info}><span>Some of your activity couldn't be loaded. <ZLink className="zv-inl" onClick={retry}>Try again</ZLink></span></ZNote>}

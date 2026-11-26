@@ -95,6 +95,7 @@ function createOrgV8(deps) {
       const orgDocumentCenter = req.method === 'GET' && p === '/api/v8/org/documents/me';
       const hrDocumentPdfCode = req.method === 'GET' ? (p.match(/^\/api\/v8\/org\/hr2\/documents\/([A-Za-z0-9_-]{1,24})\.pdf$/) || [])[1] : null;
       const posBillPdf = req.method === 'GET' && p === '/api/v8/org/pos/bill-record.pdf';
+      if (orgDocumentCenter || hrDocumentPdfCode || posBillPdf) res.setHeader('Cache-Control', 'private, no-store');
       const hrGet = { '/branches': 1, '/departments': 1, '/employees': 1, '/employment': 1, '/leave': 1, '/leave/review': 1, '/attendance': 1, '/attendance/day': 1 };
       const hrPost = { '/branches': 1, '/branches/close': 1, '/departments': 1, '/employees': 1, '/leave': 1, '/leave/cancel': 1, '/leave/decide': 1, '/attendance/punch': 1 };
       const stGet = { '/store/items': 'listItems', '/store/suppliers': 'listSuppliers', '/store/stock': 'stockByBranch', '/store/low': 'lowStock', '/store/ledger': 'ledger', '/store/batches': 'batches' };

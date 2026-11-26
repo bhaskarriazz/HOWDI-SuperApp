@@ -61,7 +61,7 @@ test('global personal document center queries each source with the authenticated
   } };
   const shopDocuments = [{ document_number: 'HOWDI-INV-1', document_type: 'TAX_INVOICE', status: 'ISSUED', order_id: 'internal-order-uuid',
     order_number: 'HOWDI-ORD-1', seller: { business_name: 'Synthetic seller' }, grand_total: 150, currency: 'INR', issued_at: '2026-11-25T10:02:00.000Z' }];
-  const docs = await buildPersonalDocumentCenterV1({ client, userId: 41, shopDocuments });
+  const docs = await buildPersonalDocumentCenterV1({ client, userId: 41, shopDocuments, includeLearn: true });
   assert.equal(calls.length, 4);
   assert.ok(calls.every(call => call.params?.[0] === 41));
   assert.ok(calls.every(call => /WHERE (?:o\.)?user_id=\$1|WHERE cert\.user_id=\$1|WHERE e\.user_id=\$1/.test(call.sql)));
@@ -72,6 +72,10 @@ test('global personal document center queries each source with the authenticated
   assert.equal(summary.download.href, '/api/global-documents/shop/orders/HOWDI-ORD-1/summary.pdf');
   assert.ok(docs.every(doc => !JSON.stringify(doc).includes('internal-order-uuid')));
   assert.ok(docs.every(doc => !('user_id' in doc) && !('order_id' in doc) && !('id' in doc)));
+  calls.length = 0;
+  const shopOnly = await buildPersonalDocumentCenterV1({ client, userId: 41, shopDocuments });
+  assert.equal(calls.length, 2);
+  assert.ok(shopOnly.length > 0 && shopOnly.every(doc => doc.source === 'SHOP'));
 });
 
 test('organization document center only queries domain sources allowed by the resolved active Space capabilities', async () => {
@@ -268,4 +272,3 @@ test('Skill Passport PDF uses only signed-in owner records from active certifica
   assert.match(res.body.subarray(0, 8).toString('ascii'), /^%PDF-1\.3/);
   assert.ok(calls.every(call => call.params?.[0] === 12));
 });
-

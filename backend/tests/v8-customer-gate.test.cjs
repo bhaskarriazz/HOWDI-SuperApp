@@ -29,7 +29,7 @@ test('HPay is always refused, preview on or off', () => {
 });
 
 test('Learn and role routes are served only when the preview is on', () => {
-  for (const p of ['/api/v8/learn', '/api/v8/learn/courses', '/api/v8/learn/me/', '/api/v8/roles/teacher/application', '/api/v8/roles/startup/application/submit']) {
+  for (const p of ['/api/v8/learn', '/api/v8/learn/courses', '/api/v8/learn/me/', '/api/v8/me/skills/verified', '/api/v8/me/skills/verified/passport.pdf', '/api/v8/roles/teacher/application', '/api/v8/roles/startup/application/submit']) {
     assert.deepEqual(G.route(p, true), { module: 'learn' }, p);
     assert.deepEqual(G.route(p, false), { refuse: G.REFUSE_PREVIEW }, p);
     assert.deepEqual(G.route(p, 'yes'), { refuse: G.REFUSE_PREVIEW }, 'only boolean true opens');

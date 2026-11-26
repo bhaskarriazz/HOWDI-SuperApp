@@ -81,7 +81,7 @@ function sendPrivatePdf(res, pdf, filename, disposition = 'attachment') {
   return res.end(pdf);
 }
 
-async function buildPersonalDocumentCenterV1({ client, userId, shopDocuments = [] } = {}) {
+async function buildPersonalDocumentCenterV1({ client, userId, shopDocuments = [], includeLearn = false } = {}) {
   if (!client || typeof client.query !== 'function' || userId == null) throw new TypeError('An authenticated document source is required');
   const orders = (await client.query(`SELECT id,order_number,status,created_at,currency,grand_total FROM orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [userId])).rows;
   const paidReceipts = (await client.query(`SELECT o.id AS order_id,o.order_number,p.transaction_code,p.status,p.amount,p.currency,p.paid_at
@@ -91,17 +91,17 @@ async function buildPersonalDocumentCenterV1({ client, userId, shopDocuments = [
       AND (SELECT COUNT(*) FROM payment_transactions p2 WHERE p2.order_id=o.id AND p2.customer_user_id=o.user_id AND p2.source='CHECKOUT'
         AND p2.provider<>'HOWDI' AND p2.status IN ('PAID','REFUND_PENDING','REFUNDED') AND p2.paid_at IS NOT NULL AND NULLIF(p2.provider_payment_id,'') IS NOT NULL)=1
     ORDER BY p.paid_at DESC,p.id DESC LIMIT 200`, [userId])).rows;
-  const certificates = (await client.query(`SELECT cert.certificate_code,cert.status,cert.revoked_at,cert.issued_at,cert.issued_by,c.title
+  const certificates = includeLearn === true ? (await client.query(`SELECT cert.certificate_code,cert.status,cert.revoked_at,cert.issued_at,cert.issued_by,c.title
     FROM user_learning_certificates cert JOIN learning_courses c ON c.id=cert.course_id WHERE cert.user_id=$1
-    ORDER BY cert.issued_at DESC,cert.id DESC LIMIT 100`, [userId])).rows;
-  const enrollments = (await client.query(`SELECT refs.public_code AS course_code,c.title,e.status,e.started_at AS enrolled_at,ent.source AS access_type,
+    ORDER BY cert.issued_at DESC,cert.id DESC LIMIT 100`, [userId])).rows : [];
+  const enrollments = includeLearn === true ? (await client.query(`SELECT refs.public_code AS course_code,c.title,e.status,e.started_at AS enrolled_at,ent.source AS access_type,
       CASE WHEN c.v8_teacher_user_id IS NULL THEN 'HOWDI Learn'
         WHEN NULLIF(provider.public_username,'') IS NOT NULL THEN '@'||provider.public_username
         ELSE COALESCE(NULLIF(provider_user.full_name,''),'HOWDI Learn') END AS provider_name
     FROM user_course_enrollments e JOIN learning_course_entitlements ent ON ent.user_id=e.user_id AND ent.course_id=e.course_id
       JOIN learning_courses c ON c.id=e.course_id JOIN howdi_v8_refs2 refs ON refs.entity_key=c.id::text AND refs.entity_type='LCRS'
       LEFT JOIN users provider_user ON provider_user.id=c.v8_teacher_user_id LEFT JOIN howdi_connect_profiles provider ON provider.user_id=c.v8_teacher_user_id
-    WHERE e.user_id=$1 AND ent.entitlement_status='ACTIVE' ORDER BY e.started_at DESC,e.updated_at DESC LIMIT 100`, [userId])).rows;
+    WHERE e.user_id=$1 AND ent.entitlement_status='ACTIVE' ORDER BY e.started_at DESC,e.updated_at DESC LIMIT 100`, [userId])).rows : [];
   const personalDocuments = [
     ...(Array.isArray(shopDocuments) ? shopDocuments : []).map(d => ({ document_ref: d.document_number, source: 'SHOP', document_type: d.document_type,
       title: d.document_type === 'CREDIT_NOTE' ? 'Shop credit note' : 'Shop tax invoice', status: d.can_export === false ? 'DOWNLOAD_BLOCKED' : d.status,

@@ -17,7 +17,8 @@ const { posix } = require('node:path');
 //                                        orders, payments, returns, refunds and vendor activation remain closed by policy.
 //   * /api/v8/hpay and /api/v8/hpay/*  → always 503 HPAY_UNAVAILABLE (HPay is not integrated; independent of the preview switch).
 //   * /api/v8/learn/*, /api/v8/roles/* → the Learn module when the preview is on, otherwise 404 V8_CUSTOMER_PREVIEW_DISABLED.
-//   * /api/v8/me/skills/verified      → the Learn module when the preview is on (owner-only, read-only), otherwise 404 V8_CUSTOMER_PREVIEW_DISABLED.
+//   * /api/v8/me/skills/verified and /api/v8/me/skills/verified/passport.pdf
+//                                      → the Learn module when the preview is on (owner-only, read-only), otherwise 404 V8_CUSTOMER_PREVIEW_DISABLED.
 //   * /api/v8/me/profile, /api/v8/me/family[/...], /api/v8/me/size
 //                                      → the My HOWDI module when the preview is on (these touch no Shop table and no
 //                                        money), otherwise 404 V8_CUSTOMER_PREVIEW_DISABLED.
@@ -30,7 +31,7 @@ const { posix } = require('node:path');
 const SHOP_PATH = /^\/api\/v8\/(shop|vendor)(\/|$)/;
 const HPAY_PATH = /^\/api\/v8\/hpay(\/|$)/;
 const LEARN_PATH = /^\/api\/v8\/(learn|roles)(\/|$)/;
-const SKILLS_VERIFIED_PATH = /^\/api\/v8\/me\/skills\/verified$/; // owner-only verified skills (Learn data) — served by the Learn module, same preview gate
+const SKILLS_VERIFIED_PATH = /^\/api\/v8\/me\/skills\/verified(?:\/passport\.pdf)?$/;
 const ME_OPEN_PATH = /^\/api\/v8\/me\/(profile|family|size)(\/|$)/;
 const ME_CLOSED_PATH = /^\/api\/v8\/me\/(deletion|export|rewards)(\/|$)/;
 const COMMERCE_PATH = /^\/api\/v8\/commerce(\/|$)/; // payer/beneficiary, entitlement and adjustment RECORDS (no money); preview-gated like Learn

@@ -42,6 +42,8 @@ const OPS = require('./org-ops.cjs');
 // Generic module table (CRM, grocery): GET arrays come back as { rows }, anything else as { item }; every `*_user_id` is turned into a `*_handle`.
 const PEOPLE = require('./org-people.cjs');
 const DOM = require('./org-domains.cjs');
+const documentPdf = require('../commerce-document-pdf.cjs');
+const globalDocuments = require('../global-document-service.cjs');
 const MODS = {
   '/crm/': { mod: CRM, get: { leads: 'listLeads', lead: 'leadDetail', followups: 'listFollowups', customers: 'listCustomers', quotes: 'listQuotes', quote: 'quoteDetail', orders: 'listOrders', report: 'report' },
     post: { leads: 'createLead', 'leads/import': 'importLeads', 'leads/assign': 'assignLead', 'leads/stage': 'moveStage', 'leads/activity': 'logActivity', 'leads/convert': 'convertLead', followups: 'scheduleFollowup', 'followups/close': 'closeFollowup',
@@ -64,6 +66,7 @@ const MODS = {
 
 function createOrgV8(deps) {
   const { pool, viewer, resolveHandles, resolveHandle } = deps;
+  const resolveOrganizationSpace = deps.resolveSpace || resolveSpace;
   // People module deps: identity lookups (handle / phone / e-mail -> user id) and the signed-in account's own contacts are supplied by
   // the server (deps.findUser, deps.myContacts); invitation codes go out through deps.deliver (never in a response).
   if (deps.exposeHandleLookup && resolveHandle) deps.exposeHandleLookup(resolveHandle, resolveHandles); // the server's findUser reuses this module's @handle lookup
@@ -89,6 +92,9 @@ function createOrgV8(deps) {
         return ok(res, { kinds: rows.map(({ template_kind, ...x }) => x) }), true;
       }
       const hrPath = p.slice('/api/v8/org'.length);
+      const orgDocumentCenter = req.method === 'GET' && p === '/api/v8/org/documents/me';
+      const hrDocumentPdfCode = req.method === 'GET' ? (p.match(/^\/api\/v8\/org\/hr2\/documents\/([A-Za-z0-9_-]{1,24})\.pdf$/) || [])[1] : null;
+      const posBillPdf = req.method === 'GET' && p === '/api/v8/org/pos/bill-record.pdf';
       const hrGet = { '/branches': 1, '/departments': 1, '/employees': 1, '/employment': 1, '/leave': 1, '/leave/review': 1, '/attendance': 1, '/attendance/day': 1 };
       const hrPost = { '/branches': 1, '/branches/close': 1, '/departments': 1, '/employees': 1, '/leave': 1, '/leave/cancel': 1, '/leave/decide': 1, '/attendance/punch': 1 };
       const stGet = { '/store/items': 'listItems', '/store/suppliers': 'listSuppliers', '/store/stock': 'stockByBranch', '/store/low': 'lowStock', '/store/ledger': 'ledger', '/store/batches': 'batches' };
@@ -100,7 +106,7 @@ function createOrgV8(deps) {
       let modHit = null;
       for (const pre of Object.keys(MODS)) if (hrPath.startsWith(pre)) { const m = MODS[pre], key = hrPath.slice(pre.length), fn = (req.method === 'GET' ? m.get : req.method === 'POST' ? m.post : {})[key]; if (fn) modHit = { m, fn }; }
       const stFn = req.method === 'GET' ? stGet[hrPath] : req.method === 'POST' ? stPost[hrPath] : null;
-      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn || !!modHit;
+      const isHr = (req.method === 'GET' && hrGet[hrPath]) || (req.method === 'POST' && hrPost[hrPath]) || !!stFn || !!psFn || !!modHit || orgDocumentCenter || !!hrDocumentPdfCode || posBillPdf;
       const SHOPFN = { 'GET /api/v8/org/shop/store': 'storeInfo', 'GET /api/v8/org/shop/catalogue': 'catalogue', 'GET /api/v8/org/shop/slots': 'slots', 'GET /api/v8/org/shop/orders': 'myOrders', 'GET /api/v8/org/shop/order': 'myOrder', 'POST /api/v8/org/shop/orders': 'placeOrder', 'POST /api/v8/org/shop/orders/cancel': 'cancelMine', 'GET /api/v8/org/shop/returns': 'returnsMine', 'POST /api/v8/org/shop/returns': 'requestReturn', 'POST /api/v8/org/shop/returns/cancel': 'cancelReturnMine' };
       const shopFn = SHOPFN[req.method + ' ' + p];
       const GUESTFN = { 'GET /api/v8/org/guest/property': 'property', 'GET /api/v8/org/guest/rooms': 'rooms', 'GET /api/v8/org/guest/table-slots': 'tableSlots', 'GET /api/v8/org/guest/bookings': 'mine', 'POST /api/v8/org/guest/rooms/book': 'bookRoom',
@@ -185,11 +191,31 @@ function createOrgV8(deps) {
       if (isHr) {
         const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
-        const ctx = await resolveSpace(db, userId, space);
+        const ctx = await resolveOrganizationSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
         const names = async (rows) => { const hs = await resolveHandles(rows.map((r) => String(r.user_id))); return rows.map(({ user_id, ...r }) => ({ ...r, handle: hs.get(String(user_id)) || null })); };
         const iso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
         const dayRows = (rows) => rows.map((r) => ({ ...r, ...(r.starts_on ? { starts_on: iso(r.starts_on), ends_on: iso(r.ends_on) } : {}), ...(r.joined_on ? { joined_on: iso(r.joined_on) } : {}), ...(r.day ? { day: iso(r.day) } : {}) }));
+        if (orgDocumentCenter) {
+          const documents = await globalDocuments.buildOrganizationDocumentCenterV1({ db, ctx, hr2: HR2, pos: PS });
+          return ok(res, { version: 'GLOBAL-DOCS-1', space: ctx.code, documents }), true;
+        }
+        if (hrDocumentPdfCode) {
+          const record = await HR2.viewDocument(db, ctx, { code: hrDocumentPdfCode });
+          const pdf = await documentPdf.renderOrgHrTextDocumentPdf({ ...record, document_code: record.code, organization_ref: ctx.code });
+          const disposition = url.searchParams.get('disposition') === 'inline' ? 'inline' : 'attachment';
+          globalDocuments.sendPrivatePdf(res, pdf, documentPdf.safePdfFilename(record.code, 'HOWDI-ORG-HR'), disposition);
+          return true;
+        }
+        if (posBillPdf) {
+          const number = url.searchParams.get('number');
+          if (!number || number.length > 24) throw new OrgError(400, 'INVALID_INPUT', 'Check the bill number.');
+          const record = await PS.getBill(db, ctx, { number });
+          const pdf = await documentPdf.renderOrgPosBillRecordPdf({ ...record, organization_ref: ctx.code });
+          const disposition = url.searchParams.get('disposition') === 'inline' ? 'inline' : 'attachment';
+          globalDocuments.sendPrivatePdf(res, pdf, documentPdf.safePdfFilename(record.number, 'HOWDI-ORG-POS'), disposition);
+          return true;
+        }
         if (modHit) {
           let input = req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readJson(req);
           // A person is named only by @handle (resolved here); an id sent by the client is never used.
@@ -263,7 +289,7 @@ function createOrgV8(deps) {
       if (isWrite) {
         const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
-        const ctx = await resolveSpace(db, userId, space);
+        const ctx = await resolveOrganizationSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
         const b = await readJson(req);
         const handle = typeof b.handle === 'string' ? b.handle.trim() : '';
@@ -286,7 +312,7 @@ function createOrgV8(deps) {
       if (p === '/api/v8/org/members') {
         const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
-        const ctx = await resolveSpace(db, userId, space);
+        const ctx = await resolveOrganizationSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
         const rows = await listMembers(db, ctx);
         const handles = await resolveHandles(rows.map((m) => String(m.user_id)));
@@ -300,7 +326,7 @@ function createOrgV8(deps) {
       if (p === '/api/v8/org/capabilities' || p === '/api/v8/org/roles' || p === '/api/v8/org/audit') {
         const space = (typeof req.headers['x-howdi-space'] === 'string' && req.headers['x-howdi-space']) || await PEOPLE.storedSpace(db, userId);
         if (typeof space !== 'string' || !space) { fail(res, 400, 'SPACE_REQUIRED', 'Choose a Space first.'); return true; }
-        const ctx = await resolveSpace(db, userId, space);
+        const ctx = await resolveOrganizationSpace(db, userId, space);
         if (!ctx) { fail(res, 403, 'NOT_A_MEMBER', 'You are not a member of this Space.'); return true; }
         if (p === '/api/v8/org/capabilities') {
           ok(res, { space: ctx.code, bundles: ctx.bundles, effective_capabilities: ctx.effectiveCapabilities });

@@ -154,7 +154,7 @@ function Timeline({ steps, current, compact }) {
 }
 
 /* ---------- Order Details (p64_11 panel 3) ---------- */
-export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, docs, docsBusy, notice, onBack, onClose, onTrack, onCancel, cancelAllowed, onReturn, onRefund, onLoadDocs, onPrint, onExport, onHelp, onReorder, extras }) {
+export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, docs, docsBusy, documentDownloadBusy, invoiceBlockReason, notice, onBack, onClose, onTrack, onCancel, cancelAllowed, onReturn, onRefund, onLoadDocs, onPrint, onExport, onExportSummary, onExportReceipt, onHelp, onReorder, extras }) {
   const t = trackingModel(order);
   const items = Array.isArray(order.items) ? order.items : [];
   const stepper = [t.steps[0], t.steps[1], t.steps[2], t.steps[3]].map((s, i) => ({ ...s, label: ["Order placed", "Packed", "Shipped", "Out for delivery"][i] }));
@@ -162,6 +162,8 @@ export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, 
   const hasReturn = Boolean(returnStatus?.returns?.length);
   const addr = [order.delivery_address_line1, order.delivery_address_line2, order.delivery_city, order.delivery_state, order.delivery_pincode].filter(Boolean).join(", ");
   const payLabel = order.payment_method === "COD" ? "Cash on Delivery" : order.payment_method ? human(order.payment_method) : "Not recorded";
+  const canRequestPaymentReceipt = [order.payment_status, order.payment_lifecycle?.payment_status]
+    .some((value) => ["PAID", "REFUND_PENDING", "REFUNDED"].includes(String(value || "").toUpperCase()));
   return (
     <PpSheet title={`Order #${order.order_number || "—"}`} onBack={onBack} onClose={onClose} label="Order details">
       <section className="ppv8-card ppv8-status" aria-label="Order status">
@@ -179,10 +181,19 @@ export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, 
         {items.map((item, i) => (
           <div key={item.id || i} className="ppv8-item-row">
             <Thumb item={item} size={64} />
-            <div><b>{item.product_name || item.name || "Item"}</b>{[item.variant_name, item.selected_colour, item.selected_size].filter(Boolean).length ? <small>{[item.variant_name, item.selected_colour, item.selected_size].filter(Boolean).join(" · ")}</small> : null}<small>{item.unit_price != null ? money(item.unit_price) : item.price || "—"} × {item.quantity || 1}</small></div>
+            <div><b>{item.product_name || item.name || "Item"}</b>{[item.variant_name, item.selected_colour, item.selected_size].filter(Boolean).length ? <small>{[item.variant_name, item.selected_colour, item.selected_size].filter(Boolean).join(" · ")}</small> : null}<small>{item.unit_price != null ? money(item.unit_price) : item.price || "—"} × {item.quantity || 1}{Number(item.discount_amount)>0?` · Item discount ${money(item.discount_amount)}`:""}</small>{item.line_total != null ? <small>Item total {money(item.line_total)}</small> : null}</div>
           </div>
         ))}
-        <div className="ppv8-total-row"><span>Total</span><strong>{orderTotal(order)}</strong></div>
+        <div className="ppv8-order-breakdown" aria-label="Order price summary">
+          <div><span>Subtotal</span><b>{money(order.subtotal)}</b></div>
+          <div><span>Discounts</span><b>−{money(order.discount_total)}</b></div>
+          <div><span>Delivery</span><b>{money(order.shipping_total)}</b></div>
+          <div><span>Tax</span><b>{money(order.tax_total)}</b></div>
+          <div className="ppv8-total-row"><span>Total</span><strong>{orderTotal(order)}</strong></div>
+        </div>
+        <button type="button" className="ppv8-link ppv8-summary-download" onClick={onExportSummary} disabled={!onExportSummary || documentDownloadBusy}>
+          {documentDownloadBusy ? "Preparing PDF…" : "Download order summary PDF"}
+        </button>
       </section>
 
       {notice ? <p className="ppv8-notice" role="status">{notice}</p> : null}
@@ -200,14 +211,15 @@ export function OrderDetailV8({ order, statusLabel, returnStatus, cancellation, 
           </dl>
         </details>
         <div className="ppv8-row is-static"><RowIcon name="pay" /><span><b>Payment</b><small>{payLabel} · {human(order.payment_lifecycle?.payment_status || order.payment_status) || "Status not recorded"}</small></span></div>
+        {canRequestPaymentReceipt?<button type="button" className="ppv8-link ppv8-summary-download" onClick={onExportReceipt} disabled={!onExportReceipt||documentDownloadBusy}>{documentDownloadBusy?"Preparing receipt…":"Download payment receipt PDF"}</button>:null}
         <button type="button" className="ppv8-row" onClick={onTrack} disabled={t.cancelled}><RowIcon name="track" /><span><b>View tracking</b><small>{t.trackingNo ? `Tracking ${t.trackingNo}` : t.steps[2].done ? "Shipped · tracking reference not available" : "Tracking reference generated after dispatch"}</small></span><i aria-hidden="true">›</i></button>
         <button type="button" className={`ppv8-row${cancelAllowed ? " is-danger" : ""}`} onClick={onCancel} disabled={!cancelAllowed}><RowIcon name="cancel" /><span><b>Cancel Order</b><small>{t.cancelled ? "Order already cancelled" : cancelAllowed ? "Available until shipped" : cancellation ? "Not available for this order now" : "Checking cancellation availability…"}</small></span><i aria-hidden="true">›</i></button>
         <button type="button" className="ppv8-row" onClick={hasReturn ? onRefund : onReturn} disabled={!hasReturn && !eligible}><RowIcon name="ret" /><span><b>{hasReturn ? "Return & refund status" : "Return or refund"}</b><small>{hasReturn ? human(returnStatus.returns[0].status) + (returnStatus.returns[0].refund_status ? ` · refund ${String(returnStatus.returns[0].refund_status).toLowerCase()}` : "") : eligible ? `${returnStatus.eligibility.eligible_items?.length || 0} item(s) can be returned` : returnStatus ? (returnStatus.eligibility?.reasons || []).map(human).join(" · ") || "Not eligible" : "Checking eligibility…"}</small></span><i aria-hidden="true">›</i></button>
         <details className="ppv8-row-details" onToggle={(e) => { if (e.currentTarget.open) onLoadDocs(); }}>
           <summary className="ppv8-row"><RowIcon name="doc" /><span><b>Receipt &amp; invoices</b><small>Tax invoice and credit notes for this order</small></span><i aria-hidden="true">›</i></summary>
           <div className="ppv8-docs">
-            {docsBusy ? <p className="ppv8-muted">Loading documents…</p> : !(docs || []).length ? <p className="ppv8-muted">The invoice appears once the order reaches an eligible confirmed state.</p> :
-              docs.map((doc, i) => <div key={`${doc.document_number}-${i}`} className="ppv8-doc"><span><b>{doc.document_type === "CREDIT_NOTE" ? "Credit note" : "Tax invoice"}</b><small>{doc.document_number} · {day(doc.issued_at)}</small></span><strong>{money(doc.grand_total)}</strong><button type="button" className="ppv8-link" onClick={() => onPrint(doc)}>View</button><button type="button" className="ppv8-link" onClick={() => onExport(doc)}>Export</button></div>)}
+            {docsBusy ? <p className="ppv8-muted">Loading documents…</p> : !(docs || []).length ? <p className="ppv8-muted">{invoiceBlockReason === "COUPON_ALLOCATION_REQUIRES_REVIEW" ? "Tax invoice is paused because the coupon discount has no approved seller/tax allocation. Your order summary is still available." : invoiceBlockReason === "SHIPPING_TAX_ALLOCATION_REQUIRES_REVIEW" ? "Tax invoice is paused because delivery charges have no recorded tax allocation. Your order summary is still available." : invoiceBlockReason === "SELLER_TAX_DETAILS_INCOMPLETE" ? "Tax invoice is paused because required seller tax details are missing. Your order summary is still available." : "The invoice appears once the order reaches an eligible confirmed state."}</p> :
+              docs.map((doc, i) => <div key={`${doc.document_number}-${i}`} className="ppv8-doc"><span><b>{doc.document_type === "CREDIT_NOTE" ? "Credit note" : "Tax invoice"}</b><small>{doc.document_number} · {day(doc.issued_at)}</small>{doc.download_available===false?<small className="ppv8-doc-unavailable">Unavailable pending reconciliation</small>:null}</span><strong>{money(doc.grand_total)}</strong><button type="button" className="ppv8-link" onClick={() => onPrint(doc)} disabled={doc.download_available===false}>View</button><button type="button" className="ppv8-link" onClick={() => onExport(doc)} disabled={documentDownloadBusy||doc.download_available===false}>{documentDownloadBusy ? "Preparing…" : "Download PDF"}</button></div>)}
           </div>
         </details>
         <button type="button" className="ppv8-row" onClick={onHelp}><RowIcon name="help" /><span><b>Get Help</b><small>Chat with support</small></span><i aria-hidden="true">›</i></button>

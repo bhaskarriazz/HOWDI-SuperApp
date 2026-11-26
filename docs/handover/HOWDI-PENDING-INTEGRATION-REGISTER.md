@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (HPay execution approval-readiness receipt received; Gate 1 remains held)  
+**Last Updated:** 26 November 2026 (Gate 1 bootstrap privilege and rollback corrections required)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -129,3 +129,11 @@ Founder explicitly selected **Disposable PostgreSQL=prepare** and **Razorpay/Cas
 - **Specific remaining execution-readiness issues:** the operator remains identified by role/title rather than accountable named/operator identity; proposed DBA/runtime roles and actual effective grants/membership must be confirmed before applying; precise approved core-identity bootstrap definitions or commands are not named; ensure creation-stage cluster/target guards independently enforce isolation before payment SQL preflight. Record database OID only after expressly authorized creation.
 - **Cashfree synthetic phone:** Antigravity now explicitly confirms **PENDING** provider/merchant-operator validation; mock value `9999999999` is *not* authorized as a real sandbox identity. No real-world SMS or test provider activity before confirmation and separate approval.
 - **Next Founder gate:** Request an explicit **narrow Gate 1 authorization** only once exact operator identity, verified role/bootstrap steps, target-absence checks and rollback are supplied. Gate 1 should not imply Gate 2 payment DDL/HMAC provisioning or Gate 3 provider requests. `MONEY_DISABLED=true` always.
+
+## 15. TRK-03 Gate 1 Bootstrap Security Corrections (26 November 2026)
+
+- **Source reviewed:** Antigravity Gate 1 SQL receipt is **a plan, not executed**; existing prerequisite `backend/sql/phase3-sandbox-checkout.sql` checked at Codex checkpoint `a56d5eb71ccd30ba1fd7ff5973443d9922915c6e`, and this checkout SQL has the disposable name allowlist and creates two account/order tables only.
+- **P0 correction before approval:** Proposed `GRANT SELECT, REFERENCES (id) ON TABLE public.users TO howdi_b0_runtime` gives unrestricted `SELECT` to all columns, including `password_hash`; replace with minimum **column-level** grants needed by queries, e.g. `GRANT SELECT (id,is_active)`, and `REFERENCES(id)` only if required. Verify effective privileges with read-only checks after separately authorized provisioning.
+- **Execution identity:** `howdi_b0_dba` has `NOLOGIN` by default. Supply exact privileged login to `SET ROLE howdi_b0_dba` or equivalent; confirm ownership/privileges on schema `public` and no superuser/BYPASSRLS for owner/runtime. Prove actual local `howdi_local_owner` and existing role membership. Cluster-level `CREATE ROLE` is not confined to a single database, so audit collisions and rollback scope.
+- **Isolation/teardown:** enforce target absent before CREATE, record cluster system identifier + database OID + creation marker; before DROP recheck identity/OID and object scope, never drop a preexisting database merely because its name matches. Drop only roles demonstrably created by this Gate 1 and free of external dependencies; preserve preexisting cluster roles.
+- **Gate decision:** Founder has approved preparation only. Do **not** authorize Gate 1 DDL until these targeted corrections are accepted. Cashfree synthetic test phone remains pending, but only blocks later provider acceptance. `MONEY_DISABLED=true`; no provider calls, secret provisioning, merges, deployment.

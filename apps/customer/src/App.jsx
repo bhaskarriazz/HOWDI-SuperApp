@@ -1,5 +1,6 @@
 import { desiredLines, serverLinesToMap, planCartOps, applyCartOp, cartLineKey } from "./shopCartSync.js";
 import { resolveCustomerApiBase } from "./customerApiBase.js";
+import { downloadPrivatePdf } from "./v8/zen/privatePdf.mjs";
 import { PREVIEW_REFERRALS_DISABLED, signupReferralCode } from "./previewReferrals.js";
 import { Component, Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9656,6 +9657,7 @@ return () => window.clearInterval(timer);
     setWalletData(null); setWalletTransactions([]); setWalletCenterTransactions([]);
     setSecuritySessions([]); setSecurityHistory([]);
     setLearningCourses([]); setMembershipPlans([]); setMembershipData({ membership: null, activity: [] });
+    resetShopDocuments();
   };
 
   // HOWDI V16.6H — My HOWDI ↔ Learn & Earn session bridge.
@@ -11068,11 +11070,15 @@ return () => window.clearInterval(timer);
   const [paymentLifecycleStatus,setPaymentLifecycleStatus]=useState({});
   const [paymentRetryBusy,setPaymentRetryBusy]=useState("");
 
-  const [orderTaxDocuments,setOrderTaxDocuments]=useState({});
-  const [orderInvoiceBlockReason,setOrderInvoiceBlockReason]=useState({});
+  const [shopTaxRecords,setShopTaxRecords]=useState(null);
   const [invoiceBusy,setInvoiceBusy]=useState("");
   const [documentDownloadBusy,setDocumentDownloadBusy]=useState(false);
-  const [printDocument,setPrintDocument]=useState(null);
+  const [printPreview,setPrintPreview]=useState(null);
+  const shopDocumentDownload=useRef(null);
+  const shopDocumentLogout=useRef(null);
+  const shopDocumentsCurrent=shopDocumentScope().isCurrent();
+  const currentShopTaxRecords=shopDocumentsCurrent && shopTaxRecords?.boundary===connectSessionBoundary ? shopTaxRecords.records : {};
+  const printDocument=shopDocumentsCurrent && printPreview?.boundary===connectSessionBoundary ? printPreview.document : null;
 
   const [documentCenterOpen,setDocumentCenterOpen]=useState(false);
   const [documentCenter,setDocumentCenter]=useState([]);
@@ -11106,44 +11112,73 @@ return () => window.clearInterval(timer);
       if(!r.ok)throw new Error(d.message||"Unable to load documents");setDocumentCenter(Array.isArray(d.documents)?d.documents:[]);setDocumentCenterOpen(true);
     }catch(e){setOrdersNotice(e.message||"Unable to load documents")}finally{setDocumentCenterBusy(false)}
   }
-  async function downloadCustomerPdf(url,filename){
+  function shopDocumentScope(){
+    const origin=cw2CustomerScope();
+    return { boundary:origin.boundary, isCurrent:()=>origin.isCurrent() && shopDocumentLogout.current!==origin.boundary };
+  }
+  function resetShopDocuments(){
+    shopDocumentDownload.current?.abort();
+    shopDocumentDownload.current=null;
+    setShopTaxRecords(null);
+    setInvoiceBusy("");
+    setDocumentDownloadBusy(false);
+    setPrintPreview(null);
+  }
+  useEffect(()=>{ resetShopDocuments(); },[connectSessionBoundary]);
+
+  async function downloadCustomerPdf(path,filename){
+    const { boundary,isCurrent }=shopDocumentScope();
+    if(!isCurrent() || shopDocumentDownload.current) return;
+    const controller=new AbortController();
+    shopDocumentDownload.current=controller;
     setDocumentDownloadBusy(true);
     try{
-      const r=await fetch(url,{cache:"no-store",headers:customerSessionHeaders()});
-      if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.message||"Unable to download document")}
-      if(!/^application\/pdf(?:\s*;|$)/i.test(r.headers.get("content-type")||""))throw new Error("The server did not return a PDF document");
-      const blob=await r.blob();if(!blob.size)throw new Error("The PDF document is empty");
-      const href=URL.createObjectURL(blob),a=document.createElement("a");a.href=href;a.download=filename;a.style.display="none";
-      document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(href),30000);
-      setOrdersNotice("PDF download started");
-    }catch(e){setOrdersNotice(e.message||"Unable to download document")}
-    finally{setDocumentDownloadBusy(false)}
+      await downloadPrivatePdf({
+        apiBase:API_BASE, headers:customerSessionHeaders, user:currentUser,
+        sessionBoundary:boundary, authEpoch:connectAuth.epoch, isLiveInstance:isCurrent,
+        isCurrentBoundary:(value)=>value===boundary && isCurrent(),
+      },path,filename,{signal:controller.signal});
+      if(isCurrent()) setOrdersNotice("PDF download started");
+    }catch(e){
+      if(isCurrent() && !controller.signal.aborted) setOrdersNotice(e.message||"Unable to download document");
+    }finally{
+      if(shopDocumentDownload.current===controller){
+        shopDocumentDownload.current=null;
+        if(isCurrent()) setDocumentDownloadBusy(false);
+      }
+    }
   }
   function secureExportDocument(orderId,documentNumber){
     const safe=String(documentNumber||"document").replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,100);
-    return downloadCustomerPdf(`${API_BASE}/api/orders/${encodeURIComponent(orderId)}/tax-documents/${encodeURIComponent(documentNumber)}/pdf`,`HOWDI-${safe||"document"}.pdf`);
+    return downloadCustomerPdf(`/api/orders/${encodeURIComponent(orderId)}/tax-documents/${encodeURIComponent(documentNumber)}/pdf`,`HOWDI-${safe||"document"}.pdf`);
   }
   function downloadOrderSummaryPdf(order){
     if(!order?.id)return;
     const safe=String(order.order_number||"order").replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,100);
-    return downloadCustomerPdf(`${API_BASE}/api/orders/${encodeURIComponent(order.id)}/order-summary.pdf`,`HOWDI-Order-Summary-${safe||"order"}.pdf`);
+    return downloadCustomerPdf(`/api/orders/${encodeURIComponent(order.id)}/order-summary.pdf`,`HOWDI-Order-Summary-${safe||"order"}.pdf`);
   }
   function downloadPaymentReceiptPdf(order){
     if(!order?.id)return;
     const safe=String(order.order_number||"order").replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,100);
-    return downloadCustomerPdf(`${API_BASE}/api/orders/${encodeURIComponent(order.id)}/payment-receipt.pdf`,`HOWDI-Payment-Receipt-${safe||"order"}.pdf`);
+    return downloadCustomerPdf(`/api/orders/${encodeURIComponent(order.id)}/payment-receipt.pdf`,`HOWDI-Payment-Receipt-${safe||"order"}.pdf`);
   }
 
   async function loadOrderTaxDocuments(order){
-    if(!order?.id)return;
+    const { boundary,isCurrent }=shopDocumentScope();
+    if(!order?.id || !isCurrent())return;
     setInvoiceBusy(String(order.id));
     try{const r=await fetch(`${API_BASE}/api/orders/${encodeURIComponent(order.id)}/tax-documents`,{cache:"no-store",headers:customerSessionHeaders()});
-      const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Unable to load invoices");
-      setOrderTaxDocuments(p=>({...p,[order.id]:Array.isArray(d.documents)?d.documents:[]}));
-      setOrderInvoiceBlockReason(p=>({...p,[order.id]:d.invoice_block_reason||null}));
-    }catch(e){setOrdersNotice(e.message||"Unable to load invoices")}finally{setInvoiceBusy("")}
+      const d=await r.json().catch(()=>({}));
+      if(!isCurrent())return;
+      if(!r.ok)throw new Error(d.message||"Unable to load invoices");
+      const record={documents:Array.isArray(d.documents)?d.documents:[],reason:d.invoice_block_reason||null};
+      setShopTaxRecords(p=>({boundary,records:{...(p?.boundary===boundary?p.records:{}),[order.id]:record}}));
+    }catch(e){if(isCurrent())setOrdersNotice(e.message||"Unable to load invoices")}finally{if(isCurrent())setInvoiceBusy("")}
   }
-  function openPrintableInvoice(doc){setPrintDocument(doc)}
+  function openPrintableInvoice(doc){
+    const { boundary,isCurrent }=shopDocumentScope();
+    if(isCurrent()) setPrintPreview({ boundary,document:doc });
+  }
 
   useEffect(()=>{if(selectedOrder?.id&&currentUser)loadOrderTaxDocuments(selectedOrder).catch(()=>{})},[selectedOrder?.id,currentUser]);
 
@@ -11490,6 +11525,9 @@ return () => window.clearInterval(timer);
   // mounted account data and pending UI state before another customer signs in.
   const handleLogout = async () => {
     if (logoutBusy) return false;
+    const shopBoundary=connectSessionBoundary;
+    shopDocumentLogout.current=shopBoundary;
+    resetShopDocuments();
     setLogoutBusy(true);
     setLogoutNotice("");
     try {
@@ -11527,6 +11565,7 @@ return () => window.clearInterval(timer);
       window.location.reload();
       return true;
     } catch (error) {
+      if(shopDocumentLogout.current===shopBoundary) shopDocumentLogout.current=null;
       setLogoutNotice(error.name === "TimeoutError" ? "Sign out timed out. Please try again." : "Sign out could not be completed. Check your connection and try again.");
       return false;
     } finally {
@@ -15751,14 +15790,14 @@ const removeNotification = async (notificationId) => {
                     {selectedOrder && (
                       <OrderDetailV8 order={selectedOrder} statusLabel={orderStatusLabel} returnStatus={customerReturnStatus[selectedOrder.id]} cancellation={cancellationStatus[selectedOrder.id]}
                         cancelAllowed={Boolean(cancellationStatus[selectedOrder.id]?.policy?.cancellation_allowed)} notice={ordersNotice}
-                        docs={orderTaxDocuments[selectedOrder.id]} docsBusy={invoiceBusy===String(selectedOrder.id)}
+                        docs={currentShopTaxRecords[selectedOrder.id]?.documents} docsBusy={invoiceBusy===String(selectedOrder.id)}
                         documentDownloadBusy={documentDownloadBusy}
                         onBack={()=>setSelectedOrder(null)} onClose={()=>setSelectedOrder(null)}
                         onTrack={()=>{setSelectedTrackingOrder(selectedOrder);setSelectedOrder(null);}}
                         onCancel={()=>{setCancelReason("Changed my mind");setCancelRequestOrder(selectedOrder);}}
                         onReturn={()=>openReturnRequest(selectedOrder,customerReturnStatus[selectedOrder.id])}
                         onRefund={()=>setRefundTrackingOrder(selectedOrder)}
-                        invoiceBlockReason={orderInvoiceBlockReason[selectedOrder.id]||null} onLoadDocs={()=>loadOrderTaxDocuments(selectedOrder).catch(()=>{})} onPrint={(doc)=>openPrintableInvoice(doc)} onExport={(doc)=>secureExportDocument(selectedOrder.id,doc.document_number)} onExportReceipt={()=>downloadPaymentReceiptPdf(selectedOrder)}
+                        invoiceBlockReason={currentShopTaxRecords[selectedOrder.id]?.reason||null} onLoadDocs={()=>loadOrderTaxDocuments(selectedOrder).catch(()=>{})} onPrint={(doc)=>openPrintableInvoice(doc)} onExport={(doc)=>secureExportDocument(selectedOrder.id,doc.document_number)} onExportReceipt={()=>downloadPaymentReceiptPdf(selectedOrder)}
                         onExportSummary={()=>downloadOrderSummaryPdf(selectedOrder)}
                         onHelp={()=>{setSelectedOrder(null);openHowdiAccount("support");}} onReorder={()=>reorderOrder(selectedOrder)}
                         extras={<div className="ppv8-extras">
@@ -15816,9 +15855,9 @@ const removeNotification = async (notificationId) => {
                     )}
 
                     {printDocument && (
-                      <div className="hv153r-print-overlay" onMouseDown={(e)=>e.target===e.currentTarget&&setPrintDocument(null)}>
+                      <div className="hv153r-print-overlay" onMouseDown={(e)=>e.target===e.currentTarget&&setPrintPreview(null)}>
                         <div className="hv153r-print-sheet">
-                          <div className="hv153r-print-actions"><button type="button" onClick={()=>window.print()}>Print / Save PDF</button><button type="button" onClick={()=>setPrintDocument(null)}>Close</button></div>
+                          <div className="hv153r-print-actions"><button type="button" onClick={()=>{if(shopDocumentScope().isCurrent())window.print();}}>Print / Save PDF</button><button type="button" onClick={()=>setPrintPreview(null)}>Close</button></div>
                           <header><div><h2>HOWDI</h2><b>{printDocument.document_type==="CREDIT_NOTE"?"CREDIT NOTE":"TAX INVOICE"}</b></div><div><strong>{printDocument.document_number}</strong><small>{printDocument.issued_at?new Date(printDocument.issued_at).toLocaleString():""}</small></div></header>
                           <section className="hv153r-parties"><div><b>Seller</b><span>{printDocument.seller?.business_name||"HOWDI"}</span><span>{printDocument.seller?.gstin?`GSTIN: ${printDocument.seller.gstin}`:"GSTIN not recorded"}</span><span>{printDocument.seller?.state||""}</span></div>
                             <div><b>Bill / Ship to</b><span>{printDocument.buyer?.name||""}</span><span>{[printDocument.buyer?.address_line1,printDocument.buyer?.city,printDocument.buyer?.state,printDocument.buyer?.pincode].filter(Boolean).join(", ")}</span></div></section>

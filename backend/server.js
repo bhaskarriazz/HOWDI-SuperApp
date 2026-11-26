@@ -36426,16 +36426,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             const taxDocumentsV153Q=pathname.match(/^\/api\/orders\/([0-9a-f-]{36})\/tax-documents\/?$/i);
             if(req.method==='GET'&&taxDocumentsV153Q){
+              res.setHeader('Cache-Control','private, no-store');
               const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
-              const client=await pool.connect();try{const documents=await customerTaxDocumentsV153Q(client,taxDocumentsV153Q[1],customer.id);
+              let client;
+              try{
+                client=await pool.connect();
+                const orderId=taxDocumentsV153Q[1];
+                const documents=await customerTaxDocumentsV153Q(client,orderId,customer.id);
                 if(documents===null)return sendJSON(res,404,{status:'error',message:'Order not found'});
-                const issuanceBlock=await customerTaxInvoiceIssuanceStatusV153Q(client,taxDocumentsV153Q[1],customer.id);
+                // Stored snapshots already carry their own download checks. Live seller data is only needed to explain an empty list.
+                const issuanceBlock=documents.length===0?await customerTaxInvoiceIssuanceStatusV153Q(client,orderId,customer.id):null;
                 const note=issuanceBlock==='COUPON_ALLOCATION_REQUIRES_REVIEW'?'Tax invoice is paused because the order-level coupon discount has no approved seller/tax allocation. The order summary remains available.':
                   issuanceBlock==='SHIPPING_TAX_ALLOCATION_REQUIRES_REVIEW'?'Tax invoice is paused because delivery charges have no recorded tax allocation. The order summary remains available.':
                   issuanceBlock==='SELLER_TAX_DETAILS_INCOMPLETE'?'Tax invoice is paused because required seller tax details are missing. The order summary remains available.':
                   'Printable records; authenticated PDF downloads are available only for eligible, reconciled documents.';
-                return sendJSON(res,200,{status:'success',version:'V15.3R',documents:documents.map(printableTaxDocumentV153R),count:documents.length,invoice_block_reason:documents.length?null:issuanceBlock,note});
-              }catch(e){return sendJSON(res,500,{status:'error',message:'Unable to load tax documents'})}finally{client.release()}
+                return sendJSON(res,200,{status:'success',version:'V15.3R',documents:documents.map(printableTaxDocumentV153R),count:documents.length,invoice_block_reason:issuanceBlock,note});
+              }catch(e){
+                if(e.code==='42P01')return sendJSON(res,503,{status:'error',code:'DOCUMENT_SOURCE_UNAVAILABLE',message:'Tax document records are temporarily unavailable'});
+                return sendJSON(res,500,{status:'error',message:'Unable to load tax documents'});
+              }finally{client?.release()}
             }
 
             const taxDocumentPdfV153R=pathname.match(/^\/api\/orders\/([0-9a-f-]{36})\/tax-documents\/([^/]+)\/pdf\/?$/i);

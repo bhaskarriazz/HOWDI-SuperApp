@@ -11012,7 +11012,9 @@ return () => window.clearInterval(timer);
   const [paymentRetryBusy,setPaymentRetryBusy]=useState("");
 
   const [orderTaxDocuments,setOrderTaxDocuments]=useState({});
+  const [orderInvoiceBlockReason,setOrderInvoiceBlockReason]=useState({});
   const [invoiceBusy,setInvoiceBusy]=useState("");
+  const [documentDownloadBusy,setDocumentDownloadBusy]=useState(false);
   const [printDocument,setPrintDocument]=useState(null);
 
   const [documentCenterOpen,setDocumentCenterOpen]=useState(false);
@@ -11047,11 +11049,32 @@ return () => window.clearInterval(timer);
       if(!r.ok)throw new Error(d.message||"Unable to load documents");setDocumentCenter(Array.isArray(d.documents)?d.documents:[]);setDocumentCenterOpen(true);
     }catch(e){setOrdersNotice(e.message||"Unable to load documents")}finally{setDocumentCenterBusy(false)}
   }
-  async function secureExportDocument(orderId,documentNumber){
-    try{const r=await fetch(`${API_BASE}/api/orders/${encodeURIComponent(orderId)}/tax-documents/${encodeURIComponent(documentNumber)}/export-token`,
-      {method:"POST",headers:{"Content-Type":"application/json",...customerSessionHeaders()},body:"{}"});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Unable to prepare secure export");
-      window.open(`${API_BASE}${d.export_path}`,"_blank","noopener,noreferrer");
-    }catch(e){setOrdersNotice(e.message||"Unable to prepare secure export")}
+  async function downloadCustomerPdf(url,filename){
+    setDocumentDownloadBusy(true);
+    try{
+      const r=await fetch(url,{cache:"no-store",headers:customerSessionHeaders()});
+      if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.message||"Unable to download document")}
+      if(!/^application\/pdf(?:\s*;|$)/i.test(r.headers.get("content-type")||""))throw new Error("The server did not return a PDF document");
+      const blob=await r.blob();if(!blob.size)throw new Error("The PDF document is empty");
+      const href=URL.createObjectURL(blob),a=document.createElement("a");a.href=href;a.download=filename;a.style.display="none";
+      document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(href),30000);
+      setOrdersNotice("PDF download started");
+    }catch(e){setOrdersNotice(e.message||"Unable to download document")}
+    finally{setDocumentDownloadBusy(false)}
+  }
+  function secureExportDocument(orderId,documentNumber){
+    const safe=String(documentNumber||"document").replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,100);
+    return downloadCustomerPdf(`${API_BASE}/api/orders/${encodeURIComponent(orderId)}/tax-documents/${encodeURIComponent(documentNumber)}/pdf`,`HOWDI-${safe||"document"}.pdf`);
+  }
+  function downloadOrderSummaryPdf(order){
+    if(!order?.id)return;
+    const safe=String(order.order_number||"order").replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,100);
+    return downloadCustomerPdf(`${API_BASE}/api/orders/${encodeURIComponent(order.id)}/order-summary.pdf`,`HOWDI-Order-Summary-${safe||"order"}.pdf`);
+  }
+  function downloadPaymentReceiptPdf(order){
+    if(!order?.id)return;
+    const safe=String(order.order_number||"order").replace(/[^A-Za-z0-9_-]+/g,"-").slice(0,100);
+    return downloadCustomerPdf(`${API_BASE}/api/orders/${encodeURIComponent(order.id)}/payment-receipt.pdf`,`HOWDI-Payment-Receipt-${safe||"order"}.pdf`);
   }
 
   async function loadOrderTaxDocuments(order){
@@ -11060,6 +11083,7 @@ return () => window.clearInterval(timer);
     try{const r=await fetch(`${API_BASE}/api/orders/${encodeURIComponent(order.id)}/tax-documents`,{cache:"no-store",headers:customerSessionHeaders()});
       const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.message||"Unable to load invoices");
       setOrderTaxDocuments(p=>({...p,[order.id]:Array.isArray(d.documents)?d.documents:[]}));
+      setOrderInvoiceBlockReason(p=>({...p,[order.id]:d.invoice_block_reason||null}));
     }catch(e){setOrdersNotice(e.message||"Unable to load invoices")}finally{setInvoiceBusy("")}
   }
   function openPrintableInvoice(doc){setPrintDocument(doc)}
@@ -15649,12 +15673,14 @@ const removeNotification = async (notificationId) => {
                       <OrderDetailV8 order={selectedOrder} statusLabel={orderStatusLabel} returnStatus={customerReturnStatus[selectedOrder.id]} cancellation={cancellationStatus[selectedOrder.id]}
                         cancelAllowed={Boolean(cancellationStatus[selectedOrder.id]?.policy?.cancellation_allowed)} notice={ordersNotice}
                         docs={orderTaxDocuments[selectedOrder.id]} docsBusy={invoiceBusy===String(selectedOrder.id)}
+                        documentDownloadBusy={documentDownloadBusy}
                         onBack={()=>setSelectedOrder(null)} onClose={()=>setSelectedOrder(null)}
                         onTrack={()=>{setSelectedTrackingOrder(selectedOrder);setSelectedOrder(null);}}
                         onCancel={()=>{setCancelReason("Changed my mind");setCancelRequestOrder(selectedOrder);}}
                         onReturn={()=>openReturnRequest(selectedOrder,customerReturnStatus[selectedOrder.id])}
                         onRefund={()=>setRefundTrackingOrder(selectedOrder)}
-                        onLoadDocs={()=>loadOrderTaxDocuments(selectedOrder).catch(()=>{})} onPrint={(doc)=>openPrintableInvoice(doc)} onExport={(doc)=>secureExportDocument(selectedOrder.id,doc.document_number)}
+                        invoiceBlockReason={orderInvoiceBlockReason[selectedOrder.id]||null} onLoadDocs={()=>loadOrderTaxDocuments(selectedOrder).catch(()=>{})} onPrint={(doc)=>openPrintableInvoice(doc)} onExport={(doc)=>secureExportDocument(selectedOrder.id,doc.document_number)} onExportReceipt={()=>downloadPaymentReceiptPdf(selectedOrder)}
+                        onExportSummary={()=>downloadOrderSummaryPdf(selectedOrder)}
                         onHelp={()=>{setSelectedOrder(null);openHowdiAccount("support");}} onReorder={()=>reorderOrder(selectedOrder)}
                         extras={<div className="ppv8-extras">
                           {(() => {

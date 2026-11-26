@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Founder authorized DB/provider environment preparation ONLY)  
+**Last Updated:** 26 November 2026 (Antigravity HPay local disposable environment proposal received)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -113,3 +113,11 @@ Founder explicitly selected **Disposable PostgreSQL=prepare** and **Razorpay/Cas
 - **Codex:** Hold source checkpoint `a56d5eb71ccd30ba1fd7ff5973443d9922915c6e` and provide only targeted answers needed by the authorized operator; no repeated static suites or unnecessary design documents.
 - **Distinct subsequent gate:** Once the operator returns exact intended target, verified roles, credential-storage method, isolated callback host, and risk/rollback plan, seek the Founder's explicit authorization separately for (a) environment creation/provisioning and (b) SQL execution and provider-backed sandbox test requests. Neither has yet been granted.
 - **Standing:** `MONEY_DISABLED=true`, production NO-GO; no protected merges, production migrations, hosting/deployment or money movement.
+
+## 13. TRK-03 Antigravity Environment Preparation Receipt (26 November 2026)
+
+- **Reported local environment:** PostgreSQL 16.6 on `127.0.0.1:55439` (scratch instance `scratch/local-pg16-auth`), application `127.0.0.1:5055`, gateway `127.0.0.1:5050`; latest note says background services idle after restart. Claims are operator-reported, not independently connected/verified here.
+- **Proposed absent disposable target:** `howdi_disposable_payment_sandbox_20261126`; database OID pending creation; proposed owner `howdi_b0_dba`, pool `howdi_b0_runtime` (actual operators and role grants not yet verified). No database creation/SQL authorized.
+- **Reported SQL hashes:** `backend/sql/phase3-sandbox-payment-providers.sql` SHA256 `44267642a83c33b52fb257f37a2c5f8525f6654f077a8e687ec8a0e916919f9d`; prerequisite `backend/sql/phase3-sandbox-checkout.sql` SHA256 `aa8ff2ff73efabe751ade65c7e375548264f77d33f2108febc86f93a3133cfb9`. No execution.
+- **Unresolved execution prerequisites:** Confirm named authorized DB operator and actual role membership; reconcile proposed role/bootstrap sequence; validate scratch cluster/target absence and schema; protected actor-context key storage; test provider credentials and secrets; dedicated isolated HTTPS callback origin. Receipt is internally inconsistent on whether the synthetic Cashfree phone is provider-approved; confirm without sharing personal identifiers or secrets.
+- **Founder approval to date:** preparation only. Separate explicit approval required before DB/role creation, prerequisite checkout schema, payment SQL, actor key insertion, gateway calls, callback activation, migrations, merges, or deployment. Preserve `MONEY_DISABLED=true` and all protected-environment holds.

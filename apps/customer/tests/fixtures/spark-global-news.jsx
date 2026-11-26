@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import ZenHost from "../../src/v8/zen/ZenHost.jsx";
 
-window.sparkNewsTest = { boundary: "synthetic-A", homeMode: sessionStorage.getItem("spark-news-fixture-mode") || "ready", searchMode: "ready", calls: [], logins: 0, setHomeMode(mode) { this.homeMode = mode; sessionStorage.setItem("spark-news-fixture-mode", mode); } };
+window.sparkNewsTest = { boundary: "synthetic-A", homeMode: sessionStorage.getItem("spark-news-fixture-mode") || "ready", searchMode: "ready", kisanMode: sessionStorage.getItem("spark-kisan-fixture-mode") || "ready", calls: [], logins: 0, setHomeMode(mode) { this.homeMode = mode; sessionStorage.setItem("spark-news-fixture-mode", mode); } };
 function Fixture() {
   const [identity, setIdentity] = useState({ user: { public_username: "fixture_a", full_name: "Synthetic Reader" }, sessionBoundary: "synthetic-A", authEpoch: 1, authPhase: "signed_in", authReason: "sign_in" });
   window.sparkNewsTest.switch = (kind) => {

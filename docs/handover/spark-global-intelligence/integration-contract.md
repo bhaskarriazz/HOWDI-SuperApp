@@ -7,6 +7,7 @@
 - `SparkNews.jsx` exports `SP07` and `SparkSectionNav`. The module receives the existing ZenKit screen props: `{ ctx, go, back }`.
 - The News page uses `ctx.api(path, { signal })`, `ctx.openRoute(route, articleDto)` for K5A article details, `ctx.requireLogin()` for guest external search, and `go("SV02", { url })` for the existing SmartView viewer.
 - `SP08` is the Spark Learn/Knowledge bridge. It delegates to existing `go("SV01")` for SmartView and `ctx.openZen("learn", "L01")` (falling back to `ctx.openArea("learn")`) for HOWDI Learn. No structured research provider is enabled.
+- `SP09` is the Weather & Kisan utility screen. It uses `useKisanProfile(ctx)` (existing GET `/api/kisan/profile`) for the current account's saved area/language, and routes profile management to existing `roles/K01`. It adds no profile editor, backend route or location permission.
 - No new backend endpoint, application session prop, router adapter or main-shell dependency is added.
 
 ## Navigation lock

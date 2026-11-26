@@ -37,6 +37,15 @@ async function setup(page) {
       const status = mode === "error" ? 503 : 200;
       await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }); return;
     }
+    if (url.pathname.endsWith("/api/kisan/profile")) {
+      const mode = await page.evaluate(() => window.sparkNewsTest.kisanMode);
+      const boundary = await page.evaluate(() => window.sparkNewsTest.boundary);
+      await page.evaluate(() => window.sparkNewsTest.calls.push({ type: "kisan-profile" }));
+      const body = mode === "error" ? { status: "error", code: "KISAN_FIXTURE_FAILURE", message: "Synthetic profile service failure." } : {
+        status: "success", profile: mode === "empty" ? null : { location_text: boundary === "synthetic-A" ? "Synthetic farm area A" : "Synthetic farm area B", language_code: "te" },
+      };
+      await route.fulfill({ status: mode === "error" ? 500 : 200, contentType: "application/json", body: JSON.stringify(body) }); return;
+    }
     if (url.pathname.endsWith("/api/v8/smartview/search")) {
       const mode = await page.evaluate(() => window.sparkNewsTest.searchMode);
       await page.evaluate((query) => window.sparkNewsTest.calls.push({ type: "search", query }), url.searchParams.get("q"));
@@ -50,17 +59,18 @@ async function setup(page) {
   });
   await page.route("https://news.example.test/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Synthetic safe-link fixture</title><p>Fixture external page</p>" }));
 }
-async function open(theme = "light", viewport = { width: 390, height: 844 }) {
+async function open(theme = "light", viewport = { width: 390, height: 844 }, screen = "SP07") {
   const page = await browser.newPage({ viewport, colorScheme: theme, reducedMotion: "reduce" });
   await setup(page);
   await page.addInitScript((selected) => {
     const apply = () => { if (document.documentElement) document.documentElement.dataset.theme = selected; };
     if (document.documentElement) apply(); else document.addEventListener("DOMContentLoaded", apply, { once: true });
   }, theme);
-  await page.goto("http://127.0.0.1:5292/tests/fixtures/spark-global-news.html", { waitUntil: "domcontentloaded" });
-  await page.locator(".spark-news-screen").waitFor({ state: "attached" });
+  const deepLink = screen === "SP07" ? "" : `#zen=${screen}`;
+  await page.goto(`http://127.0.0.1:5292/tests/fixtures/spark-global-news.html${deepLink}`, { waitUntil: "domcontentloaded" });
+  await page.locator(`.zen-host[data-zen-screen="${screen}"]`).waitFor({ state: "attached" });
   await page.locator(".zk-page").waitFor();
-  await page.locator(".spark-news-community-card").waitFor();
+  if (screen === "SP07") await page.locator(".spark-news-community-card").waitFor();
   await page.waitForLoadState("networkidle");
   return page;
 }
@@ -126,6 +136,46 @@ try {
       await desktop.screenshot({ path: path.join(out, "spark-learn-1440-dark-synthetic-fixture.png"), fullPage: true });
     } finally { await desktop.close(); }
     return { destination, smartViewScreen: "SV01", noAcademicProviderData: true, syntheticSession: true };
+  });
+  await check("Spark Kisan profile reuses the owner API and clears on account change", async () => {
+    const page = await open("light", { width: 390, height: 844 }, "SP09");
+    try {
+      await page.getByText("Synthetic farm area A", { exact: true }).waitFor();
+      await page.screenshot({ path: path.join(out, "spark-kisan-390-light-synthetic-fixture.png"), fullPage: true });
+      await page.evaluate(() => window.sparkNewsTest.switch("B"));
+      await page.getByText("Synthetic farm area B", { exact: true }).waitFor();
+      assert.equal(await page.getByText("Synthetic farm area A", { exact: true }).count(), 0);
+      const profileReads = await page.evaluate(() => window.sparkNewsTest.calls.filter((call) => call.type === "kisan-profile").length);
+      assert.ok(profileReads >= 2);
+      return { profileReads, previousAccountAreaCleared: true, providerDataDisplayed: false, synthetic: true };
+    } finally { await page.close(); }
+  });
+  await check("Spark Kisan profile error retries safely and guest state shows no private area", async () => {
+    const page = await open("light", { width: 390, height: 844 }, "SP09");
+    try {
+      await page.getByText("Synthetic farm area A", { exact: true }).waitFor();
+      await page.evaluate(() => { window.sparkNewsTest.kisanMode = "error"; });
+      await page.evaluate(() => window.sparkNewsTest.switch("B"));
+      await page.locator('[data-lc-state="serverError"]').waitFor();
+      await page.evaluate(() => { window.sparkNewsTest.kisanMode = "ready"; });
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByText("Synthetic farm area B", { exact: true }).waitFor();
+      const readsBeforeGuest = await page.evaluate(() => window.sparkNewsTest.calls.filter((call) => call.type === "kisan-profile").length);
+      await page.evaluate(() => window.sparkNewsTest.switch("guest"));
+      await page.getByText("Sign in to view your own Kisan area and language preferences.").waitFor();
+      assert.equal(await page.getByText("Synthetic farm area B", { exact: true }).count(), 0);
+      const readsAfterGuest = await page.evaluate(() => window.sparkNewsTest.calls.filter((call) => call.type === "kisan-profile").length);
+      assert.equal(readsAfterGuest, readsBeforeGuest);
+      return { errorRecovered: true, guestProfileReads: readsAfterGuest, privateAreaCleared: true, synthetic: true };
+    } finally { await page.close(); }
+  });
+  await check("Spark Kisan 1440px dark profile view", async () => {
+    const page = await open("dark", { width: 1440, height: 900 }, "SP09");
+    try {
+      await page.getByText("Synthetic farm area A", { exact: true }).waitFor();
+      await page.screenshot({ path: path.join(out, "spark-kisan-1440-dark-synthetic-fixture.png"), fullPage: true });
+      return { viewport: "1440x900", theme: "dark", synthetic: true };
+    } finally { await page.close(); }
   });
   await check("Local region requires a typed location and makes no geolocation request", async () => {
     const page = await open("light");

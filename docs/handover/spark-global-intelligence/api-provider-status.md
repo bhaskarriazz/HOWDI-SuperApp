@@ -10,7 +10,10 @@
 | Official videos | No verified official-provider consumer contract in this slice | Disabled in Spark internal navigation. | Provider API, commercial terms, keys/quota and embed requirements need verification. |
 | Learn / general knowledge | Existing HOWDI Learn `L01` route and SmartView `SV01` | Enabled as a source-backed navigation bridge; no additional search/result client is added. | Runtime depends on host navigation and the existing SmartView provider configuration. |
 | Structured knowledge / research | Generic SmartView search exists; no verified Wikipedia/OpenAlex/World Bank consumer was added here | Clearly labelled unavailable in `SP08`; no sample results. | Source licensing, attribution, caching, quotas, security and provider-specific contracts remain to be checked. |
-| Weather/Kisan, utilities, Spark voice | No new contract consumed in News/Knowledge batches | Weather/Kisan and Utilities still await implementation; Spark voice remains unverified. | Use an existing authorized profile/provider contract or keep the feature unavailable. |
+| Kisan profile context | Existing `GET /api/kisan/profile` via `useKisanProfile(ctx)` | `SP09` reads the signed-in person's own saved area/language and links to the existing Kisan profile screen. | Browser fixture is synthetic. Authenticated permission/account isolation still needs backend verification. |
+| Weather forecast | No verified eligible provider consumer | Explicitly unavailable in `SP09`; no geolocation or inferred data. | Provider terms, source attribution, quota/cache rules and integration are not approved/verified. |
+| Mandi and crop data | Existing role screen labels these unavailable; no live data contract is used by `SP09` | Explicitly unavailable; no sample prices/crop advice shown. | AGMARKNET or another approved source, attribution, freshness and quota/caching contract needed. |
+| Utilities, Spark voice | No new contract consumed in News/Knowledge batches | Utilities are in the next batch; Spark voice remains unverified. | Use existing authorized APIs or keep capabilities unavailable. |
 
 ## Privacy and data boundaries
 

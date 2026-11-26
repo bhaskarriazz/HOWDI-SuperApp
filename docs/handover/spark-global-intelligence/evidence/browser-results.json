@@ -1,0 +1,205 @@
+{
+  "rows": [
+    {
+      "name": "Mounted Spark News 390px light",
+      "pass": true,
+      "screenshot": "spark-news-390-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 390px dark",
+      "pass": true,
+      "screenshot": "spark-news-390-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 768px light",
+      "pass": true,
+      "screenshot": "spark-news-768-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 768px dark",
+      "pass": true,
+      "screenshot": "spark-news-768-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1280px light",
+      "pass": true,
+      "screenshot": "spark-news-1280-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1280px dark",
+      "pass": true,
+      "screenshot": "spark-news-1280-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1440px light",
+      "pass": true,
+      "screenshot": "spark-news-1440-light-synthetic-fixture.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light",
+      "synthetic": true
+    },
+    {
+      "name": "Mounted Spark News 1440px dark",
+      "pass": true,
+      "screenshot": "spark-news-1440-dark-synthetic-fixture.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Regional search attribution, publication-time disclosure, and SmartView action",
+      "pass": true,
+      "query": "latest India news",
+      "target": "SmartView SV02",
+      "externalRequestsAfterUserClick": 2,
+      "synthetic": true
+    },
+    {
+      "name": "Spark Learn uses existing destinations and labels research-provider gates",
+      "pass": true,
+      "destination": [
+        "learn",
+        "L01"
+      ],
+      "smartViewScreen": "SV01",
+      "noAcademicProviderData": true,
+      "syntheticSession": true
+    },
+    {
+      "name": "Spark Kisan profile reuses the owner API and clears on account change",
+      "pass": true,
+      "profileReads": 2,
+      "previousAccountAreaCleared": true,
+      "providerDataDisplayed": false,
+      "synthetic": true
+    },
+    {
+      "name": "Spark Kisan profile error retries safely and guest state shows no private area",
+      "pass": true,
+      "errorRecovered": true,
+      "guestProfileReads": 3,
+      "privateAreaCleared": true,
+      "synthetic": true
+    },
+    {
+      "name": "Spark Kisan 1440px dark profile view",
+      "pass": true,
+      "viewport": "1440x900",
+      "theme": "dark",
+      "synthetic": true
+    },
+    {
+      "name": "Spark Utilities creates a local QR and clears it when leaving the screen",
+      "pass": true,
+      "qrGeneratedLocally": true,
+      "noQrApiCall": true,
+      "outputClearedAfterNavigation": true,
+      "onlyOtherRouteCall": "existing Kisan profile GET",
+      "syntheticHost": true
+    },
+    {
+      "name": "Spark Utilities 1440px dark QR result",
+      "pass": true,
+      "viewport": "1440x900",
+      "theme": "dark",
+      "localOnly": true,
+      "syntheticHost": true
+    },
+    {
+      "name": "Spark Learn, Kisan, and Utilities responsive Light/Dark captures",
+      "pass": true,
+      "screens": [
+        "learn",
+        "kisan",
+        "utilities"
+      ],
+      "viewports": [
+        "390x844",
+        "768x1024",
+        "1280x800",
+        "1440x900"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "captures": 24,
+      "overflow": false,
+      "synthetic": true
+    },
+    {
+      "name": "Local region requires a typed location and makes no geolocation request",
+      "pass": true,
+      "query": "latest news Hyderabad",
+      "geoPermissionRequested": false,
+      "synthetic": true
+    },
+    {
+      "name": "Guest search opens sign-in and sends no SmartView request",
+      "pass": true,
+      "logins": 1,
+      "searches": 0,
+      "synthetic": true
+    },
+    {
+      "name": "Connect article errors can recover through retry",
+      "pass": true,
+      "recovered": true,
+      "synthetic": true
+    },
+    {
+      "name": "Session switch discards prior result state",
+      "pass": true,
+      "previousAccountSearchCleared": true,
+      "synthetic": true
+    }
+  ],
+  "pageErrors": [],
+  "mutations": [],
+  "externalRequests": [
+    "https://news.example.test/story/1",
+    "https://news.example.test/story/1"
+  ]
+}

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ZI, ZPage } from "../ZenKit.jsx";
 import { firstName } from "./common.jsx";
+import { SparkSectionNav } from "./SparkNews.jsx";
 import "./spark-aurora.css";
 
 const ACTIONS = {
@@ -111,6 +112,7 @@ function SparkAuroraSession({ go, ctx, back, depth }) {
   const active = pending && ACTIONS[pending.key];
   return <div data-testid="SP01"><ZPage title="Spark" bare className={`zsp-aurora mode-${mode}`}>
     <div className={`system-line${!online ? " is-warning" : ""}`} role="status"><span className="status-msg"><span className="dot" /><span>{!online ? "You’re offline — drafts stay on this screen." : "Test preview · No live AI, bookings or payments."}</span></span><button className="tiny-link" onClick={() => ctx.openZen?.("spark", "SV01")}>Open SmartView</button><button className="tiny-link" onClick={() => go("SP06")}>Your privacy</button></div>
+    <SparkSectionNav active="discover" go={go} />
     <main className="spark-view" aria-label="Spark Aurora">
       <div className="intro-line"><h1>{name ? `Hi ${name}` : "Hi there"} <span className="preview-chip">Spark preview</span></h1><div className="move-pills"><button type="button" className="primary" onClick={() => prepare("ride")}>{icon("car")} Ride</button><button type="button" onClick={() => prepare("parcel")}>{icon("bag")} Send items</button></div></div>
       {depth === 1 && ctx.hasExit && <button type="button" className="aurora-back" onClick={back}>{ZI.back} Back</button>}

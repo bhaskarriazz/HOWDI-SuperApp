@@ -1,0 +1,21 @@
+Mounted Spark News 390px light PASS
+Mounted Spark News 390px dark PASS
+Mounted Spark News 768px light PASS
+Mounted Spark News 768px dark PASS
+Mounted Spark News 1280px light PASS
+Mounted Spark News 1280px dark PASS
+Mounted Spark News 1440px light PASS
+Mounted Spark News 1440px dark PASS
+Regional search attribution, publication-time disclosure, and SmartView action PASS
+Spark Learn uses existing destinations and labels research-provider gates PASS
+Spark Kisan profile reuses the owner API and clears on account change PASS
+Spark Kisan profile error retries safely and guest state shows no private area PASS
+Spark Kisan 1440px dark profile view PASS
+Spark Utilities creates a local QR and clears it when leaving the screen PASS
+Spark Utilities 1440px dark QR result PASS
+Spark Learn, Kisan, and Utilities responsive Light/Dark captures PASS
+Local region requires a typed location and makes no geolocation request PASS
+Guest search opens sign-in and sends no SmartView request PASS
+Connect article errors can recover through retry PASS
+Session switch discards prior result state PASS
+{"passed":20,"failed":0,"pageErrors":0,"apiMutations":0,"interceptedExternalRequests":2}

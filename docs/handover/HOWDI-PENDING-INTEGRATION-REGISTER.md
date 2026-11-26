@@ -1,5 +1,5 @@
 # HOWDI — PENDING INTEGRATION & HANDOFF REGISTER
-**Last Updated:** 26 November 2026 (Codex HPay post-review hardening published)  
+**Last Updated:** 26 November 2026 (HPay sandbox operator acceptance prerequisites received)  
 **Integration Authority:** Gemini Antigravity  
 **Accepted Candidate Baseline:** `integrate/role-application-guard-20261126`  
 **HEAD Commit:** `144b9d78bc3ac05ee54e9766cd16b9c3ef5ffc1c`  
@@ -95,3 +95,11 @@ Codex to deliver a revised fail-closed SQL/RLS and transaction-scoping proposal 
 - **Codex-reported tests:** 8/8 database-context and 17/17 provider/wiring; 25 passing focused tests total, not independently rerun. Added authorization-function EXECUTE preflight checks and failed pool-client discard; documentation handoff location aligned.
 - **Gate change:** Post-review source hardening **delivered**; **NOT** database/provider/runtime acceptance. All six SQL tables unapplied, no actual gateway requests or DDL; don't order another broad source review absent material new code or finding.
 - **Next dependency action:** Named authorized DB owner must identify fresh disposable PostgreSQL target and grants/rollback; provider admins must provision *test-only* Razorpay/Cashfree secrets and isolated HTTPS webhook host through protected infrastructure, with safe synthetic test identities. Require explicit approval before any SQL execution or sandbox calls. Preserve `MONEY_DISABLED=true`, no protected merges/hosting/production deployment.
+
+## 11. TRK-03 Operator-Ready Acceptance Checklist (26 November 2026)
+
+- **Source preserved:** `codex/hpay-razorpay-cashfree-sandbox-20261126` @ `a56d5eb71ccd30ba1fd7ff5973443d9922915c6e`; 25/25 focused tests reported. Independent source review passes only source-level security, not database/provider acceptance.
+- **Unprovisioned database prerequisites:** named authorized owner, fresh absent disposable DB with exact cluster, endpoint, name/OID, owner and pool role, schema/`pgcrypto` baseline, reviewed proposal SQL/hash, least-privilege grants, rollback/cleanup markers, and protected actor-context HMAC key plus DB owner-inserted matching record. No SQL execution authorized.
+- **Unprovisioned provider prerequisites:** test-only Razorpay and Cashfree key/secret/webhook secret via protected store; provider-approved synthetic test phone; separate isolated HTTPS callback host for `/api/v8/sandbox/checkout/providers/razorpay/webhook` and `/api/v8/sandbox/checkout/providers/cashfree/webhook`. No provider request authorized.
+- **Acceptance when separately authorized:** Account A/B row isolation and negative access, signed-context replay/expiry, webhook exact-order scope, concurrency/idempotency/refund caps, rollback/privileges, real provider status and callback/reconciliation scenarios; each result must distinguish PostgreSQL, gateway HTTP and authenticated E2E evidence.
+- **Safety gates:** `MONEY_DISABLED=true`, `HOWDI_PREVIEW_SANDBOX=1`, `HOWDI_SANDBOX_CHECKOUT=1`, test-provider flags. Sandbox process only; no protected merge, production DDL, hosting, live funds, Turbo or settlement/payout activation. No further generic checklist/report required absent actual provisioning progress.

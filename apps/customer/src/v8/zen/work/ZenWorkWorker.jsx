@@ -7,6 +7,7 @@ import { ZSteps, ZChips, ZCard, ZRow, ZList, ZBtn, ZLink, ZNote, ZSheet, ZInput,
 import * as B from "./bookLogic.mjs";
 import { API, Scr, useLoad, Skeleton, ErrorCard, EmptyCard, SignIn, ChatSheet, ZI, when, hhmm, rupee, wname, first, errMsg, fetchBooking, postBooking, STATE_TEXT } from "./work-shared.jsx";
 import { ZAvatar } from "../ZenKit.jsx";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -22,7 +23,23 @@ function hoursSummary(hours) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ W09
-export function W09({ go, back, ctx, say, setDirty }) {
+export function W09(props) {
+  const { ctx } = props;
+  // Worker applications contain identity and verification details. Remount the form on every
+  // account/session boundary, and fence both the initial read and subsequent writes against the
+  // live authenticated session. This keeps an in-flight response from account A out of account B.
+  const scope = `${moduleSessionKey(ctx)}:${ctx?.user?.id ?? "guest"}`;
+  const ready = moduleSessionReady(ctx);
+  const scopedCtx = useMemo(() => (ctx?.user && ready ? sessionRequests(ctx) : ctx), [ctx, ready]);
+  if (ctx?.user && !ready) return <Scr id="W09" title="Become a worker" onBack={props.back}>
+    <EmptyCard title="Your session needs attention" action="Sign in again" onAction={() => ctx.requireLogin?.()}>
+      Your worker application is hidden until HOWDI confirms your current session.
+    </EmptyCard>
+  </Scr>;
+  return <WorkerApplication key={scope} {...props} ctx={scopedCtx} />;
+}
+
+function WorkerApplication({ go, back, ctx, say, setDirty }) {
   const L = useLoad(() => ctx.api(`${API}/application`), [ctx.user?.id], { enabled: Boolean(ctx.user) });
   const [f, setF] = useState(null);
   const [sheet, setSheet] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [step, setStep] = useState(1); const [docs, setDocs] = useState({});

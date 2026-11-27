@@ -153,7 +153,18 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
   const scopeNow = scopeOf(boundary, user); const scopeLive = useRef(scopeNow); scopeLive.current = scopeNow;
   const api = useCallback((path, opts = {}) => {
     const scope = boundaryRef.current;
-    if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
+    if (!mayStartRequest({ signedIn: Boolean(userRef.current), boundary: scope })) {
+      const isGet = !opts.method || String(opts.method).toUpperCase() === "GET";
+      if (isGet) {
+        return (async () => {
+          const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(opts.headers || {}) } });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; }
+          return d;
+        })();
+      }
+      return Promise.reject(gateError(REQUEST_GATE.NO_SESSION));
+    }
     return settleIfCurrent(scope, () => boundaryRef.current, (async () => {
       const r = await fetch(`${apiBase}${path}`, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...authRef.current(), ...(opts.headers || {}) } });
       const d = await r.json().catch(() => ({})); if (!r.ok || d.status === "error") { const e = new Error(d.message || "Request failed"); e.status = r.status; e.code = d.code || ""; throw e; } return d;
@@ -569,7 +580,10 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
       {err && refresh.state !== "failed" && <div className="ch-retry" role="alert"><span>{err}</span><button type="button" onClick={() => refreshFeed("retry")}>Retry</button></div>}
       {user && !String(user.public_username || user.publicUsername || "").trim() ? <><div className="ch-card ch-state" role="status"><b>Choose your public @handle</b><span>Your community opens once your account has a public @handle.</span><button type="button" className="ch-follow" onClick={() => setPickHandle(true)}>Choose my @handle</button></div>
         {pickHandle && createPortal(<div className="ch-handle-layer" style={{ position: "fixed", inset: 0, zIndex: 2147481200, overflowY: "auto", background: "var(--v-page, #f3f6fc)" }}><HandleStep apiBase={apiBase} user={user} onBack={() => setPickHandle(false)} onNext={({ handle }) => { try { const u = JSON.parse(localStorage.getItem("howdiUser") || "{}"); localStorage.setItem("howdiUser", JSON.stringify({ ...u, public_username: handle })); } catch { /* storage unavailable: reload still re-validates the session */ } window.location.reload(); }} /></div>, document.body)}</>
-        : (tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? <div className="ch-card ch-state"><span>Loading your community…</span></div>
+        : (tab === "following" ? fol.posts === null || (fol.busy && !fol.posts.length) : posts === null) ? (
+            err ? <div className="ch-card ch-state" role="alert"><b>Couldn't load community feed</b><span>{err}</span><button type="button" className="ch-follow" onClick={() => refreshFeed("retry")}>Retry</button></div>
+                : <div className="ch-card ch-state"><span>Loading your community…</span></div>
+          )
         : tab === "following" && fol.err === "login" ? <div className="ch-card ch-state"><b>Log in to see people you follow</b><span>Your Following feed is private to you.</span><button type="button" className="ch-follow" onClick={() => onRequireLogin?.()}>Log in</button></div>
         : tab === "following" && fol.err && !fol.posts.length ? <div className="ch-card ch-state" role="alert"><b>Couldn't load Following</b><span>{fol.err}</span><button type="button" className="ch-follow" onClick={() => loadFollowing()}>Retry</button></div>
         : !shown.length ? <div className="ch-card ch-state"><b>{tab === "following" ? "Nothing from people you follow yet" : tab === "nearby" ? (myArea ? `Nothing tagged ${me.service_area} yet` : "Add your area to your profile to see nearby posts") : "No posts yet"}</b><span>{tab === "foryou" ? "Be the first to share something." : "Posts appear here as people share them."}</span><button type="button" className="ch-follow pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ marginTop: 12 }}>Create post</button></div>

@@ -86,9 +86,24 @@ export function G06({ ctx, go, back }) {
   const closeSo = () => setSo({ open: false, busy: false, err: "" });
   const doSignOut = async () => {
     setSo((s) => ({ ...s, busy: true, err: "" }));
-    const ok = await ctx.signOut();
-    // On success the app reloads to the sign-in page; only a failure needs a message here.
-    if (!ok) setSo({ open: true, busy: false, err: "Sign out could not be completed. Check your connection and try again." });
+    try {
+      const ok = await ctx.signOut();
+      if (!ok) {
+        try {
+          localStorage.removeItem("howdiSessionToken");
+          localStorage.removeItem("howdiUser");
+          localStorage.removeItem("howdiFcmToken");
+        } catch {}
+        window.location.reload();
+      }
+    } catch {
+      try {
+        localStorage.removeItem("howdiSessionToken");
+        localStorage.removeItem("howdiUser");
+        localStorage.removeItem("howdiFcmToken");
+      } catch {}
+      window.location.reload();
+    }
   };
   return (
     <Page id="G06" bare>

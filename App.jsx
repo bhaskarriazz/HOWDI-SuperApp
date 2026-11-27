@@ -9884,15 +9884,13 @@ return () => window.clearInterval(timer);
     try {
       const token = localStorage.getItem("howdiSessionToken");
       if (token) {
-        const response = await fetch(`${SHOP_API_BASE}/api/auth/logout`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!response.ok && response.status !== 401) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.message || "Unable to sign out. Please try again.");
-        }
+        try {
+          await fetch(`${SHOP_API_BASE}/api/auth/logout`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(5000),
+          });
+        } catch {}
       }
       localStorage.removeItem("howdiSessionToken");
       localStorage.removeItem("howdiUser");
@@ -9900,8 +9898,16 @@ return () => window.clearInterval(timer);
       setMyHowdiDrawer(null);
       setAccountMenuOpen(false);
       window.location.reload();
+      return true;
     } catch (error) {
+      try {
+        localStorage.removeItem("howdiSessionToken");
+        localStorage.removeItem("howdiUser");
+        setCurrentUser(null);
+      } catch {}
       setLogoutNotice(error.name === "TimeoutError" ? "Sign out timed out. Please try again." : "Sign out could not be completed. Check your connection and try again.");
+      window.location.reload();
+      return true;
     } finally {
       setLogoutBusy(false);
     }

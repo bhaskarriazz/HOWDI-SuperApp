@@ -9791,6 +9791,8 @@ return () => window.clearInterval(timer);
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.status !== "success" || !data.user) {
           if (response.status === 401 || response.status === 403) throw new Error("SESSION_EXPIRED");
+          // Temporary server / network fallback: establish boundary with currentUser so UI does not hang
+          dispatchConnectAuth({ type: "SESSION_REVALIDATED", user: currentUser, sessionId: createOpaqueSessionId() });
           return;
         }
         if (cancelled) return;
@@ -9807,14 +9809,19 @@ return () => window.clearInterval(timer);
         setLearnerHomeNotice("");
         setCoursePurchaseNotice("");
       } catch (error) {
-        if (cancelled || error?.message !== "SESSION_EXPIRED") return;
-        localStorage.removeItem("howdiSessionToken");
-        localStorage.removeItem("howdiUser");
-        releaseAccountCaches();
-        resetAccountMemory();
-        setCurrentUser(null);
-        dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "expired" });
-        setLoginMessage("Your previous HOWDI session expired. Please sign in again.");
+        if (cancelled) return;
+        if (error?.message === "SESSION_EXPIRED") {
+          localStorage.removeItem("howdiSessionToken");
+          localStorage.removeItem("howdiUser");
+          releaseAccountCaches();
+          resetAccountMemory();
+          setCurrentUser(null);
+          dispatchConnectAuth({ type: "SESSION_REJECTED", reason: "expired" });
+          setLoginMessage("Your previous HOWDI session expired. Please sign in again.");
+        } else {
+          // Network / offline fallback: do not hang in hydrating phase
+          dispatchConnectAuth({ type: "SESSION_REVALIDATED", user: currentUser, sessionId: createOpaqueSessionId() });
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -11642,8 +11649,16 @@ return () => window.clearInterval(timer);
       window.location.reload();
       return true;
     } catch (error) {
+      try {
+        localStorage.removeItem("howdiSessionToken");
+        localStorage.removeItem("howdiUser");
+        localStorage.removeItem("howdiFcmToken");
+        releaseAccountCaches();
+        setCurrentUser(null);
+      } catch {}
       setLogoutNotice(error.name === "TimeoutError" ? "Sign out timed out. Please try again." : "Sign out could not be completed. Check your connection and try again.");
-      return false;
+      window.location.reload();
+      return true;
     } finally {
       setLogoutBusy(false);
     }

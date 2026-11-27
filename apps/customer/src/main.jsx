@@ -47,7 +47,7 @@ if (founderDefault) {
     } else if (initialAuthError) {
       window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=${encodeURIComponent(initialAuthError)}`);
     } else if (currentPath === '/') {
-      window.history.replaceState({}, '', hasSession ? '/home' : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
+      window.history.replaceState({}, '', hasSession ? (initialHowdiTo ? `/?howdiTo=${encodeURIComponent(initialHowdiTo)}` : '/home') : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
     }
   }
 }

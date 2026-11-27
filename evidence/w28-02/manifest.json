@@ -1,0 +1,20 @@
+{
+  "packet": "W28-02",
+  "sourceBase": "863183064824c3e0f366a4a42d0bc581c2b5db37",
+  "reconciledAdminBase": "0cc292b0ebdda004b18383c37a7798f7a520df87",
+  "build": "passed; 52 modules",
+  "focusedTests": {"passed": 2, "failed": 0},
+  "browserTests": {"passed": 31, "failed": 0, "pageErrors": 0, "unexpectedRequests": 0, "liveAuthenticated": false},
+  "viewports": [390, 768, 1280, 1440],
+  "themes": ["light", "dark"],
+  "screenshots": [
+    "overview-390-light.png", "overview-390-dark.png",
+    "overview-768-light.png", "overview-768-dark.png",
+    "overview-1280-light.png", "overview-1280-dark.png",
+    "overview-1440-light.png", "overview-1440-dark.png",
+    "dashboard-operations-768-light.png", "dashboard-finance-1280-dark.png",
+    "dashboard-support-390-light.png", "dashboard-audit-only-1440-dark.png",
+    "dashboard-operations-learn-768-light.png", "support-queue-390-light.png", "audit-reviewer-1440-dark.png"
+  ],
+  "generatedBy": "Built Admin React application with synthetic session/grant fixtures and same-origin API interception"
+}

@@ -20,15 +20,15 @@ function signJwt(payload) {
   return `${input}.${signer.sign(privateKey).toString("base64url")}`;
 }
 
-function makePool({ schema = true, emailUser = null, identities = [], activeSession = true, auditFails = false } = {}) {
-  const state = { identities: identities.map((x) => ({ ...x })), emailUser, activeSession, auditFails, events: [] };
+function makePool({ schema = true, emailUser = null, identities = [], activeSession = true, auditFails = false, accountTypeCode = "CUSTOMER" } = {}) {
+  const state = { identities: identities.map((x) => ({ ...x })), emailUser, activeSession, auditFails, accountTypeCode, events: [] };
   const pool = {
     async query(sql, values = []) {
       state.events.push({ sql: String(sql), values });
       if (String(sql).includes("to_regclass('public.customer_auth_identities')")) return { rows: [{ relation: schema ? "customer_auth_identities" : null }] };
       if (String(sql).includes("FROM customer_auth_identities i") && String(sql).includes("JOIN users u")) {
         const row = state.identities.find((x) => x.provider === values[0] && x.issuer === values[1] && x.subject === values[2]);
-        return { rows: row ? [{ ...row.user }] : [] };
+        return { rows: row ? [{ ...row.user, account_type_code: row.user.account_type_code || state.accountTypeCode }] : [] };
       }
       if (String(sql).includes("FROM users") && String(sql).includes("LOWER(email)")) return { rows: state.emailUser ? [{ ...state.emailUser }] : [] };
       if (String(sql).includes("SELECT public_username FROM howdi_connect_profiles")) return { rows: [{ public_username: "sample_user" }] };
@@ -40,7 +40,7 @@ function makePool({ schema = true, emailUser = null, identities = [], activeSess
           const q = String(sql);
           state.events.push({ sql: q, values });
           if (/^BEGIN|^COMMIT|^ROLLBACK/.test(q)) return { rows: [] };
-          if (q.includes("FROM user_sessions s") && q.includes("FOR UPDATE OF s")) return { rows: state.activeSession ? [{ id: values[0] }] : [] };
+          if (q.includes("FROM user_sessions s") && q.includes("FOR UPDATE OF s")) return { rows: state.activeSession ? [{ id: values[0], account_type_code: state.accountTypeCode }] : [] };
           if (q.includes("SELECT user_id FROM customer_auth_identities") && q.includes("subject = $3")) {
             const found = state.identities.find((x) => x.provider === values[0] && x.issuer === values[1] && x.subject === values[2]);
             return { rows: found ? [{ user_id: found.userId }] : [] };
@@ -214,6 +214,15 @@ routeHarness.nonce = null;
       linkGoogleIdentity(pool, { userId: 15, sessionId: validSessionUuid, subject: "google-subject-001" }),
       (error) => error.code === "GOOGLE_LINK_SESSION_EXPIRED" && error.statusCode === 401
     );
+  }
+  {
+    const { pool, state } = makePool({ accountTypeCode: "ADMIN" });
+    await assert.rejects(
+      linkGoogleIdentity(pool, { userId: 15, sessionId: validSessionUuid, subject: "google-subject-001" }),
+      (error) => error.code === "CUSTOMER_ACCOUNT_REQUIRED" && error.statusCode === 403
+    );
+    assert.equal(state.events.some((event) => event.sql?.includes("INSERT INTO customer_auth_identities")), false,
+      "non-Customer accounts must not persist a Google identity link");
   }
   {
     const { pool } = makePool({ identities: [{ userId: 20, provider: "google", issuer: GOOGLE_ISSUER, subject: "google-subject-001" }] });

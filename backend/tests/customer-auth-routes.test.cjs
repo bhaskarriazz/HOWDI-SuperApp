@@ -300,6 +300,7 @@ async function runTests() {
       getBody,
       createUserSession,
       logSecurityEvent,
+      smtp: async () => ({ accepted: true }),
       config: { NODE_ENV: "test" },
     });
 

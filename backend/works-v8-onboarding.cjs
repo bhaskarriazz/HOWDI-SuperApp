@@ -16,6 +16,7 @@
 // The global admin guard (server.js v8AdminGuard) authenticates every /api/admin/* request before this module runs.
 // =====================================================================================
 const crypto = require('node:crypto');
+const { mayAct } = require('./account-status.cjs');
 const ID_TYPES = { aadhaar: 'Aadhaar', pan: 'PAN card', voter: 'Voter ID', dl: 'Driving licence' };
 const LANGS = ['Telugu', 'Hindi', 'English', 'Urdu', 'Tamil', 'Kannada', 'Marathi'];
 const STATUS = ['draft', 'submitted', 'info_requested', 'approved', 'rejected'];
@@ -33,9 +34,9 @@ function createWorksV8Onboarding(deps) {
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_v8_worker_app_events(id BIGSERIAL PRIMARY KEY, application_id BIGINT NOT NULL, actor VARCHAR(10) NOT NULL, admin_username VARCHAR(80), action VARCHAR(20) NOT NULL, reason VARCHAR(600), at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
   }
   const codeOf = async (id) => (await issue('WAPP', [id])).get(String(id));
-  const ev = (id, actor, action, reason, admin) => pool.query(`INSERT INTO howdi_v8_worker_app_events(application_id,actor,admin_username,action,reason) VALUES($1,$2,$3,$4,$5)`, [id, actor, admin || null, action, reason ? line(reason, 600) : null]);
+  const ev = (id, actor, action, reason, admin, db = pool) => db.query(`INSERT INTO howdi_v8_worker_app_events(application_id,actor,admin_username,action,reason) VALUES($1,$2,$3,$4,$5)`, [id, actor, admin || null, action, reason ? line(reason, 600) : null]);
   async function services() { return (await pool.query(`SELECT service_code, name FROM works_services WHERE active=TRUE AND customer_visible=TRUE ORDER BY name`)).rows.map((s) => ({ code: s.service_code, name: line(s.name, 60) })); }
-  async function latest(uid) { return (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a LEFT JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.user_id=$1 ORDER BY a.id DESC LIMIT 1`, [uid])).rows[0] || null; }
+  async function latest(uid, db = pool) { return (await db.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a LEFT JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.user_id=$1 ORDER BY a.id DESC LIMIT 1`, [uid])).rows[0] || null; }
   const st = (a) => (STATUS.includes(String(a.status || '').toLowerCase()) ? String(a.status).toLowerCase() : 'submitted');
   async function events(id, admin) { return (await pool.query(`SELECT actor, admin_username, action, reason, at FROM howdi_v8_worker_app_events WHERE application_id=$1 ORDER BY id`, [id])).rows.map((e) => ({ actor: e.actor === 'admin' ? (admin ? `admin · ${e.admin_username || ''}` : 'HOWDI') : 'you', action: e.action, reason: e.reason, at: iso(e.at) })); }
   function missing(a) {
@@ -112,15 +113,22 @@ function createWorksV8Onboarding(deps) {
       if (last4 !== undefined && last4 && !/^\d{4}$/.test(last4)) { fail(res, 400, 'VALIDATION', 'Enter only the last 4 digits of your ID.'); return true; }
       if (b.id_number) { fail(res, 400, 'FULL_ID_REFUSED', 'Don’t send your full ID number — only the last 4 digits.'); return true; }
       await ensureDraft();
-      await pool.query(`UPDATE works_worker_applications SET full_name=COALESCE($2,full_name), city=COALESCE($3,city), pincode=COALESCE($4,pincode), service_radius_km=COALESCE($5,service_radius_km),
+      const updated = await pool.query(`WITH edited AS (
+        UPDATE works_worker_applications SET full_name=COALESCE($2,full_name), city=COALESCE($3,city), pincode=COALESCE($4,pincode), service_radius_km=COALESCE($5,service_radius_km),
           experience_years=COALESCE($6,experience_years), expected_starting_price=COALESCE($7,expected_starting_price), kyc_document_type=COALESCE($8,kyc_document_type), kyc_id_last4=COALESCE($9,kyc_id_last4),
-          languages=COALESCE($10::jsonb,languages), claimed_skill=COALESCE($11,claimed_skill), consent=COALESCE($12,consent), declaration=COALESCE($12,declaration), updated_at=NOW() WHERE id=$1`,
+          languages=COALESCE($10::jsonb,languages), claimed_skill=COALESCE($11,claimed_skill), consent=COALESCE($12,consent), declaration=COALESCE($12,declaration), updated_at=NOW()
+          WHERE id=$1 AND user_id=$17 AND LOWER(status) IN ('draft','info_requested')
+            AND EXISTS (SELECT 1 FROM howdi_v8_worker_app_meta WHERE application_id=$1)
+          RETURNING id
+        )
+        UPDATE howdi_v8_worker_app_meta SET services=COALESCE($13::jsonb,services), hours=COALESCE($14::jsonb,hours),
+          bio=COALESCE($15,bio), dob_confirmed=COALESCE($16,dob_confirmed) FROM edited WHERE application_id=edited.id`,
         [a.id, b.name !== undefined ? line(b.name, 80) || null : null, b.city !== undefined ? line(b.city, 60) || null : null, /^\d{6}$/.test(String(b.pincode || '')) ? String(b.pincode) : null,
           b.radius_km !== undefined ? Math.min(50, Math.max(1, Math.round(Number(b.radius_km) || 5))) : null, b.experience_years !== undefined ? Math.min(60, Math.max(0, Math.round(Number(b.experience_years) || 0))) : null,
           price === undefined ? null : price, ID_TYPES[b.id_type] ? b.id_type : null, last4 || null, Array.isArray(b.languages) ? JSON.stringify(b.languages.filter((l) => LANGS.includes(l)).slice(0, 6)) : null,
-          sv && sv.length ? sv[0] : null, typeof b.declaration === 'boolean' ? b.declaration : null]);
-      await pool.query(`UPDATE howdi_v8_worker_app_meta SET services=COALESCE($2::jsonb,services), hours=COALESCE($3::jsonb,hours), bio=COALESCE($4,bio), dob_confirmed=COALESCE($5,dob_confirmed) WHERE application_id=$1`,
-        [a.id, sv ? JSON.stringify(sv) : null, hours ? JSON.stringify(hours) : null, b.bio !== undefined ? text(b.bio, 600) : null, typeof b.age_confirmed === 'boolean' ? b.age_confirmed : null]);
+          sv && sv.length ? sv[0] : null, typeof b.declaration === 'boolean' ? b.declaration : null,
+          sv ? JSON.stringify(sv) : null, hours ? JSON.stringify(hours) : null, b.bio !== undefined ? text(b.bio, 600) : null, typeof b.age_confirmed === 'boolean' ? b.age_confirmed : null, vid]);
+      if (!updated.rowCount) { fail(res, 409, 'LOCKED', 'This application can no longer be edited.'); return true; }
       ok(res, { application: await appDto(await latest(vid), false) }); return true;
     }
     if (p === '/api/v8/works/application/document' && req.method === 'POST') {
@@ -129,22 +137,55 @@ function createWorksV8Onboarding(deps) {
       const b = (await getBody(req)) || {}; const kind = b.kind === 'selfie' ? 'selfie' : b.kind === 'id' ? 'id' : null;
       if (!kind) { fail(res, 400, 'VALIDATION', 'Choose the ID photo or the selfie.'); return true; }
       let f; try { f = savePrivate(b.imageData, { videos: false, maxImage: 5 * 1024 * 1024 }); } catch (e) { fail(res, 400, e.code || 'MEDIA_INVALID', e.message); return true; }
-      await ensureDraft();
+      try { await ensureDraft(); } catch (error) { deletePrivate(f.file); throw error; }
       const col = kind === 'id' ? 'kyc_document_file' : 'live_selfie_file';
-      const old = a[col];
-      await pool.query(`UPDATE works_worker_applications SET ${col}=$2, updated_at=NOW() WHERE id=$1`, [a.id, f.file]);
+      const previous = (await pool.query(`WITH prior AS (
+          SELECT id, ${col} AS previous_file FROM works_worker_applications
+          WHERE id=$1 AND user_id=$3 AND LOWER(status) IN ('draft','info_requested') FOR UPDATE
+        )
+        UPDATE works_worker_applications a SET ${col}=$2, updated_at=NOW()
+        FROM prior WHERE a.id=prior.id RETURNING prior.previous_file`, [a.id, f.file, vid])).rows[0];
+      if (!previous) {
+        deletePrivate(f.file);
+        fail(res, 409, 'LOCKED', 'This application can no longer be edited.');
+        return true;
+      }
+      const old = previous.previous_file;
       if (old && old !== f.file) deletePrivate(old);
       ok(res, { application: await appDto(await latest(vid), false), message: kind === 'id' ? 'ID photo saved privately. Only HOWDI’s verification team can see it.' : 'Selfie saved privately.' }); return true;
     }
     if (p === '/api/v8/works/application/submit' && req.method === 'POST') {
       if (!a || !['draft', 'info_requested'].includes(st(a))) { fail(res, 409, 'INVALID_STATE', st(a || {}) === 'rejected' ? 'Update your application before resubmitting.' : 'Nothing to submit.'); return true; }
-      const miss = missing(a); if (miss.length) { fail(res, 400, 'INCOMPLETE', `Please complete: ${miss.join(', ').replace(/_/g, ' ')}.`); return true; }
-      const was = st(a);
-      await pool.query(`UPDATE works_worker_applications SET status='submitted', updated_at=NOW() WHERE id=$1`, [a.id]);
-      await pool.query(`UPDATE howdi_v8_worker_app_meta SET submitted_at=NOW() WHERE application_id=$1`, [a.id]);
-      await pool.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,'PENDING',NOW(),'SUBMITTED',NULL FROM roles WHERE code='WORKER'
-        ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=CASE WHEN user_roles.role_status='ACTIVE' THEN 'ACTIVE' ELSE 'PENDING' END, onboarding_state=CASE WHEN user_roles.role_status='ACTIVE' THEN 'COMPLETE' ELSE 'SUBMITTED' END, rejection_reason=NULL, requested_at=NOW(), updated_at=NOW()`, [vid]);
-      await ev(a.id, 'applicant', was === 'info_requested' ? 'resubmitted' : 'submitted');
+      const client = await pool.connect();
+      let completed = false;
+      try {
+        await client.query('BEGIN');
+        const locked = (await client.query(`SELECT id FROM works_worker_applications WHERE id=$1 AND user_id=$2 FOR UPDATE`, [a.id, vid])).rows[0];
+        const fresh = locked ? await latest(vid, client) : null;
+        if (!fresh || String(fresh.id) !== String(locked.id) || !['draft', 'info_requested'].includes(st(fresh))) {
+          fail(res, 409, 'INVALID_STATE', 'This application can no longer be submitted.');
+          return true;
+        }
+        const miss = missing(fresh);
+        if (miss.length) { fail(res, 400, 'INCOMPLETE', `Please complete: ${miss.join(', ').replace(/_/g, ' ')}.`); return true; }
+        await client.query(`UPDATE works_worker_applications SET status='submitted', updated_at=NOW() WHERE id=$1`, [fresh.id]);
+        await client.query(`UPDATE howdi_v8_worker_app_meta SET submitted_at=NOW() WHERE application_id=$1`, [fresh.id]);
+        const grant = await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,'PENDING',NOW(),'SUBMITTED',NULL FROM roles WHERE code='WORKER' AND is_active=TRUE
+          ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=CASE WHEN user_roles.role_status='ACTIVE' THEN 'ACTIVE' ELSE 'PENDING' END, onboarding_state=CASE WHEN user_roles.role_status='ACTIVE' THEN 'COMPLETE' ELSE 'SUBMITTED' END, rejection_reason=NULL, requested_at=NOW(), updated_at=NOW()`, [vid]);
+        if (!grant.rowCount) {
+          fail(res, 503, 'ROLE_CATALOG_UNAVAILABLE', 'Worker applications are temporarily unavailable. Please try again later.');
+          return true;
+        }
+        await ev(fresh.id, 'applicant', st(fresh) === 'info_requested' ? 'resubmitted' : 'submitted', null, null, client);
+        await client.query('COMMIT');
+        completed = true;
+      } finally {
+        let rollbackError;
+        if (!completed) {
+          try { await client.query('ROLLBACK'); } catch (error) { rollbackError = error; }
+        }
+        client.release(rollbackError);
+      }
       await notify(vid, 'WORKER_APP_SUBMITTED', 'Worker application received', 'HOWDI usually reviews applications within 2 working days. We’ll notify you here.', '/works/become', null);
       ok(res, { application: await appDto(await latest(vid), false) }); return true;
     }
@@ -165,7 +206,7 @@ function createWorksV8Onboarding(deps) {
     }
     if ((m = p.match(/^\/api\/admin\/v8\/works\/applications\/(WAP-[0-9A-F]{12})(?:\/(document\/(id|selfie)|decide))?$/))) {
       const id = await resolve(m[1], 'WAPP');
-      const a = id ? (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.id=$1`, [id])).rows[0] : null;
+      let a = id ? (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.id=$1`, [id])).rows[0] : null;
       if (!a) { fail(res, 404, 'NOT_FOUND', 'Application not found.'); return true; }
       if (!m[2] && req.method === 'GET') { await auditAdmin(req, session, 'V8_WORKER_APP_VIEW', { application: m[1] }); ok(res, { application: await appDto(a, true) }); return true; }
       if (m[3] && req.method === 'GET') {
@@ -188,29 +229,58 @@ function createWorksV8Onboarding(deps) {
         try {
           await client.query('BEGIN');
           const lock = (await client.query(`SELECT status FROM works_worker_applications WHERE id=$1 FOR UPDATE`, [a.id])).rows[0];
-          if (String(lock.status).toLowerCase() !== 'submitted') { await client.query('ROLLBACK'); fail(res, 409, 'CHANGED', 'Another admin just decided this application.'); return true; }
+          if (!lock || String(lock.status).toLowerCase() !== 'submitted') { await client.query('ROLLBACK'); fail(res, 409, 'CHANGED', 'Another admin just decided this application.'); return true; }
+          let applicant, serviceIds;
+          if (decision === 'approve') {
+            a = (await client.query(`SELECT a.*, m.services, m.hours, m.dob_confirmed
+               FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.id=$1`, [a.id])).rows[0];
+            if (!a || missing(a).length) {
+              await client.query('ROLLBACK');
+              fail(res, 409, 'APPLICATION_INCOMPLETE', 'The submitted application no longer meets the Worker requirements.');
+              return true;
+            }
+            applicant = (await client.query(`SELECT phone, is_active, account_status FROM users WHERE id=$1 FOR UPDATE`, [uid])).rows[0];
+            if (!mayAct(applicant)) {
+              await client.query('ROLLBACK');
+              fail(res, 409, 'APPLICANT_UNAVAILABLE', 'The applicant account must be active to approve this application.');
+              return true;
+            }
+            const codes = [...new Set(a.services)];
+            const selected = (await client.query(`SELECT id, service_code FROM works_services
+              WHERE service_code=ANY($1::text[]) AND active=TRUE AND customer_visible=TRUE ORDER BY id FOR SHARE`, [codes])).rows;
+            serviceIds = new Map(selected.map((service) => [service.service_code, service.id]));
+            if (codes.some((code) => !serviceIds.has(code))) {
+              await client.query('ROLLBACK');
+              fail(res, 409, 'SERVICE_UNAVAILABLE', 'A selected service is no longer available. Request a correction before approving.');
+              return true;
+            }
+          }
           const newStatus = decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'info_requested';
           await client.query(`UPDATE works_worker_applications SET status=$2, review_note=$3, updated_at=NOW() WHERE id=$1`, [a.id, newStatus, decision === 'approve' ? (reason || null) : reason]);
           await client.query(`UPDATE howdi_v8_worker_app_meta SET checks=$2::jsonb, decided_at=NOW(), decided_by=$3 WHERE application_id=$1`, [a.id, JSON.stringify(checks), who]);
           if (decision === 'approve') {
             // link the account: one verified works_workers row, services, hours, WORKER role
             let w = (await client.query(`SELECT id, worker_code FROM works_workers WHERE user_id=$1 ORDER BY id DESC LIMIT 1`, [uid])).rows[0];
-            const u = (await client.query(`SELECT phone FROM users WHERE id=$1`, [uid])).rows[0];
             if (!w) w = (await client.query(`INSERT INTO works_workers(worker_code,full_name,phone,user_id,city,pincode,experience_years,service_radius_km,starting_price,kyc_status,skill_status,account_status,active,availability_status,availability)
               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'verified','verified','active',TRUE,'offline','offline') RETURNING id, worker_code`,
-              ['WRK-' + crypto.randomBytes(4).toString('hex').toUpperCase(), a.full_name, u?.phone || 'not-shared', uid, a.city, a.pincode, a.experience_years, a.service_radius_km, a.expected_starting_price])).rows[0];
+              ['WRK-' + crypto.randomBytes(4).toString('hex').toUpperCase(), a.full_name, applicant.phone || 'not-shared', uid, a.city, a.pincode, a.experience_years, a.service_radius_km, a.expected_starting_price])).rows[0];
             else await client.query(`UPDATE works_workers SET full_name=$2, city=$3, pincode=$4, experience_years=$5, service_radius_km=$6, starting_price=$7, kyc_status='verified', skill_status='verified', account_status='active', active=TRUE, updated_at=NOW() WHERE id=$1`, [w.id, a.full_name, a.city, a.pincode, a.experience_years, a.service_radius_km, a.expected_starting_price]);
             workerCode = w.worker_code;
             await client.query(`UPDATE works_worker_applications SET converted_worker_id=$2 WHERE id=$1`, [a.id, w.id]);
-            for (const [i, code] of (a.services || []).entries()) {
-              const s = (await client.query(`SELECT id FROM works_services WHERE service_code=$1`, [code])).rows[0]; if (!s) continue;
-              await client.query(`INSERT INTO works_worker_services(worker_id,service_id,status,is_primary) VALUES($1,$2,'approved',$3) ON CONFLICT DO NOTHING`, [w.id, s.id, i === 0]);
-              await client.query(`UPDATE works_worker_services SET status='approved', is_primary=$3 WHERE worker_id=$1 AND service_id=$2`, [w.id, s.id, i === 0]);
+            for (const [i, code] of [...new Set(a.services)].entries()) {
+              const serviceId = serviceIds.get(code);
+              await client.query(`INSERT INTO works_worker_services(worker_id,service_id,status,is_primary) VALUES($1,$2,'approved',$3) ON CONFLICT DO NOTHING`, [w.id, serviceId, i === 0]);
+              await client.query(`UPDATE works_worker_services SET status='approved', is_primary=$3 WHERE worker_id=$1 AND service_id=$2`, [w.id, serviceId, i === 0]);
             }
             await client.query(`DELETE FROM howdi_v8_works_hours WHERE worker_id=$1`, [w.id]);
             for (let d = 0; d < 7; d++) { const h = (a.hours || []).find((x) => x.weekday === d); await client.query(`INSERT INTO howdi_v8_works_hours(worker_id,weekday,start_min,end_min) VALUES($1,$2,$3,$4)`, [w.id, d, h ? h.start_min : 0, h ? h.end_min : 0]); }
-            await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,'ACTIVE',NOW(),NOW(),'COMPLETE',NULL FROM roles WHERE code='WORKER'
+            const grant = await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,'ACTIVE',NOW(),NOW(),'COMPLETE',NULL FROM roles WHERE code='WORKER' AND is_active=TRUE
               ON CONFLICT(user_id,role_id) DO UPDATE SET role_status='ACTIVE', decided_at=NOW(), onboarding_state='COMPLETE', rejection_reason=NULL, updated_at=NOW()`, [uid]);
+            if (!grant.rowCount) {
+              await client.query('ROLLBACK');
+              fail(res, 503, 'ROLE_CATALOG_UNAVAILABLE', 'Worker approval is temporarily unavailable. Please try again later.');
+              return true;
+            }
           } else {
             await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,$2,NOW(),NOW(),$3,$4 FROM roles WHERE code='WORKER'
               ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=CASE WHEN user_roles.role_status='ACTIVE' THEN 'ACTIVE' ELSE $2 END, decided_at=NOW(), onboarding_state=$3, rejection_reason=$4, updated_at=NOW()`, [uid, decision === 'reject' ? 'REJECTED' : 'PENDING', decision === 'reject' ? 'REJECTED' : 'INFO_REQUESTED', reason]);

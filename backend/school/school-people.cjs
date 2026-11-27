@@ -22,7 +22,7 @@ const ADMISSION_NO = /^[A-Za-z0-9/-]{1,24}$/;
 
 // ---------------------------------------------------------------- roster import
 // A row is validated, not trusted: the school fixes or skips what does not pass, and only then applies the job.
-function validateStudentRow(row, { sections }) {
+function validateStudentRow(row, { sections, storedContact = false }) {
   const errors = [];
   const out = {};
   const put = (key, fn) => { try { out[key] = fn(); } catch (e) { errors.push({ field: key, message: e.message }); } };
@@ -32,7 +32,7 @@ function validateStudentRow(row, { sections }) {
   put('section', () => C.text(row.section, { field: 'the section', min: 1, max: 8, pattern: /^[A-Z0-9]{1,8}$/ }));
   put('guardian_name', () => C.text(row.guardian_name, { field: "the guardian's name", min: 2, max: 80 }));
   put('guardian_relation', () => C.oneOf(row.guardian_relation || 'guardian', ['mother', 'father', 'guardian'], 'the relation'));
-  put('guardian_contact', () => {
+  if (!storedContact) put('guardian_contact', () => {
     const p = C.normalisePhone(row.guardian_contact);
     if (!p) throw new OrgError(400, 'INVALID_CONTACT', "Enter the guardian's 10-digit mobile number.");
     return p;
@@ -43,13 +43,13 @@ function validateStudentRow(row, { sections }) {
   return { data: out, errors };
 }
 
-function validateStaffRow(row) {
+function validateStaffRow(row, { storedContact = false } = {}) {
   const errors = [];
   const out = {};
   const put = (key, fn) => { try { out[key] = fn(); } catch (e) { errors.push({ field: key, message: e.message }); } };
   put('full_name', () => C.text(row.full_name, { field: 'the name', min: 2, max: 80 }));
   put('role', () => C.oneOf(row.role, ['principal', 'school_admin', 'hod', 'teacher', 'accountant'], 'the role'));
-  put('contact', () => {
+  if (!storedContact) put('contact', () => {
     const p = C.normalisePhone(row.contact);
     if (!p) throw new OrgError(400, 'INVALID_CONTACT', 'Enter a 10-digit mobile number.');
     return p;
@@ -73,7 +73,7 @@ async function createImport(db, ctx, input) {
     let ok = 0; let bad = 0;
     for (let i = 0; i < rows.length; i += 1) {
       const v = kind === 'student' ? validateStudentRow(rows[i] || {}, { sections: new Set(sections.keys()) }) : validateStaffRow(rows[i] || {});
-      const clean = v.errors.length ? v.data : withoutContact(v.data, kind);
+      const clean = withoutContact(v.data, kind);
       if (v.errors.length) bad += 1; else ok += 1;
       await q.query(
         `INSERT INTO howdi_org.howdi_school_import_rows (tenant_id, job_id, row_no, data, errors, action)
@@ -87,11 +87,28 @@ async function createImport(db, ctx, input) {
   });
 }
 
-// The contact number itself is never kept in the job: only the last two digits, so the office can recognise a row it must fix.
+const contactKey = (kind) => kind === 'student' ? 'guardian_contact' : 'contact';
+
+// Keep only a private binding hash and a two-digit hint, even when another field has a validation error.
 function withoutContact(data, kind) {
   const out = { ...data };
-  const key = kind === 'student' ? 'guardian_contact' : 'contact';
-  if (out[key]) { out[`${key}_hint`] = `•••••${String(out[key]).slice(-2)}`; out[`${key}_hash`] = C.contactHash(out[key]).toString('hex'); delete out[key]; }
+  const key = contactKey(kind);
+  const phone = C.normalisePhone(out[key]);
+  delete out[key];
+  if (phone) {
+    out[`${key}_hint`] = `•••••${phone.slice(-2)}`;
+    out[`${key}_hash`] = C.contactHash(phone).toString('hex');
+  }
+  return out;
+}
+
+function publicImportData(data) {
+  const out = { ...data };
+  // Older staged rows can still contain clear contacts. GET must never return those or a binding hash.
+  for (const key of ['guardian_contact', 'contact']) {
+    delete out[key];
+    delete out[`${key}_hash`];
+  }
   return out;
 }
 
@@ -106,7 +123,8 @@ async function getImport(db, ctx, code, { cursor } = {}) {
        WHERE tenant_id = $1 AND job_id = $2 AND ($3::int IS NULL OR row_no > $3::int)
        ORDER BY row_no LIMIT ${C.PAGE + 1}`, [ctx.tenantId, job.id, after])).rows;
     const p = C.page(rows, 'row_no');
-    return { code: job.public_code, kind: job.kind, status: job.status, counts: job.counts, rows: p.items, next_cursor: p.next };
+    return { code: job.public_code, kind: job.kind, status: job.status, counts: job.counts,
+      rows: p.items.map((row) => ({ ...row, data: publicImportData(row.data) })), next_cursor: p.next };
   });
 }
 
@@ -117,23 +135,32 @@ async function updateImportRow(db, ctx, code, rowNo, input) {
   return db.asTenant(ctx, async (q) => {
     const job = await importJob(q, ctx, code);
     if (job.status !== 'validated') throw new OrgError(409, 'IMPORT_CLOSED', 'This import has already been applied or cancelled.');
-    const current = (await q.query(`SELECT data FROM howdi_org.howdi_school_import_rows WHERE tenant_id = $1 AND job_id = $2 AND row_no = $3`,
+    const current = (await q.query(`SELECT data, errors FROM howdi_org.howdi_school_import_rows WHERE tenant_id = $1 AND job_id = $2 AND row_no = $3`,
       [ctx.tenantId, job.id, no])).rows[0];
     if (!current) throw new OrgError(404, 'NOT_FOUND', `Row ${no} is not part of this import.`);
-    let data = current.data; let errors = [];
+    const key = contactKey(job.kind);
+    const storedData = withoutContact(current.data, job.kind);
+    let data = storedData; let errors = current.errors;
     if (input.data && typeof input.data === 'object') {
-      const merged = { ...stripHints(current.data), ...input.data };
+      const storedContact = !Object.hasOwn(input.data, key) && /^[a-f0-9]{64}$/.test(storedData[`${key}_hash`] || '');
+      const merged = { ...stripHints(storedData), ...input.data };
       const sections = job.kind === 'student' ? new Set((await sectionKeys(q, ctx)).keys()) : new Set();
-      const v = job.kind === 'student' ? validateStudentRow(merged, { sections }) : validateStaffRow(merged);
-      data = v.errors.length ? v.data : withoutContact(v.data, job.kind);
+      const v = job.kind === 'student' ? validateStudentRow(merged, { sections, storedContact }) : validateStaffRow(merged, { storedContact });
+      data = withoutContact(v.data, job.kind);
+      if (storedContact) {
+        data[`${key}_hash`] = storedData[`${key}_hash`];
+        data[`${key}_hint`] = storedData[`${key}_hint`];
+      }
       errors = v.errors;
     }
+    if (action === 'ok' && errors.length) throw new OrgError(409, 'ROW_NEEDS_FIX', 'Fix the row validation errors before marking it ready.');
     const finalAction = action || (errors.length ? 'pending' : 'ok');
     await q.query(`UPDATE howdi_org.howdi_school_import_rows SET data = $4::jsonb, errors = $5::jsonb, action = $6
                    WHERE tenant_id = $1 AND job_id = $2 AND row_no = $3`,
       [ctx.tenantId, job.id, no, JSON.stringify(data), JSON.stringify(errors), finalAction]);
     await refreshCounts(q, ctx, job.id);
-    return { code: job.public_code, row_no: no, data, errors, action: finalAction };
+    await S.audit(q, ctx, 'school.import_row_updated', 'import', job.public_code, { row: String(no), action: finalAction });
+    return { code: job.public_code, row_no: no, data: publicImportData(data), errors, action: finalAction };
   });
 }
 

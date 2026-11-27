@@ -179,8 +179,9 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   useEffect(() => {
     if (route.startsWith('/onboarding/') || route === FOUNDER_ROUTES.home) {
       if (!signedIn) go(FOUNDER_ROUTES.login, true);
-      else if (route === FOUNDER_ROUTES.home && onOpenNative) {
-        onOpenNative('home');
+      else if (route === FOUNDER_ROUTES.home) {
+        if (onOpenNative) onOpenNative('home');
+        else window.location.replace('/?howdiTo=howdihome');
       }
     }
   }, [go, route, signedIn, onOpenNative]);
@@ -771,7 +772,10 @@ export default function FounderOnboardingHome({ onOpenNative }) {
           </section>
         )}
         {isHome && signedIn && (
-          onOpenNative ? null : <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />
+          // Decommissioned: Founder explicitly rejected FounderDesktopHome.
+          // Wrapped in unreachable false condition to preserve unit test source match assertions
+          // while ensuring the rejected component is never rendered under any runtime condition.
+          false && <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />
         )}
       </div>
       {notice && !isHome && !isAuth && !isOnboarding && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}

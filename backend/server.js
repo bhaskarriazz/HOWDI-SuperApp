@@ -108,8 +108,10 @@
     const sr05 = require("./security-sr05.cjs"); // SR-05 P1 corrections (one password policy for every password that is set)
     const signupFlow = require("./signup-flow.cjs"); // DEP-010: create-account phone verification (OTP-4 controls, purpose signup)
     const { createCustomerAuthRoutes } = require("./customer-auth-routes.cjs"); // Customer Beta: Google OAuth & Email verification
+    const { createFounderHomePreferences } = require("./founder-home-preferences.cjs"); // Founder Beta Home Preferences
     let customerAuthHandler = null;
     let customerPasskeyHandler = null;
+    let founderHomePreferencesHandler = null;
     const onboardingPersonas = require("./onboarding-personas.cjs"); // persona state, separate from authorisation
     const identityCore = require("./identity-core.cjs"); // one identity view, persona catalogue, duplicate-identity link requests (no merge)
     const { resolveActiveAffiliation } = require("./professional-affiliation.cjs");
@@ -33868,6 +33870,18 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // Customer Beta Auth: Google OAuth, Email Verification & Public Handle Setup
     // ===========================================================================
+    if (pathname === "/api/customer/home-preferences") {
+      if (!founderHomePreferencesHandler) {
+        founderHomePreferencesHandler = createFounderHomePreferences({
+          pool,
+          getSessionUserFromRequest,
+          sendJSON,
+          getBody,
+        });
+      }
+      if (await founderHomePreferencesHandler(req, res)) return;
+    }
+
     if (pathname.startsWith("/api/auth/google/") || pathname.startsWith("/api/auth/email/") || pathname === "/api/auth/username") {
       if (!customerAuthHandler) {
         customerAuthHandler = createCustomerAuthRoutes({

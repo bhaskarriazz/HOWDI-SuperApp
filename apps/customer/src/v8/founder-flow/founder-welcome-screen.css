@@ -96,10 +96,27 @@
 }
 
 /* Desktop (1024px+): 2-column layout matching approved Laptop-TV proof + modest 35087ff3 scale */
+@media (min-width: 1024px) {
+  .hfv-root .hfv-flow.hfv-welcome-flow.hfw-card {
+    width: min(1360px, calc(100vw - 64px));
+    max-width: 1360px;
+    padding: 28px clamp(28px, 3vw, 48px) 34px;
+    gap: 22px;
+  }
+}
+
+@media (min-width: 1400px) {
+  .hfv-root .hfv-flow.hfv-welcome-flow.hfw-card {
+    width: min(1420px, calc(100vw - 80px));
+    max-width: 1420px;
+    padding: 32px clamp(36px, 3.5vw, 54px) 38px;
+  }
+}
+
 .hfw-body {
   display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1fr);
-  column-gap: clamp(28px, 4vw, 60px);
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+  column-gap: clamp(28px, 3.5vw, 64px);
   row-gap: 14px;
   align-items: start;
   position: relative;

@@ -91,7 +91,16 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const [otp, setOtp] = useState(null);
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''));
   const [resendLeft, setResendLeft] = useState(0);
-  const [selected, setSelected] = useState(PILLARS.slice(0, 3));
+  const [selected, setSelected] = useState(() => {
+    try {
+      const cached = localStorage.getItem('howdiOnboardingSelectedPillars');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.filter(p => PILLARS.includes(p));
+      }
+    } catch {}
+    return PILLARS.slice(0, 3);
+  });
   const [aura, setAura] = useState('blue');
   const [nickname, setNickname] = useState('Ask HOWDI');
   const [preferencesOwner, setPreferencesOwner] = useState('');
@@ -264,6 +273,12 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const acceptSession = (data, newAccount = false) => {
     const next = persistAccount(data);
     setUser(next); setToken(data.token);
+    const returnDest = new URLSearchParams(window.location.search).get('howdiTo');
+    if (returnDest && !newAccount) {
+      if (onOpenNative) onOpenNative(returnDest);
+      else window.location.replace(`/?howdiTo=${encodeURIComponent(returnDest)}`);
+      return;
+    }
     go(newAccount ? FOUNDER_ROUTES.pillars : FOUNDER_ROUTES.home);
   };
   const startOtp = async (event) => {
@@ -315,7 +330,6 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setNotice('Device passkey registered securely. You can now use it for sign-in.');
   });
   const continuePillars = () => run(async () => {
-    if (!preferencesReady || preferencesOwner !== token) throw new Error('Your account preferences are still loading. Retry in a moment.');
     if (!selected.length) throw new Error('Choose at least one pillar to prioritize.');
     const h = String(handle || '').replace(/^@/, '').trim();
     if (!h) throw new Error('Choose your public @username.');
@@ -329,24 +343,38 @@ export default function FounderOnboardingHome({ onOpenNative }) {
         localStorage.setItem('howdiUser', JSON.stringify({ ...saved, public_username: h }));
       } catch {}
     }
-    await api.saveHomePreferences(token, { selectedPillars: selected, aura, nickname: nickname.trim().slice(0, 32) || 'Ask HOWDI' });
+    try {
+      localStorage.setItem('howdiOnboardingSelectedPillars', JSON.stringify(selected));
+    } catch {}
+    try {
+      await api.saveHomePreferences(token, { selectedPillars: selected, aura, nickname: nickname.trim().slice(0, 32) || 'Ask HOWDI' });
+    } catch (e) {
+      console.warn('Home preferences save error (continuing with local choices):', e);
+    }
     go(FOUNDER_ROUTES.companion);
   });
   const continueCompanion = () => run(async () => {
-    if (!preferencesReady || preferencesOwner !== token) throw new Error('Your account preferences are still loading. Retry in a moment.');
     const resolvedName = nickname.trim().slice(0, 32) || 'Ask HOWDI';
     setNickname(resolvedName);
     const pillarsToSave = selected.length ? selected : PILLARS.slice(0, 3);
     if (!selected.length) setSelected(pillarsToSave);
-    await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura, nickname: resolvedName });
+    try {
+      localStorage.setItem('howdiOnboardingSelectedPillars', JSON.stringify(pillarsToSave));
+      await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura, nickname: resolvedName });
+    } catch (e) {
+      console.warn('Save companion prefs warning:', e);
+    }
     go(FOUNDER_ROUTES.pass);
   });
   const updatePassAccent = (nextStyle) => run(async () => {
-    if (!preferencesReady || preferencesOwner !== token) throw new Error('Your account preferences are still loading. Retry in a moment.');
     const pillarsToSave = selected.length ? selected : PILLARS.slice(0, 3);
     const resolvedName = nickname.trim().slice(0, 32) || 'Ask HOWDI';
     setAura(nextStyle);
-    await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura: nextStyle, nickname: resolvedName });
+    try {
+      await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura: nextStyle, nickname: resolvedName });
+    } catch (e) {
+      console.warn('Update accent warning:', e);
+    }
   });
   const updatePassFinish = (nextFinish) => {
     setPassFinish(nextFinish);
@@ -455,10 +483,19 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     }
     openNative(destination);
   };
-  const currentAccountPrefs = preferencesOwner === token;
-  const selectedForRender = currentAccountPrefs ? selected : PILLARS.slice(0, 3);
-  const auraForRender = currentAccountPrefs ? aura : 'blue';
-  const nicknameForRender = currentAccountPrefs ? nickname : 'Ask HOWDI';
+  const togglePillarSelection = (pillarName) => {
+    setSelected(prev => {
+      const next = prev.includes(pillarName)
+        ? prev.filter(p => p !== pillarName)
+        : [...prev, pillarName];
+      try { localStorage.setItem('howdiOnboardingSelectedPillars', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    choosePillar(pillarName);
+  };
+  const selectedForRender = selected;
+  const auraForRender = aura;
+  const nicknameForRender = nickname;
   return (
     <div className={`hfv-root ${theme}`} data-howdi-flow-version="3" data-howdi-screen={route}>
       <div className="hfv-mesh" aria-hidden="true" />
@@ -557,13 +594,13 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                     <button
                       type="button"
                       key={x}
-                      aria-pressed={selectedForRender.includes(x)}
-                      className={`hos-pillar-btn ${selectedForRender.includes(x) ? 'selected' : ''}`}
-                      onClick={() => { setSelected(prev => prev.includes(x) ? prev.filter(p => p !== x) : [...prev, x]); choosePillar(x); }}
+                      aria-pressed={selected.includes(x)}
+                      className={`hos-pillar-btn ${selected.includes(x) ? 'selected' : ''}`}
+                      onClick={() => togglePillarSelection(x)}
                     >
                       <div className="hos-pillar-top">
                         <span className="hos-pillar-icon"><HowdiIcon name={ICON[x]} size={20} /></span>
-                        <span className="hos-pillar-check" aria-hidden="true">{selectedForRender.includes(x) ? '✓' : '+'}</span>
+                        <span className="hos-pillar-check" aria-hidden="true">{selected.includes(x) ? '✓' : '+'}</span>
                       </div>
                       <strong>{x}</strong>
                       <small>{PILLAR_DESC[x][0]}</small>

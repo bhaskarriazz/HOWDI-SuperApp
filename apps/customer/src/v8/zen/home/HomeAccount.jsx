@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZCard, ZBtn, ZList, ZNote, ZPill, ZRow, ZSection, ZSteps, ZTabs, ZAvatar, ZPhoto, ZPreviewBanner, ZLink, ZSheet } from "../ZenKit.jsx";
 import { Page, Head, firstName, signedIn, safeImg, Skel } from "./homeShared.jsx";
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
+import { classifyHowdiRole, formatHowdiRoleDate, groupHowdiRoleEntries, howdiRoleStatusLabel, howdiRoleApplicationReference } from "./myHowdiRoles.mjs";
 import MyTimePanel from "../account/MyTimePanel.jsx";
 import PrivateSocialActivity from "../../connect/PrivateSocialActivity.jsx";
 import { useAccountStorageScope } from "../../account/accountStorageScope.mjs";
@@ -76,8 +77,9 @@ function G05Profile({ ctx, back, say, isCurrent }) {
 // ---------------------------------------------------------------- G06 My HOWDI
 export function G06({ ctx, go, back }) {
   const roleState = useMyRoles(ctx);
-  const activeCapabilities = Object.entries(ROLE_LINKS).filter(([, link]) => roleState.byCode[link.code]?.status === "ACTIVE");
-  const pendingApplications = Object.entries(ROLE_LINKS).filter(([, link]) => roleState.byCode[link.code]?.status === "PENDING");
+  const roleEntries = Object.entries(ROLE_LINKS).map(([id, link]) => ({ id, link, role: roleState.byCode[link.code] || null }));
+  const roleGroups = groupHowdiRoleEntries(roleEntries);
+  const roleApplications = [...roleGroups.changesRequired, ...roleGroups.inReview, ...roleGroups.approvedPendingActivation, ...roleGroups.rejected];
   const roleName = (id) => ROLES.find((role) => role[0] === id)?.[1] || id;
   const rawHandle = ctx?.user?.public_username ? String(ctx.user.public_username).replace(/^@/, "") : "";
   const publicIdentity = rawHandle ? `@${rawHandle}` : (firstName(ctx) || "You");
@@ -122,21 +124,24 @@ export function G06({ ctx, go, back }) {
           {roleState.status === "error" && <ZNote kind="err">Couldn't load role status. <ZLink onClick={roleState.reload}>Try again</ZLink></ZNote>}
           {roleState.status === "session" && <ZNote kind="err">Your sign-in changed. Reopen My HOWDI to refresh your capabilities.</ZNote>}
           {roleState.status === "guest" && <ZNote>Sign in to see capabilities linked to your account.</ZNote>}
-          {roleState.status === "ready" && (activeCapabilities.length
-            ? <ZList>{activeCapabilities.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Active capability" chev onClick={() => go("G07")} />)}</ZList>
+          {roleState.status === "ready" && (roleGroups.activePublic.length
+            ? <ZList>{roleGroups.activePublic.map(({ id }) => <ZRow key={id} title={roleName(id)} sub="Active capability · public badge enabled" chev onClick={() => go("G07")} />)}</ZList>
             : roleState.riderStatus === "error"
               ? <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>
               : <p className="zv-none">No active public capabilities are linked to this account yet.</p>)}
-          {roleState.status === "ready" && activeCapabilities.length > 0 && roleState.riderStatus === "error" && <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>}
+          {roleState.status === "ready" && roleGroups.activePublic.length > 0 && roleState.riderStatus === "error" && <ZNote kind="err">Rider capability status is unavailable right now.</ZNote>}
         </ZSection>
-        <ZSection title="Role applications in review" action={pendingApplications.length ? `${pendingApplications.length} pending` : "View roles"} onAction={() => go("G07")}>
+        {roleState.status === "ready" && (roleGroups.activePrivate.length > 0 || roleGroups.activeVisibilityUnknown.length > 0) && <ZSection title="Other active role access" action="View roles" onAction={() => go("G07")}>
+          <ZList>{[...roleGroups.activePrivate, ...roleGroups.activeVisibilityUnknown].map(({ id, role }) => <ZRow key={id} title={roleName(id)} sub={role.publicBadge === false ? "Active · no public badge" : "Active · public badge setting not provided"} chev onClick={() => go("G07")} />)}</ZList>
+        </ZSection>}
+        <ZSection title="Role applications" action={roleApplications.length ? `${roleApplications.length} to review` : "View roles"} onAction={() => go("G07")}>
           {roleState.status === "loading" && <p className="zv-none">Checking application statuses…</p>}
           {roleState.status === "error" && <ZNote kind="err">Application status is unavailable until role status can be loaded.</ZNote>}
-          {roleState.status === "ready" && (pendingApplications.length
-            ? <><ZList>{pendingApplications.map(([id]) => <ZRow key={id} title={roleName(id)} sub="Application pending review" chev onClick={() => go("G07")} />)}</ZList>{roleState.riderStatus === "error" && <ZNote kind="err">Rider application status is unavailable right now.</ZNote>}</>
+          {roleState.status === "ready" && (roleApplications.length
+            ? <><ZList>{roleApplications.map(({ id, role }) => <ZRow key={id} title={roleName(id)} sub={howdiRoleStatusLabel(role)} chev onClick={() => go("G07")} />)}</ZList>{roleState.riderStatus === "error" && <ZNote kind="err">Rider application status is unavailable right now.</ZNote>}</>
             : roleState.riderStatus === "error"
               ? <ZNote kind="err">Rider application status is unavailable right now.</ZNote>
-              : <p className="zv-none">No role applications are currently in review.</p>)}
+              : <p className="zv-none">No role applications need review right now.</p>)}
         </ZSection>
       </ZCard>
 
@@ -248,8 +253,22 @@ export function useMyRoles(ctx) {
     Promise.allSettled([accountCtx.api("/api/my-howdi/roles"), accountCtx.api("/api/v8/rides")]).then(([r, m]) => {
       if (!live || !isCurrent()) return;
       const byCode = {};
-      if (r.status === "fulfilled") for (const x of r.value?.roles || []) byCode[String(x.code).toUpperCase()] = { status: String(x.status || "AVAILABLE").toUpperCase(), reason: x.rejectionReason || "" };
-      if (m.status === "fulfilled") { const a = (m.value?.applications || [])[0]; if (a) byCode.RIDER = { status: a.state === "approved" ? "ACTIVE" : ["submitted", "in_review", "under_review"].includes(a.state) ? "PENDING" : a.state === "rejected" ? "REJECTED" : "AVAILABLE", reason: a.note || "" }; }
+      if (r.status === "fulfilled") for (const x of r.value?.roles || []) {
+        byCode[String(x.code).toUpperCase()] = {
+          status: String(x.status || "AVAILABLE").toUpperCase(),
+          reason: typeof x.rejectionReason === "string" ? x.rejectionReason : "",
+          publicBadge: typeof x.publicBadge === "boolean" ? x.publicBadge : null,
+          description: typeof x.description === "string" ? x.description : "",
+          onboardingState: x.onboardingState || "",
+          mode: x.mode || "",
+          isPrimary: x.isPrimary === true,
+          next: x.next || null,
+          requestedAt: x.requestedAt || null,
+          decidedAt: x.decidedAt || null,
+          applicationReference: howdiRoleApplicationReference(x),
+        };
+      }
+      if (m.status === "fulfilled") { const a = (m.value?.applications || [])[0]; if (a) byCode.RIDER = { status: a.state === "approved" ? "ACTIVE" : ["submitted", "in_review", "under_review"].includes(a.state) ? "PENDING" : a.state === "rejected" ? "REJECTED" : "AVAILABLE", reason: a.note || "", publicBadge: null, onboardingState: "", requestedAt: null, decidedAt: null, applicationReference: null }; }
       setSt({ scope, status: r.status === "fulfilled" ? "ready" : "error", riderStatus: m.status === "fulfilled" ? "ready" : "error", byCode });
     });
     return () => { live = false; };
@@ -258,23 +277,60 @@ export function useMyRoles(ctx) {
   const visible = current && st.scope === scope ? st : { scope, status: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", riderStatus: !current && signedIn(ctx) ? "session" : signedIn(ctx) ? "loading" : "guest", byCode: {} };
   return { ...visible, scope, api: accountCtx.api, isCurrent, reload: () => setN((x) => x + 1) };
 }
-const STATUS_LABEL = { ACTIVE: "Active", PENDING: "In review", REJECTED: "Not approved", SUSPENDED: "Paused" };
 export function G07({ back, go, ctx }) {
   const R = useMyRoles(ctx);
-  const added = Object.entries(ROLE_LINKS).map(([id, l]) => [id, R.byCode[l.code]]).filter(([, x]) => x && x.status !== "AVAILABLE");
+  const entries = Object.entries(ROLE_LINKS).map(([id, link]) => ({ id, link, role: R.byCode[link.code] || null }));
+  const groups = groupHowdiRoleEntries(entries);
+  const activeEntries = [...groups.activePublic, ...groups.activePrivate, ...groups.activeVisibilityUnknown];
+  const applicationEntries = [...groups.changesRequired, ...groups.inReview, ...groups.approvedPendingActivation, ...groups.rejected];
+  const storedEntries = [...activeEntries, ...applicationEntries, ...groups.inactive];
   const open = (id) => { if (R.status !== "ready" || !R.isCurrent()) return; const l = ROLE_LINKS[id]; if (l && R.byCode[l.code]?.status === "ACTIVE") l.home(ctx); else go("G09", { role: id }); };
+  const roleLabel = (id) => ROLES.find((r) => r[0] === id)?.[1] || id;
+  const roleSummary = (entry) => {
+    const role = entry.role || {};
+    const bits = [];
+    if (role.description) bits.push(role.description);
+    if (role.reason) bits.push(`Review note: ${role.reason}`);
+    const requested = formatHowdiRoleDate(role.requestedAt);
+    const decided = formatHowdiRoleDate(role.decidedAt);
+    const reference = howdiRoleApplicationReference(role);
+    if (reference) bits.push(`Reference ${reference}`);
+    if (requested) bits.push(`Requested ${requested}`);
+    if (decided) bits.push(`Decision ${decided}`);
+    if (!bits.length) bits.push("Open the existing role flow for details.");
+    return bits.join(" · ");
+  };
+  const roleRows = (list) => list.length ? <ZList>{list.map((entry) => <ZRow
+    key={entry.id}
+    title={roleLabel(entry.id)}
+    sub={roleSummary(entry)}
+    right={<ZPill kind={classifyHowdiRole(entry.role) === "rejected" || classifyHowdiRole(entry.role) === "inactive" ? "warn" : ""}>{howdiRoleStatusLabel(entry.role)}</ZPill>}
+    chev
+    onClick={() => open(entry.id)}
+  />)}</ZList> : <p className="zv-none">Nothing to show here yet.</p>;
   return (
     <Page id="G07" bare>
       <Head title="My roles" onBack={back} />
-      <ZCard pad={false}><div className="zh-strip"><div><b>Customer</b><ZPill>Always on</ZPill></div><div><b>More roles</b>{added.length
-        ? <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>{added.map(([id, x]) => `${ROLES.find((r) => r[0] === id)?.[1].split(" / ")[0]} · ${STATUS_LABEL[x.status] || x.status}`).join("  ·  ")}</small>
-        : <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>Added roles show here once approved</small>}</div></div></ZCard>
+      <ZCard pad={false}><div className="zh-strip"><div><b>Customer</b><ZPill>Always on</ZPill></div><div><b>Additional roles</b><small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>{R.status === "ready" ? `${storedEntries.length} with a recorded status` : "Statuses load from your signed-in account"}</small></div></div></ZCard>
       <ZNote icon={ZI.info}>Roles change what you see. Your dock and account stay the same.</ZNote>
       {R.status === "error" && <ZNote kind="err">Couldn't load your role status. Role choices are paused until it loads. <ZLink onClick={R.reload}>Try again</ZLink></ZNote>}
       {R.status === "loading" && <ZNote icon={ZI.clock}>Loading your role status…</ZNote>}
       {R.status === "session" && <ZNote kind="err">Your sign-in changed. Go back and sign in again to view your roles.</ZNote>}
       {R.status === "guest" && <ZNote kind="err">Sign in to view and manage your roles.</ZNote>}
-      <ZSection title="Add a role"><div className="zh-rolegrid">{ROLES.map(([id, t, s], i) => <ZCard key={id} className={i === ROLES.length - 1 ? "wide" : ""} onClick={() => open(id)} data-role={id} data-role-status={R.status === "ready" ? (R.byCode[ROLE_LINKS[id]?.code]?.status || "AVAILABLE") : R.status.toUpperCase()}><b>{t}</b><small>{s}</small></ZCard>)}</div></ZSection>
+      {R.status === "ready" && <>
+        <ZSection title="Active public capabilities">{roleRows(groups.activePublic)}</ZSection>
+        {(groups.activePrivate.length > 0 || groups.activeVisibilityUnknown.length > 0) && <ZSection title="Other active role access">
+          {roleRows([...groups.activePrivate, ...groups.activeVisibilityUnknown])}
+          {groups.activeVisibilityUnknown.length > 0 && <ZNote>Public badge availability is not returned for every role source.</ZNote>}
+        </ZSection>}
+        <ZSection title="Role applications">{roleRows(applicationEntries)}
+          {applicationEntries.some((entry) => !howdiRoleApplicationReference(entry.role)) && <ZNote>Application reference numbers are not provided by the current My HOWDI role-status API. The reviewer note and dates shown here come from its response.</ZNote>}
+        </ZSection>
+        {groups.inactive.length > 0 && <ZSection title="Inactive role access">{roleRows(groups.inactive)}</ZSection>}
+        {groups.unknown.length > 0 && <ZSection title="Unclassified role status">{roleRows(groups.unknown)}</ZSection>}
+        <ZSection title="Explore roles"><div className="zh-rolegrid">{groups.available.map(({ id }) => { const [roleId, title, description] = ROLES.find((r) => r[0] === id) || [id, id, ""]; return <ZCard key={id} onClick={() => open(id)} data-role={id} data-role-status="AVAILABLE"><b>{title}</b><small>{description}</small></ZCard>; })}</div></ZSection>
+      </>}
+      <ZBtn kind="sec" disabled={["loading", "guest", "session"].includes(R.status)} onClick={R.reload}>{R.status === "loading" ? "Checking role status…" : R.status === "error" ? "Retry role status" : "Refresh role status"}</ZBtn>
     </Page>
   );
 }
@@ -312,9 +368,11 @@ export function G09({ back, params, say, ctx }) {
   const link = ROLE_LINKS[id];
   const R = useMyRoles(ctx);
   const mine = link ? R.byCode[link.code] : null;
+  const mineState = classifyHowdiRole(mine);
   const canActivate = Boolean(link?.activate && DIRECT_ACTIVATION_CODES.has(link.code));
-  const canContinueApplication = typeof link?.apply === "function";
-  const isConnected = canActivate || canContinueApplication;
+  const hasApplicationRoute = typeof link?.apply === "function";
+  const canContinueApplication = hasApplicationRoute && ["available", "changes-required", "rejected"].includes(mineState);
+  const isConnected = canActivate || hasApplicationRoute;
   const [busyScope, setBusyScope] = useState(null);
   const [message, setMessage] = useState(null);
   const busy = Object.is(busyScope, R.scope);
@@ -353,17 +411,20 @@ export function G09({ back, params, say, ctx }) {
     <Page id="G09" bare>
       <Head title={`Activate ${roleTitle}`} onBack={back} />
       {!isConnected && <ZPreviewBanner>Preview — role activation and applications aren't connected yet. Nothing was uploaded or submitted.</ZPreviewBanner>}
-      <ZSteps check tone="current-accent" steps={["Account", "Role", "Verification", "What you'll get", "Your role home"]} current={mine?.status === "PENDING" ? 2 : mine?.status === "ACTIVE" ? 4 : 1} />
+      <ZSteps check tone="current-accent" steps={["Account", "Role", "Verification", "What you'll get", "Your role home"]} current={mineState === "active" ? 4 : ["in-review", "approved-pending-activation", "changes-required"].includes(mineState) ? 2 : 1} />
       {mine?.status === "ACTIVE" && <ZNote kind="shield">This role is active on your account.</ZNote>}
-      {mine?.status === "PENDING" && <ZNote icon={ZI.clock}>Your application is in review. HOWDI turns the role on after review — nothing more to do right now.</ZNote>}
-      {mine?.status === "REJECTED" && <ZNote kind="err">Not approved{mine.reason ? `: ${mine.reason}` : "."} You can update your application.</ZNote>}
+      {mineState === "in-review" && <ZNote icon={ZI.clock}>Your application is in review. HOWDI turns the role on only after the required checks finish.</ZNote>}
+      {mineState === "approved-pending-activation" && <ZNote icon={ZI.clock}>Your application is approved, but this role is not active yet. Continue only through its existing verification workflow.</ZNote>}
+      {mineState === "changes-required" && <ZNote kind="warn">The reviewer requested changes{mine?.reason ? `: ${mine.reason}` : ". Continue in the existing application flow to review them."}</ZNote>}
+      {mineState === "rejected" && <ZNote kind="err">Not approved{mine?.reason ? `: ${mine.reason}` : "."}{canContinueApplication ? " You can review the existing application flow." : " No resubmission route is connected here."}</ZNote>}
+      {mineState === "inactive" && <ZNote kind="err">This role is {String(mine?.status || "inactive").toLowerCase().replaceAll("_", " ")} and cannot be opened from this screen.</ZNote>}
       {R.status === "error" && <ZNote kind="err">Couldn't load your role status. <ZLink onClick={R.reload}>Try again</ZLink></ZNote>}
       {R.status === "loading" && <ZNote icon={ZI.clock}>Checking your role status…</ZNote>}
       {R.status === "session" && <ZNote kind="err">Your sign-in changed. Go back and sign in again before continuing.</ZNote>}
       {R.status === "guest" && <ZNote kind="err">Sign in before continuing with a role.</ZNote>}
       {msg && <ZNote>{msg}</ZNote>}
 
-      {canContinueApplication && mine?.status !== "ACTIVE" && mine?.status !== "PENDING" && (
+      {canContinueApplication && (
         <ZCard><div style={{ display: "grid", gap: 10 }}>
           <h2 style={{ fontSize: 19, fontWeight: 800 }}>{title}</h2>
           <p style={{ fontSize: 15, lineHeight: 1.4 }}>{body}</p>
@@ -386,8 +447,12 @@ export function G09({ back, params, say, ctx }) {
 
       {mine?.status === "ACTIVE" ? (
         <ZBtn onClick={() => (link.home ? link.home(ctx) : back())}>Open your role home</ZBtn>
-      ) : mine?.status === "PENDING" ? (
-        <ZBtn disabled>Application in review</ZBtn>
+      ) : ["in-review", "approved-pending-activation"].includes(mineState) ? (
+        <ZBtn disabled>{mineState === "in-review" ? "Application in review" : "Verification pending"}</ZBtn>
+      ) : mineState === "inactive" || mineState === "unknown" ? (
+        <ZBtn disabled>Role action unavailable</ZBtn>
+      ) : canContinueApplication && ["changes-required", "rejected"].includes(mineState) ? (
+        <ZBtn disabled={R.status !== "ready" || !R.isCurrent()} onClick={() => { if (R.isCurrent() && R.status === "ready") link.apply(ctx); }}>{mineState === "changes-required" ? "Continue to requested changes" : "Review application"}</ZBtn>
       ) : canActivate ? (
         <ZBtn disabled={busy || R.status !== "ready" || !R.isCurrent()} onClick={activate}>{busy ? "Turning on…" : link.applyLabel || "Turn on role"}</ZBtn>
       ) : canContinueApplication ? (
@@ -396,7 +461,7 @@ export function G09({ back, params, say, ctx }) {
         <ZBtn disabled>Coming later</ZBtn>
       )}
       <small style={{ color: "var(--z-muted)", fontSize: 12.5 }}>
-        {canActivate ? "Instant activation available for your account." : canContinueApplication ? "HOWDI reviews your application before the role turns on." : "Role activation isn't connected yet. Nothing was submitted."}
+        {canActivate && mineState === "available" ? "Instant activation is available through the existing role service." : hasApplicationRoute ? "HOWDI reviews the application before the role turns on." : "Role activation isn't connected yet. Nothing was submitted."}
       </small>
     </Page>
   );

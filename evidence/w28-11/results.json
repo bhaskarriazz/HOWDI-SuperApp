@@ -1,0 +1,75 @@
+{
+  "cases": [
+    {
+      "name": "G06 public capabilities use only the API publicBadge flag; nonpublic active access is separate",
+      "pass": true
+    },
+    {
+      "name": "Rider source without public-badge metadata is never labeled a public capability",
+      "pass": true
+    },
+    {
+      "name": "G07 separates active public, other active, application lifecycle and available roles",
+      "pass": true
+    },
+    {
+      "name": "active role selection opens the existing creator destination",
+      "pass": true
+    },
+    {
+      "name": "application row opens its existing status route rather than activating the role",
+      "pass": true
+    },
+    {
+      "name": "requested correction opens the existing seller application flow",
+      "pass": true
+    },
+    {
+      "name": "approved but unverified Worker remains nonactive and cannot open the role workspace",
+      "pass": true
+    },
+    {
+      "name": "rejected role offers only its existing application route",
+      "pass": true
+    },
+    {
+      "name": "suspended role does not expose an activation or resubmission action",
+      "pass": true
+    },
+    {
+      "name": "My HOWDI and Roles controls stay within the viewport at all requested widths",
+      "pass": true
+    },
+    {
+      "name": "delayed role status from account A is not rendered after account B signs in",
+      "pass": true
+    },
+    {
+      "name": "browser runtime has no uncaught React errors",
+      "pass": true
+    }
+  ],
+  "syntheticApiFixtures": true,
+  "authenticatedBackendAcceptance": false,
+  "screenshots": [
+    "my-howdi-390-light.png",
+    "my-howdi-390-dark.png",
+    "my-roles-390-light.png",
+    "my-roles-390-dark.png",
+    "my-howdi-768-light.png",
+    "my-howdi-768-dark.png",
+    "my-roles-768-light.png",
+    "my-roles-768-dark.png",
+    "my-howdi-1280-light.png",
+    "my-howdi-1280-dark.png",
+    "my-roles-1280-light.png",
+    "my-roles-1280-dark.png",
+    "my-howdi-1440-light.png",
+    "my-howdi-1440-dark.png",
+    "my-roles-1440-light.png",
+    "my-roles-1440-dark.png"
+  ],
+  "notes": [
+    "The React screens and callbacks were mounted in Chromium with synthetic responses shaped from the existing endpoint source. This is client-behavior evidence only; it does not verify authenticated persistence or server-side authorization."
+  ]
+}

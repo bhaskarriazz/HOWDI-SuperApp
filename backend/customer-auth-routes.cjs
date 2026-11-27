@@ -47,8 +47,9 @@ function scriptString(value) {
     .replace(/\u2029/g, "\\u2029");
 }
 
-function writeGoogleBrowserCallback(res, { token, user }) {
+function writeGoogleBrowserCallback(res, { token, user, isNewUser = false }) {
   const nonce = crypto.randomBytes(24).toString("base64");
+  const nextPath = isNewUser ? "/onboarding/pillars" : "/";
   const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><title>Signing into HOWDI...</title></head>
@@ -59,7 +60,7 @@ function writeGoogleBrowserCallback(res, { token, user }) {
     localStorage.setItem("howdiSessionToken", ${scriptString(token)});
     localStorage.setItem("howdiUser", ${scriptString(JSON.stringify(user))});
   } catch (e) {}
-  window.location.replace("/");
+  window.location.replace(${scriptString(nextPath)});
 </script>
 </body>
 </html>`;
@@ -265,6 +266,13 @@ function createCustomerAuthRoutes({
       }
       const linked = await findGoogleIdentity(pool, googleSubject);
       if (linked) {
+        if (String(linked.account_type_code || "").trim().toUpperCase() !== "CUSTOMER") {
+          throw {
+            statusCode: 403,
+            code: "CUSTOMER_ACCOUNT_REQUIRED",
+            message: "Google sign-in is available only for Customer accounts.",
+          };
+        }
         existing = { rows: [linked] };
       } else {
         existing = await pool.query(
@@ -298,14 +306,18 @@ function createCustomerAuthRoutes({
     try {
       await client.query("BEGIN");
 
-      // Verify CUSTOMER account type
-      let accountTypeId = 1;
+      // Resolve the active Customer type from authoritative reference data.
       const atRes = await client.query(
         "SELECT id FROM account_types WHERE code = 'CUSTOMER' AND is_active = TRUE LIMIT 1"
       );
-      if (atRes.rows.length > 0) {
-        accountTypeId = atRes.rows[0].id;
+      if (!atRes.rows.length || !atRes.rows[0].id) {
+        throw {
+          statusCode: 503,
+          code: "CUSTOMER_ACCOUNT_TYPE_UNAVAILABLE",
+          message: "Customer account creation is temporarily unavailable.",
+        };
       }
+      const accountTypeId = atRes.rows[0].id;
 
       let howdiId = customerId();
       let existsCheck = await client.query("SELECT id FROM users WHERE howdi_id = $1 LIMIT 1", [howdiId]);
@@ -648,6 +660,8 @@ function createCustomerAuthRoutes({
           "GOOGLE_ACCOUNT_LINK_REQUIRED",
           "GOOGLE_IDENTITY_ALREADY_LINKED",
           "GOOGLE_PROVIDER_ALREADY_LINKED",
+          "CUSTOMER_ACCOUNT_REQUIRED",
+          "CUSTOMER_ACCOUNT_TYPE_UNAVAILABLE",
           "GOOGLE_LINK_SESSION_EXPIRED",
           "GOOGLE_IDENTITY_STORAGE_UNAVAILABLE",
           "GOOGLE_IDENTITY_AUDIT_UNAVAILABLE",

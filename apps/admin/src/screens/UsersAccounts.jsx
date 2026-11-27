@@ -68,8 +68,8 @@ function DirectoryResults({ path, page, setPage, onView }) {
   }
   return <>
     {!users.length ? <EmptyState what="accounts" hint="No matching accounts on this page." /> :
-      <div className="card" style={{ overflowX: "auto", marginTop: 12 }}>
-        <table className="tbl" aria-label="Users and accounts">
+      <div className="card" role="region" aria-label="Scrollable users and accounts table" tabIndex={0} style={{ overflowX: "auto", marginTop: 12 }}>
+        <table className="tbl" style={{ minWidth: 760 }} aria-label="Users and accounts">
           <thead><tr><th scope="col">User</th><th scope="col">@username</th><th scope="col">Account type</th><th scope="col">Status</th><th scope="col">Email</th><th scope="col">Phone</th><th scope="col">Details</th></tr></thead>
           <tbody>{users.map((user, index) => <tr key={`${user.created_at || "account"}-${index}`}>
             <td>{user.display_name || "—"}</td><td>{user.public_handle || "—"}</td><td>{user.account_type?.name || "—"}</td>

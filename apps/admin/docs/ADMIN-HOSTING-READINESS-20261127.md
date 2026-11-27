@@ -20,6 +20,7 @@ The native `apps/admin` frontend builds successfully and passed synthetic mounte
 - Staff invitation and permission controls require matching grants, scope, target status, and target identity. The Founder-specific lifecycle grants remain separate.
 - Boost approvals and campaign lifecycle actions use distinct review/manage grants, retain current-record context, validate returned status before confirmation, and disclose the limit of the available search/result contracts.
 - Support Cases validates the case and event response, filters only loaded IDs/references, scopes write controls to the current assignment and status, isolates notes by selected case, and requires matching server confirmation before showing success.
+- The seven-column account directory retains readable column widths on phones in a labelled, keyboard-focusable horizontal scroll region instead of collapsing text into narrow letter stacks.
 - Responsive Admin CSS changes are local to `apps/admin`.
 
 ## Backend roles and frontend behavior
@@ -35,8 +36,8 @@ Money actions remain disabled. HPay rehearsal remains fixed synthetic-only and i
 ## Verification evidence
 
 - Production build: `npm run build -w apps/admin` — passed. Vite emitted `apps/admin/dist`.
-- Admin automated tests: **61 passed, 0 failed** when the unrelated archived Shop/Learn fixture test is excluded.
-- Full Admin test discovery: the same 61 tests passed; `apps/admin/tests/shop-learn-live.test.mjs` failed before assertions because `backend/tests/shop-learn-protected-fixture.cjs` cannot apply `docs/handover/shop-learn-final/vendor-catalogue-atomic.patch` at `backend/server.js:9938`.
+- Admin automated tests: **62 passed, 0 failed** when the unrelated archived Shop/Learn fixture test is excluded.
+- Full Admin test discovery: the same 62 tests passed; `apps/admin/tests/shop-learn-live.test.mjs` failed before assertions because `backend/tests/shop-learn-protected-fixture.cjs` cannot apply `docs/handover/shop-learn-final/vendor-catalogue-atomic.patch` at `backend/server.js:9938`.
 - Baseline reproduction: the fixture failure was rerun at the clean source base `cc245e303ce23d7c0756e2f758395e84000fc4ce`. The relevant backend and archived patch files are byte-identical to the feature branch; this failure is not from the Admin changes.
 - Mounted browser: **27/27 scenarios passed**, zero page errors and zero unexpected external requests. The built Admin was mounted at `/admin/` with same-origin API interception. Scenarios cover 390, 768, 1280, and 1440 px, Light/Dark, navigation, filters, search, staff grant scopes, Support case ownership, sign-in/MFA/expiry, and explicit step-up retry.
 - Browser identities, grants, API responses, and writes were synthetic. No real Admin credentials, staff session, MFA device, or PostgreSQL-backed API was available. No screenshot or browser fixture demonstrates authenticated acceptance.

@@ -194,6 +194,13 @@ try {
         await navigate(page, "Users & Identity", "Users & Identity");
         await show(page.getByText("@ashareview", { exact: true }));
         assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
+        if (width === 390) {
+          const table = page.getByRole("region", { name: "Scrollable users and accounts table" });
+          const dimensions = await table.evaluate((element) => ({ client: element.clientWidth, content: element.scrollWidth }));
+          assert.ok(dimensions.content > dimensions.client, "The seven-column directory scrolls inside its labelled region on mobile");
+          await table.focus();
+          assert.ok(await table.evaluate((element) => element === document.activeElement), "The mobile table scroll region is keyboard focusable");
+        }
         const screenshot = await capture(page, `users-${width}-${theme}.png`);
         const metrics = await layout(page, width);
         if (theme === "light") {

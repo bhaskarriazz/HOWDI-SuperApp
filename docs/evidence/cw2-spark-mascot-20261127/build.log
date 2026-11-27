@@ -1,0 +1,59 @@
+
+> howdi-customer@16.6.0 build
+> vite build
+
+vite v8.2.2 building client environment for production...
+transforming...
+✓ 461 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/learn-earn.html                                 0.65 kB │ gzip:   0.35 kB
+dist/index.html                                      1.17 kB │ gzip:   0.53 kB
+dist/assets/onb-v2-icon-DtaBhM3W.png                10.08 kB
+dist/assets/onb-v2-3-CldMH-fA.jpg                   58.65 kB
+dist/assets/onb-v2-2-CVesA53Q.jpg                   78.81 kB
+dist/assets/onb-v2-1-BGZUiSRn.jpg                   88.36 kB
+dist/assets/howdi-ribbon-C9HRjml5.png               94.52 kB
+dist/assets/howdi-welcome-approved-Dc0iImUK.png  1,726.80 kB
+dist/assets/learn-B-vISddF.css                       8.87 kB │ gzip:   2.35 kB
+dist/assets/zrKit-CFaAPOix.css                       9.76 kB │ gzip:   2.31 kB
+dist/assets/ZenLearn-DiK30PVA.css                   13.35 kB │ gzip:   2.83 kB
+dist/assets/ZenWork-DWducihT.css                    13.96 kB │ gzip:   2.90 kB
+dist/assets/ZenHome-boPrD342.css                    13.98 kB │ gzip:   3.18 kB
+dist/assets/homeShared-CwHbl80s.css                 15.44 kB │ gzip:   3.24 kB
+dist/assets/ZenMove-Da-UMhXE.css                    15.56 kB │ gzip:   3.25 kB
+dist/assets/rolesShared-BYHx-66x.css                18.73 kB │ gzip:   3.47 kB
+dist/assets/ZenSpark-578cRh6K.css                   87.35 kB │ gzip:  16.67 kB
+dist/assets/main-DXFeEx0y.css                    1,683.55 kB │ gzip: 277.72 kB
+dist/assets/rolldown-runtime-CbXtAM7H.js             0.58 kB │ gzip:   0.36 kB
+dist/assets/ContentReport-B5AtOC1M.js                2.71 kB │ gzip:   1.38 kB
+dist/assets/homeShared-BBBYTm1q.js                   2.74 kB │ gzip:   1.30 kB
+dist/assets/accountStorageScope-Cu3bif_P.js          4.34 kB │ gzip:   1.84 kB
+dist/assets/zrKit-CYVZ-V2t.js                        6.70 kB │ gzip:   2.67 kB
+dist/assets/rolesShared-L-JsQQU3.js                  7.48 kB │ gzip:   2.87 kB
+dist/assets/connection-BGP31HjC.js                   7.51 kB │ gzip:   2.64 kB
+dist/assets/sparkChat-BpK7mx9T.js                    7.83 kB │ gzip:   3.67 kB
+dist/assets/V8System-MATohxnk.js                    13.54 kB │ gzip:   5.72 kB
+dist/assets/BecomeWorker-BXDsgDIj.js                14.35 kB │ gzip:   4.47 kB
+dist/assets/ZenKisan-CC4l3UvZ.js                    17.33 kB │ gzip:   6.04 kB
+dist/assets/ZenRoles-DztcQPND.js                    18.31 kB │ gzip:   5.39 kB
+dist/assets/learn-CeLDOkft.js                       18.93 kB │ gzip:   5.60 kB
+dist/assets/WorkerDesk-B8a708QV.js                  22.01 kB │ gzip:   6.10 kB
+dist/assets/browser-jQh1_glh.js                     23.47 kB │ gzip:   8.86 kB
+dist/assets/learnTeach-M5CCuY5Q.js                  24.14 kB │ gzip:   6.72 kB
+dist/assets/ZenBizB-Dc7eDR1I.js                     58.96 kB │ gzip:  17.48 kB
+dist/assets/ZenShop-DNS91sWt.js                    102.24 kB │ gzip:  30.49 kB
+dist/assets/ZenWork-BI2BjXeH.js                    105.22 kB │ gzip:  30.83 kB
+dist/assets/ZenMove-BuctdWHQ.js                    124.55 kB │ gzip:  36.88 kB
+dist/assets/ZenSpark-BdRwU5wo.js                   163.68 kB │ gzip:  45.82 kB
+dist/assets/ZenLearn-CaAf_WHc.js                   180.16 kB │ gzip:  49.47 kB
+dist/assets/jsx-runtime-B8MzQU0r.js                190.57 kB │ gzip:  60.03 kB
+dist/assets/ZenHome-DvbWjlVH.js                    563.20 kB │ gzip: 142.76 kB
+dist/assets/main-D48jNVlz.js                     2,393.45 kB │ gzip: 586.61 kB
+
+✓ built in 2.39s
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

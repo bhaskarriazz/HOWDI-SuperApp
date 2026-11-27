@@ -824,11 +824,12 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
     setCommentsVibe(vibe);setCommentsOpen(true);
   };
   const vibeCommentController=useMemo(()=>({
+    commentsOffMessage:"Comments are turned off for this Vibe.",
     loadComments:async({vibe,sort='top'})=>{
       const data=await requestVibeComment(`/api/v1/vibes/${encodeURIComponent(vibe.id)}/comments?sort=${encodeURIComponent(sort)}&limit=80&topLevelOnly=true`);
       const rows=Array.isArray(data.comments)?data.comments:[];
       const count=Number(data.commentCount??vibe.stats?.comments??vibe.comment_count);
-      return{comments:rows.filter(row=>!row.parent_comment_id),commentCount:Number.isFinite(count)?count:null};
+      return{comments:rows.filter(row=>!row.parent_comment_id),commentCount:Number.isFinite(count)?count:null,allowComments:Boolean(data.allowComments)};
     },
     loadReplies:async({vibe,parentId})=>{
       const data=await requestVibeComment(`/api/v1/vibes/${encodeURIComponent(vibe.id)}/comments?sort=latest&limit=80&parentCommentId=${encodeURIComponent(parentId)}`);
@@ -1805,7 +1806,33 @@ function HowdiVibeCore({onBack,legacyPosts=[],onCreate,currentUser=null,onRequir
       </div>
     </div>}
 
-    {commentsOpen&&commentsVibe&&createPortal(<FounderVibeCommentsPanel vibe={commentsVibe} controller={vibeCommentController} mobile={commentsMobile} theme={resolveTheme(loadV8Prefs().theme)} onClose={()=>{setCommentsOpen(false);setCommentsVibe(null)}} />,document.body)}
+    {commentsOpen&&commentsVibe&&createPortal(<FounderVibeCommentsPanel vibe={commentsVibe} controller={vibeCommentController} mobile={commentsMobile} theme={resolveTheme(loadV8Prefs().theme)} draftStore={connectCommentDraftsRef} draftKey={`${connectSessionBoundary || "guest"}:vibe:${commentsVibe.id}`} onClose={()=>{setCommentsOpen(false);setCommentsVibe(null)}} />,document.body)}
+    {connectCommentPost&&connectCommentBoundary===connectSessionBoundary&&createPortal(
+      <div className={`howdi-connect-comment-overlay${commentsMobile?" is-mobile":""}`} onMouseDown={event=>{if(event.target===event.currentTarget)closeConnectComments()}}>
+        <div className="howdi-connect-comment-dialog" role="dialog" aria-modal="true" aria-label="Connect discussion comments" onMouseDown={event=>event.stopPropagation()} onKeyDown={event=>{
+          if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeConnectComments();return;}
+          if(event.key!=="Tab")return;
+          const controls=[...event.currentTarget.querySelectorAll("button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex]:not([tabindex='-1'])")].filter(el=>el.getClientRects().length);
+          if(!controls.length)return;
+          const first=controls[0],last=controls[controls.length-1];
+          if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+          else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+        }}>
+          <FounderVibeCommentsPanel
+            vibe={connectCommentPost}
+            count={Number.isFinite(Number(connectCommentPost.comment_count))?Number(connectCommentPost.comment_count):null}
+            controller={connectCommentController}
+            mobile={commentsMobile}
+            theme={resolveTheme(loadV8Prefs().theme)}
+            contentLabel="CONNECT DISCUSSION"
+            showSort={false}
+            draftStore={connectCommentDraftsRef}
+            draftKey={`${connectCommentBoundary || "guest"}:connect:${connectCommentPost.id}`}
+            onClose={closeConnectComments}
+          />
+        </div>
+      </div>,document.body
+    )}
 
     {savePickerVibe&&<div className="hv14e-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSavePickerVibe(null)}}><div className="hv14e-save-picker"><header><div><b>Save Vibe</b><span>Choose a collection</span></div><button onClick={()=>setSavePickerVibe(null)}>×</button></header><div className="hv14e-collections">{saveCollections.map(c=><button key={c.id} onClick={()=>saveToCollection(c)}><i>⌑</i><span><b>{c.collection_name}</b><small>{c.item_count||0} saved</small></span><em>＋</em></button>)}</div><div className="hv14e-new-collection"><input maxLength={120} value={newCollectionName} onChange={e=>setNewCollectionName(e.target.value)} placeholder="New collection name"/><button onClick={createSaveCollection}>Create</button></div></div></div>}
 
@@ -3425,9 +3452,14 @@ function App() {
   const [connectComposer, setConnectComposer] = useState("");
   const [connectCategory, setConnectCategory] = useState("GENERAL");
   const [connectCommentPost, setConnectCommentPost] = useState(null);
-  const [connectComments, setConnectComments] = useState([]);
-  const [connectCommentText, setConnectCommentText] = useState("");
-  const [connectCommentsLoading, setConnectCommentsLoading] = useState(false);
+  const [connectCommentBoundary, setConnectCommentBoundary] = useState(null);
+  const connectCommentOpenerRef = useRef(null);
+  const connectCommentDraftsRef = useRef(new Map());
+  useEffect(() => {
+    connectCommentDraftsRef.current.clear();
+    setConnectCommentPost(null);
+    setConnectCommentBoundary(null);
+  }, [connectSessionBoundary]);
   const [connectView, setConnectView] = useState("dashboard");
   const [connectActivePost, setConnectActivePost] = useState(null);
   // ---- K5A CONNECT HOME SHELL state ----
@@ -3603,6 +3635,7 @@ function App() {
   const [connectPollOptions,setConnectPollOptions]=useState(["",""]);
   const [connectStories,setConnectStories]=useState([]);
   const [connectStoryViewer,setConnectStoryViewer]=useState(null);
+  const connectStoryReactionPendingRef=useRef(new Set());
   const [connectStoryMusic,setConnectStoryMusic]=useState("");
   const [storyMusicPickerOpen,setStoryMusicPickerOpen]=useState(false);
   const [storyMusicEnd,setStoryMusicEnd]=useState(false);
@@ -6212,19 +6245,31 @@ function App() {
   };
   // Inline reply box (slide 5) posts to the same reply endpoint as replyConnectStory.
   const sendConnectStoryReply=async(story,text)=>{
-    if(!currentUser){setConnectNotice("Please login to reply to stories.");return;}
-    const reply=String(text||"").trim();if(!reply)return;
-    try{const d=await connectApi(`/api/connect/stories/${story.id}/reply`,{method:"POST",body:JSON.stringify({reply})});updateConnectStoryLocal(story.id,{reply_count:Number(d.reply_count||0)});setConnectNotice("Story reply sent.");}catch(e){setConnectNotice(e.message||"Unable to reply to story.");}
+    if(!currentUser||!connectSessionBoundary){setConnectNotice("Please login to reply to stories.");return false;}
+    const boundary=connectSessionBoundary;
+    const reply=String(text||"").trim();if(!reply)return false;
+    if(connectFeedBoundaryRef.current!==boundary)return false;
+    try{const d=await connectApi(`/api/connect/stories/${story.id}/reply`,{method:"POST",body:JSON.stringify({reply})});if(connectFeedBoundaryRef.current!==boundary)return false;updateConnectStoryLocal(story.id,{reply_count:Number(d.reply_count||0)});setConnectNotice("Story reply sent.");return true;}catch(e){if(connectFeedBoundaryRef.current===boundary)setConnectNotice(e.message||"Unable to reply to story.");return false;}
   };
   const reactConnectStory=async(story,reaction)=>{
-    if(!currentUser&&!currentUser){setConnectNotice("Please login to react to stories.");return;}
-    try{const d=await connectApi(`/api/connect/stories/${story.id}/react`,{method:"POST",body:JSON.stringify({reaction})});updateConnectStoryLocal(story.id,{viewer_reaction:d.reaction||null,reaction_count:Number(d.reaction_count||0)});}catch(e){setConnectNotice(e.message||"Unable to react to story.");}
+    if(!currentUser||!connectSessionBoundary){setConnectNotice("Please login to react to stories.");return;}
+    const boundary=connectSessionBoundary,key=`${String(boundary||"guest")}:${String(story.id)}`;
+    if(connectStoryReactionPendingRef.current.has(key))return;
+    connectStoryReactionPendingRef.current.add(key);
+    try{
+      const d=await connectApi(`/api/connect/stories/${story.id}/react`,{method:"POST",body:JSON.stringify({reaction})});
+      if(connectFeedBoundaryRef.current!==boundary)return;
+      updateConnectStoryLocal(story.id,{viewer_reaction:d.reaction||null,reaction_count:Number(d.reaction_count||0)});
+    }catch(e){if(connectFeedBoundaryRef.current===boundary)setConnectNotice(e.message||"Unable to react to story.");}
+    finally{connectStoryReactionPendingRef.current.delete(key);}
   };
   const replyConnectStory=async(story)=>{
-    if(!currentUser&&!currentUser){setConnectNotice("Please login to reply to stories.");return;}
+    if(!currentUser||!connectSessionBoundary){setConnectNotice("Please login to reply to stories.");return;}
+    const boundary=connectSessionBoundary;
     const reply=window.prompt(`Reply to ${story.public_username?`@${story.public_username}`:(story.full_name||"this story")}`);
     if(!reply?.trim())return;
-    try{const d=await connectApi(`/api/connect/stories/${story.id}/reply`,{method:"POST",body:JSON.stringify({reply:reply.trim()})});updateConnectStoryLocal(story.id,{reply_count:Number(d.reply_count||0)});setConnectNotice("Story reply sent.");}catch(e){setConnectNotice(e.message||"Unable to reply to story.");}
+    if(connectFeedBoundaryRef.current!==boundary)return;
+    try{const d=await connectApi(`/api/connect/stories/${story.id}/reply`,{method:"POST",body:JSON.stringify({reply:reply.trim()})});if(connectFeedBoundaryRef.current!==boundary)return;updateConnectStoryLocal(story.id,{reply_count:Number(d.reply_count||0)});setConnectNotice("Story reply sent.");}catch(e){if(connectFeedBoundaryRef.current===boundary)setConnectNotice(e.message||"Unable to reply to story.");}
   };
   const shareConnectStory=async(story)=>{
     try{
@@ -6486,65 +6531,92 @@ function App() {
     }
   };
 
-  const openConnectComments = async (post) => {
+  const openConnectComments = (post, event) => {
+    connectCommentOpenerRef.current = event?.currentTarget || document.activeElement;
+    setConnectCommentBoundary(connectSessionBoundary);
     setConnectCommentPost(post);
-    setConnectCommentText("");
-    setConnectComments([]);
-    setConnectCommentsLoading(true);
-
-    try {
-      const response = await fetch(
-        `${SHOP_API_BASE}/api/connect/posts/${encodeURIComponent(post.id)}/comments`,
-        { cache: "no-store", headers: customerSessionHeaders() }
-      );
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.status !== "success") {
-        throw new Error(data.message || "Unable to load comments.");
-      }
-      setConnectComments(data.comments || []);
-    } catch (error) {
-      setConnectNotice(error.message || "Unable to load comments.");
-    } finally {
-      setConnectCommentsLoading(false);
-    }
   };
-
-  const submitConnectComment = async () => {
-    if (!connectCommentPost?.id || !currentUser) return;
-    const content = connectCommentText.trim();
-    if (!content) return;
-
-    setConnectCommentsLoading(true);
-
-    try {
-      const response = await fetch(
-        `${SHOP_API_BASE}/api/connect/posts/${encodeURIComponent(connectCommentPost.id)}/comments`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...customerSessionHeaders() },
-          body: JSON.stringify({ content }),
-        }
-      );
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.status !== "success") {
-        throw new Error(data.message || "Unable to add your comment.");
-      }
-
-      setConnectCommentText("");
-      await openConnectComments(connectCommentPost);
-      setConnectPosts((items) =>
-        items.map((post) =>
-          Number(post.id) === Number(connectCommentPost.id)
-            ? { ...post, comment_count: Number(post.comment_count || 0) + 1 }
-            : post
-        )
-      );
-    } catch (error) {
-      setConnectNotice(error.message || "Unable to add your comment.");
-    } finally {
-      setConnectCommentsLoading(false);
-    }
+  const closeConnectComments = () => {
+    setConnectCommentPost(null);
+    setConnectCommentBoundary(null);
+    requestAnimationFrame(() => {
+      const opener = connectCommentOpenerRef.current;
+      connectCommentOpenerRef.current = null;
+      if (opener?.isConnected) opener.focus?.({ preventScroll: true });
+    });
   };
+  const connectCommentController = useMemo(() => {
+    const boundary = connectSessionBoundary;
+    const signedIn = Boolean(currentUser && boundary);
+    const request = async (path, options = {}) => {
+      const headers = customerSessionHeaders();
+      const response = await fetch(`${SHOP_API_BASE}${path}`, {
+        cache: "no-store", ...options,
+        headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...headers, ...(options.headers || {}) },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (connectFeedBoundaryRef.current !== boundary) {
+        const stale = new Error("Your HOWDI session changed. The previous account result was discarded.");
+        stale.sessionChanged = true;
+        throw stale;
+      }
+      if (!response.ok || data.status !== "success") {
+        const error = new Error(data.message || "HOWDI could not complete this comment action.");
+        error.status = response.status;
+        error.code = data.code || "";
+        throw error;
+      }
+      return data;
+    };
+    const setCommentCount = (postId, commentCount) => {
+      const update = (rows) => rows.map((item) => String(item.id) === String(postId) ? { ...item, comment_count: commentCount } : item);
+      setConnectPosts(update);
+      setConnectProfilePosts(update);
+      setConnectArticles(update);
+      setConnectArticleMine(update);
+      setConnectArticleSelected((item) => item && String(item.id) === String(postId) ? { ...item, comment_count: commentCount } : item);
+      setConnectCommentPost((item) => item && String(item.id) === String(postId) ? { ...item, comment_count: commentCount } : item);
+    };
+    const controller = {
+      maxCommentLength: 1000,
+      suppressListCount: true,
+      commentsAllowed: connectCommentPost?.allow_comments !== false,
+      commentsOffMessage: "Comments are turned off for this post.",
+      composerMessage: signedIn ? "" : "Sign in to add a comment.",
+      loadComments: async ({ vibe, cursor }) => {
+        const query = new URLSearchParams({ limit: "50", ...(cursor ? { cursor: String(cursor) } : {}) });
+        const data = await request(`/api/connect/posts/${encodeURIComponent(vibe.id)}/comments?${query}`);
+        return { comments: data.comments || [], hasMore: Boolean(data.has_more), nextCursor: data.next_cursor || null };
+      },
+      loadReplies: async ({ vibe, parentId, cursor }) => {
+        const query = new URLSearchParams({ parentId: String(parentId), limit: "50", ...(cursor ? { cursor: String(cursor) } : {}) });
+        const data = await request(`/api/connect/posts/${encodeURIComponent(vibe.id)}/comments?${query}`);
+        return { comments: data.comments || [], hasMore: Boolean(data.has_more), nextCursor: data.next_cursor || null };
+      },
+      onCountChange: (count) => { if (Number.isFinite(Number(count))) setCommentCount(connectCommentPost?.id, Number(count)); },
+    };
+    if (!signedIn) return controller;
+    return {
+      ...controller,
+      createComment: async ({ vibe, content, parentCommentId }) => {
+        const data = await request(`/api/connect/posts/${encodeURIComponent(vibe.id)}/comments`, {
+          method: "POST", body: JSON.stringify({ content, parentCommentId: parentCommentId || null }),
+        });
+        return { comment: data.comment, comment_count: data.comment_count };
+      },
+      likeComment: async (row) => {
+        const data = await request(`/api/connect/comments/${encodeURIComponent(row.id)}/like`, { method: "POST", body: "{}" });
+        return { liked: data.liked, like_count: data.like_count };
+      },
+      updateComment: async ({ comment, content }) => request(`/api/connect/comments/${encodeURIComponent(comment.id)}`, { method: "PATCH", body: JSON.stringify({ content }) }),
+      deleteComment: async (comment) => request(`/api/connect/comments/${encodeURIComponent(comment.id)}`, { method: "DELETE", body: "{}" }),
+      blockAuthor: async (handle) => {
+        const data = await request(`/api/connect/profile/username/${encodeURIComponent(String(handle).replace(/^@/, ""))}/block`, { method: "POST", body: "{}" });
+        if (data.blocked !== true) throw new Error("The profile was not blocked. Refresh and try again.");
+        return data;
+      },
+    };
+  }, [connectSessionBoundary, currentUser, connectCommentPost?.id, connectCommentPost?.allow_comments, SHOP_API_BASE]);
 
   const loadAccountSettings = async () => {
     // STAGE 2B SECURITY FIX: see loadWalletData above — gate on the signed-in object, not .id.
@@ -18359,26 +18431,6 @@ const removeNotification = async (notificationId) => {
                       </div>
                     </div>
 
-                    {connectCommentPost && (
-                      <div style={{ position: "fixed", inset: 0, zIndex: 2200, background: "rgba(15,23,42,.48)", display: "grid", placeItems: "center", padding: "20px" }}>
-                        <div style={{ width: "min(680px, 100%)", maxHeight: "88vh", overflow: "auto", borderRadius: "20px", background: "#fff", padding: "20px", boxShadow: "0 30px 70px rgba(15,23,42,.25)" }}>
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "flex-start" }}>
-                            <div><strong style={{ fontSize: "20px" }}>Community discussion</strong><div style={{ color: "#64748b", fontSize: "12px", marginTop: "4px" }}>{connectCommentPost.full_name || "HOWDI Member"} · {formatConnectDate(connectCommentPost.published_at || connectCommentPost.created_at)}</div></div>
-                            <button type="button" onClick={() => setConnectCommentPost(null)} style={{ border: 0, background: "#f1f5f9", width: "34px", height: "34px", borderRadius: "50%", cursor: "pointer", fontSize: "18px" }}>×</button>
-                          </div>
-                          <div style={{ marginTop: "12px", padding: "12px", borderRadius: "12px", background: "#f8fafc", color: "#334155", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{connectCommentPost.content}</div>
-                          <div style={{ display: "grid", gap: "10px", marginTop: "16px" }}>
-                            {connectCommentsLoading && <div style={{ color: "#64748b", fontSize: "13px" }}>Loading discussion...</div>}
-                            {!connectCommentsLoading && connectComments.length === 0 && <div style={{ color: "#64748b", fontSize: "13px" }}>No comments yet. Start the conversation.</div>}
-                            {connectComments.map((comment) => <div key={comment.id} style={{ padding: "11px", borderBottom: "1px solid #edf0f2" }}><strong style={{ color: "#0f172a", fontSize: "13px" }}>{comment.full_name || "HOWDI Member"}</strong><div style={{ marginTop: "4px", color: "#334155", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{comment.content}</div><small style={{ color: "#94a3b8" }}>{formatConnectDate(comment.created_at)}</small></div>)}
-                          </div>
-                          <div style={{ marginTop: "16px", display: "flex", gap: "8px" }}>
-                            <input value={connectCommentText} onChange={(e) => setConnectCommentText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submitConnectComment(); }} placeholder="Write a comment..." style={{ flex: 1, minWidth: 0, border: "1px solid #cbd5e1", borderRadius: "10px", padding: "11px" }} />
-                            <button type="button" onClick={submitConnectComment} disabled={connectCommentsLoading} style={{ border: 0, borderRadius: "10px", padding: "10px 14px", background: "#365947", color: "#fff", fontWeight: 900, cursor: "pointer" }}>Send</button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
 
@@ -21235,7 +21287,7 @@ const removeNotification = async (notificationId) => {
             </div>
           </div>}
 
-          {connectStoryViewer&&<div className="hc2-create-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectStoryViewer(null)}}><div className="hc2-create-sheet" style={{maxWidth:460,background:"#111",color:"#fff"}}><header><div><small>STORY · {connectStoryViewer.audience||"Everyone"}</small><h3>{connectStoryViewer.mine?"Your story":connectStoryViewer.full_name||"HOWDI Member"}</h3>{connectStoryViewer.public_username&&<span style={{opacity:.72,fontSize:12}}>@{connectStoryViewer.public_username}</span>}</div><button onClick={()=>setConnectStoryViewer(null)}>×</button></header>{connectStoryViewer.media_data&&(String(connectStoryViewer.media_type||"").startsWith("video/")?<video src={connectStoryViewer.media_data} controls autoPlay playsInline style={{display:"block",width:"100%",maxHeight:"65vh",background:"#000"}}/>:<img src={connectStoryViewer.media_data} alt="HOWDI story" style={{display:"block",width:"100%",maxHeight:"65vh",objectFit:"contain",background:"#000",...connectStoryFilterStyle(connectStoryViewer.filter_name)}}/>)}<div style={{padding:18}}>{connectStoryViewer.music_track&&<small style={{display:"block",marginBottom:8}}>♫ {connectStoryViewer.music_track}</small>}{connectStoryViewer.content&&<div style={{whiteSpace:"pre-wrap"}}>{connectStoryViewer.content}</div>}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}}>{["❤️","👏","🔥","✨"].map(r=><button type="button" key={r} onClick={()=>reactConnectStory(connectStoryViewer,r)} style={{opacity:connectStoryViewer.viewer_reaction&&connectStoryViewer.viewer_reaction!==r?0.75:1}}>{r}</button>)}{!connectStoryViewer.mine&&<button type="button" onClick={()=>replyConnectStory(connectStoryViewer)}>↩ Reply</button>}{connectStoryViewer.mine&&<button type="button" data-story-next onClick={nextOwnConnectStory}>Next ›</button>}<button type="button" onClick={()=>shareConnectStory(connectStoryViewer)}>↗ Share</button>{connectStoryViewer.mine&&<button type="button" onClick={()=>addStoryToHighlights(connectStoryViewer)}>＋ Highlight</button>}</div><div style={{display:"flex",gap:14,marginTop:12,opacity:.7,fontSize:11}}><span>👁 {Number(connectStoryViewer.view_count||0)}</span><span>❤ {Number(connectStoryViewer.reaction_count||0)}</span><span>↩ {Number(connectStoryViewer.reply_count||0)}</span><span>↗ {Number(connectStoryViewer.share_count||0)}</span></div></div></div></div>}
+          {connectStoryViewer&&<div className="hc2-create-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectStoryViewer(null)}}><div className="hc2-create-sheet" style={{maxWidth:460,background:"#111",color:"#fff"}}><header><div><small>STORY · {connectStoryViewer.audience||"Everyone"}</small><h3>{connectStoryViewer.mine?"Your story":connectStoryViewer.full_name||"HOWDI Member"}</h3>{connectStoryViewer.public_username&&<span style={{opacity:.72,fontSize:12}}>@{connectStoryViewer.public_username}</span>}</div><button onClick={()=>setConnectStoryViewer(null)}>×</button></header>{connectStoryViewer.media_data&&(String(connectStoryViewer.media_type||"").startsWith("video/")?<video src={connectStoryViewer.media_data} controls autoPlay playsInline style={{display:"block",width:"100%",maxHeight:"65vh",background:"#000"}}/>:<img src={connectStoryViewer.media_data} alt="HOWDI story" style={{display:"block",width:"100%",maxHeight:"65vh",objectFit:"contain",background:"#000",...connectStoryFilterStyle(connectStoryViewer.filter_name)}}/>)}<div style={{padding:18}}>{connectStoryViewer.music_track&&<small style={{display:"block",marginBottom:8}}>♫ {connectStoryViewer.music_track}</small>}{connectStoryViewer.content&&<div style={{whiteSpace:"pre-wrap"}}>{connectStoryViewer.content}</div>}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:14}}>{["❤️","👏","🔥","✨"].map(r=><button type="button" key={r} aria-label={`React with ${r}`} aria-pressed={connectStoryViewer.viewer_reaction===r} onClick={()=>reactConnectStory(connectStoryViewer,r)} style={{opacity:connectStoryViewer.viewer_reaction&&connectStoryViewer.viewer_reaction!==r?0.75:1}}>{r}</button>)}{!connectStoryViewer.mine&&<button type="button" onClick={()=>replyConnectStory(connectStoryViewer)}>↩ Reply</button>}{connectStoryViewer.mine&&<button type="button" data-story-next onClick={nextOwnConnectStory}>Next ›</button>}<button type="button" onClick={()=>shareConnectStory(connectStoryViewer)}>↗ Share</button>{connectStoryViewer.mine&&<button type="button" onClick={()=>addStoryToHighlights(connectStoryViewer)}>＋ Highlight</button>}</div><div style={{display:"flex",gap:14,marginTop:12,opacity:.7,fontSize:11}}><span>👁 {Number(connectStoryViewer.view_count||0)}</span><span>❤ {Number(connectStoryViewer.reaction_count||0)}</span><span>↩ {Number(connectStoryViewer.reply_count||0)}</span><span>↗ {Number(connectStoryViewer.share_count||0)}</span></div></div></div></div>}
           {storyMusicEnd&&createPortal(<div className="hsm-end-overlay" data-story-end-sheet onMouseDown={e=>{if(e.target===e.currentTarget)setStoryMusicEnd(false)}}><div className="hsm-end-sheet"><button type="button" className="hsm-close hsm-end-close" aria-label="Close" onClick={()=>setStoryMusicEnd(false)}>×</button><HowdiStoryMusicPrompt variant="end" onUse={t=>{setStoryMusicEnd(false);openStoryComposerWithMusic(t)}} onFindMore={()=>{setStoryMusicEnd(false);setStoryMusicPickerOpen(true)}} onCreatePlain={()=>{setStoryMusicEnd(false);openStoryComposerWithMusic(null)}} onNext={connectStories.some(s=>!s.mine)?()=>{setStoryMusicEnd(false);openConnectStory(connectStories.find(s=>!s.mine))}:null}/></div></div>,document.body)}
           {storyMusicPickerOpen&&createPortal(<HowdiStoryMusicPicker open selected={connectStoryMusic} onClose={()=>setStoryMusicPickerOpen(false)} onUse={pickStoryMusic}/>,document.body)}
 

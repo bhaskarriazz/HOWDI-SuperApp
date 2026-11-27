@@ -48,6 +48,7 @@ const ago = (t) => { const m = Math.max(1, Math.round((Date.now() - new Date(t).
 const initials = (s) => clean(s).replace(/^@/, "").split(/[\s']+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "H";
 const andList = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1].toLowerCase()}`);
 const isImg = (s) => /^(data:image\/|https?:\/\/)/i.test(String(s || ""));
+const EMPTY_STORY_STATE = Object.freeze({});
 
 export default function ProfileV2({ sessionScope, username, apiBase = "", getAuthHeaders = () => ({}), sessionBoundary, user, isSelf, onClose, onMessage, onRequireLogin, onEditProfile, initial, inline, saved, onOpenPrivacy, onOpenProduct, onOpenCourse, onOpenVibe, onOpenPost, onCreatePost }) {
   const [data, setData] = useState(initial || null);
@@ -167,7 +168,7 @@ export default function ProfileV2({ sessionScope, username, apiBase = "", getAut
   );
 
   // C03 is full-screen over the header and dock: portal to <body> so no ancestor stacking context can sit under the dock
-  if (view === "journey" && journey.length) return createPortal(shell(<Journey sessionScope={sessionScope} items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
+  if (view === "journey" && journey.length) return createPortal(shell(<Journey sessionScope={sessionScope} sessionBoundary={sessionBoundary} items={journey} name={name} area={p.service_area} api={api} user={user} isSelf={isSelf} muteScope={boundaryOf(sessionBoundary) || ""} onClose={() => setView("profile")} onRequireLogin={onRequireLogin} setToast={setToast} />, " pv2-dark"), document.body);
   if (view === "store" && shop) return shell(
     <Storefront shop={shop} p={p} name={name} premium={premium} followLabel={followLabel} busy={busy} isSelf={isSelf} canMsg={canMsg} onBack={() => setView("profile")} onFollow={follow} onMessage={message} onOpenProduct={onOpenProduct} />);
 
@@ -297,33 +298,41 @@ function Storefront({ shop, p, name, followLabel, busy, isSelf, canMsg, onBack, 
 // Report (POST /api/connect/trust-moderation/report {entityType:"STORY"}), Report this prompt (entityType "STORY_PROMPT", only when the story carries a prompt),
 // Block <name> (POST /api/connect/profile/username/:handle/block). A story with a prompt shows the prompt sticker with Join.
 // Video stories play (muted by default, sound toggle); progress follows the video. Shared by Connect Home, prompts and the profile highlight viewer.
-export function Journey({ sessionScope, items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
-  const [i, setI] = useState(Math.min(Math.max(0, start), Math.max(0, items.length - 1))); const [pct, setPct] = useState(0); const [text, setText] = useState(""); const [liked, setLiked] = useState({});
-  const s = items[i] || items[0];
+export function Journey({ sessionScope, sessionBoundary, items, name, area, api, user, isSelf, onClose, onRequireLogin, setToast, start = 0, muteScope = "", onJoinPrompt, onOpenPrompt, onMuted, onBlocked, onAddStory, onNextStories }) {
+  const [i, setI] = useState(Math.min(Math.max(0, start), Math.max(0, items.length - 1))); const [pct, setPct] = useState(0); const [text, setText] = useState(""); const [storyState, setStoryState] = useState(() => ({ boundary: sessionBoundary, byStory: {} }));
+  const currentBoundaryRef = useRef(sessionBoundary); currentBoundaryRef.current = sessionBoundary;
+  useEffect(() => { setStoryState({ boundary: sessionBoundary, byStory: {} }); }, [sessionBoundary]);
+  const baseStory = items[i] || items[0];
+  const scopedStoryState = storyState.boundary === sessionBoundary ? storyState.byStory : EMPTY_STORY_STATE;
+  const s = useMemo(() => baseStory ? { ...baseStory, ...(scopedStoryState[String(baseStory.id)] || {}) } : baseStory, [baseStory, scopedStoryState]);
   const who = clean(s.full_name || name); const handle = clean(s.public_username || "").replace(/^@/, "");
   const isVid = String(s.media_type || "").startsWith("video/") && Boolean(safeVideo(s.media_data)); const [vidErr, setVidErr] = useState(false); const [muted, setMutedSnd] = useState(true); const vref = useRef(null);
   const asVideo = isVid && !vidErr;
-  useEffect(() => { setPct(0); setVidErr(false); if (s && !s.highlight) api(`/api/connect/stories/${s.id}/view`, { method: "POST", body: JSON.stringify({ viewerKey: "profile-journey" }) }).catch(() => {}); }, [s, api]);
+  useEffect(() => { setPct(0); setVidErr(false); if (s && !s.highlight) api(`/api/connect/stories/${s.id}/view`, { method: "POST", body: JSON.stringify({ viewerKey: "profile-journey" }) }).catch(() => {}); }, [s?.id, api]);
   const [hold, setHold] = useState(false); const [end, setEnd] = useState(false); const [musicOpen,setMusicOpen]=useState(false);
   const next = useCallback(() => { if (i < items.length - 1) setI(i + 1); else onClose(); }, [i, items.length, onClose]);
   const own = isSelf || s.mine;
   const finish = useCallback(() => { if (own && !s.highlight && onAddStory) setEnd(true); else next(); }, [own, s.highlight, onAddStory, next]); // own last story → "Add another Story 🎵" (existing end-state flow)
   useEffect(() => { if (hold || musicOpen || asVideo || end) return undefined; const t = setInterval(() => setPct((v) => { if (v >= 100) { if (i < items.length - 1) setI(i + 1); else finish(); return 0; } return v + 2; }), 100); return () => clearInterval(t); }, [i, items.length, finish, hold, musicOpen, asVideo, end]);
   useEffect(() => { const v = vref.current; if (!v) return; if (hold || end || musicOpen) v.pause?.(); else v.play?.().catch?.(() => {}); }, [hold, end, musicOpen, i, asVideo]);
-  const reply = async (e) => { e.preventDefault(); if (!user) { onRequireLogin?.(); return; } if (!text.trim()) return;
-    try { await api(`/api/connect/stories/${s.id}/reply`, { method: "POST", body: JSON.stringify({ reply: text.trim() }) }); setText(""); setToast(`Reply sent to ${who.split(" ")[0]}`); } catch (er) { setToast(er.message); } };
-  const react = async () => { if (!user) { onRequireLogin?.(); return; }
-    try { const d = await api(`/api/connect/stories/${s.id}/react`, { method: "POST", body: JSON.stringify({ reaction: "❤️" }) }); setLiked((m) => ({ ...m, [s.id]: Boolean(d.reaction) })); } catch (er) { setToast(er.message); } };
+  const reply = async (e) => { e.preventDefault(); if (!user || !sessionBoundary) { onRequireLogin?.(); return; } if (!text.trim()) return;
+    const boundary = sessionBoundary; if (currentBoundaryRef.current !== boundary) return;
+    try { await api(`/api/connect/stories/${s.id}/reply`, { method: "POST", body: JSON.stringify({ reply: text.trim() }) }); if (currentBoundaryRef.current !== boundary) return; setText(""); setToast(`Reply sent to ${who.split(" ")[0]}`); } catch (er) { if (currentBoundaryRef.current === boundary) setToast(er.message); } };
+  const react = async () => { if (!user || !sessionBoundary) { onRequireLogin?.(); return; }
+    const storyId=String(s.id);
+    try { const d = await api(`/api/connect/stories/${s.id}/react`, { method: "POST", body: JSON.stringify({ reaction: "❤️" }) }); if (currentBoundaryRef.current !== sessionBoundary) return; setStoryState((m) => ({ boundary: sessionBoundary, byStory: { ...(m.boundary === sessionBoundary ? m.byStory : {}), [storyId]: { ...(m.boundary === sessionBoundary ? m.byStory[storyId] || {} : {}), viewer_reaction: d.reaction || null, reaction_count: Number(d.reaction_count || 0) } } })); } catch (er) { if (currentBoundaryRef.current === sessionBoundary) setToast(er.message); } };
   const [menu, setMenu] = useState(""); // "" | "menu" | "reasons" | "reasons-prompt" | "block"
   const pr = s.prompt && s.prompt.id !== undefined ? s.prompt : null;
-  const report = async (reason, prompt) => { setMenu(""); if (!user) { onRequireLogin?.(); return; }
-    try { await api(`/api/connect/trust-moderation/report`, { method: "POST", body: JSON.stringify({ entityType: prompt ? "STORY_PROMPT" : "STORY", entityId: String(prompt ? pr.id : s.id), reason }) }); setToast(prompt ? "Thanks — HOWDI will review this prompt" : "Thanks — HOWDI will review this story"); } catch (er) { setToast(er.message); } };
+  const report = async (reason, prompt) => { setMenu(""); if (!user || !sessionBoundary) { onRequireLogin?.(); return; }
+    const boundary = sessionBoundary; if (currentBoundaryRef.current !== boundary) return;
+    try { await api(`/api/connect/trust-moderation/report`, { method: "POST", body: JSON.stringify({ entityType: prompt ? "STORY_PROMPT" : "STORY", entityId: String(prompt ? pr.id : s.id), reason }) }); if (currentBoundaryRef.current !== boundary) return; setToast(prompt ? "Thanks — HOWDI will review this prompt" : "Thanks — HOWDI will review this story"); } catch (er) { if (currentBoundaryRef.current === boundary) setToast(er.message); } };
   const mute = async () => { setMenu(""); if (!handle) return; setMuted(muteScope, handle, who, true); const deviceSaved = muteDeviceSaved(muteScope, handle); onMuted?.(handle, who); const r = user ? await syncMute(api, handle, true, muteScope) : "device";
     setToast(muteResultMessage(who, r, deviceSaved)); onClose(); };
-  const block = async () => { setMenu(""); if (!user) { onRequireLogin?.(); return; }
-    try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(handle)}/block`, { method: "POST" }); onBlocked?.(handle);
+  const block = async () => { setMenu(""); if (!user || !sessionBoundary) { onRequireLogin?.(); return; }
+    const boundary = sessionBoundary; if (currentBoundaryRef.current !== boundary) return;
+    try { const d = await api(`/api/connect/profile/username/${encodeURIComponent(handle)}/block`, { method: "POST" }); if (currentBoundaryRef.current !== boundary) return; onBlocked?.(handle);
       // the block route TOGGLES (no idempotent set-state yet): report what the server says it is now, and never retry on a lost answer
-      setToast(d.blocked === false ? `Unblocked ${who.split(" ")[0]}.` : `Blocked ${who.split(" ")[0]}. They can't see your stories or prompts.`); onClose(); } catch (er) { setToast(er.status ? er.message : "We couldn't confirm that. Check before trying again."); } };
+      setToast(d.blocked === false ? `Unblocked ${who.split(" ")[0]}.` : `Blocked ${who.split(" ")[0]}. They can't see your stories or prompts.`); onClose(); } catch (er) { if (currentBoundaryRef.current === boundary) setToast(er.status ? er.message : "We couldn't confirm that. Check before trying again."); } };
   useEffect(() => { setHold(Boolean(menu) || end); }, [menu, end]);
   useOverlayBack(() => { if (menu) setMenu(""); else if (end) setEnd(false); else onClose(); });
   const first = who.split(" ")[0];
@@ -366,7 +375,7 @@ export function Journey({ sessionScope, items, name, area, api, user, isSelf, on
       </div>
       {!own && !s.highlight && <form className="jy-foot" onSubmit={reply}>
         <label><input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setHold(true)} onBlur={() => setHold(false)} placeholder={`Reply to ${first}`} aria-label={`Reply to ${first}`} /></label>
-        <button type="button" className={`jy-react${liked[s.id] ? " on" : ""}`} aria-label="React" aria-pressed={Boolean(liked[s.id])} onClick={react}>{Ico.heart}</button>
+        <button type="button" className={`jy-react${s.viewer_reaction === "❤️" ? " on" : ""}`} aria-label={s.viewer_reaction === "❤️" ? "Remove heart reaction" : "React with a heart"} aria-pressed={s.viewer_reaction === "❤️"} onClick={react}>{Ico.heart}</button>
       </form>}
       {end && createPortal(<div className="hsm-end-overlay" data-story-end-sheet onMouseDown={(e) => { if (e.target === e.currentTarget) setEnd(false); }}><div className="hsm-end-sheet"><button type="button" className="hsm-close hsm-end-close" aria-label="Close" onClick={() => setEnd(false)}>×</button>
         <HowdiStoryMusicPrompt variant="end" onUse={(t) => { setEnd(false); onAddStory?.({ track: t }); }} onFindMore={() => { setEnd(false); onAddStory?.({ picker: true }); }} onCreatePlain={() => { setEnd(false); onAddStory?.({}); }} onNext={onNextStories ? () => { setEnd(false); onNextStories(); } : null} /></div></div>, document.body)}

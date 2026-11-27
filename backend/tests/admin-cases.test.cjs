@@ -18,9 +18,9 @@ function harness({ schema = schemaReady, can = true, rows = {}, failAudit = fals
     const q = String(sql).replace(/\s+/g, ' ').trim();
     calls.push({ sql: q, params });
     if (q === SCHEMA_PREFLIGHT_SQL.replace(/\s+/g, ' ').trim()) return { rows: [schema] };
-    if (/^BEGIN$|^COMMIT$|^ROLLBACK$/.test(q)) return { rows: [] };
+    if (/^BEGIN(?: ISOLATION LEVEL REPEATABLE READ)?$|^COMMIT$|^ROLLBACK$/.test(q)) return { rows: [] };
     if (q.includes('SELECT COUNT(*)::int AS count')) return { rows: [{ count: 1 }] };
-    if (q.includes('FROM howdi_admin_support_queue_v165c c LEFT JOIN howdi_staff') && q.includes('LIMIT $2 OFFSET $3')) return { rows: rows.list || [] };
+    if (q.includes('FROM howdi_admin_support_queue_v165c c LEFT JOIN howdi_staff') && q.includes('LIMIT $7 OFFSET $8')) return { rows: rows.list || [] };
     if (q.includes('FROM howdi_admin_support_queue_v165c c LEFT JOIN howdi_staff') && q.includes('WHERE c.id=$1')) return { rows: rows.detail || [] };
     if (q.includes('FROM howdi_admin_support_queue_v165c WHERE id=$1 FOR UPDATE')) return { rows: rows.locked || [] };
     if (q.startsWith('INSERT INTO howdi_admin_support_queue_v165c')) return { rows: [{ id: '44' }] };
@@ -87,6 +87,56 @@ test('queue DTO omits internal user/staff IDs and masks sensitive text', async (
   assert.match(item.subject, /\[email\]/);
   assert.match(item.subject, /\[phone\]/);
   assert.equal(h.calls.some((x) => x.sql?.includes('c.user_id')), false);
+});
+
+test('queue filters, subject search and pagination share a consistent scoped snapshot', async () => {
+  const h = harness();
+  const search = 'Invoice 50%_off';
+  await h.api.list(h.req({ query: { status: 'open', module: 'shop', priority: 'urgent', assignment: 'me',
+    q: search, limit: '500', offset: '1500000', staff_id: '42' } }), h.res);
+  assert.deepEqual(h.calls[0].authz, [session, 'support.case.read', { organizationId: null }]);
+  assert.equal(h.responses[0].status, 200);
+  assert.deepEqual(h.responses[0].body, { status: 'success', count: 1, cases: [], limit: 100, offset: 1000000 });
+  assert.ok(h.calls.some((x) => x.sql === 'BEGIN ISOLATION LEVEL REPEATABLE READ'));
+  const count = h.calls.find((x) => x.sql?.startsWith('SELECT COUNT(*)::int AS count'));
+  const page = h.calls.find((x) => x.sql?.includes('LIMIT $7 OFFSET $8'));
+  assert.equal(count.sql.split(' WHERE ')[1], page.sql.split(' WHERE ')[1].split(' ORDER BY ')[0]);
+  assert.deepEqual(count.params, ['OPEN', 'SHOP', 'URGENT', 'me', search, session.staff_id]);
+  assert.deepEqual(page.params, [...count.params, 100, 1000000]);
+  assert.match(page.sql, /c\.assigned_staff_id=\$6::bigint/);
+  assert.match(page.sql, /strpos\(lower\(/);
+  assert.match(page.sql, /regexp_replace\(c\.subject/);
+  assert.doesNotMatch(page.sql, /internal_notes|50%_off|LIKE/i);
+  const audit = h.calls.find((x) => x.sql?.startsWith('INSERT INTO howdi_staff_audit'));
+  assert.equal(JSON.stringify(audit.params).includes(search), false);
+  assert.deepEqual(JSON.parse(audit.params.at(-1)), { count: 0, status: 'OPEN', module: 'SHOP',
+    priority: 'URGENT', assignment: 'me', subject_search: true });
+});
+
+test('invalid filters return specific 400 codes after authorization and before queue I/O', async () => {
+  for (const [query, code] of [
+    [{ status: 'UNKNOWN' }, 'INVALID_STATUS'],
+    [{ module: 'UNKNOWN' }, 'INVALID_MODULE'],
+    [{ priority: 'UNKNOWN' }, 'INVALID_PRIORITY'],
+    [{ assignment: '42' }, 'INVALID_ASSIGNMENT'],
+    [{ q: 'x' }, 'INVALID_SEARCH'],
+    [{ q: 'a'.repeat(101) }, 'INVALID_SEARCH'],
+  ]) {
+    const h = harness();
+    await h.api.list(h.req({ query }), h.res);
+    assert.equal(h.responses[0].status, 400);
+    assert.equal(h.responses[0].body.code, code);
+    assert.equal(h.calls.length, 1);
+    assert.ok(h.calls[0].authz);
+  }
+});
+
+test('queue results are withheld when the read audit cannot be appended', async () => {
+  const h = harness({ failAudit: true });
+  await h.api.list(h.req({ query: { assignment: 'all' } }), h.res);
+  assert.equal(h.responses[0].status, 500);
+  assert.equal(h.responses[0].body.code, 'SERVER_ERROR');
+  assert.equal(h.calls.at(-1).sql, 'ROLLBACK');
 });
 
 test('case creation rejects browser-supplied customer identity and internal reference IDs', async () => {

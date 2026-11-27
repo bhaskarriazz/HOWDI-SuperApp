@@ -39,6 +39,7 @@ const grantProfiles = {
   finance: ["finance.read", "subscriptions.read"],
   support: ["users.read.masked", "support.case.read", "support.case.update", "support.access.read"],
   reviewer: ["support.case.read", "audit.read"],
+  audit_only: ["audit.read"],
 };
 const orgStaff = { id: "22", staff_code: "STF-TARGET", display_name: "Example Operator", role: "support", status: "active", organization_id: "412" };
 const account = { account_ref: "USR-browser-fixture", display_name: "Asha Example", public_handle: "@ashareview", account_type: { name: "Personal" }, account_status: "ACTIVE", email: "a***@example.invalid", phone: "—" };
@@ -473,6 +474,7 @@ try {
     }
   });
 
+  let dashboardSupportReads = 0;
   await scenario("staff-sign-in-mfa-expired-session", {
     width: 390, role: "super_admin", grantProfile: "support", seeded: false,
     override: async ({ url, method, request, respond, authenticated }) => {
@@ -490,6 +492,10 @@ try {
       }
       if (url.pathname === "/api/admin/v165c/support") {
         assert.equal(authenticated, true);
+        // The permission-gated Overview now reads a recent support summary;
+        // expire the session on the explicit Support route visit below.
+        dashboardSupportReads++;
+        if (dashboardSupportReads === 1) { await respond({ items: [] }); return true; }
         await respond({ code: "SESSION_EXPIRED" }, 401);
         return true;
       }
@@ -511,6 +517,63 @@ try {
     assert.equal(await page.evaluate((key) => sessionStorage.getItem(key), sessionKey), null);
     assert.equal(await page.getByRole("heading", { name: "Overview", exact: true }).count(), 0);
     return { screenshot };
+  });
+
+  // W28-02: Home tiles follow the authenticated permission grants and open
+  // their existing Admin routes. The audit-only profile exercises auditor
+  // capability without inventing an unsupported staff role identifier.
+  await scenario("dashboard-operations-grants", {
+    width: 768, role: "operations", grantProfile: "operations", theme: "light",
+  }, async (page) => {
+    await show(page.getByRole("heading", { name: "Overview", exact: true }));
+    await show(page.getByTestId("card-Learn courses").getByText("3", { exact: true }));
+    assert.equal(await page.getByTestId("card-Open disputes").count(), 0);
+    const dashboardScreenshot = await capture(page, "dashboard-operations-768-light.png");
+    await page.getByTestId("card-Learn courses").focus();
+    assert.equal(await page.getByTestId("card-Learn courses").evaluate((element) => element === document.activeElement), true);
+    assert.equal(await page.getByTestId("card-Learn courses").getAttribute("href"), "#/x/learn");
+    await page.keyboard.press("Enter");
+    await show(page.getByRole("heading", { name: "Learn & Earn overview", exact: true }));
+    return { screenshots: [dashboardScreenshot, await capture(page, "dashboard-operations-learn-768-light.png")], metrics: await layout(page, 768) };
+  });
+
+  await scenario("dashboard-finance-grants", {
+    width: 1280, role: "finance", grantProfile: "finance", theme: "dark",
+  }, async (page) => {
+    await show(page.getByRole("heading", { name: "Overview", exact: true }));
+    await show(page.getByTestId("card-Open disputes"));
+    await show(page.getByTestId("card-Subscription plans"));
+    assert.equal(await page.getByTestId("card-Recent support items").count(), 0);
+    assert.equal(await page.getByTestId("card-Recent audit events").count(), 0);
+    const scenarioRequests = requests.filter((request) => request.scenario === "dashboard-finance-grants");
+    assert.ok(scenarioRequests.some((request) => request.pathname === "/api/shop/v162d/admin/queues"));
+    assert.ok(!scenarioRequests.some((request) => ["/api/admin/v165c/support", "/api/admin/v165c/audit"].includes(request.pathname)));
+    return { screenshot: await capture(page, "dashboard-finance-1280-dark.png"), metrics: await layout(page, 1280) };
+  });
+
+  await scenario("dashboard-support-grants", {
+    width: 390, role: "support", grantProfile: "support", theme: "light",
+  }, async (page) => {
+    await show(page.getByTestId("card-Recent support items").getByText("2", { exact: true }));
+    assert.equal(await page.getByTestId("card-Subscription plans").count(), 0);
+    const dashboardScreenshot = await capture(page, "dashboard-support-390-light.png");
+    await page.getByTestId("card-Recent support items").click();
+    await show(page.getByRole("heading", { name: "Support queue", exact: true }));
+    return { screenshots: [dashboardScreenshot, await capture(page, "support-queue-390-light.png")], metrics: await layout(page, 390) };
+  });
+
+  await scenario("dashboard-reviewer-audit-grant", {
+    width: 1440, role: "reviewer", grantProfile: "audit_only", theme: "dark",
+  }, async (page) => {
+    await show(page.getByTestId("card-Recent audit events").getByText("1", { exact: true }));
+    assert.equal(await page.getByTestId("card-Recent support items").count(), 0);
+    assert.equal(await page.getByTestId("card-Learn courses").count(), 0);
+    const scenarioRequests = requests.filter((request) => request.scenario === "dashboard-reviewer-audit-grant");
+    assert.deepEqual(scenarioRequests.map((request) => request.pathname).sort(), ["/api/admin/v165c/audit", "/api/admin/authz/whoami", "/api/admin/staff/me"].sort());
+    const dashboardScreenshot = await capture(page, "dashboard-audit-only-1440-dark.png");
+    await page.getByTestId("card-Recent audit events").click();
+    await show(page.getByRole("heading", { name: "Audit & Security", exact: true }));
+    return { screenshots: [dashboardScreenshot, await capture(page, "audit-reviewer-1440-dark.png")], metrics: await layout(page, 1440) };
   });
 } finally {
   await browser?.close();

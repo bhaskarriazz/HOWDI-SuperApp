@@ -24,6 +24,7 @@ const REJECT_TEMPLATES = ['ID photo is unclear or cut off', 'Selfie doesn’t ma
 
 function createWorksV8Onboarding(deps) {
   const { pool, getBody, notify, auditAdmin } = deps;
+  const getReviewerIdentity = deps.getReviewerIdentity;
   const H = deps.helpers; const M = deps.messages;
   const { viewer, limited, ok, fail, savePrivate, readPrivate, deletePrivate, authorCols, authorJoins, authorDto } = H;
   const { issue, resolve, line, text, iso, money } = M;
@@ -222,6 +223,8 @@ function createWorksV8Onboarding(deps) {
         if (!decision) { fail(res, 400, 'VALIDATION', 'Choose approve, reject or request info.'); return true; }
         if (decision !== 'approve' && reason.length < 5) { fail(res, 400, 'REASON_REQUIRED', 'Give the applicant a clear reason.'); return true; }
         if (!['submitted'].includes(st(a))) { fail(res, 409, 'INVALID_STATE', `This application is ${st(a).replace('_', ' ')}.`); return true; }
+        const independent = await require('./admin-application-review-safety.cjs').checkReviewerIndependence(getReviewerIdentity, req.adminSession, a.user_id);
+        if (!independent.ok) { fail(res, independent.status, independent.code, independent.status === 403 ? 'A reviewer cannot decide their own application.' : 'Independent reviewer verification is temporarily unavailable.'); return true; }
         const checks = { identity: b.checks?.identity === true, selfie: b.checks?.selfie === true, skill: b.checks?.skill === true };
         if (decision === 'approve' && !(checks.identity && checks.selfie && checks.skill)) { fail(res, 400, 'CHECKS_REQUIRED', 'Tick identity, selfie match and skill checks before approving.'); return true; }
         const uid = Number(a.user_id); let workerCode = null;

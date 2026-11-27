@@ -59,6 +59,8 @@ const RULES = [
   // so only a PLATFORM-scope grant may reach them. An organisation-scoped grant never satisfies this family, whatever organisation id the caller supplies.
   R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read", platformOnly: true }),
   R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review", platformOnly: true }),
+  // Legacy Worker application aliases are unscoped marketplace data, like the V8 review API.
+  R(/^\/api\/admin\/works\/applications(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
   // The legacy catalogue handlers operate on shared lists, regardless of caller-supplied organisation.
   R(/^\/api\/admin\/(categories|subcategories|products)(?:\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read", platformOnly: true }),
   R(/^\/api\/admin\/(offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),

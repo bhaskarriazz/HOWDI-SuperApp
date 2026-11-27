@@ -85,13 +85,13 @@ try {
   await page.getByRole("button",{name:"Remove"}).first().click();
   await page.waitForFunction(()=>window.summary().some(x=>x.route.includes('/api/shop/wishlist/PRODUCT-B')));
   await test("remove saved product uses the existing authenticated wishlist delete route",async()=>assert.ok((await page.evaluate(()=>window.summary())).some(x=>x.route.includes('/api/shop/wishlist/PRODUCT-B')&&x.originTag==='B:2')));
-  await page.evaluate(()=>{window.roleFixture=[{code:'CREATOR',status:'ACTIVE'},{code:'LEARNER',status:'PENDING'}];window.openHub();});
+  await page.evaluate(()=>{window.roleFixture=[{code:'CREATOR',status:'ACTIVE',publicBadge:true},{code:'LEARNER',status:'PENDING',publicBadge:false}];window.openHub();});
   await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Creator'));
-  await test("My HOWDI separates active capabilities from pending role applications using the existing role API",async()=>{const card=page.locator('[data-testid="G06-capabilities"]');const text=await card.textContent();assert.match(text,/Active public capabilities[\s\S]*Creator[\s\S]*Role applications in review[\s\S]*Student/);});
-  await page.evaluate(()=>{window.roleApiFailures=['/api/v8/rides'];window.roleFixture=[{code:'CREATOR',status:'ACTIVE'}];window.openHub(true);});
+  await test("My HOWDI separates API-confirmed public capabilities from role applications",async()=>{const card=page.locator('[data-testid="G06-capabilities"]');const text=await card.textContent();assert.match(text,/Active public capabilities[\s\S]*Creator[\s\S]*Role applications[\s\S]*Student/);});
+  await page.evaluate(()=>{window.roleApiFailures=['/api/v8/rides'];window.roleFixture=[{code:'CREATOR',status:'ACTIVE',publicBadge:true}];window.openHub(true);});
   await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Rider application status is unavailable'));
   await test("rider status API failure does not become a false empty capability or application state",async()=>{const t=await page.locator('[data-testid="G06-capabilities"]').textContent();assert.match(t,/Rider capability status is unavailable/);assert.match(t,/Rider application status is unavailable/);assert.doesNotMatch(t,/No active public capabilities are linked/);assert.doesNotMatch(t,/No role applications are currently in review/);});
-  await page.evaluate(()=>{window.roleApiFailures=[];window.roleFixture=[{code:'CREATOR',status:'ACTIVE'},{code:'LEARNER',status:'PENDING'}];window.openHub(true);});
+  await page.evaluate(()=>{window.roleApiFailures=[];window.roleFixture=[{code:'CREATOR',status:'ACTIVE',publicBadge:true},{code:'LEARNER',status:'PENDING',publicBadge:false}];window.openHub(true);});
   await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Student'));
   await page.screenshot({path:path.join(evidence,"myhowdi-role-summary-mobile.png"),fullPage:true});
   await page.evaluate(()=>window.openSupport()); await waitForPaths("B:2",["/api/support/tickets/me","/api/support/categories"]); await answer("B:2");

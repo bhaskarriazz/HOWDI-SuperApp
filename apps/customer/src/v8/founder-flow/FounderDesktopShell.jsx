@@ -9,7 +9,7 @@ import { HowdiAssistantCharacter } from "./HowdiOnboardingArt.jsx";
 // authenticated host can reuse its approved desktop header, backdrop and dock.
 export const PILLARS = Object.freeze(["Connect", "Shop", "Spark", "Move", "Work", "Learn"]);
 export const DESTINATIONS = Object.freeze({ Connect: "connect", Shop: "shop", Spark: "spark", Move: "move", Work: "works", Learn: "learn" });
-const UTILITIES = Object.freeze([["Search", "search", "search"], ["Notifications", "notifications", "bell"], ["HPay", "hpay", "wallet"], ["Profile", "profile", "user"]]);
+const UTILITIES = Object.freeze([["Search", "search", "search"], ["Notifications", "notifications", "bell"], ["HPay", "hpay", "wallet"], ["My HOWDI", "myhowdi", "user"]]);
 export const ICON = Object.freeze({ Connect: "connect", Shop: "shop", Spark: "spark", Move: "move", Work: "works", Learn: "learn" });
 
 export function HowdiMark({ size = 42 }) {
@@ -158,8 +158,8 @@ export function FounderDesktopHeader({ onOpenNative = () => {}, user = null, the
             <input ref={searchInputRef} name="q" type="search" value={searchQ} onChange={(e) => setSearchQ(e.target.value)} placeholder="Search people, products, services…" aria-label="Search HOWDI" autoComplete="off" />
             <kbd className="fhv-kbd" aria-hidden="true">⌘ K</kbd>
           </form>
-        : (area === "profile" || area === "account")
-        ? <button key={area} className="fhv-utility fhv-account howdi-global-account" type="button" onClick={() => onOpenNative(area)} aria-label={rawHandle ? `My HOWDI (@${rawHandle})` : "My HOWDI"} title={rawHandle ? `My HOWDI (@${rawHandle})` : "My HOWDI"}>
+        : (area === "myhowdi" || area === "profile" || area === "account")
+        ? <button key={area} className="fhv-utility fhv-account howdi-global-account" type="button" onClick={() => onOpenNative("myhowdi")} aria-label={rawHandle ? `My HOWDI (@${rawHandle})` : "My HOWDI"} title={rawHandle ? `My HOWDI (@${rawHandle})` : "My HOWDI"}>
             <span className="fhv-avatar" aria-hidden="true">{avatarImg ? <img src={avatarImg} alt="" /> : initialChar}</span>
             <span className="fhv-account-copy"><b>My HOWDI</b>{rawHandle && <em>@{rawHandle}</em>}</span>
             <svg className="fhv-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -171,9 +171,9 @@ export function FounderDesktopHeader({ onOpenNative = () => {}, user = null, the
 }
 
 export function FounderPillarDock({ active = "Connect", onOpenNative = () => {} }) {
-  return <nav className="fhv-dock" aria-label="HOWDI pillars">
+  return <nav className="fhv-dock howdi-dock-v2" aria-label="HOWDI pillars">
     <HowdiCurvedRailBackdrop />
-    {PILLARS.map((label, index) => <button key={label} type="button" className={`${active === label ? "active" : ""} ${index === 2 ? "spark" : ""}`} onClick={() => onOpenNative(DESTINATIONS[label])} aria-current={active === label ? "page" : undefined}>
+    {PILLARS.map((label, index) => <button key={label} type="button" className={`${active === label ? "active is-active" : ""} ${index === 2 ? "spark" : ""}`} onClick={() => onOpenNative(DESTINATIONS[label])} aria-current={active === label ? "page" : undefined} data-destination={DESTINATIONS[label]}>
       <i className="fhv-pill-ic" aria-hidden="true"><HowdiIcon name={ICON[label]} size={20}/></i><span>{label}</span>
     </button>)}
   </nav>;

@@ -36,9 +36,11 @@ async function findGoogleIdentity(queryable, subject) {
   if (!validSubject(subject)) throw identityError("GOOGLE_IDENTITY_INVALID", 401, "Google identity is invalid.");
   const result = await queryable.query(
     `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.is_active, u.account_status,
-            u.account_type_id, u.howdi_id, u.master_id
+            u.account_type_id, UPPER(TRIM(COALESCE(at.code, ''))) AS account_type_code,
+            u.howdi_id, u.master_id
        FROM customer_auth_identities i
        JOIN users u ON u.id = i.user_id
+       LEFT JOIN account_types at ON at.id = u.account_type_id
       WHERE i.provider = $1 AND i.issuer = $2 AND i.subject = $3
       LIMIT 1`,
     [GOOGLE_PROVIDER, GOOGLE_ISSUER, subject]
@@ -72,16 +74,20 @@ async function linkGoogleIdentity(pool, { userId, sessionId, subject }) {
   try {
     await client.query("BEGIN");
     const session = await client.query(
-      `SELECT s.id
+      `SELECT s.id, UPPER(TRIM(COALESCE(at.code, ''))) AS account_type_code
          FROM user_sessions s
          JOIN users u ON u.id = s.user_id
+         LEFT JOIN account_types at ON at.id = u.account_type_id
         WHERE s.id = $1 AND s.user_id = $2 AND s.is_active = TRUE AND s.expires_at > NOW()
           AND u.is_active IS TRUE AND UPPER(TRIM(COALESCE(u.account_status, ''))) = 'ACTIVE'
-        FOR UPDATE OF s`,
+        FOR UPDATE OF s, u`,
       [sessionId, userId]
     );
     if (!session.rows?.length) {
       throw identityError("GOOGLE_LINK_SESSION_EXPIRED", 401, "Sign in again before linking Google.");
+    }
+    if (String(session.rows[0].account_type_code || "").trim().toUpperCase() !== "CUSTOMER") {
+      throw identityError("CUSTOMER_ACCOUNT_REQUIRED", 403, "Google linking is available only for Customer accounts.");
     }
 
     const bySubject = await client.query(

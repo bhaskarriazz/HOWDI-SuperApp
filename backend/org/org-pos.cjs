@@ -121,8 +121,11 @@ async function lookup(db, ctx, input) {
        FROM howdi_org.howdi_org_items i WHERE i.tenant_id = $1 AND i.status = 'active' AND (i.barcode = $3 OR i.sku = upper($3) OR i.name ILIKE '%' || replace(replace($3,'%','\\%'),'_','\\_') || '%') ORDER BY i.name LIMIT 20`, [ctx.tenantId, s.branch_id, term])).rows;
   });
 }
-async function billRow(q, ctx, number, { forUpdate } = {}) {
-  const b = (await q.query(`SELECT b.*, s.user_id AS cashier_id, s.counter_id FROM howdi_org.howdi_org_pos_bills b JOIN howdi_org.howdi_org_pos_shifts s ON s.id = b.shift_id WHERE b.tenant_id = $1 AND b.number = $2${forUpdate ? ' FOR UPDATE OF b' : ''}`, [ctx.tenantId, String(number || '').toUpperCase().slice(0, 24)])).rows[0];
+async function billRow(q, ctx, number, { forUpdate, cashierOnly } = {}) {
+  const params = [ctx.tenantId, String(number || '').toUpperCase().slice(0, 24)];
+  if (cashierOnly) params.push(ctx.userId);
+  const b = (await q.query(`SELECT b.*, s.user_id AS cashier_id, s.counter_id FROM howdi_org.howdi_org_pos_bills b JOIN howdi_org.howdi_org_pos_shifts s ON s.id = b.shift_id WHERE b.tenant_id = $1 AND b.number = $2
+    ${cashierOnly ? 'AND s.user_id = $3' : ''}${forUpdate ? ' FOR UPDATE OF b' : ''}`, params)).rows[0];
   if (!b) throw new OrgError(404, 'NOT_FOUND', 'There is no bill with that number.');
   return b;
 }
@@ -148,9 +151,11 @@ async function newBill(db, ctx) {
   });
 }
 async function getBill(db, ctx, input) {
+  const canViewAll = ctx.can('pos.view');
+  if (!canViewAll) need(ctx, 'pos.sell');
   return db.asTenant(ctx, async (q) => {
-    const b = await billRow(q, ctx, input.number);
-    if (!ctx.can('pos.view')) { need(ctx, 'pos.sell'); own(ctx, b); }
+    // Filter by the cashier's shift in the lookup so another cashier's bill is indistinguishable from an absent bill.
+    const b = await billRow(q, ctx, input.number, { cashierOnly: !canViewAll });
     return view(q, ctx, b);
   });
 }

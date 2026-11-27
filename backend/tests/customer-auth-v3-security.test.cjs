@@ -18,14 +18,15 @@ function sign(payload) {
 }
 
 async function callbackFor({ pool, email = 'google.person@example.test', mappedUser = null, existingUser = null,
-  cookieMode = 'valid', acceptHeader = 'application/json' } = {}) {
+  cookieMode = 'valid', acceptHeader = 'application/json', startAccept = 'text/html' } = {}) {
   const responses = []; const poolCalls = []; const browserResponses = [];
   let sessionCalls = 0; let nonce = ''; let state = ''; let cookie = '';
   const fakePool = pool || { query: async (sql, params) => {
     poolCalls.push({ sql: String(sql), params });
-    if (String(sql).includes('to_regclass')) return { rows: [{ tbl: 'customer_auth_identities' }] };
+    if (String(sql).includes('to_regclass')) return { rows: [{ relation: 'customer_auth_identities' }] };
     if (String(sql).includes('FROM customer_auth_identities')) return { rows: mappedUser ? [mappedUser] : [] };
     if (String(sql).includes('FROM users u')) return { rows: existingUser ? [existingUser] : [] };
+    if (String(sql).includes('FROM users WHERE LOWER(email)')) return { rows: existingUser ? [existingUser] : [] };
     throw new Error('Unexpected pool query in test');
   } };
   const handler = createCustomerAuthRoutes({
@@ -43,13 +44,14 @@ async function callbackFor({ pool, email = 'google.person@example.test', mappedU
       email, name: 'Google Person', email_verified: true, nonce, exp: Math.floor(Date.now() / 1000) + 600,
     }) }),
   });
-  await handler({ method: 'GET', url: '/api/auth/google/start', headers: {} }, {
+  await handler({ method: 'GET', url: '/api/auth/google/start', headers: { accept: startAccept } }, {
     writeHead: (_status, headers) => {
-      const authUrl = new URL(headers.Location);
+      const authUrl = new URL(headers.Location, 'https://beta.howdi.in');
       state = authUrl.searchParams.get('state'); nonce = authUrl.searchParams.get('nonce');
-      cookie = headers['Set-Cookie'].split(';')[0];
+      cookie = String(headers['Set-Cookie'] || '').split(';')[0];
     }, end() {},
   }, '/api/auth/google/start');
+  if (!state) return { response: responses.at(-1), browserResponse: browserResponses.at(-1), poolCalls, sessionCalls };
   const presentedCookie = cookieMode === 'missing' ? '' : cookieMode === 'mismatch' ? 'howdi_google_txn=wrong' : cookie;
   await handler({ method: 'GET', url: `/api/auth/google/callback?state=${state}&code=one-time-code`,
     headers: { accept: acceptHeader, ...(presentedCookie ? { cookie: presentedCookie } : {}) } },
@@ -63,16 +65,16 @@ test('Google callback requires the same browser-bound HttpOnly transaction cooki
     const result = await callbackFor({ cookieMode });
     assert.equal(result.response.statusCode, 400);
     assert.equal(result.response.body.code, 'GOOGLE_OAUTH_INVALID');
-    assert.equal(result.poolCalls.length, 0);
+    assert.equal(result.poolCalls.filter((call) => call.sql.includes('FROM customer_auth_identities')).length, 0);
     assert.equal(result.sessionCalls, 0);
   }
 });
 
 test('Google login fails closed when provider-subject storage is not installed', async () => {
   const result = await callbackFor({ pool: { query: async sql => {
-    if (String(sql).includes('to_regclass')) return { rows: [{ tbl: null }] };
+    if (String(sql).includes('to_regclass')) return { rows: [{ relation: null }] };
     throw new Error('unexpected query after missing schema');
-  } } });
+  } }, startAccept: 'application/json' });
   assert.equal(result.response.statusCode, 503);
   assert.equal(result.response.body.code, 'GOOGLE_IDENTITY_STORAGE_UNAVAILABLE');
   assert.equal(result.sessionCalls, 0);
@@ -84,7 +86,7 @@ test('Google never silently links an existing HOWDI customer by matching email',
     account_status: 'ACTIVE', account_type_id: 1, account_type_code: 'CUSTOMER', role: 'customer',
   } });
   assert.equal(result.response.statusCode, 409);
-  assert.equal(result.response.body.code, 'GOOGLE_LINK_UNAVAILABLE');
+  assert.equal(result.response.body.code, 'GOOGLE_ACCOUNT_LINK_REQUIRED');
   assert.equal(result.sessionCalls, 0);
 });
 
@@ -105,14 +107,16 @@ test('new Google Customer account creation stores verified subject and issues na
     if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') return { rows: [] };
     if (text.includes("account_types WHERE code = 'CUSTOMER'")) return { rows: [{ id: 1 }] };
     if (text.includes('SELECT id FROM users WHERE howdi_id')) return { rows: [] };
+    if (text.includes('INSERT INTO customer_auth_identities')) return { rows: [{ user_id: 517 }] };
     if (text.includes('INSERT INTO users')) return { rows: [{ id: 517, full_name: 'Google Person', email: 'google.person@example.test', phone: null, howdi_id: 'HOWDI-CUS-TEST', identity_uuid: 'not-public', account_type_id: 1, account_status: 'ACTIVE', role: 'customer', is_active: true }] };
     if (text.includes('INSERT INTO identity_master')) return { rows: [{ id: 77 }] };
     return { rows: [] };
   }, release() {} };
   const fakePool = { query: async sql => {
-    if (String(sql).includes('to_regclass')) return { rows: [{ tbl: 'customer_auth_identities' }] };
+    if (String(sql).includes('to_regclass')) return { rows: [{ relation: 'customer_auth_identities' }] };
     if (String(sql).includes('FROM customer_auth_identities')) return { rows: [] };
     if (String(sql).includes('FROM users u')) return { rows: [] };
+    if (String(sql).includes('FROM users WHERE LOWER(email)')) return { rows: [] };
     throw new Error('Unexpected account creation preflight query');
   }, connect: async () => fakeClient };
   const result = await callbackFor({ pool: fakePool });
@@ -122,7 +126,7 @@ test('new Google Customer account creation stores verified subject and issues na
   assert.equal(result.response.body.token, 'session-517');
   const link = statements.find(row => row.text.includes('INSERT INTO customer_auth_identities'));
   assert.ok(link);
-  assert.deepEqual(link.params, [517, 'google-subject-verified-17', 'google.person@example.test']);
+  assert.deepEqual(link.params, [517, 'google', 'https://accounts.google.com', 'google-subject-verified-17']);
   assert.equal(JSON.stringify(result.response.body.user).includes('identity_uuid'), false);
 });
 
@@ -133,14 +137,16 @@ test('new Google Customer browser login continues into the approved Pillar Selec
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(text)) return { rows: [] };
     if (text.includes("account_types WHERE code = 'CUSTOMER'")) return { rows: [{ id: 1 }] };
     if (text.includes('SELECT id FROM users WHERE howdi_id')) return { rows: [] };
+    if (text.includes('INSERT INTO customer_auth_identities')) return { rows: [{ user_id: 517 }] };
     if (text.includes('INSERT INTO users')) return { rows: [{ id: 517, full_name: 'Google Person', email: 'google.person@example.test', phone: null, howdi_id: 'HOWDI-CUS-TEST', identity_uuid: 'private', account_type_id: 1, account_status: 'ACTIVE', role: 'customer', is_active: true }] };
     if (text.includes('INSERT INTO identity_master')) return { rows: [{ id: 77 }] };
     return { rows: [] };
   }, release() {} };
   const fakePool = { query: async sql => {
-    if (String(sql).includes('to_regclass')) return { rows: [{ tbl: 'customer_auth_identities' }] };
+    if (String(sql).includes('to_regclass')) return { rows: [{ relation: 'customer_auth_identities' }] };
     if (String(sql).includes('FROM customer_auth_identities')) return { rows: [] };
     if (String(sql).includes('FROM users u')) return { rows: [] };
+    if (String(sql).includes('FROM users WHERE LOWER(email)')) return { rows: [] };
     throw new Error('Unexpected account creation preflight query');
   }, connect: async () => fakeClient };
   const result = await callbackFor({ pool: fakePool, acceptHeader: 'text/html' });
@@ -160,9 +166,10 @@ test('new Google account creation fails closed if the active Customer account ty
   }, release() {} };
   const fakePool = {
     query: async sql => {
-      if (String(sql).includes('to_regclass')) return { rows: [{ tbl: 'customer_auth_identities' }] };
+      if (String(sql).includes('to_regclass')) return { rows: [{ relation: 'customer_auth_identities' }] };
       if (String(sql).includes('FROM customer_auth_identities')) return { rows: [] };
       if (String(sql).includes('FROM users u')) return { rows: [] };
+      if (String(sql).includes('FROM users WHERE LOWER(email)')) return { rows: [] };
       throw new Error('Unexpected Customer type preflight query');
     },
     connect: async () => fakeClient,

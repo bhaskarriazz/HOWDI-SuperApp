@@ -36440,6 +36440,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
             const taxDocumentPdfV153R=pathname.match(/^\/api\/orders\/([0-9a-f-]{36})\/tax-documents\/([^/]+)\/pdf\/?$/i);
             if(req.method==='GET'&&taxDocumentPdfV153R){
+              res.setHeader('Cache-Control','private, no-store');
               const customer=await requireCustomerSessionV152X(req);if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
               const client=await pool.connect();try{
                 const documents=await customerTaxDocumentsV153Q(client,taxDocumentPdfV153R[1],customer.id);

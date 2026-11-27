@@ -24,6 +24,7 @@ function createFounderHomePreferences({ pool, getSessionUserFromRequest, sendJSO
     res.setHeader?.('Cache-Control', 'no-store');
     let client;
     let inTransaction = false;
+    let releaseError;
     try {
       const sessionUser = await getSessionUserFromRequest(req);
       if (!sessionUser?.id) return send(res, 401, { status: 'error', code: 'SESSION_REQUIRED', message: 'Sign in to manage Home preferences.' });
@@ -65,7 +66,11 @@ function createFounderHomePreferences({ pool, getSessionUserFromRequest, sendJSO
 
       const body = await getBody(req);
       const normalized = normalizePreferences(body);
-      if (!normalized) return send(res, 400, { status: 'error', code: 'INVALID_HOME_PREFERENCES', message: 'Choose one to six valid pillars, a supported companion aura and a nickname up to 32 characters.' });
+      if (!normalized) {
+        await client.query('ROLLBACK');
+        inTransaction = false;
+        return send(res, 400, { status: 'error', code: 'INVALID_HOME_PREFERENCES', message: 'Choose one to six valid pillars, a supported companion aura and a nickname up to 32 characters.' });
+      }
       const row = (await client.query(
         `INSERT INTO howdi_customer_home_preferences(user_id,selected_pillars,aura,nickname,updated_at)
          VALUES($1,$2::text[],$3,$4,NOW())
@@ -79,13 +84,18 @@ function createFounderHomePreferences({ pool, getSessionUserFromRequest, sendJSO
         selected_pillars: PILLARS.filter(pillar => row.selected_pillars.includes(pillar)), aura: row.aura, nickname: row.nickname,
       }, configured: true });
     } catch (error) {
-      if (inTransaction) await client?.query('ROLLBACK').catch(() => {});
+      if (inTransaction) {
+        try { await client.query('ROLLBACK'); } catch (rollbackError) { releaseError = rollbackError; }
+      } else if (client) {
+        // The driver could have lost the response to BEGIN. Do not reuse that connection.
+        releaseError = error;
+      }
       if (error?.code === '42P01' || error?.code === '42501') {
         return send(res, 503, { status: 'error', code: 'HOME_PREFERENCES_UNAVAILABLE', message: 'Account preference storage is unavailable. Your choices were not saved.' });
       }
       return send(res, 500, { status: 'error', code: 'HOME_PREFERENCES_FAILED', message: 'Unable to load or save account preferences.' });
     } finally {
-      client?.release?.();
+      client?.release?.(releaseError);
     }
   };
 }

@@ -34581,6 +34581,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // CUSTOMER SECURITY — LOGOUT CURRENT SESSION
     // Identity comes only from the bearer token; never accept a caller's user ID.
     if (req.method === "POST" && pathname === "/api/auth/logout") {
+      res.setHeader("Cache-Control", "private, no-store");
       const authorization = String(req.headers.authorization || "");
       const token = authorization.toLowerCase().startsWith("bearer ")
         ? authorization.slice(7).trim() : "";
@@ -34591,29 +34592,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         let fcmTokenToRevoke = "";
         try {
           const body = await getBody(req);
-          fcmTokenToRevoke = String(body.fcm_token || body.fcmToken || "").trim();
+          fcmTokenToRevoke = body?.fcm_token || body?.fcmToken;
         } catch (_) {}
 
-        // Revoke active session
-        await pool.query(`
-          UPDATE user_sessions
-          SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'LOGOUT'
-          WHERE (session_token_hash = $2 OR (session_token_hash IS NULL AND session_token = $1)) AND is_active = TRUE
-        `, [token, sr04.hashSessionToken(token)]);
-
-        // Detach / deactivate FCM device token if provided
-        if (fcmTokenToRevoke) {
-          await pool.query(`
-            UPDATE howdi_device_tokens
-            SET revoked_at = NOW(), updated_at = NOW()
-            WHERE fcm_token = $1 AND revoked_at IS NULL
-          `, [fcmTokenToRevoke]).catch(() => {});
+        const { revokeCustomerSession } = require("./customer-session-revocation.cjs");
+        const { userId, deviceCleanupFailed } = await revokeCustomerSession(pool, token, fcmTokenToRevoke);
+        if (userId != null) {
+          await logSecurityEvent({
+            userId, req, eventType: "SESSION_REVOKED", eventMessage: "Signed out this device",
+            metadata: { device_cleanup_failed: deviceCleanupFailed },
+          }).catch(() => {});
         }
+        if (deviceCleanupFailed) console.warn("[Customer logout] Device token cleanup failed.");
 
         // Idempotent: an already revoked token is also successfully signed out.
         return sendJSON(res, 200, { status: "success", message: "Signed out" });
       } catch (error) {
-        console.error("Logout current session error:", error);
+        const code = String(error?.code || "");
+        console.error("[Customer logout] Session revocation failed:", /^[A-Z0-9]{5}$/.test(code) ? code : "UNCLASSIFIED");
         return sendJSON(res, 500, { status: "error", message: "Unable to sign out" });
       }
     }
@@ -52772,12 +52768,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               req.method === "GET" &&
               pathname === "/api/profile/me/settings"
             ) {
+              res.setHeader("Cache-Control", "private, no-store");
               // STAGE 2B SECURITY FIX (found during the sweep, not in the original audit list): the
               // ownership check here was already correct (403 on mismatch), but the URL itself carried
               // the numeric id and the response leaked it — both are removed now, was /api/profile/:id/settings.
               const sessionUser = await getSessionUserFromRequest(req);
               if (!sessionUser) return sendJSON(res, 401, { status:"error", message:"Please sign in again to open account settings" });
-              const userId = Number(sessionUser.id);
+              const userId = sessionUser.id;
 
               const userResult = await pool.query(
                 `SELECT id FROM users WHERE id = $1 LIMIT 1`,
@@ -52825,98 +52822,26 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               req.method === "PUT" &&
               pathname === "/api/profile/me/settings"
             ) {
+              res.setHeader("Cache-Control", "private, no-store");
               // STAGE 2B SECURITY FIX (found during the sweep, not in the original audit list): the
               // ownership check here was already correct (403 on mismatch), but the URL itself carried
               // the numeric id and the response leaked it — both are removed now, was /api/profile/:id/settings.
               const sessionUser = await getSessionUserFromRequest(req);
               if (!sessionUser) return sendJSON(res, 401, { status:"error", message:"Please sign in again to update account settings" });
-              const userId = Number(sessionUser.id);
+              const userId = sessionUser.id;
 
               const body = await getBody(req);
-
-              const existingResult = await pool.query(
-                `
-                  SELECT
-                    profile_image,
-                    profile_status,
-                    order_updates,
-                    offers,
-                    wallet_alerts,
-                    learning_updates,
-                    login_alerts,
-                    new_device_alerts,
-                    password_alerts
-                  FROM user_profile_settings
-                  WHERE user_id = $1
-                `,
-                [userId]
-              );
-
-              const existing = existingResult.rows[0] || {
-                profile_image: "",
-                profile_status: "Available",
-                order_updates: true,
-                offers: true,
-                wallet_alerts: true,
-                learning_updates: true,
-                login_alerts: true,
-                new_device_alerts: true,
-                password_alerts: true,
+              const asOptionalBoolean = (value, alias) => {
+                if (typeof value === "boolean") return value;
+                return typeof alias === "boolean" ? alias : null;
               };
+              const image = body.profile_image ?? body.profileImage;
+              const status = body.profile_status ?? body.profileStatus;
+              const profileImage = image == null ? null : clean(image, "").slice(0, 500000);
+              const profileStatus = status == null ? null : clean(status, "Available").slice(0, 120) || "Available";
 
-              const profileImage = clean(
-                body.profile_image ?? body.profileImage ?? existing.profile_image,
-                ""
-              ).slice(0, 500000);
-
-              const profileStatus = clean(
-                body.profile_status ?? body.profileStatus ?? existing.profile_status,
-                "Available"
-              ).slice(0, 120) || "Available";
-
-              const values = {
-                order_updates:
-                  typeof body.order_updates === "boolean"
-                    ? body.order_updates
-                    : typeof body.orderUpdates === "boolean"
-                      ? body.orderUpdates
-                      : !!existing.order_updates,
-                offers:
-                  typeof body.offers === "boolean"
-                    ? body.offers
-                    : !!existing.offers,
-                wallet_alerts:
-                  typeof body.wallet_alerts === "boolean"
-                    ? body.wallet_alerts
-                    : typeof body.walletAlerts === "boolean"
-                      ? body.walletAlerts
-                      : !!existing.wallet_alerts,
-                learning_updates:
-                  typeof body.learning_updates === "boolean"
-                    ? body.learning_updates
-                    : typeof body.learningUpdates === "boolean"
-                      ? body.learningUpdates
-                      : !!existing.learning_updates,
-                login_alerts:
-                  typeof body.login_alerts === "boolean"
-                    ? body.login_alerts
-                    : typeof body.loginAlerts === "boolean"
-                      ? body.loginAlerts
-                      : !!existing.login_alerts,
-                new_device_alerts:
-                  typeof body.new_device_alerts === "boolean"
-                    ? body.new_device_alerts
-                    : typeof body.newDeviceAlerts === "boolean"
-                      ? body.newDeviceAlerts
-                      : !!existing.new_device_alerts,
-                password_alerts:
-                  typeof body.password_alerts === "boolean"
-                    ? body.password_alerts
-                    : typeof body.passwordAlerts === "boolean"
-                      ? body.passwordAlerts
-                      : !!existing.password_alerts,
-              };
-
+              // On conflict, null means the caller omitted this field. Use the locked current
+              // value so concurrent edits of different settings cannot overwrite each other.
               const result = await pool.query(
                 `
                   INSERT INTO user_profile_settings (
@@ -52931,17 +52856,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     new_device_alerts,
                     password_alerts
                   )
-                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                  VALUES ($1,COALESCE($2::text,''),COALESCE($3::text,'Available'),
+                    COALESCE($4::boolean,TRUE),COALESCE($5::boolean,TRUE),COALESCE($6::boolean,TRUE),
+                    COALESCE($7::boolean,TRUE),COALESCE($8::boolean,TRUE),COALESCE($9::boolean,TRUE),COALESCE($10::boolean,TRUE))
                   ON CONFLICT (user_id) DO UPDATE SET
-                    profile_image = EXCLUDED.profile_image,
-                    profile_status = EXCLUDED.profile_status,
-                    order_updates = EXCLUDED.order_updates,
-                    offers = EXCLUDED.offers,
-                    wallet_alerts = EXCLUDED.wallet_alerts,
-                    learning_updates = EXCLUDED.learning_updates,
-                    login_alerts = EXCLUDED.login_alerts,
-                    new_device_alerts = EXCLUDED.new_device_alerts,
-                    password_alerts = EXCLUDED.password_alerts,
+                    profile_image = COALESCE($2::text,user_profile_settings.profile_image),
+                    profile_status = COALESCE($3::text,user_profile_settings.profile_status),
+                    order_updates = COALESCE($4::boolean,user_profile_settings.order_updates),
+                    offers = COALESCE($5::boolean,user_profile_settings.offers),
+                    wallet_alerts = COALESCE($6::boolean,user_profile_settings.wallet_alerts),
+                    learning_updates = COALESCE($7::boolean,user_profile_settings.learning_updates),
+                    login_alerts = COALESCE($8::boolean,user_profile_settings.login_alerts),
+                    new_device_alerts = COALESCE($9::boolean,user_profile_settings.new_device_alerts),
+                    password_alerts = COALESCE($10::boolean,user_profile_settings.password_alerts),
                     updated_at = NOW()
                   RETURNING
                     user_id,
@@ -52961,13 +52888,13 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   userId,
                   profileImage,
                   profileStatus,
-                  values.order_updates,
-                  values.offers,
-                  values.wallet_alerts,
-                  values.learning_updates,
-                  values.login_alerts,
-                  values.new_device_alerts,
-                  values.password_alerts,
+                  asOptionalBoolean(body.order_updates, body.orderUpdates),
+                  asOptionalBoolean(body.offers),
+                  asOptionalBoolean(body.wallet_alerts, body.walletAlerts),
+                  asOptionalBoolean(body.learning_updates, body.learningUpdates),
+                  asOptionalBoolean(body.login_alerts, body.loginAlerts),
+                  asOptionalBoolean(body.new_device_alerts, body.newDeviceAlerts),
+                  asOptionalBoolean(body.password_alerts, body.passwordAlerts),
                 ]
               );
 

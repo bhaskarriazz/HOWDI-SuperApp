@@ -48,6 +48,10 @@ const platformRoutes = [
   ['POST', '/api/admin/learn-earn/teachers/abc/approve', 'learn.teacher.review'],
   ['GET', '/api/admin/payments/transactions', 'finance.read'],
   ['GET', '/api/admin/payments/transactions/1/refunds', 'finance.read'],
+  ['GET', '/api/admin/v8/works/applications', 'works.read'],
+  ['GET', '/api/admin/v8/works/applications/WAP-ABCDEF000001', 'works.read'],
+  ['GET', '/api/admin/v8/works/applications/WAP-ABCDEF000001/document/id', 'works.read'],
+  ['POST', '/api/admin/v8/works/applications/WAP-ABCDEF000001/decide', 'works.manage'],
 ];
 
 for (const [method, path, action] of platformRoutes) {

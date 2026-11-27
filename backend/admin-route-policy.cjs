@@ -63,6 +63,9 @@ const RULES = [
   R(/^\/api\/admin\/(categories|subcategories|products)(?:\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read", platformOnly: true }),
   R(/^\/api\/admin\/(offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/v8\/works\/oversight$/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
+  // Worker applications, documents and decisions use the shared marketplace
+  // application store. The handlers have no organisation ownership predicate.
+  R(/^\/api\/admin\/v8\/works\/applications(?:\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
   R(/^\/api\/admin\/v8\/rides\/oversight$/, { kind: "action", action: "rides.manage", readAction: "rides.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),

@@ -1,0 +1,21 @@
+Command: node --test apps/customer/tests/*.test.mjs
+
+Base: 4826324d51c31da13a381adad56203ac9314c712
+{'tests': 720, 'pass': 703, 'fail': 14, 'skipped': 3}; exit 1
+Implementation: e80bedc94cb8509fbdf3f25ae4e13f5293cf1bcc
+{'tests': 725, 'pass': 708, 'fail': 14, 'skipped': 3}; exit 1
+Exact matching failure names on base and implementation:
+OTP stays four digits and rejects unsupported server lengths
+Workspace Launcher, first-run orientation, and SC04 notices composer stay unmounted
+post navigation preserves the mounted feed and returns keyboard focus
+MessagesV2 uses previewOf and never fabricates Delivered/Online/voice
+host payload uses actual output MIME/name and rejects inconsistent exports
+SC04 Notices is on active visual HOLD and composer is unmounted
+apps/customer/tests/howdi-ecosystem-cross-pillar.test.mjs
+launch intro surrounds Auth V3 and hands all native pillar routes to the existing application
+first open, authenticated return, direct auth callbacks and manual replay keep distinct intro policies
+Skip, Escape, playback completion, video failure and reduced motion all leave the intro safely
+apps/customer/tests/howdi-search-contract.test.mjs
+ZenKisan K01 and K03 pass profile location_text as area to Work and Move
+Wave 4 safety invariants remain strictly locked
+Source Integrity: App.jsx, ZenHost.jsx and lifecycle contain exact approved patch lines

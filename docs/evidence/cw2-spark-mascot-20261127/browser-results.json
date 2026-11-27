@@ -1,0 +1,459 @@
+{
+  "rows": [
+    {
+      "name": "Customer build 390x844 light",
+      "pass": true,
+      "filename": "spark-390-light.png",
+      "layout": {
+        "rootWidth": 390,
+        "width": 390,
+        "height": 844,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 10,
+          "y": 771,
+          "width": 370,
+          "height": 65,
+          "top": 771,
+          "right": 380,
+          "bottom": 836,
+          "left": 10
+        },
+        "snow": {
+          "x": 283.90625,
+          "y": 332.5,
+          "width": 74.09375,
+          "height": 74.09375,
+          "top": 332.5,
+          "right": 358,
+          "bottom": 406.59375,
+          "left": 283.90625
+        },
+        "field": {
+          "x": 72,
+          "y": 563.5,
+          "width": 176,
+          "height": 36,
+          "top": 563.5,
+          "right": 248,
+          "bottom": 599.5,
+          "left": 72
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 390x844 dark",
+      "pass": true,
+      "filename": "spark-390-dark.png",
+      "layout": {
+        "rootWidth": 390,
+        "width": 390,
+        "height": 844,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 10,
+          "y": 771,
+          "width": 370,
+          "height": 65,
+          "top": 771,
+          "right": 380,
+          "bottom": 836,
+          "left": 10
+        },
+        "snow": {
+          "x": 283.90625,
+          "y": 332.5,
+          "width": 74.09375,
+          "height": 74.09375,
+          "top": 332.5,
+          "right": 358,
+          "bottom": 406.59375,
+          "left": 283.90625
+        },
+        "field": {
+          "x": 72,
+          "y": 539.421875,
+          "width": 176,
+          "height": 34.5,
+          "top": 539.421875,
+          "right": 248,
+          "bottom": 573.921875,
+          "left": 72
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 768x1024 light",
+      "pass": true,
+      "filename": "spark-768-light.png",
+      "layout": {
+        "rootWidth": 768,
+        "width": 768,
+        "height": 1024,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 164,
+          "y": 943,
+          "width": 440,
+          "height": 65,
+          "top": 943,
+          "right": 604,
+          "bottom": 1008,
+          "left": 164
+        },
+        "snow": {
+          "x": 278.796875,
+          "y": 552.4375,
+          "width": 70,
+          "height": 70,
+          "top": 552.4375,
+          "right": 348.796875,
+          "bottom": 622.4375,
+          "left": 278.796875
+        },
+        "field": {
+          "x": 73,
+          "y": 365.75,
+          "width": 221.46875,
+          "height": 38.5,
+          "top": 365.75,
+          "right": 294.46875,
+          "bottom": 404.25,
+          "left": 73
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 768x1024 dark",
+      "pass": true,
+      "filename": "spark-768-dark.png",
+      "layout": {
+        "rootWidth": 768,
+        "width": 768,
+        "height": 1024,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 164,
+          "y": 943,
+          "width": 440,
+          "height": 65,
+          "top": 943,
+          "right": 604,
+          "bottom": 1008,
+          "left": 164
+        },
+        "snow": {
+          "x": 278.796875,
+          "y": 552.4375,
+          "width": 70,
+          "height": 70,
+          "top": 552.4375,
+          "right": 348.796875,
+          "bottom": 622.4375,
+          "left": 278.796875
+        },
+        "field": {
+          "x": 73,
+          "y": 365.75,
+          "width": 221.46875,
+          "height": 38.5,
+          "top": 365.75,
+          "right": 294.46875,
+          "bottom": 404.25,
+          "left": 73
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1280x800 light",
+      "pass": true,
+      "filename": "spark-1280-light.png",
+      "layout": {
+        "rootWidth": 1280,
+        "width": 1280,
+        "height": 800,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 800,
+          "top": 0,
+          "right": 228,
+          "bottom": 800,
+          "left": 0
+        },
+        "snow": {
+          "x": 936.8125,
+          "y": 557.71875,
+          "width": 115.1875,
+          "height": 115.1875,
+          "top": 557.71875,
+          "right": 1052,
+          "bottom": 672.90625,
+          "left": 936.8125
+        },
+        "field": {
+          "x": 410,
+          "y": 367.5,
+          "width": 578.671875,
+          "height": 43,
+          "top": 367.5,
+          "right": 988.671875,
+          "bottom": 410.5,
+          "left": 410
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1280x800 dark",
+      "pass": true,
+      "filename": "spark-1280-dark.png",
+      "layout": {
+        "rootWidth": 1280,
+        "width": 1280,
+        "height": 800,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 800,
+          "top": 0,
+          "right": 228,
+          "bottom": 800,
+          "left": 0
+        },
+        "snow": {
+          "x": 936.8125,
+          "y": 557.71875,
+          "width": 115.1875,
+          "height": 115.1875,
+          "top": 557.71875,
+          "right": 1052,
+          "bottom": 672.90625,
+          "left": 936.8125
+        },
+        "field": {
+          "x": 410,
+          "y": 367.5,
+          "width": 578.671875,
+          "height": 43,
+          "top": 367.5,
+          "right": 988.671875,
+          "bottom": 410.5,
+          "left": 410
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1440x900 light",
+      "pass": true,
+      "filename": "spark-1440-light.png",
+      "layout": {
+        "rootWidth": 1440,
+        "width": 1440,
+        "height": 900,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "top": 0,
+          "right": 228,
+          "bottom": 900,
+          "left": 0
+        },
+        "snow": {
+          "x": 1006,
+          "y": 557.71875,
+          "width": 126,
+          "height": 126,
+          "top": 557.71875,
+          "right": 1132,
+          "bottom": 683.71875,
+          "left": 1006
+        },
+        "field": {
+          "x": 490,
+          "y": 367.5,
+          "width": 578.671875,
+          "height": 43,
+          "top": 367.5,
+          "right": 1068.671875,
+          "bottom": 410.5,
+          "left": 490
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1440x900 dark",
+      "pass": true,
+      "filename": "spark-1440-dark.png",
+      "layout": {
+        "rootWidth": 1440,
+        "width": 1440,
+        "height": 900,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "top": 0,
+          "right": 228,
+          "bottom": 900,
+          "left": 0
+        },
+        "snow": {
+          "x": 1006,
+          "y": 557.71875,
+          "width": 126,
+          "height": 126,
+          "top": 557.71875,
+          "right": 1132,
+          "bottom": 683.71875,
+          "left": 1006
+        },
+        "field": {
+          "x": 490,
+          "y": 367.5,
+          "width": 578.671875,
+          "height": 43,
+          "top": 367.5,
+          "right": 1068.671875,
+          "bottom": 410.5,
+          "left": 490
+        },
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Audio start is required for listening, Stop yields editable transcript, plaza clarifies, user starts/stops reading",
+      "pass": true
+    },
+    {
+      "name": "Denied and unsupported STT leave keyboard fallback available",
+      "pass": true
+    },
+    {
+      "name": "Account A to B, logout and offline abort capture and ignore late transcript",
+      "pass": true
+    },
+    {
+      "name": "All six owner destinations dispatch only after review and confirmation",
+      "pass": true
+    },
+    {
+      "name": "Ask Spark renders actual pending, text response and cancellation from intercepted gateway",
+      "pass": true
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "ownerWrites": []
+}

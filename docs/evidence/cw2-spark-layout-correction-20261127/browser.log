@@ -1,0 +1,18 @@
+PASS Customer build 360x800 light
+PASS Customer build 360x800 dark
+PASS Customer build 390x844 light
+PASS Customer build 390x844 dark
+PASS Customer build 768x1024 light
+PASS Customer build 768x1024 dark
+PASS Customer build 1280x800 light
+PASS Customer build 1280x800 dark
+PASS Customer build 1440x900 light
+PASS Customer build 1440x900 dark
+PASS Audio start is required for listening, Stop yields editable transcript, plaza clarifies, user starts/stops reading
+PASS Denied and unsupported STT leave keyboard fallback available
+PASS Account A to B, logout and offline abort capture and ignore late transcript
+PASS All six owner destinations dispatch only after review and confirmation
+PASS Compact Spark tools reach the existing secondary screens
+PASS Draft review retains the keyboard trap, restores focus and rejects stale continuation
+PASS Ask Spark renders actual pending, text response and cancellation from intercepted gateway
+{"passed":17,"failed":0,"pageErrors":[],"consoleErrors":0,"ownerWrites":[]}

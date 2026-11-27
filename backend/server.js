@@ -58207,7 +58207,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   await db.query('COMMIT');transactionOpen=false;
                   return sendJSON(res,201,{status:"success",application:onboardingApplicationAckRow(q.rows[0])});
                 }
-                return sendJSON(res,201,{status:"success",application:workerApplicationRow(q.rows[0])});
+                // Applicant responses use the persisted public application reference, never the internal
+                // row id or converted worker id. The richer projection remains confined to Admin routes.
+                return sendJSON(res,201,{status:"success",application:onboardingApplicationAckRow(q.rows[0])});
               }catch(error){
                 if(transactionOpen)try{await db.query('ROLLBACK')}catch(rollbackError){console.error('Worker onboarding rollback failed:',rollbackError);}
                 removePrivateApplicationFiles([profilePhotoFile,liveSelfieFile,kycDocumentFile,certificateFile,experienceFile]);

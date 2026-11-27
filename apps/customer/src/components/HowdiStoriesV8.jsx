@@ -1,8 +1,9 @@
 // Connect Stories — tracker V8-CONNECT (gallery slide 5) composition: story rail, story viewer, and the side panel
 // (stats · highlights · audience · options · create). Presentational: stories come from GET /api/connect/stories and every
 // action calls an existing App handler (view / react / reply / share / highlight / audience / block / composer).
-// Not drawn because no safe backend exists yet: "Mute" (no route) and "Report" (the only report route trusts a
-// browser-supplied user id). Public identity is the @username; story ids are used only as React keys / API paths.
+// Not drawn because no accepted route exists yet: "Mute" (no route) and Story reporting (the generic trust-moderation
+// route does not resolve the Story identifier against a currently visible Story). Public identity is the @username;
+// story ids are used only as React keys / API paths.
 import { useEffect, useMemo, useState } from "react";
 import HowdiIcon from "./HowdiIcon.jsx";
 import { HowdiStoryMusicPrompt } from "./HowdiStoryMusic.jsx";
@@ -17,7 +18,7 @@ const ago = (iso) => {
   const h = Math.round(m / 60);
   return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
 };
-const compact = (n) => { const v = Number(n || 0); return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}K` : String(v); };
+const compact = (n) => { if (n == null || n === "" || !Number.isFinite(Number(n))) return null; const v = Number(n); return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}K` : String(v); };
 const first = (s) => String(s?.full_name || s?.public_username || "HOWDI").split(" ")[0];
 
 function Avatar({ story, size = 64 }) {
@@ -56,7 +57,10 @@ export default function HowdiStoriesV8({ stories = [], signedIn, audience, onAud
     // Phone/tablet use the existing full-screen story viewer (slide 5 phone frame 2).
     if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 899px)").matches && onOpenFull) onOpenFull(ordered[i]);
   };
-  const sendReply = (e) => { e.preventDefault(); const text = reply.trim(); if (!text || !current) return; onReply(current, text); setReply(""); };
+  const sendReply = async (e) => { e.preventDefault(); const text = reply.trim(); if (!text || !current || typeof onReply !== "function") return;
+    try { const result = await onReply(current, text); if (result !== false) setReply(""); }
+    catch { /* The host owns the visible error; retain the draft for retry. */ }
+  };
 
   return (
     <section className="hsv" data-howdi-stories aria-labelledby="hsv-title">
@@ -104,10 +108,10 @@ export default function HowdiStoriesV8({ stories = [], signedIn, audience, onAud
                 <form className="hsv-reply" onSubmit={sendReply}>
                   <label className="hsv-sr" htmlFor="hsv-reply-input">Reply to {first(current)}</label>
                   <input id="hsv-reply-input" value={reply} maxLength={500} onChange={(e) => setReply(e.target.value)} placeholder={`Reply to ${first(current)}…`} />
-                  <button type="button" className={`hsv-round ${current.viewer_reaction === "❤️" ? "on" : ""}`} aria-label="React with a heart" onClick={() => onReact(current, "❤️")}><HowdiIcon name="heart" size={18} fill={current.viewer_reaction === "❤️"} /></button>
+                  <button type="button" className={`hsv-round ${current.viewer_reaction === "❤️" ? "on" : ""}`} aria-label={current.viewer_reaction === "❤️" ? "Remove heart reaction" : "React with a heart"} aria-pressed={current.viewer_reaction === "❤️"} onClick={() => onReact(current, "❤️")}><HowdiIcon name="heart" size={18} fill={current.viewer_reaction === "❤️"} /></button>
                   <button type="button" className="hsv-round" aria-label="More reactions" aria-expanded={picker} onClick={() => setPicker((v) => !v)}>☺</button>
                   <button type="submit" className="hsv-round" aria-label="Send reply" disabled={!reply.trim()}><HowdiIcon name="trend" size={18} /></button>
-                  {picker ? <div className="hsv-picker">{REACTIONS.map((r) => <button type="button" key={r} onClick={() => { onReact(current, r); setPicker(false); }}>{r}</button>)}</div> : null}
+                  {picker ? <div className="hsv-picker">{REACTIONS.map((r) => <button type="button" key={r} aria-pressed={current.viewer_reaction === r} onClick={() => { onReact(current, r); setPicker(false); }}>{r}</button>)}</div> : null}
                 </form>
               ) : null}
             </div>
@@ -115,9 +119,9 @@ export default function HowdiStoriesV8({ stories = [], signedIn, audience, onAud
 
           <aside className="hsv-side">
             <div className="hsv-stats">
-              <span><HowdiIcon name="trend" size={18} /><b>{compact(current.view_count)}</b><small>Views</small></span>
-              <span><HowdiIcon name="heart" size={18} /><b>{compact(current.reaction_count)}</b><small>Reactions</small></span>
-              <span><HowdiIcon name="comment" size={18} /><b>{compact(current.reply_count)}</b><small>Replies</small></span>
+              {compact(current.view_count) != null && <span><HowdiIcon name="trend" size={18} /><b>{compact(current.view_count)}</b><small>Views</small></span>}
+              {compact(current.reaction_count) != null && <span><HowdiIcon name="heart" size={18} /><b>{compact(current.reaction_count)}</b><small>Reactions</small></span>}
+              {compact(current.reply_count) != null && <span><HowdiIcon name="comment" size={18} /><b>{compact(current.reply_count)}</b><small>Replies</small></span>}
               {current.mine ? <button type="button" className="hsv-btn primary" onClick={() => onHighlight(current)}>Add to highlights</button>
                 : <button type="button" className="hsv-btn" onClick={() => onShare(current)}>Share</button>}
             </div>

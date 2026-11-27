@@ -2767,26 +2767,63 @@ function App() {
   });
   const [howdiOnboardingChoice, setHowdiOnboardingChoice] = useState(null);
   const closeHowdiOnboarding = (interests, opts) => {
-    // Kisan path: the location step is the last step, so onboarding ends on Kisan Home (Zen K01), not the interest picker.
-    if (opts?.kisan && typeof window !== "undefined" && !/[?&]legacy=1/.test(window.location.search)) {
+    let confirmedPersona = opts?.persona || null;
+    let roleData = null;
+    try {
+      roleData = JSON.parse(localStorage.getItem("howdiOnboardingRole") || sessionStorage.getItem("howdiOnboardingRole") || "null");
+      if (!confirmedPersona) confirmedPersona = roleData?.persona || null;
+    } catch {}
+
+    // Role-specific onboarding / application flows:
+    // 1. Kisan path: lands on Kisan Home (Zen K01) / farmer setup.
+    if ((confirmedPersona === "KISAN" || opts?.kisan) && typeof window !== "undefined" && !/[?&]legacy=1/.test(window.location.search)) {
       setHowdiOnboardingPending(false);
       openZen("roles", "K01");
       return;
     }
-    // Organisation path: onboarding ends on organisation registration (ORG001), where the person applies as its representative.
-    if (opts?.organisation && ZEN_ON) {
+    // 2. Organisation path: lands on organisation registration (ORG001) / verification.
+    if (confirmedPersona === "ORGANISATION" || opts?.organisation) {
       setHowdiOnboardingPending(false);
-      openZen("home", "ORG001");
+      if (ZEN_ON) openZen("home", "ORG001");
+      else openHowdiAccount("overview");
       return;
     }
+    // 3. Teacher path: connects to Learn teacher application / teach workflow (TA01)
+    if (confirmedPersona === "TEACHER" || opts?.teacher) {
+      setHowdiOnboardingPending(false);
+      if (ZEN_ON) openZen("work", "TA01", { kind: "teacher" });
+      else openNavigationOSArea("learn", "teach");
+      return;
+    }
+    // 4. Student path: connects to Learn & Earn (L01)
+    if (confirmedPersona === "STUDENT" || confirmedPersona === "LEARNER" || opts?.student) {
+      setHowdiOnboardingPending(false);
+      if (ZEN_ON) openZen("learn", "L01");
+      else openNavigationOSArea("learn", "my-learning");
+      return;
+    }
+    // 5. Seller / Vendor path: connects to Shop vendor onboarding (BZ01)
+    if (confirmedPersona === "SELLER" || confirmedPersona === "VENDOR" || opts?.seller || opts?.vendor) {
+      setHowdiOnboardingPending(false);
+      if (ZEN_ON) openZen("roles", "BZ01");
+      else openNavigationOSArea("shop", "vendor");
+      return;
+    }
+    // 6. Worker path: connects to Work onboarding (W09)
+    if (confirmedPersona === "WORKER" || opts?.worker) {
+      setHowdiOnboardingPending(false);
+      if (ZEN_ON) openZen("work", "W09");
+      else { openHowdiApplication("worker"); openNavigationOSArea("works", "become"); }
+      return;
+    }
+
     // "One identity. Many opportunities." — interests are optional and device-local (no backend preference route yet).
     // Skip (null) or Continue with nothing stores nothing. Interests never gate navigation or change permissions.
     const saved = Array.isArray(interests) ? saveInterests(interests) : [];
     setHowdiOnboardingChoice(saved.length ? saved : null);
     setHowdiOnboardingPending(false);
-    // Onboarding ALWAYS ends on personalized Home — never on Works or any
-    // other pillar, no matter which interest was picked.
-    if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); } // Zen V2 Home (zenHome = area "howdihome"): same landing as a returning login
+    // Onboarding ends on canonical personalized Home for Personal/Customer base persona.
+    if (ZEN_ON) { navStackRef.current = []; zenForgetStacks(); zenSeqRef.current += 1; setZenNav({ area: "home", screen: null, params: {}, n: zenSeqRef.current }); openNavigationOSArea("howdihome"); }
     else openNavigationOSArea("home");
   };
 

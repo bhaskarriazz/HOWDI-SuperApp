@@ -1,0 +1,14 @@
+PASS late Account A application response cannot replace Account B form/status
+PASS Account B profile remains mounted and only its current session performs writes
+PASS expired session hides application and offers reauthentication without another API request
+PASS server error exposes retry; submitted application remains pending and is not treated as approved
+PASS W09 has no horizontal overflow at 390px
+PASS W09 has no horizontal overflow at 768px
+PASS W09 has no horizontal overflow at 1280px
+PASS W09 has no horizontal overflow at 1440px
+PASS W09 dark mode has no horizontal overflow at 390px
+PASS W09 dark mode has no horizontal overflow at 768px
+PASS W09 dark mode has no horizontal overflow at 1280px
+PASS W09 dark mode has no horizontal overflow at 1440px
+PASS no uncaught browser errors
+Worker application browser checks: 13 passed, 0 failed.

@@ -19,6 +19,7 @@ const approval = { decision: 'approve', checks: { identity: true, selfie: true, 
 function harness({
   initial = {}, fresh = {}, account = { is_active: true, account_status: 'ACTIVE' },
   selectedServices = [{ id: '17', service_code: 'fixture-service' }], auditError = false, editResult = [], roleAvailable = true,
+  reviewerUserIds = [], reviewerUnavailable = false,
 } = {}) {
   const calls = [];
   const committed = { ...application, ...initial };
@@ -61,6 +62,7 @@ function harness({
     async getBody(req) { return req.body; },
     async notify(...args) { calls.push({ type: 'notify', args }); },
     async auditAdmin(...args) { calls.push({ type: 'admin-audit', args }); },
+    async getReviewerIdentity() { if (reviewerUnavailable) throw new Error('identity lookup unavailable'); return { status: 'unverified', userIds: reviewerUserIds }; },
     helpers: {
       viewer: async () => ({ id: application.user_id }), limited: () => false,
       ok: (res, body) => Object.assign(res, { status: 200, body }),
@@ -77,12 +79,28 @@ function harness({
   });
   async function request(path, method, body) {
     const res = {};
-    const req = { method, body, howdiAdminSession: { username: 'fixture-staff' } };
+    const req = { method, body, adminSession: { id: 'fixture-staff-id', auth_method: 'staff' }, howdiAdminSession: { username: 'fixture-staff' } };
     assert.equal(await api.handle(req, res, new URL(path, 'http://fixture.invalid')), true);
     return res;
   }
   return { calls, committed, request };
 }
+
+test('a reviewer linked to the applicant is denied before a Works role decision begins', async () => {
+  const h = harness({ initial: { status: 'submitted' }, reviewerUserIds: [application.user_id] });
+  const res = await h.request(decisionRoute, 'POST', approval);
+  assert.equal(res.status, 403);
+  assert.equal(res.code, 'REVIEWER_CONFLICT');
+  assert.equal(h.calls.some((call) => call.type === 'transaction'), false);
+});
+
+test('Works role decisions fail closed when reviewer identity cannot be verified', async () => {
+  const h = harness({ initial: { status: 'submitted' }, reviewerUnavailable: true });
+  const res = await h.request(decisionRoute, 'POST', approval);
+  assert.equal(res.status, 503);
+  assert.equal(res.code, 'REVIEWER_INDEPENDENCE_UNAVAILABLE');
+  assert.equal(h.calls.some((call) => call.type === 'transaction'), false);
+});
 
 test('submit commits status, timestamp, pending grant and applicant history together', async () => {
   const h = harness({ initial: { status: 'info_requested' } });

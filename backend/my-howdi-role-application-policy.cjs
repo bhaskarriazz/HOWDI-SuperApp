@@ -60,8 +60,9 @@ function teacherRoleCenterStatus(profileStatus, roleStatus) {
   if (profile === 'SUSPENDED' || grant === 'SUSPENDED') return 'SUSPENDED';
   if (profile === 'REJECTED' || grant === 'REJECTED') return 'REJECTED';
   if (grant === 'REVOKED' || grant === 'EXPIRED') return grant;
+  if (profile === 'CHANGES_REQUIRED') return 'NEEDS_INFORMATION';
   if (profile === 'APPROVED') return grant === 'ACTIVE' ? 'ACTIVE' : 'PENDING';
-  if (['SUBMITTED', 'UNDER_REVIEW', 'CHANGES_REQUIRED'].includes(profile)) return 'PENDING';
+  if (['SUBMITTED', 'UNDER_REVIEW'].includes(profile)) return 'PENDING';
   if (profile === 'DRAFT') return grant === 'PENDING' ? 'PENDING' : 'AVAILABLE';
 
   // An active role row alone is insufficient: teacher-gate.cjs requires the

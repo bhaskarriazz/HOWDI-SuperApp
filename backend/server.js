@@ -14172,6 +14172,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       notes:r.notes||'',consent:r.consent===true,declaration:r.declaration===true,
       status:r.status||'new',convertedWorkerId:r.converted_worker_id?String(r.converted_worker_id):'',createdAt:r.created_at
     }}
+    function workerApplicationReferenceRow(r){const {id,convertedWorkerId,...application}=workerApplicationRow(r);return application;}
     function whatsappLeadRow(r){return{
       id:String(r.id),leadCode:r.lead_code,fullName:r.full_name||'',phone:r.phone,city:r.city||'',claimedSkill:r.claimed_skill||'',
       source:r.source||'customer_site',status:r.status||'new',message:r.message||'',
@@ -14180,6 +14181,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     function whatsappAssistAckRow(r){return{leadCode:r.lead_code,status:r.status||'new',createdAt:r.created_at}}
     function vendorRow(r){return{id:String(r.id),vendorCode:r.vendor_code,businessName:r.business_name,ownerName:r.owner_name,phone:r.phone,email:r.email||'',businessType:r.business_type||'Individual Creator',city:r.city||'',state:r.state||'',pincode:r.pincode||'',gstin:r.gstin||'',pan:r.pan||'',category:r.category||'',kycStatus:r.kyc_status||'pending',payoutStatus:r.payout_status||'not_connected',status:r.status||'pending',catalogueAccess:r.catalogue_access===true,active:r.active!==false}}
     function vendorApplicationRow(r){return{id:String(r.id),applicationCode:r.application_code,businessName:r.business_name,ownerName:r.owner_name,phone:r.phone,email:r.email||'',businessType:r.business_type||'Individual Creator',city:r.city||'',state:r.state||'',pincode:r.pincode||'',category:r.category||'',productSummary:r.product_summary||'',gstin:r.gstin||'',status:r.status||'new',convertedVendorId:r.converted_vendor_id?String(r.converted_vendor_id):'',createdAt:r.created_at}}
+    function vendorApplicationReferenceRow(r){const {id,convertedVendorId,...application}=vendorApplicationRow(r);return application;}
     const ONBOARDING_DRAFT_FIELDS={
       WORKER:new Set(['fullName','phone','email','gender','age','city','state','pincode','addressLine','claimedSkill','experienceYears','serviceRadiusKm','expectedStartingPrice','employmentType','workingDays','availableFrom','availableTo','hourlyRateMin','hourlyRateMax','dailyRateMin','dailyRateMax','emergencyJobs','ownVehicle','kycDocumentType','kycIdLast4','languages','education','emergencyContactName','emergencyContactPhone','notes','consent','declaration']),
       VENDOR:new Set(['businessName','ownerName','phone','email','businessType','city','state','pincode','category','productSummary','gstin','consent'])
@@ -21920,6 +21922,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     });
     const worksV8Onboarding = require("./works-v8-onboarding.cjs").createWorksV8Onboarding({
       pool, getBody, helpers: worksV8Support.helpers, messages: worksV8Support.messages, notify: worksV8Support.notify, auditAdmin: auditAdminSecurity,
+      getReviewerIdentity: (session) => adminReviewerLinkInst ? adminReviewerLinkInst.reviewerIdentity(session) : Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE")),
     });
     const isWorksV8Path = (p) => p === "/api/v8/works" || p.startsWith("/api/v8/works/") || p === "/api/admin/v8/works" || p.startsWith("/api/admin/v8/works/");
     async function ensureWorksV8PreviewSchema() {
@@ -21958,6 +21961,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const learnV8 = require("./learn-v8.cjs").createLearnV8({
       pool, getBody, helpers: v8CustomerSupport.helpers, messages: v8CustomerSupport.messages, notify: gatedNotify,
       auditAdmin: auditAdminSecurity, wallet: v8CustomerSupport.wallet,
+      getReviewerIdentity: (session) => adminReviewerLinkInst ? adminReviewerLinkInst.reviewerIdentity(session) : Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE")),
     });
     // My HOWDI (./me-v8.cjs, reused byte-for-byte from c967dd1). Only profile, family and size are routed (see the gate);
     // deletion, export and rewards answer 404 ME_FEATURE_DISABLED and /api/admin/v8/reviews/* is not routed.
@@ -36917,6 +36921,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   return sendJSON(res,404,{status:'error',message:'Teacher profile not found'});
                 }
 
+                const teacherReviewerIndependence=await require('./admin-application-review-safety.cjs').checkReviewerIndependence((session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error('REVIEWER_IDENTITY_UNAVAILABLE')),req.adminSession,current.user_id);
+                if(!teacherReviewerIndependence.ok){
+                  await client.query('ROLLBACK');
+                  return sendJSON(res,teacherReviewerIndependence.status,{status:'error',code:teacherReviewerIndependence.code,message:teacherReviewerIndependence.status===403?'A reviewer cannot decide their own application.':'Independent reviewer verification is temporarily unavailable.'});
+                }
+
                 if(next==='APPROVED'){
                   if(!['SUBMITTED','UNDER_REVIEW','CHANGES_REQUIRED'].includes(current.application_status)){
                     await client.query('ROLLBACK');
@@ -36965,6 +36975,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     teacher_profile_id,event_type,from_status,to_status,actor,note
                   ) VALUES($1::uuid,$2,$3,$4,$5,$6)
                 `,[teacherId,action.toUpperCase(),current.application_status,next,actor,note]);
+
+                await insertStaffAuditSEC02(client,req,adminAuditActorSEC02(req),'TEACHER_APPLICATION_DECISION',{teacher_reference:updated.teacher_code||null,status:next});
 
                 if(next==='APPROVED'){
                   await client.query(`
@@ -58250,15 +58262,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             }
 
             if(req.method==="GET"&&pathname==="/api/admin/works/applications"){const q=await pool.query(`SELECT * FROM works_worker_applications ORDER BY created_at DESC`);return sendJSON(res,200,{status:"success",applications:q.rows.map(workerApplicationRow)});}
-            if(req.method==="PUT"&&/^\/api\/admin\/works\/applications\/\d+\/status\/?$/.test(pathname)){
-              const parts=pathname.split("/").filter(Boolean),id=parts[parts.length-2],b=await getBody(req),status=clean(b.status).toLowerCase();if(!['new','in_review','approved','rejected'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid status"});
-              const client=await pool.connect();try{await client.query("BEGIN");const f=await client.query(`SELECT * FROM works_worker_applications WHERE id=$1 FOR UPDATE`,[id]);if(!f.rows[0]){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Application not found"});}let workerId=f.rows[0].converted_worker_id;
+            if(req.method==="GET"&&/^\/api\/admin\/works\/applications\/HOWDI-WA-[0-9]{10}\/?$/.test(pathname)){const ref=pathname.split("/").filter(Boolean).pop();const q=await pool.query(`SELECT * FROM works_worker_applications WHERE application_code=$1 LIMIT 1`,[ref]);if(!q.rows[0])return sendJSON(res,404,{status:"error",code:"APPLICATION_NOT_FOUND",message:"Application not found."});return sendJSON(res,200,{status:"success",application:workerApplicationReferenceRow(q.rows[0])});}
+            if(req.method==="PUT"&&/^\/api\/admin\/works\/applications\/(?:\d+|HOWDI-WA-[0-9]{10})\/status\/?$/.test(pathname)){
+              const parts=pathname.split("/").filter(Boolean),ref=parts[parts.length-2],b=await getBody(req),status=clean(b.status).toLowerCase();if(!['new','in_review','approved','rejected'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid status"});
+              const publicReference=!/^\d+$/.test(ref);const client=await pool.connect();try{await client.query("BEGIN");const f=await client.query(publicReference?`SELECT * FROM works_worker_applications WHERE application_code=$1 FOR UPDATE`:`SELECT * FROM works_worker_applications WHERE id=$1 FOR UPDATE`,[ref]);if(!f.rows[0]){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Application not found"});}const applicationId=f.rows[0].id;
+                if(!require('./admin-application-review-safety.cjs').isLegacyApplicationReviewable(f.rows[0].status)){await client.query("ROLLBACK");return sendJSON(res,409,{status:'error',code:'APPLICATION_ALREADY_DECIDED',message:'This application is no longer in a reviewable state.'});}
+                if(f.rows[0].user_id){const independent=await require('./admin-application-review-safety.cjs').checkReviewerIndependence((session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error('REVIEWER_IDENTITY_UNAVAILABLE')),req.adminSession,f.rows[0].user_id);if(!independent.ok){await client.query("ROLLBACK");return sendJSON(res,independent.status,{status:'error',code:independent.code,message:independent.status===403?'A reviewer cannot decide their own application.':'Independent reviewer verification is temporarily unavailable.'});}}
+                let workerId=f.rows[0].converted_worker_id;
                 if(status==='approved'&&!workerId){const w=await client.query(`INSERT INTO works_workers(user_id,worker_code,full_name,phone,email,city,pincode,requested_skill,experience_years,service_radius_km,starting_price,kyc_status,skill_status,account_status,availability,rating,completed_jobs,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending','pending','registered','offline',0,0,TRUE) RETURNING id`,
                 [f.rows[0].user_id||null,`HOWDI-WRK-${Date.now().toString().slice(-8)}`,f.rows[0].full_name,f.rows[0].phone,f.rows[0].email,f.rows[0].city,f.rows[0].pincode,f.rows[0].claimed_skill,f.rows[0].experience_years,f.rows[0].service_radius_km,f.rows[0].expected_starting_price]);workerId=w.rows[0].id;}
                 if(status==='approved'&&workerId&&f.rows[0].user_id)await client.query(`UPDATE works_workers SET user_id=COALESCE(user_id,$2),updated_at=NOW() WHERE id=$1`,[workerId,f.rows[0].user_id]);
-                const q=await client.query(`UPDATE works_worker_applications SET status=$2,converted_worker_id=$3,updated_at=NOW() WHERE id=$1 RETURNING *`,[id,status,workerId||null]);
+                const q=await client.query(`UPDATE works_worker_applications SET status=$2,converted_worker_id=$3,updated_at=NOW() WHERE id=$1 RETURNING *`,[applicationId,status,workerId||null]);
                 if(f.rows[0].user_id){await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,$2,COALESCE($3,NOW()),NOW(),$4,$5 FROM roles WHERE code='WORKER' ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=EXCLUDED.role_status,decided_at=NOW(),onboarding_state=EXCLUDED.onboarding_state,rejection_reason=EXCLUDED.rejection_reason,updated_at=NOW()`,[f.rows[0].user_id,status==='rejected'?'REJECTED':'PENDING',f.rows[0].created_at,status==='approved'?'VERIFICATION':'SUBMITTED',status==='rejected'?(clean(b.reviewNote)||'Worker application rejected'):null]);}
-                await client.query("COMMIT");return sendJSON(res,200,{status:"success",application:workerApplicationRow(q.rows[0])});
+                await insertStaffAuditSEC02(client,req,adminAuditActorSEC02(req),'WORKER_APPLICATION_DECISION',{application_reference:f.rows[0].application_code,status});
+                await client.query("COMMIT");return sendJSON(res,200,{status:"success",application:publicReference?workerApplicationReferenceRow(q.rows[0]):workerApplicationRow(q.rows[0])});
               }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
             }
 
@@ -58301,15 +58318,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               }finally{if(ownsDbClient)db.release();}
             }
             if(req.method==="GET"&&pathname==="/api/admin/vendors/applications"){const q=await pool.query(`SELECT * FROM howdi_vendor_applications ORDER BY created_at DESC`);return sendJSON(res,200,{status:"success",applications:q.rows.map(vendorApplicationRow)});}
-            if(req.method==="PUT"&&/^\/api\/admin\/vendors\/applications\/\d+\/status\/?$/.test(pathname)){
-              const parts=pathname.split("/").filter(Boolean),id=parts[parts.length-2],b=await getBody(req),status=clean(b.status).toLowerCase();if(!['new','in_review','approved','rejected'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid status"});
-              const client=await pool.connect();try{await client.query("BEGIN");const f=await client.query(`SELECT * FROM howdi_vendor_applications WHERE id=$1 FOR UPDATE`,[id]);if(!f.rows[0]){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Application not found"});}let vendorId=f.rows[0].converted_vendor_id;
+            if(req.method==="GET"&&/^\/api\/admin\/vendors\/applications\/HOWDI-[A-Z0-9-]{1,72}\/?$/.test(pathname)){const ref=pathname.split("/").filter(Boolean).pop();const q=await pool.query(`SELECT * FROM howdi_vendor_applications WHERE application_code=$1 LIMIT 1`,[ref]);if(!q.rows[0])return sendJSON(res,404,{status:"error",code:"APPLICATION_NOT_FOUND",message:"Application not found."});return sendJSON(res,200,{status:"success",application:vendorApplicationReferenceRow(q.rows[0])});}
+            if(req.method==="PUT"&&/^\/api\/admin\/vendors\/applications\/(?:\d+|HOWDI-[A-Z0-9-]{1,72})\/status\/?$/.test(pathname)){
+              const parts=pathname.split("/").filter(Boolean),ref=parts[parts.length-2],b=await getBody(req),status=clean(b.status).toLowerCase();if(!['new','in_review','approved','rejected'].includes(status))return sendJSON(res,400,{status:"error",message:"Invalid status"});
+              const publicReference=!/^\d+$/.test(ref);const client=await pool.connect();try{await client.query("BEGIN");const f=await client.query(publicReference?`SELECT * FROM howdi_vendor_applications WHERE application_code=$1 FOR UPDATE`:`SELECT * FROM howdi_vendor_applications WHERE id=$1 FOR UPDATE`,[ref]);if(!f.rows[0]){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Application not found"});}const applicationId=f.rows[0].id;
+                if(!require('./admin-application-review-safety.cjs').isLegacyApplicationReviewable(f.rows[0].status)){await client.query("ROLLBACK");return sendJSON(res,409,{status:'error',code:'APPLICATION_ALREADY_DECIDED',message:'This application is no longer in a reviewable state.'});}
+                if(f.rows[0].user_id){const independent=await require('./admin-application-review-safety.cjs').checkReviewerIndependence((session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error('REVIEWER_IDENTITY_UNAVAILABLE')),req.adminSession,f.rows[0].user_id);if(!independent.ok){await client.query("ROLLBACK");return sendJSON(res,independent.status,{status:'error',code:independent.code,message:independent.status===403?'A reviewer cannot decide their own application.':'Independent reviewer verification is temporarily unavailable.'});}}
+                let vendorId=f.rows[0].converted_vendor_id;
                 if(status==='approved'&&!vendorId){const v=await client.query(`INSERT INTO howdi_vendors(vendor_code,business_name,owner_name,phone,email,business_type,city,state,pincode,gstin,category,kyc_status,payout_status,status,catalogue_access,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'pending','not_connected','pending',FALSE,TRUE) RETURNING id`,
                 [`HOWDI-VND-${Date.now().toString().slice(-8)}`,f.rows[0].business_name,f.rows[0].owner_name,f.rows[0].phone,f.rows[0].email,f.rows[0].business_type,f.rows[0].city,f.rows[0].state,f.rows[0].pincode,f.rows[0].gstin,f.rows[0].category]);vendorId=v.rows[0].id;}
-                const q=await client.query(`UPDATE howdi_vendor_applications SET status=$2,converted_vendor_id=$3,updated_at=NOW() WHERE id=$1 RETURNING *`,[id,status,vendorId||null]);
+                const q=await client.query(`UPDATE howdi_vendor_applications SET status=$2,converted_vendor_id=$3,updated_at=NOW() WHERE id=$1 RETURNING *`,[applicationId,status,vendorId||null]);
                 if(status==='approved'&&f.rows[0].user_id){const __vu=(await client.query(`SELECT id,is_active,account_status FROM users WHERE id=$1`,[f.rows[0].user_id])).rows[0];const __vc=vendorId?(await client.query(`SELECT vendor_code FROM howdi_vendors WHERE id=$1`,[vendorId])).rows[0]:null;await require('./vendor-activation.cjs').ensureVendorProfile(client,f.rows[0],__vu,__vc&&__vc.vendor_code);}
                 if(f.rows[0].user_id){await client.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,$2,COALESCE($3,NOW()),NOW(),$4,$5 FROM roles WHERE code='VENDOR' ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=EXCLUDED.role_status,decided_at=NOW(),onboarding_state=EXCLUDED.onboarding_state,rejection_reason=EXCLUDED.rejection_reason,updated_at=NOW()`,[f.rows[0].user_id,status==='rejected'?'REJECTED':'PENDING',f.rows[0].created_at,status==='approved'?'VERIFICATION':'SUBMITTED',status==='rejected'?(clean(b.reviewNote)||'Vendor application rejected'):null]);}
-                await client.query("COMMIT");return sendJSON(res,200,{status:"success",application:vendorApplicationRow(q.rows[0])});
+                await insertStaffAuditSEC02(client,req,adminAuditActorSEC02(req),'VENDOR_APPLICATION_DECISION',{application_reference:f.rows[0].application_code,status});
+                await client.query("COMMIT");return sendJSON(res,200,{status:"success",application:publicReference?vendorApplicationReferenceRow(q.rows[0]):vendorApplicationRow(q.rows[0])});
               }catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}
             }
             if(req.method==="GET"&&pathname==="/api/admin/vendors"){const q=await pool.query(`SELECT * FROM howdi_vendors ORDER BY created_at DESC`);return sendJSON(res,200,{status:"success",vendors:q.rows.map(vendorRow)});}
@@ -62243,6 +62265,7 @@ console.log("[HOWDI] V16.5A Cross-Pillar Integration 60+ Pack active");
 // =====================================================
 const HOWDI_PUBLIC_ROLE_ORDER = ['CUSTOMER','CREATOR','VENDOR','WORKER','LEARNER','TEACHER'];
 const myHowdiRoleApplicationPolicy = require('./my-howdi-role-application-policy.cjs');
+const myHowdiRoleStatus = require('./my-howdi-role-status.cjs');
 const HOWDI_ROLE_CENTER_CONFIG = {
   CUSTOMER:{label:'Customer',description:'Shop, book services, learn and participate across HOWDI.',mode:'BASE',publicBadge:false},
   CREATOR:{label:'Creator',description:'Publish Vibes, Stories, Articles and build a public creator presence.',mode:'INSTANT',publicBadge:true},
@@ -62252,7 +62275,8 @@ const HOWDI_ROLE_CENTER_CONFIG = {
   TEACHER:{label:'Teacher',description:'Teach verified HOWDI learning programs after approval.',mode:'ONBOARDING',publicBadge:true}
 };
 
-async function getHowdiRoleCenter(userId){
+async function getHowdiRoleCenter(userId,sourceStatus={}){
+  Object.assign(sourceStatus,{vendorProfile:'available',vendorApplication:'available',workerApplication:'available',workerReferenceRegistry:'available',teacherProfile:'available',teacherRoleApplication:'available',teacherReferenceRegistry:'available'});
   const q=await pool.query(`
     SELECT r.code,r.name,r.description,
            ur.role_status,ur.is_primary,ur.requested_at,ur.decided_at,
@@ -62262,38 +62286,61 @@ async function getHowdiRoleCenter(userId){
     WHERE r.code=ANY($2::varchar[]) AND r.is_active=TRUE
   `,[userId,HOWDI_PUBLIC_ROLE_ORDER]);
   const byCode=new Map(q.rows.map(row=>[String(row.code).toUpperCase(),row]));
-  const [vendorProfile,vendorApplication,workerApplication,teacherProfile]=await Promise.all([
-    pool.query(`SELECT status,created_at FROM vendor_profiles WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(()=>null),
-    pool.query(`SELECT a.status,a.review_note,a.created_at,a.updated_at,v.status vendor_status,v.kyc_status vendor_kyc_status,v.payout_status vendor_payout_status FROM howdi_vendor_applications a LEFT JOIN howdi_vendors v ON v.id=a.converted_vendor_id WHERE a.user_id=$1 ORDER BY a.created_at DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(()=>null),
-    pool.query(`SELECT a.status,a.review_note,a.created_at,a.updated_at,w.kyc_status worker_kyc_status,w.skill_status worker_skill_status,w.account_status worker_account_status FROM works_worker_applications a LEFT JOIN works_workers w ON w.id=a.converted_worker_id WHERE a.user_id=$1 ORDER BY a.created_at DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(()=>null),
-    pool.query(`SELECT application_status,rejection_reason,created_at,updated_at FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(()=>null)
+  const [vendorProfile,vendorApplication,workerApplication,teacherProfile,teacherApplication]=await Promise.all([
+    pool.query(`SELECT status,created_at FROM vendor_profiles WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(e=>{if(e.code==='42P01'){sourceStatus.vendorProfile='schema_unavailable';return null;}throw e;}),
+    pool.query(`SELECT a.application_code,a.status,a.review_note,a.created_at,a.updated_at,v.status vendor_status,v.kyc_status vendor_kyc_status,v.payout_status vendor_payout_status FROM howdi_vendor_applications a LEFT JOIN howdi_vendors v ON v.id=a.converted_vendor_id WHERE a.user_id=$1 ORDER BY a.created_at DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(e=>{if(e.code==='42P01'){sourceStatus.vendorApplication='schema_unavailable';return null;}throw e;}),
+    pool.query(`SELECT a.id,a.application_code,a.status,a.review_note,a.created_at,a.updated_at,w.kyc_status worker_kyc_status,w.skill_status worker_skill_status,w.account_status worker_account_status FROM works_worker_applications a LEFT JOIN works_workers w ON w.id=a.converted_worker_id WHERE a.user_id=$1 ORDER BY a.created_at DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(e=>{if(e.code==='42P01'){sourceStatus.workerApplication='schema_unavailable';return null;}throw e;}),
+    pool.query(`SELECT application_status,rejection_reason,created_at,submitted_at,approved_at,updated_at FROM learning_teacher_profiles WHERE user_id=$1 LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(e=>{if(e.code==='42P01'){sourceStatus.teacherProfile='schema_unavailable';return null;}throw e;}),
+    pool.query(`SELECT status,review_note,submitted_at,decided_at,created_at,updated_at FROM howdi_v8_role_apps WHERE user_id=$1 AND role='teacher' ORDER BY id DESC LIMIT 1`,[userId]).then(x=>x.rows[0]||null).catch(e=>{if(e.code==='42P01'){sourceStatus.teacherRoleApplication='schema_unavailable';return null;}throw e;})
   ]);
+  let workerPublicRef=null;
+  if(workerApplication){
+    workerPublicRef=typeof workerApplication.application_code==='string'&&workerApplication.application_code.trim()?workerApplication.application_code.trim():null;
+    try{const ref=(await pool.query(`SELECT public_code FROM howdi_v8_refs2 WHERE entity_type='WAPP' AND entity_key=$1 LIMIT 1`,[String(workerApplication.id)])).rows[0];if(ref?.public_code)workerPublicRef=ref.public_code;}
+    catch(e){if(e.code==='42P01')sourceStatus.workerReferenceRegistry='reference_registry_unavailable';else throw e;}
+  }
+  let teacherPublicRef=null;
+  if(teacherApplication){try{const ref=(await pool.query(`SELECT r.public_code FROM howdi_v8_role_apps a JOIN howdi_v8_refs2 r ON r.entity_type='RAPP' AND r.entity_key=a.id::text WHERE a.user_id=$1 AND a.role='teacher' ORDER BY a.id DESC LIMIT 1`,[userId])).rows[0];teacherPublicRef=ref?.public_code||null;}
+    catch(e){if(e.code==='42P01')sourceStatus.teacherReferenceRegistry='reference_registry_unavailable';else throw e;}}
   return HOWDI_PUBLIC_ROLE_ORDER.map(code=>{
     const row=byCode.get(code)||{};
     const cfg=HOWDI_ROLE_CENTER_CONFIG[code];
     let status=code==='CUSTOMER'?'ACTIVE':(row.role_status||'AVAILABLE');
     let rejectionReason=row.rejection_reason||null;
     let onboardingState=row.onboarding_state||null;
-    if(code==='VENDOR'){
-      if(vendorProfile&&String(vendorProfile.status||'').toLowerCase()==='active')status='ACTIVE';
-      else if(vendorApplication){
+    let application=null;
+    if(code==='VENDOR'&&vendorApplication){
         const x=String(vendorApplication.status||'').toLowerCase();
         const verified=x==='approved'&&String(vendorApplication.vendor_status||'').toLowerCase()==='active'&&['verified','approved'].includes(String(vendorApplication.vendor_kyc_status||'').toLowerCase());
-        status=verified?'ACTIVE':x==='rejected'?'REJECTED':['new','in_review','under_review','submitted','approved'].includes(x)?'PENDING':status;
-        rejectionReason=vendorApplication.review_note||rejectionReason;onboardingState=status==='ACTIVE'?'COMPLETE':x==='approved'?'VERIFICATION':'SUBMITTED';
-      }
+        const profileActive=String(vendorProfile?.status||'').toLowerCase()==='active';
+        const activated=(verified||profileActive)&&String(row.role_status||'').toUpperCase()==='ACTIVE';
+        application=myHowdiRoleStatus.buildApplicationSummary({role:code,sourceStatus:x,grantStatus:row.role_status,publicReference:vendorApplication.application_code,requestedAt:vendorApplication.created_at,updatedAt:vendorApplication.updated_at,applicantReason:x==='rejected'?row.rejection_reason:null,approved:x==='approved',activated,canResubmit:x==='rejected',reviewProgress:{stage:['new','in_review'].includes(x)?'review':x==='approved'&&!activated?'verification':x,updatedAt:vendorApplication.updated_at||null}});
+        if(['SUSPENDED','REVOKED','EXPIRED'].includes(String(row.role_status||'').toUpperCase()))status=String(row.role_status).toUpperCase();
+        else status=myHowdiRoleStatus.roleStatusForApplication(application.status,activated);
+        rejectionReason=application.reviewerReason||rejectionReason;onboardingState=activated?'COMPLETE':x==='approved'?'VERIFICATION':x==='rejected'?'REJECTED':x==='new'?'SUBMITTED':x.toUpperCase();
     }
     if(code==='WORKER'&&workerApplication){
       const x=String(workerApplication.status||'').toLowerCase();
       const verified=x==='approved'&&String(workerApplication.worker_kyc_status||'').toLowerCase()==='verified'&&String(workerApplication.worker_skill_status||'').toLowerCase()==='verified'&&String(workerApplication.worker_account_status||'').toLowerCase()==='active';
-      status=verified?'ACTIVE':x==='rejected'?'REJECTED':['new','in_review','under_review','submitted','approved'].includes(x)?'PENDING':status;
-      rejectionReason=workerApplication.review_note||rejectionReason;onboardingState=status==='ACTIVE'?'COMPLETE':x==='approved'?'VERIFICATION':'SUBMITTED';
+      const activated=verified&&String(row.role_status||'').toUpperCase()==='ACTIVE';
+      application=myHowdiRoleStatus.buildApplicationSummary({role:code,sourceStatus:x,grantStatus:row.role_status,publicReference:workerPublicRef,requestedAt:workerApplication.created_at,updatedAt:workerApplication.updated_at,applicantReason:workerApplication.review_note||rejectionReason,approved:x==='approved',activated,canResubmit:['info_requested','rejected'].includes(x),reviewProgress:{stage:['new','submitted','in_review','under_review'].includes(x)?'review':x,updatedAt:workerApplication.updated_at||null}});
+      if(['SUSPENDED','REVOKED','EXPIRED'].includes(String(row.role_status||'').toUpperCase()))status=String(row.role_status).toUpperCase();
+      else status=myHowdiRoleStatus.roleStatusForApplication(application.status,activated);
+      rejectionReason=application.reviewerReason||rejectionReason;onboardingState=activated?'COMPLETE':x==='approved'?'VERIFICATION':x==='rejected'?'REJECTED':x.toUpperCase();
     }
     if(code==='TEACHER'){
-      const profileStatus=String(teacherProfile?.application_status||'').toUpperCase();
+      const storedProfileStatus=String(teacherProfile?.application_status||'').toUpperCase();
+      const modernStatus=String(teacherApplication?.status||'').toLowerCase();
+      const mappedModernStatus={draft:'DRAFT',submitted:'UNDER_REVIEW',info_requested:'CHANGES_REQUIRED',approved:'APPROVED',rejected:'REJECTED'}[modernStatus];
+      const profileStatus=['SUSPENDED','REJECTED','CHANGES_REQUIRED'].includes(storedProfileStatus)?storedProfileStatus:(mappedModernStatus||storedProfileStatus);
       status=myHowdiRoleApplicationPolicy.teacherRoleCenterStatus(profileStatus,row.role_status);
-      rejectionReason=teacherProfile?.rejection_reason||rejectionReason;
+      const teacherReason=['CHANGES_REQUIRED','REJECTED'].includes(profileStatus)?(teacherProfile?.rejection_reason||teacherApplication?.review_note||rejectionReason):rejectionReason;
+      rejectionReason=teacherReason;
       onboardingState=status==='ACTIVE'?'COMPLETE':profileStatus||row.onboarding_state||null;
+      if(teacherProfile||teacherApplication){
+        const activated=status==='ACTIVE';
+        application=myHowdiRoleStatus.buildApplicationSummary({role:code,sourceStatus:profileStatus,grantStatus:row.role_status,publicReference:teacherPublicRef,requestedAt:teacherApplication?.submitted_at||teacherProfile?.submitted_at||teacherProfile?.created_at,updatedAt:teacherApplication?.updated_at||teacherProfile?.updated_at,decidedAt:teacherApplication?.decided_at||teacherProfile?.approved_at,applicantReason:teacherReason,approved:profileStatus==='APPROVED',activated,canResubmit:['CHANGES_REQUIRED','REJECTED'].includes(profileStatus),reviewProgress:{stage:profileStatus.toLowerCase(),updatedAt:teacherApplication?.updated_at||teacherProfile?.updated_at||null}});
+      }
     }
     const next=code==='CREATOR'?{area:'connect',view:'vibe'}:
       code==='VENDOR'?{area:'shop',view:'vendor'}:
@@ -62304,23 +62351,78 @@ async function getHowdiRoleCenter(userId){
       code,label:cfg.label,description:cfg.description,mode:cfg.mode,
       status,isPrimary:Boolean(row.is_primary),publicBadge:cfg.publicBadge,
       requestedAt:row.requested_at||null,decidedAt:row.decided_at||null,
-      rejectionReason,onboardingState,next
+      rejectionReason,onboardingState,next,application
     };
   });
+}
+
+async function getHowdiSupplementalRoleStatus(userId){
+  const result={applications:[],memberships:[],sources:{rider:'unavailable',learn:'unavailable',organisation:'unavailable'}};
+  try{
+    const rows=(await pool.query(`SELECT code,state,reason,created_at,available FROM howdi_ride_applications WHERE user_id=$1 ORDER BY created_at DESC`,[userId])).rows;
+    result.sources.rider='available';
+    for(const row of rows){
+      const status=String(row.state||'').toLowerCase();
+      const app=myHowdiRoleStatus.buildApplicationSummary({role:'RIDER',sourceStatus:status,grantStatus:status==='restricted'?'SUSPENDED':null,publicReference:row.code,requestedAt:row.created_at,updatedAt:row.created_at,applicantReason:row.reason,approved:['approved','restricted'].includes(status),activated:status==='approved'&&row.available===true,canResubmit:['info_requested','rejected','expired','draft'].includes(status),destination:null,reviewProgress:{stage:status,updatedAt:row.created_at||null}});
+      result.applications.push({...app,requestedRole:'RIDER'});
+    }
+  }catch(e){if(e.code!=='42P01')throw e;result.sources.rider='schema_unavailable';}
+  let learnApplications=[];
+  try{
+    learnApplications=(await pool.query(`SELECT DISTINCT ON (role) id,role,status,review_note,submitted_at,decided_at,created_at,updated_at FROM howdi_v8_role_apps WHERE user_id=$1 AND role IN ('institute','startup') ORDER BY role,id DESC`,[userId])).rows;
+    result.sources.learn='available';
+  }catch(e){if(e.code!=='42P01')throw e;result.sources.learn='schema_unavailable';}
+  let learnRefs=new Map();
+  if(learnApplications.length){
+    try{const refs=(await pool.query(`SELECT entity_key,public_code FROM howdi_v8_refs2 WHERE entity_type='RAPP' AND entity_key=ANY($1::text[])`,[learnApplications.map(a=>String(a.id))])).rows;learnRefs=new Map(refs.map(r=>[String(r.entity_key),r.public_code]));}
+    catch(e){if(e.code!=='42P01')throw e;result.sources.learn='reference_registry_unavailable';}
+  }
+  const learnGrantRows=(await pool.query(`SELECT r.code,ur.role_status FROM roles r LEFT JOIN user_roles ur ON ur.role_id=r.id AND ur.user_id=$1 WHERE r.code=ANY($2::varchar[])`,[userId,['INSTITUTE','STARTUP']])).rows;
+  const learnGrants=new Map(learnGrantRows.map(r=>[String(r.code).toUpperCase(),String(r.role_status||'').toUpperCase()]));
+  for(const row of learnApplications){
+    const role=String(row.role||'').toUpperCase();
+    const destination=role==='INSTITUTE'?'/me/apply/institute':'/me/apply/startup';
+    const app=myHowdiRoleStatus.buildApplicationSummary({role,sourceStatus:row.status,grantStatus:learnGrants.get(role),publicReference:learnRefs.get(String(row.id))||null,requestedAt:row.submitted_at||row.created_at,updatedAt:row.updated_at,decidedAt:row.decided_at,applicantReason:row.review_note,approved:row.status==='approved',activated:row.status==='approved'&&learnGrants.get(role)==='ACTIVE',canResubmit:['info_requested','rejected'].includes(String(row.status||'').toLowerCase()),destination,reviewProgress:{stage:String(row.status||'').toLowerCase(),updatedAt:row.updated_at||null}});
+    result.applications.push({...app,requestedRole:role});
+  }
+  if(!orgPool){result.sources.organisation='not_configured';return result;}
+  try{
+    const orgDb=require('./org/org-db.cjs').createOrgDb(orgPool);
+    const T=require('./org/org-tenants.cjs');
+    const [apps,spaces]=await Promise.all([T.myApplications(orgDb,String(userId)),T.listSpaces(orgDb,String(userId))]);
+    result.sources.organisation='available';
+    result.memberships=spaces.map(s=>({publicOrganisationCode:s.code,kind:s.kind,role:s.role,roleLabel:s.role_label,active:true}));
+    for(const row of apps){
+      const role=['school','institute','college'].includes(String(row.kind||'').toLowerCase())?'SCHOOL':'ORGANISATION';
+      const sourceStatus=String(row.status||'').toLowerCase();
+      const activated=spaces.some(s=>s.code===row.code);
+      const app=myHowdiRoleStatus.buildApplicationSummary({role,sourceStatus,publicReference:null,referenceType:null,requestedAt:row.created_at,updatedAt:row.updated_at,decidedAt:row.decision?.decided_at,applicantReason:row.decision?.reason,approved:['approved','provisioned','handed_over','active'].includes(sourceStatus),activated,canResubmit:row.can_resubmit===true,reviewProgress:{stage:sourceStatus,updatedAt:row.updated_at||null}});
+      result.applications.push({...app,requestedRole:role,publicOrganisationCode:row.code});
+    }
+  }catch(e){if(e.code!=='42P01')throw e;result.sources.organisation='schema_unavailable';}
+  return result;
 }
 
 app.get('/api/my-howdi/roles',async(req,res)=>{
   const user=await getSessionUserFromRequest(req);
   if(!user)return res.status(401).json({status:'error',message:'Please sign in to open My Roles.'});
-  // Self-heal the permanent CUSTOMER capability for legacy accounts.
-  await pool.query(`
-    INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state)
-    SELECT $1,r.id,NOT EXISTS(SELECT 1 FROM user_roles x WHERE x.user_id=$1 AND x.is_primary=TRUE),'ACTIVE',NOW(),NOW(),'COMPLETE'
-    FROM roles r WHERE r.code='CUSTOMER'
-    ON CONFLICT(user_id,role_id) DO UPDATE SET role_status='ACTIVE',onboarding_state='COMPLETE',rejection_reason=NULL,updated_at=NOW()
-  `,[user.id]);
-  const roles=await getHowdiRoleCenter(user.id);
-  return res.status(200).json({status:'success',roles,publicIdentity:user.public_username||null,internalIdentityExposed:false});
+  try{
+    // Preserve the existing permanent CUSTOMER capability repair, but report a source failure as a closed 503.
+    await pool.query(`
+      INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,decided_at,onboarding_state)
+      SELECT $1,r.id,NOT EXISTS(SELECT 1 FROM user_roles x WHERE x.user_id=$1 AND x.is_primary=TRUE),'ACTIVE',NOW(),NOW(),'COMPLETE'
+      FROM roles r WHERE r.code='CUSTOMER'
+      ON CONFLICT(user_id,role_id) DO UPDATE SET role_status='ACTIVE',onboarding_state='COMPLETE',rejection_reason=NULL,updated_at=NOW()
+    `,[user.id]);
+    const roleSourceStatus={};
+    const roles=await getHowdiRoleCenter(user.id,roleSourceStatus);
+    const supplemental=await getHowdiSupplementalRoleStatus(user.id);
+    const roleApplications=roles.filter(r=>r.application).map(r=>({...r.application,requestedRole:r.code}));
+    return res.status(200).json({status:'success',roles,applications:[...roleApplications,...supplemental.applications],memberships:supplemental.memberships,applicationSources:{...roleSourceStatus,...supplemental.sources},publicIdentity:user.public_username||null,internalIdentityExposed:false});
+  }catch(error){
+    console.error('[my-howdi-role-status] source unavailable:',error.code||error.name||'error');
+    return res.status(503).json({status:'error',code:'ROLE_STATUS_UNAVAILABLE',message:'Role status is temporarily unavailable. Please retry.'});
+  }
 });
 
 app.post('/api/my-howdi/roles/:role/activate',async(req,res)=>{

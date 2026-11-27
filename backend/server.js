@@ -58348,15 +58348,26 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               let transactionOpen=false;
               try{
                 if(progressiveSubmit){db=await pool.connect();ownsDbClient=true;await db.query('BEGIN');transactionOpen=true;}
-                const q=await db.query(`INSERT INTO howdi_vendor_applications(user_id,application_code,business_name,owner_name,phone,email,business_type,city,state,pincode,category,product_summary,gstin,consent,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE,'new') RETURNING *`,
-                [sessionUser?.id||null,`HOWDI-VA-${Date.now().toString().slice(-10)}`,clean(b.businessName),clean(b.ownerName),clean(b.phone),clean(b.email),clean(b.businessType)||'Individual Creator',clean(b.city),clean(b.state),clean(b.pincode),clean(b.category),clean(b.productSummary),clean(b.gstin)]);
+                const details=[clean(b.businessName),clean(b.ownerName),clean(b.phone),clean(b.email),clean(b.businessType)||'Individual Creator',clean(b.city),clean(b.state),clean(b.pincode),clean(b.category),clean(b.productSummary),clean(b.gstin)];
+                let application;
+                for(let attempt=0;attempt<3&&!application;attempt++){
+                  const reference=`HOWDI-VA-${crypto.randomBytes(12).toString('hex').toUpperCase()}`;
+                  const q=await db.query(`INSERT INTO howdi_vendor_applications(user_id,application_code,business_name,owner_name,phone,email,business_type,city,state,pincode,category,product_summary,gstin,consent,status)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,TRUE,'new')
+                    ON CONFLICT (application_code) DO NOTHING RETURNING application_code, status, created_at`,
+                    [sessionUser?.id||null,reference,...details]);
+                  application=q.rows[0];
+                }
+                if(!application){
+                  if(transactionOpen){await db.query('ROLLBACK');transactionOpen=false;}
+                  return sendJSON(res,503,{status:'error',code:'APPLICATION_REFERENCE_UNAVAILABLE',message:'We could not issue an application reference. Please try again.'});
+                }
                 if(sessionUser?.id){await db.query(`INSERT INTO user_roles(user_id,role_id,is_primary,role_status,requested_at,onboarding_state,rejection_reason) SELECT $1,id,FALSE,'PENDING',NOW(),'SUBMITTED',NULL FROM roles WHERE code='VENDOR' ON CONFLICT(user_id,role_id) DO UPDATE SET role_status=CASE WHEN user_roles.role_status='ACTIVE' THEN 'ACTIVE' ELSE 'PENDING' END,requested_at=NOW(),onboarding_state=CASE WHEN user_roles.role_status='ACTIVE' THEN 'COMPLETE' ELSE 'SUBMITTED' END,rejection_reason=NULL,updated_at=NOW()`,[sessionUser.id]);}
                 if(progressiveSubmit){
                   await db.query(`DELETE FROM howdi_onboarding_drafts WHERE user_id=$1 AND role_code='VENDOR'`,[sessionUser.id]);
                   await db.query('COMMIT');transactionOpen=false;
-                  return sendJSON(res,201,{status:"success",application:onboardingApplicationAckRow(q.rows[0])});
                 }
-                return sendJSON(res,201,{status:"success",application:vendorApplicationRow(q.rows[0])});
+                return sendJSON(res,201,{status:"success",application:onboardingApplicationAckRow(application)});
               }catch(error){
                 if(transactionOpen)try{await db.query('ROLLBACK')}catch(rollbackError){console.error('Vendor onboarding rollback failed:',rollbackError);}
                 throw error;

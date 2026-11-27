@@ -1,0 +1,15 @@
+{
+  "status": "PASS",
+  "checks": 7,
+  "fixtureOnly": true,
+  "authenticatedBackendAcceptance": false,
+  "requestCounts": {
+    "get": 2,
+    "put": 2
+  },
+  "pageErrors": [],
+  "screenshots": [
+    "preferences-save-failure-390-light.png",
+    "preferences-save-recovered-390-light.png"
+  ]
+}

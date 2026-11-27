@@ -91,20 +91,13 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const [otp, setOtp] = useState(null);
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''));
   const [resendLeft, setResendLeft] = useState(0);
-  const [selected, setSelected] = useState(() => {
-    try {
-      const cached = localStorage.getItem('howdiOnboardingSelectedPillars');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed.filter(p => PILLARS.includes(p));
-      }
-    } catch {}
-    return PILLARS.slice(0, 3);
-  });
+  const [selected, setSelected] = useState(() => PILLARS.slice(0, 3));
   const [aura, setAura] = useState('blue');
   const [nickname, setNickname] = useState('Ask HOWDI');
   const [preferencesOwner, setPreferencesOwner] = useState('');
   const [preferencesReady, setPreferencesReady] = useState(false);
+  const [preferencesLoadError, setPreferencesLoadError] = useState('');
+  const [preferencesRetry, setPreferencesRetry] = useState(0);
   const [handle, setHandle] = useState('');
   const [passFinish, setPassFinish] = useState('horizon');
   const [customizePassOpen, setCustomizePassOpen] = useState(false);
@@ -128,6 +121,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   const apiBase = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) || authApiBase();
   const api = useMemo(() => createFounderAuthClient({ baseUrl: apiBase }), [apiBase]);
   const signedIn = Boolean(token && user);
+  const preferencesReadyForSession = Boolean(signedIn && preferencesReady && preferencesOwner === token);
   const isHome = route === FOUNDER_ROUTES.home;
   const isSignup = route === FOUNDER_ROUTES.signup;
   const isAuth = isSignup || route === FOUNDER_ROUTES.login;
@@ -178,7 +172,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   }, [route]);
   useEffect(() => {
     const refreshSession = () => {
-      setToken(sessionToken()); setUser(sessionUser()); setPreferencesOwner(''); setPreferencesReady(false);
+      setToken(sessionToken()); setUser(sessionUser()); setPreferencesOwner(''); setPreferencesReady(false); setPreferencesLoadError(''); setPreferencesRetry(0);
       setSelected(PILLARS.slice(0, 3)); setAura('blue'); setNickname('Ask HOWDI');
     };
     window.addEventListener('howdi:auth-change', refreshSession);
@@ -211,12 +205,12 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   }, [user?.email, user?.phone, user?.public_username]);
   useEffect(() => {
     if (!user || !token) {
-      setPreferencesOwner(''); setPreferencesReady(false);
+      setPreferencesOwner(''); setPreferencesReady(false); setPreferencesLoadError('');
       return undefined;
     }
     const requestToken = token;
     const controller = new AbortController();
-    setPreferencesOwner(''); setPreferencesReady(false);
+    setPreferencesOwner(''); setPreferencesReady(false); setPreferencesLoadError('');
     const forceLoginOn401 = () => {
       try {
         localStorage.removeItem('howdiSessionToken');
@@ -228,25 +222,26 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       setNotice('Your HOWDI session expired. Please sign in again.');
     };
     api.getHomePreferences(requestToken, { signal: controller.signal }).then(result => {
-      if (controller.signal.aborted || localStorage.getItem('howdiSessionToken') !== requestToken) return;
+      if (controller.signal.aborted || sessionToken() !== requestToken) return;
       const prefs = result.preferences || {};
       setSelected(Array.isArray(prefs.selected_pillars) ? prefs.selected_pillars.filter(p => PILLARS.includes(p)) : []);
       setAura(['blue', 'mint', 'violet', 'amber'].includes(prefs.aura) ? prefs.aura : 'blue');
       setNickname(String(prefs.nickname || 'Ask HOWDI').slice(0, 32));
       setPreferencesOwner(requestToken); setPreferencesReady(true);
     }).catch(error => {
-      if (!controller.signal.aborted && localStorage.getItem('howdiSessionToken') === requestToken) {
+      if (!controller.signal.aborted && sessionToken() === requestToken) {
         setPreferencesOwner(''); setPreferencesReady(false);
         if (error?.status === 401 || error?.code === 'SESSION_REQUIRED') {
           forceLoginOn401();
           return;
         }
+        setPreferencesLoadError(error?.message || 'Account preferences could not be loaded. Try again.');
         if (error?.code !== 'HOME_PREFERENCES_UNAVAILABLE') setNotice(nice(error));
       }
     });
     if (!user.created_at) {
       api.profileMe(requestToken, { signal: controller.signal }).then(profileRes => {
-        if (controller.signal.aborted || localStorage.getItem('howdiSessionToken') !== requestToken) return;
+        if (controller.signal.aborted || sessionToken() !== requestToken) return;
         const pUser = profileRes?.user;
         if (!pUser) return;
         const hydrated = sanitizePublicUser({ ...user, ...pUser });
@@ -256,13 +251,13 @@ export default function FounderOnboardingHome({ onOpenNative }) {
           localStorage.setItem('howdiUser', JSON.stringify({ ...existing, ...hydrated }));
         } catch {}
       }).catch(error => {
-        if (!controller.signal.aborted && localStorage.getItem('howdiSessionToken') === requestToken && (error?.status === 401 || error?.code === 'SESSION_REQUIRED')) {
+        if (!controller.signal.aborted && sessionToken() === requestToken && (error?.status === 401 || error?.code === 'SESSION_REQUIRED')) {
           forceLoginOn401();
         }
       });
     }
     return () => controller.abort();
-  }, [api, token, user?.email, user?.phone, user?.public_username]);
+  }, [api, token, preferencesRetry, user?.email, user?.phone, user?.public_username]);
 
   const run = async fn => {
     if (busy) return;
@@ -270,6 +265,20 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     try { await fn(); reactCompanion('success', 1400); } catch (error) { setNotice(nice(error)); reactCompanion('error'); }
     finally { setBusy(false); }
   };
+  const assertCurrentSession = (requestToken) => {
+    if (!requestToken || sessionToken() !== requestToken) throw new Error('Your HOWDI session changed. Please sign in again.');
+  };
+  const savePreferences = async (requestToken, preferences) => {
+    assertCurrentSession(requestToken);
+    if (!preferencesReady || preferencesOwner !== requestToken) {
+      throw new Error(preferencesLoadError || 'Account preferences are not available yet. Retry before continuing.');
+    }
+    const result = await api.saveHomePreferences(requestToken, preferences);
+    assertCurrentSession(requestToken);
+    if (!preferencesReady || preferencesOwner !== requestToken) throw new Error('Your account preferences could not be confirmed for this session. Please try again.');
+    return result;
+  };
+  const retryPreferences = () => { setPreferencesLoadError(''); setPreferencesRetry((n) => n + 1); };
   const acceptSession = (data, newAccount = false) => {
     const next = persistAccount(data);
     setUser(next); setToken(data.token);
@@ -330,12 +339,15 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setNotice('Device passkey registered securely. You can now use it for sign-in.');
   });
   const continuePillars = () => run(async () => {
+    if (!preferencesReadyForSession) throw new Error(preferencesLoadError || 'Account preferences are not available yet. Retry before continuing.');
+    assertCurrentSession(token);
     if (!selected.length) throw new Error('Choose at least one pillar to prioritize.');
     const h = String(handle || '').replace(/^@/, '').trim();
     if (!h) throw new Error('Choose your public @username.');
     if (!/^[a-z0-9._]{3,30}$/.test(h)) throw new Error('Username must be 3–30 lowercase letters, digits, dots or underscores.');
     if (!user?.public_username || user.public_username !== h) {
       await api.setUsername(token, h);
+      assertCurrentSession(token);
       const next = { ...user, public_username: h };
       setUser(next);
       try {
@@ -343,14 +355,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
         localStorage.setItem('howdiUser', JSON.stringify({ ...saved, public_username: h }));
       } catch {}
     }
-    try {
-      localStorage.setItem('howdiOnboardingSelectedPillars', JSON.stringify(selected));
-    } catch {}
-    try {
-      await api.saveHomePreferences(token, { selectedPillars: selected, aura, nickname: nickname.trim().slice(0, 32) || 'Ask HOWDI' });
-    } catch (e) {
-      console.warn('Home preferences save error (continuing with local choices):', e);
-    }
+    await savePreferences(token, { selectedPillars: selected, aura, nickname: nickname.trim().slice(0, 32) || 'Ask HOWDI' });
     go(FOUNDER_ROUTES.companion);
   });
   const continueCompanion = () => run(async () => {
@@ -358,23 +363,14 @@ export default function FounderOnboardingHome({ onOpenNative }) {
     setNickname(resolvedName);
     const pillarsToSave = selected.length ? selected : PILLARS.slice(0, 3);
     if (!selected.length) setSelected(pillarsToSave);
-    try {
-      localStorage.setItem('howdiOnboardingSelectedPillars', JSON.stringify(pillarsToSave));
-      await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura, nickname: resolvedName });
-    } catch (e) {
-      console.warn('Save companion prefs warning:', e);
-    }
+    await savePreferences(token, { selectedPillars: pillarsToSave, aura, nickname: resolvedName });
     go(FOUNDER_ROUTES.pass);
   });
   const updatePassAccent = (nextStyle) => run(async () => {
     const pillarsToSave = selected.length ? selected : PILLARS.slice(0, 3);
     const resolvedName = nickname.trim().slice(0, 32) || 'Ask HOWDI';
+    await savePreferences(token, { selectedPillars: pillarsToSave, aura: nextStyle, nickname: resolvedName });
     setAura(nextStyle);
-    try {
-      await api.saveHomePreferences(token, { selectedPillars: pillarsToSave, aura: nextStyle, nickname: resolvedName });
-    } catch (e) {
-      console.warn('Update accent warning:', e);
-    }
   });
   const updatePassFinish = (nextFinish) => {
     setPassFinish(nextFinish);
@@ -488,7 +484,6 @@ export default function FounderOnboardingHome({ onOpenNative }) {
       const next = prev.includes(pillarName)
         ? prev.filter(p => p !== pillarName)
         : [...prev, pillarName];
-      try { localStorage.setItem('howdiOnboardingSelectedPillars', JSON.stringify(next)); } catch {}
       return next;
     });
     choosePillar(pillarName);
@@ -588,7 +583,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
               </div>
               <div className="hos-panel">
                 {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
-                {!preferencesReady && <p className="hos-field-hint" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
+                {!preferencesReadyForSession && <p className="hos-field-hint" role="status">{preferencesLoadError ? <>Account preference storage is unavailable; choices are not saved. <button type="button" className="hos-text-btn" onClick={retryPreferences}>Try again</button></> : 'Loading account preferences…'}</p>}
                 <div className="hos-pillar-grid">
                   {PILLARS.map(x => (
                     <button
@@ -619,7 +614,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                   />
                   <span className="hos-field-hint">Shown publicly instead of internal account IDs.</span>
                 </div>
-                <button className="hos-primary" type="button" disabled={busy} onClick={continuePillars}>Continue to Ask HOWDI →</button>
+                <button className="hos-primary" type="button" disabled={busy || !preferencesReadyForSession} onClick={continuePillars}>Continue to Ask HOWDI →</button>
                 <button
                   className="hos-text-btn"
                   type="button"
@@ -662,7 +657,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
               </div>
               <div className="hos-panel">
                 {notice && <div className="hos-alert" role="alert"><span>{notice}</span><button type="button" className="hos-text-btn" aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
-                {!preferencesReady && <p className="hos-field-hint" role="status">Account preference storage is loading or unavailable. Your changes will not continue until HOWDI confirms they are saved.</p>}
+                {!preferencesReadyForSession && <p className="hos-field-hint" role="status">{preferencesLoadError ? <>Account preference storage is unavailable; choices are not saved. <button type="button" className="hos-text-btn" onClick={retryPreferences}>Try again</button></> : 'Loading account preferences…'}</p>}
                 <div className="hos-field">
                   <label>Assistant look</label>
                   <div className="hos-style-grid">
@@ -695,7 +690,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                   />
                   <span className="hos-field-hint">Defaults to Ask HOWDI. Next, we’ll create your personalized HOWDI identity.</span>
                 </div>
-                <button className="hos-primary" type="button" onClick={continueCompanion} disabled={busy || !preferencesReady}>Create My HOWDI Identity →</button>
+                <button className="hos-primary" type="button" onClick={continueCompanion} disabled={busy || !preferencesReadyForSession}>Create My HOWDI Identity →</button>
               </div>
             </div>
           </section>
@@ -778,7 +773,7 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                           type="button"
                           className="hos-chip"
                           aria-pressed={auraForRender === style.key}
-                          disabled={busy || !preferencesReady}
+                          disabled={busy || !preferencesReadyForSession}
                           onClick={() => updatePassAccent(style.key)}
                         >
                           {style.name}

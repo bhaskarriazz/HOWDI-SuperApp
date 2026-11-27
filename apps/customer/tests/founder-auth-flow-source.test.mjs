@@ -44,9 +44,14 @@ test('cash wallet, verified badge, drug sales and cryptocurrency stay unavailabl
 });
 test('account preferences use the authenticated server and fail closed while storage is unavailable',()=>{
   assert.match(jsx,/api\.getHomePreferences\(requestToken/);
-  assert.match(jsx,/api\.saveHomePreferences\(token/);
-  assert.match(jsx,/preferencesOwner !== token/);
-  assert.match(jsx,/Account preference storage is loading or unavailable/);
+  assert.match(jsx,/api\.saveHomePreferences\(requestToken, preferences\)/);
+  assert.match(jsx,/preferencesOwner !== requestToken/);
+  assert.match(jsx,/preferencesReadyForSession = Boolean\(signedIn && preferencesReady && preferencesOwner === token\)/);
+  assert.match(jsx,/disabled=\{busy \|\| !preferencesReadyForSession\}/);
+  assert.doesNotMatch(jsx,/continuing with local choices/);
+  assert.doesNotMatch(jsx,/howdiOnboardingSelectedPillars/, 'selections are not carried in a global localStorage draft');
+  assert.match(jsx,/Account preference storage is unavailable; choices are not saved/);
+  assert.match(jsx,/Loading account preferences/);
   assert.doesNotMatch(jsx,/howdiFounderPrefsV3|synced:\s*false/);
 });
 test('logout clears the local account boundary before waiting on the server',()=>{

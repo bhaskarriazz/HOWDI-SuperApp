@@ -1,0 +1,109 @@
+{
+  "cases": [
+    {
+      "name": "account A saved content is absent in B's first DOM commit",
+      "pass": true
+    },
+    {
+      "name": "old account requests are cancelled on account switch",
+      "pass": true
+    },
+    {
+      "name": "late success from A cannot populate B's saved list",
+      "pass": true
+    },
+    {
+      "name": "current B posts and products load from existing account APIs",
+      "pass": true
+    },
+    {
+      "name": "remove saved product uses the existing authenticated wishlist delete route",
+      "pass": true
+    },
+    {
+      "name": "My HOWDI separates API-confirmed public capabilities from role applications",
+      "pass": true
+    },
+    {
+      "name": "rider status API failure does not become a false empty capability or application state",
+      "pass": true
+    },
+    {
+      "name": "Help submits the real support-ticket contract and shows confirmation only after a ticket response",
+      "pass": true
+    },
+    {
+      "name": "support request is submitted once despite repeated render behavior",
+      "pass": true
+    },
+    {
+      "name": "support history opens only the selected account's ticket detail",
+      "pass": true
+    },
+    {
+      "name": "support reply uses the existing message route and refreshes real response state",
+      "pass": true
+    },
+    {
+      "name": "support composer keeps the submit action disabled until required inputs are valid",
+      "pass": true
+    },
+    {
+      "name": "support 503 is shown as unconfirmed with a recheck action, never as success",
+      "pass": true
+    },
+    {
+      "name": "logout immediately clears saved items",
+      "pass": true
+    },
+    {
+      "name": "guest view performs no saved-item API reads",
+      "pass": true
+    },
+    {
+      "name": "legacy communities destination has an explicit Connect bridge",
+      "pass": true
+    },
+    {
+      "name": "unknown legacy destination reports unavailable instead of opening My HOWDI overview",
+      "pass": true
+    },
+    {
+      "name": "My HOWDI Privacy entry opens the authenticated Audiences & data screen",
+      "pass": true
+    },
+    {
+      "name": "My HOWDI Data & storage entry opens the existing device settings screen",
+      "pass": true
+    },
+    {
+      "name": "membership row opens the existing subscription screen without fabricated prices",
+      "pass": true
+    },
+    {
+      "name": "security exposes the existing unavailable change-phone flow",
+      "pass": true
+    },
+    {
+      "name": "Security clears the previous device list immediately on account switch",
+      "pass": true
+    },
+    {
+      "name": "Security shows only the newly authenticated account's device after reload",
+      "pass": true
+    },
+    {
+      "name": "browser reports no runtime errors",
+      "pass": true
+    }
+  ],
+  "fixtureOnly": true,
+  "authenticatedBackendAcceptance": false,
+  "notes": [
+    "React components and handlers were exercised in Chromium; mocked API responses do not establish authenticated backend persistence."
+  ],
+  "screenshots": [
+    "myhowdi-role-summary-mobile.png",
+    "myhowdi-support-history-mobile.png"
+  ]
+}

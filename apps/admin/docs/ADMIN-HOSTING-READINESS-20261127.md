@@ -31,6 +31,8 @@ The Overview is shared. Each metric is loaded only when the current staff member
 
 The source backend defines the HPay oversight, support queues/cases, Learn overview, masked user records, and several operational dashboards as platform-scope services. Organization-scoped role templates cannot hold global grants. Consequently, an organization-scoped Finance staff account cannot open the platform HPay overview, and Operations/Manager or Support users cannot open platform-only queues unless an authorized global grant is actually returned. The UI does not infer access from the role name or bypass that backend policy. Codex/Antigravity should resolve any desired organization-level dashboard with an approved, organization-filtered API and authorization policy.
 
+Organisation review has a separate identity gap. `backend/org/org-admin-api-v1.cjs` authorizes `org_reviewer`, `org_supervisor`, and `org_auditor` roles. Its source states that mapping individual Admin staff to those roles is not implemented; configured mappings only work for test identities in development/test mode. The synthetic browser fixture exercises the presentation only. A secure staff-to-Organisation-role mapping and live API acceptance are required before the real Admin staff can use this screen.
+
 Money actions remain disabled. HPay rehearsal remains fixed synthetic-only and is labelled as such. No refund, payout, payment, database, or provider operation was enabled.
 
 ## Verification evidence
@@ -59,5 +61,6 @@ The handoff package includes the `browser-final` screenshot gallery, `browser-re
 - Real authenticated browser acceptance with PostgreSQL-backed staff identities, grants, MFA, and session revocation is pending.
 - There is no tested production or staging Admin origin in this handoff. The hosting steps above are preparation only.
 - The existing role model/API combination does not currently provide organization-filtered versions of the platform dashboards noted above.
+- Organisation review's staff-session-to-`org_reviewer`/`org_supervisor`/`org_auditor` mapping is not available outside test/development, so that workflow lacks live authenticated Admin integration.
 - The archived Shop/Learn source fixture fails against the current server baseline and needs its owning team to refresh or retire it.
 - No actual Manager role exists in the backend role contract; use of `operations` as Manager needs product/authorization-owner confirmation.

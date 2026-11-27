@@ -19,8 +19,9 @@ test("platform controls UI is read-only and uses the bounded registry endpoints"
 
 test("feature controls are only mounted behind platform.config.read", () => {
   const app = fs.readFileSync(path.join(root, "src/App.jsx"), "utf8");
-  assert.match(app, /r === "feature-controls" \? \{ need: "platform\.config\.read" \}/);
+  assert.match(app, /"feature-controls": \{ label: "Feature controls", need: "platform\.config\.read", C: MoreAdmin \}/);
   const more = fs.readFileSync(path.join(root, "src/screens/MoreAdmin.jsx"), "utf8");
   assert.match(more, /\["feature-controls", "Feature controls", "ADM-OPS"\]/);
   assert.match(more, /holds\(grants, "platform\.config\.read"\)/);
+  assert.match(more, /<Denied need="platform\.config\.read" \/>/);
 });

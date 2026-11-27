@@ -20,10 +20,10 @@ export const MORE = [
   ["lifecycle", "Account lifecycle", "LAD-001"], ["memorials", "Memorial & death reports", "LAD-002"], ["dormancy", "Dormancy & deletion jobs", "LAD-003"]
 ];
 // Support access and staff-role routes are governed by their existing workflows. Lifecycle records are visible only under the masked platform user-read grant.
-export default function MoreAdmin({ route, grants, search = "" }) {
+export default function MoreAdmin({ route, grants, me, search = "" }) {
   const m = MORE.find((x) => x[0] === route) || MORE[0];
   if (m[0] === "view-as") return holds(grants, "support.access.read") ? <SupportAccess grants={grants} /> : <><PageHead kicker={`${m[2]} · PROPOSAL`} title={m[1]} /><Denied need="support.access.read" /></>;
-  if (m[0] === "staff-roles") return <StaffRoles />;
+  if (m[0] === "staff-roles") return <StaffRoles grants={grants} me={me} />;
   if (m[0] === "feature-controls") return holds(grants, "platform.config.read") ? <PlatformControls /> : <><PageHead kicker="ADM-OPS" title={m[1]} /><Denied need="platform.config.read" /></>;
   if (m[0] === "lifecycle") return holds(grants, "users.read.masked") ? <AccountLifecycle search={search} /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="users.read.masked" /></>;
   if (m[0] === "provider-capabilities") return holds(grants, "platform.config.read") ? <ProviderCapabilities /> : <><PageHead kicker={`${m[2]} · ADMIN`} title={m[1]} /><Denied need="platform.config.read" /></>;

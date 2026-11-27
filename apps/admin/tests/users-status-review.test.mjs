@@ -27,3 +27,9 @@ test("account detail uses an opaque reference and exposes only reasoned suspend/
   assert.deepEqual([...screen.matchAll(/method\s*:\s*["']([A-Z]+)["']/g)].map((match) => match[1]), ["PUT"]);
   assert.doesNotMatch(screen, /user_id|howdi_id|identity_uuid|account_reference/);
 });
+
+test("the account directory keeps its seven-column table readable on phones with a keyboard-scrollable region", () => {
+  const screen = fs.readFileSync(path.join(root, "src/screens/UsersAccounts.jsx"), "utf8");
+  assert.match(screen, /role="region" aria-label="Scrollable users and accounts table" tabIndex=\{0\}/);
+  assert.match(screen, /<table className="tbl" style=\{\{ minWidth: 760 \}\} aria-label="Users and accounts">/);
+});

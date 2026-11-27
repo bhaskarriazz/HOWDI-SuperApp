@@ -1,0 +1,86 @@
+[
+  {
+    "width": 390,
+    "theme": "light",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "test": "role filtering, local search/sort, suggested reason, cancel and confirmed correction request",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "test": "all API-supported status queues and read-only closed states",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 390,
+    "theme": "light",
+    "test": "409 conflict, offline retry and server denial are explicit",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 1280,
+    "theme": "light",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 1280,
+    "theme": "dark",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 1440,
+    "theme": "dark",
+    "test": "mounted queue layout and all accessible controls",
+    "pass": true,
+    "apiAcceptance": false
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "test": "account switch replaces old queue client and returns only current-session results",
+    "pass": true,
+    "apiAcceptance": false
+  }
+]

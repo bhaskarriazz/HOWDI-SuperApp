@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { call } from "./live.js";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { adminSessionBoundary, call } from "./live.js";
 
 /* ---------- hash routing: #/route?param=value ---------- */
 export function parseHash() {
@@ -13,20 +13,27 @@ export function useRoute() {
   return route;
 }
 export function href(path, params = {}) {
-  const qs = new URLSearchParams(params).toString();
+  const theme = typeof window !== "undefined" && parseHash().params.theme === "dark" ? { theme: "dark" } : {};
+  const qs = new URLSearchParams({ ...theme, ...params }).toString();
   return "#/" + path + (qs ? "?" + qs : "");
 }
 
 /* ---------- live data hook: real API only ---------- */
 export function useLive(path) {
-  const [st, setSt] = useState({ kind: "loading", data: null });
+  const [result, setResult] = useState(null);
   const [n, setN] = useState(0);
+  const origin = adminSessionBoundary();
   useEffect(() => {
-    let live = true; if (!path) return undefined;
-    setSt({ kind: "loading", data: null });
-    call(path).then((r) => live && setSt(r.ok ? { kind: "ok", data: r.data } : { kind: r.kind, code: r.code, message: r.message, status: r.status }));
+    if (!path || origin == null) return;
+    let live = true;
+    call(path).then((r) => {
+      if (!live || origin !== adminSessionBoundary()) return;
+      const state = r.ok ? { kind: "ok", data: r.data } : { kind: r.kind, code: r.code, message: r.message, status: r.status };
+      setResult({ path, n, origin, state });
+    });
     return () => { live = false; };
-  }, [path, n]);
+  }, [path, n, origin]);
+  const st = result && result.path === path && result.n === n && result.origin === origin ? result.state : { kind: "loading", data: null };
   return { ...st, reload: useCallback(() => setN((x) => x + 1), []) };
 }
 
@@ -45,7 +52,7 @@ export function Denied({ need, why }) {
         <span className="chip danger">Access denied</span>
         <div className="statetitle">You don't have access to this</div>
         <div className="statebody">
-          {why || (Array.isArray(need) ? <>This needs one of these permissions at platform level: {need.map((n, i) => <React.Fragment key={n}>{i ? " or " : ""}<code>{n}</code></React.Fragment>)}.</> : <>This needs the <code>{need}</code> permission at platform level.</>)} Ask a HOWDI founder to review your access. Every denied attempt is logged.
+          {why || (Array.isArray(need) ? <>This needs one of these permissions at platform level: {need.map((n, i) => <React.Fragment key={n}>{i ? " or " : ""}<code>{n}</code></React.Fragment>)}.</> : <>This needs the <code>{need}</code> permission at platform level.</>)} Ask a HOWDI founder to review your access.
         </div>
       </div>
     </div>
@@ -130,12 +137,23 @@ export const IconCheck = ic(<path d="M5 12l5 5 9-10" />);
 export function useAct(reload) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // {tone:'ok'|'bad', text}
-  const run = useCallback(async (path, opts, okText) => {
+  const pending = useRef(false);
+  const run = useCallback(async (path, opts, okText, confirmed) => {
+    if (pending.current) return { ok: false, kind: "busy" };
+    pending.current = true;
     setBusy(true); setMsg(null);
     const r = await call(path, opts);
+    pending.current = false;
     setBusy(false);
-    if (r.ok) { setMsg({ tone: "ok", text: okText || "Done." }); reload && reload(); return r; }
-    const text = r.kind === "money" ? "Money operations are disabled. Nothing was changed." : r.kind === "denied" ? "You don't have permission for this. It has been logged." : r.message || "That didn't go through.";
+    if (r.ok) {
+      if (confirmed && !confirmed(r.data)) {
+        setMsg({ tone: "bad", text: "The result could not be confirmed. Review the refreshed record before retrying." });
+        reload?.();
+        return { ok: false, kind: "unconfirmed" };
+      }
+      setMsg({ tone: "ok", text: okText || "Done." }); reload?.(); return r;
+    }
+    const text = r.code === "STEP_UP_REQUIRED" ? "Verify with your authenticator, then retry the action." : r.kind === "money" ? "Money operations are disabled. Nothing was changed." : r.kind === "denied" ? "You don't have permission for this." : r.message || "That didn't go through.";
     setMsg({ tone: "bad", text }); return r;
   }, [reload]);
   return { run, busy, msg, clear: () => setMsg(null) };

@@ -1,0 +1,23 @@
+✔ M09 Partner onboarding defines all 6 backend required evidence categories (1.201452ms)
+✔ Move Ambulance strictly enforces direct tel:108 dialer and zero simulated dispatch (1.39068ms)
+✔ Move Rider preserves G05 inline @username return-to-Ride flow (0.350267ms)
+ok - sessionDigestOf: null without a session or with a malformed header; stable, distinct and non-reversible with one
+ok - createSessionBoundary: null with no session; generation advances on every observed change, not on repeated reads
+ok - control: two distinct users with NO usernames get distinct boundaries and never see each other's addresses
+ok - control: two accounts with colliding public/legacy username strings are still separated (usernames play no part)
+ok - control: logout followed by login to another account — fail closed in between, old answer never restores A
+ok - control: session replacement for the same account clears the list and reloads under the new boundary
+ok - control: late response from a previous session — discarded, then one fresh refresh for the current session
+ok - control: missing or invalid authentication identity fails closed — nothing fetched, nothing retained
+ok - control: successful refresh, then 401, then network failure — each failure clears; nothing stale reappears
+ok - sources: Rides defaults to fail-closed, derives the key from the session boundary, and no username/token touches the DTO
+move-session-boundary: 10 passed
+✔ apps/customer/tests/move-session-boundary.test.mjs (63.52171ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 79.105418

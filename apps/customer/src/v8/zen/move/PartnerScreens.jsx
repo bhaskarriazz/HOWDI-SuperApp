@@ -4,6 +4,7 @@ import { ZI, ZSteps, ZSection, ZList, ZRow, ZCard, ZBtn, ZNote, ZSheet, ZField, 
 import { driverAvailability, driverOfferStatus } from "../../move/driverMove.mjs";
 import { emergencyCallHref, shareMoveStatus } from "./moveActivity.mjs";
 import { Screen, useMove, usePoll, useTick, rup, PREVIEW_MSG } from "./moveCore.jsx";
+import { moduleSessionKey } from "../sessionRequest.mjs";
 
 const DOCS = [
   ["Driving licence", "licence"],
@@ -19,7 +20,15 @@ const localInput = (v) => (Number.isFinite(Date.parse(v)) ? new Date(Date.parse(
 const formOf = (a) => Object.fromEntries(Object.entries(a?.details || {}).map(([k, v]) => [k, k.endsWith("_until") ? localInput(v) : v]));
 const toBase64 = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 
-export function M09({ go, back, say }) {
+export function M09(props) {
+  const { ctx } = useMove();
+  // The vehicle form is private application data. Remount it across both account
+  // and session changes so an open sheet or unsaved plate cannot carry to another user.
+  const scope = `${moduleSessionKey(ctx)}:${ctx?.user?.id ?? "guest"}`;
+  return <M09Application key={scope} {...props} />;
+}
+
+function M09Application({ go, back, say }) {
   const { data, act, refresh } = useMove();
   const [cls, setCls] = useState("Auto"); const [sheet, setSheet] = useState(null); const [form, setForm] = useState({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   return <Screen id="M09" title="Become a Move partner" onBack={back}>{() => {

@@ -1,0 +1,24 @@
+{
+  "packet": "W28-07",
+  "branch": "cw2/w28-07-rider-application-20261128",
+  "base_sha": "74379b395a66552397b0954a98202c59a7d21494",
+  "production_build": {"status": "passed", "modules_transformed": 462, "warning": "Existing large-chunk warning remains."},
+  "mounted_react_fixture": {
+    "status": "passed",
+    "passed": 19,
+    "failed": 0,
+    "data": "synthetic fixture only",
+    "viewports": [390, 768, 1280, 1440],
+    "themes": ["light", "dark"],
+    "journeys": ["account A to B with delayed response and open form", "draft edit", "error and retry", "new application", "missing evidence denial", "six-document evidence progression", "submitted pending", "approved-only driver desk", "responsive overflow"]
+  },
+  "existing_move_tests": {"status": "passed", "test_files": 2, "node_test_suites": 4, "assertion_cases": 13, "failed": 0},
+  "live_authenticated_backend": "not_run",
+  "postgresql_acceptance": "not_run",
+  "screenshots": [
+    "move-m09-390-light.png", "move-m09-390-dark.png",
+    "move-m09-768-light.png", "move-m09-768-dark.png",
+    "move-m09-1280-light.png", "move-m09-1280-dark.png",
+    "move-m09-1440-light.png", "move-m09-1440-dark.png"
+  ]
+}

@@ -1,0 +1,20 @@
+PASS Account A application and open form disappear immediately on session switch
+PASS delayed Account A response cannot restore its vehicle or application state
+PASS Account B receives only its own saved vehicle data after the open A form is cleared
+PASS vehicle detail edit uses the existing authenticated PUT application contract
+PASS server-reported submitted application remains under review and cannot enter the driver desk
+PASS Move service failure exposes retry and successful empty result supports starting a new application
+PASS new driver application saves its own vehicle details through the existing PUT contract
+PASS incomplete evidence is rejected visibly and does not create a submitted state
+PASS server-confirmed submission moves the application to pending review, not activation
+PASS M09 Light has no horizontal overflow at 390px
+PASS M09 Light has no horizontal overflow at 768px
+PASS M09 Light has no horizontal overflow at 1280px
+PASS M09 Light has no horizontal overflow at 1440px
+PASS M09 Dark has no horizontal overflow at 390px
+PASS M09 Dark has no horizontal overflow at 768px
+PASS M09 Dark has no horizontal overflow at 1280px
+PASS M09 Dark has no horizontal overflow at 1440px
+PASS no uncaught browser errors
+PASS driver desk route opens only after server-confirmed approved status
+Move partner browser checks: 19 passed, 0 failed.

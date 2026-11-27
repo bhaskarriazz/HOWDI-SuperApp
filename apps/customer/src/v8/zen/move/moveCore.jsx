@@ -144,11 +144,16 @@ export function MoveProvider({ ctx, children }) {
   const reqGenRef = useRef(0);
   const inFlightRef = useRef(null);
   const sessionKey = getMoveSessionKey(ctx);
+  // `data` contains private ride/application records. Tag it in memory with the
+  // session that fetched it so a new account never renders the prior account's
+  // records for the render before the session-reset effect runs.
+  const dataScopeRef = useRef(sessionKey);
   const prevSessionKey = useRef(sessionKey);
 
   const refresh = useCallback(async (quiet = false) => {
     const curCtx = cref.current;
     if (!curCtx?.user) {
+      dataScopeRef.current = null;
       setData(null);
       setActivityState(null);
       setConfig(null);
@@ -216,6 +221,7 @@ export function MoveProvider({ ctx, children }) {
       const [c, d] = await Promise.all([curCtx.api(`${BASE}/config`), curCtx.api(BASE)]);
       if (!isRequestCurrent()) return;
 
+      dataScopeRef.current = requestSessionKey;
       setConfig(c);
       setData(d);
       setStatus("ok");
@@ -226,6 +232,7 @@ export function MoveProvider({ ctx, children }) {
 
       const classified = classifyMoveRefreshError(e);
       if (classified.kind === "preview_disabled") {
+        dataScopeRef.current = requestSessionKey;
         setConfig({ ...FALLBACK_CONFIG, isDemo: true, previewReason: classified.reason });
         setData(FALLBACK_DATA);
         setError("");
@@ -233,6 +240,7 @@ export function MoveProvider({ ctx, children }) {
         setStatus("ok");
         return;
       }
+      dataScopeRef.current = requestSessionKey;
       setConfig(null);
       setData(null);
       setError(classified.message);
@@ -246,6 +254,7 @@ export function MoveProvider({ ctx, children }) {
   useEffect(() => {
     if (prevSessionKey.current !== sessionKey) {
       prevSessionKey.current = sessionKey;
+      dataScopeRef.current = null;
       setConfig(null);
       setData(null);
       setActivityState(null);
@@ -254,6 +263,7 @@ export function MoveProvider({ ctx, children }) {
       setDraftState({ pickup: "", destination: "", vehicle: "Auto", payment: "hpay_test", scheduled_at: null });
     }
     if (!sessionKey || !ctx.user) {
+      dataScopeRef.current = null;
       setData(null);
       setConfig(null);
       setStatus("guest");
@@ -338,7 +348,13 @@ export function MoveProvider({ ctx, children }) {
   }, [originCtx, originBoundary, isActionCurrent]);
 
   const activity = activityState?.sessionKey === sessionKey ? activityState.activity : null;
-  const value = useMemo(() => ({ ctx, config, data, activity, status, error, stale, refresh, act, draft, setDraft }), [ctx, config, data, activity, status, error, stale, refresh, act, draft, setDraft]);
+  const dataIsCurrent = dataScopeRef.current === sessionKey;
+  const visibleData = dataIsCurrent ? data : null;
+  const visibleConfig = dataIsCurrent ? config : null;
+  const visibleStatus = dataIsCurrent ? status : ctx.user ? "loading" : "guest";
+  const visibleError = dataIsCurrent ? error : "";
+  const visibleStale = dataIsCurrent ? stale : false;
+  const value = useMemo(() => ({ ctx, config: visibleConfig, data: visibleData, activity, status: visibleStatus, error: visibleError, stale: visibleStale, refresh, act, draft, setDraft }), [ctx, visibleConfig, visibleData, activity, visibleStatus, visibleError, visibleStale, refresh, act, draft, setDraft]);
   return <MoveCtx.Provider value={value}>{children}</MoveCtx.Provider>;
 }
 

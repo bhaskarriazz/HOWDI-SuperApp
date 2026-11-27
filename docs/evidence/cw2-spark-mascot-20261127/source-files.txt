@@ -1,0 +1,8 @@
+M	apps/customer/src/v8/zen/spark/SparkAurora.jsx
+A	apps/customer/src/v8/zen/spark/SparkMascot.jsx
+M	apps/customer/src/v8/zen/spark/SparkScreens.jsx
+A	apps/customer/src/v8/zen/spark/spark-mascot.css
+A	apps/customer/src/v8/zen/spark/sparkMascotLogic.mjs
+A	apps/customer/src/v8/zen/spark/useSparkVoice.js
+A	apps/customer/tests/spark-mascot.browser.mjs
+A	apps/customer/tests/spark-mascot.test.mjs

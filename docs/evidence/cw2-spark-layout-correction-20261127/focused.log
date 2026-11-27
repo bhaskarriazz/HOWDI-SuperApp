@@ -1,0 +1,41 @@
+✔ ZenSpark: exports canonical screens for Spark, Boost, Plus, and HPay (4660.796028ms)
+✔ HPay: honest HOLD banner and safe preview contracts (620.941213ms)
+✔ Notifications: normalization, 7 categories, and internal ID stripping (15.846144ms)
+✔ Dock: Spark is permanently locked in slot index 2 (center) (1.301448ms)
+✔ SPK010–014 use confirmed mock copy and keep their assistant-specific history request (197.018446ms)
+✔ SPK assistants reflect confirmed real and unavailable provider states (51.397951ms)
+✔ SPK assistants do not claim test mode or send while provider mode is unconfirmed (29.025722ms)
+✔ SPK assistant status failures stay honest and cannot leak across account changes (28.469399ms)
+PASS Aurora current/stale/throwing-validator boundaries
+✔ apps/customer/tests/spark-aurora-boundary.test.mjs (2473.213359ms)
+✔ plaza needs clarification and there are no local place or weather results (20.155113ms)
+✔ Spark intent delegates only to known owning modules (1.044068ms)
+✔ owner handoff uses approved routes and shares query only with Shop search (0.712005ms)
+✔ stale caller snapshot cannot be rescued by a live getter (0.9773ms)
+✔ transcripts keep recognized segments and bound length; permission errors offer typing (1.065038ms)
+✔ regional news queries are explicit; local search never guesses location (1.382917ms)
+✔ community article section accepts only visible public article codes with matching routes (2.181524ms)
+✔ Connect API failures and malformed payloads remain errors rather than empty results (0.501473ms)
+✔ article cover URLs allow only http(s), same-origin paths and bounded image data (4.529997ms)
+✔ SP02 provider copy requires a confirmed available mock or real capability (1.688605ms)
+✔ SP02: renders mock provider honest banner (138.728627ms)
+✔ SP02: provider status failure does not claim mock mode and blocks sending (44.648249ms)
+✔ SP02: session switch purges previous user messages and state (99.529498ms)
+✔ CANONICAL_PILLARS: exactly the 6 frozen pillars defined (13.058454ms)
+✔ parseSSE handles split chunks and keeps the remainder (22.903521ms)
+✔ error text is honest, specific and never misleading (6.471189ms)
+✔ streamMessage delivers events in order and sends auth headers + JSON body (3.627883ms)
+✔ non-stream error responses reject with the server code (2.81556ms)
+✔ cancelStream calls cancel endpoint and handles response (4.116526ms)
+✔ getAssistants fetches list of available assistants (0.605984ms)
+✔ classifyPillarIntent routes queries to each of the 6 canonical pillars (4.84946ms)
+✔ parseStructuredActions extracts explicit tags and structured intents (2.256059ms)
+✔ routeMessage routes query to backend or falls back to canonical pillar (2.4288ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6253.633281

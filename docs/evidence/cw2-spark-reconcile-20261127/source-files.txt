@@ -1,0 +1,10 @@
+apps/customer/src/v8/zen/spark/SparkAurora.jsx
+apps/customer/src/v8/zen/spark/SparkCompactSnowman.jsx
+apps/customer/src/v8/zen/spark/SparkScreens.jsx
+apps/customer/src/v8/zen/spark/SparkWorkspace.jsx
+apps/customer/src/v8/zen/spark/spark-aurora.css
+apps/customer/src/v8/zen/spark/spark-compact-snowman.css
+apps/customer/src/v8/zen/spark/sparkMascotLogic.mjs
+apps/customer/src/v8/zen/spark/useSparkVoice.js
+apps/customer/tests/spark-mascot.browser.mjs
+apps/customer/tests/spark-mascot.test.mjs

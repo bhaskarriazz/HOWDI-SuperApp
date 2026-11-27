@@ -1,0 +1,49 @@
+✔ ZenSpark: exports canonical screens for Spark, Boost, Plus, and HPay (2650.176613ms)
+✔ HPay: honest HOLD banner and safe preview contracts (103.079554ms)
+✔ Notifications: normalization, 7 categories, and internal ID stripping (3.80113ms)
+✔ Dock: Spark is permanently locked in slot index 2 (center) (1.194277ms)
+howdi-dock-spark-label: pass
+✔ apps/customer/tests/howdi-dock-spark-label.test.mjs (117.495907ms)
+✔ SPK010–014 use confirmed mock copy and keep their assistant-specific history request (127.327405ms)
+✔ SPK assistants reflect confirmed real and unavailable provider states (21.189729ms)
+✔ SPK assistants do not claim test mode or send while provider mode is unconfirmed (9.800216ms)
+✔ SPK assistant status failures stay honest and cannot leak across account changes (11.015022ms)
+PASS Aurora current/stale/throwing-validator boundaries
+✔ apps/customer/tests/spark-aurora-boundary.test.mjs (1173.724826ms)
+✔ SparkMascot renders in IDLE state by default with resting badge (30.87745ms)
+✔ SparkMascot renders glowing ear arcs in LISTENING state (7.280604ms)
+✔ SparkMascot renders thinking halo in THINKING state (5.184547ms)
+✔ SparkMascot renders response text and clarification in RESPONDING state (4.587911ms)
+✔ SparkMascot handles microphone denial gracefully with honest fallback banner (4.743351ms)
+✔ SP03 Voice screen mounts SparkMascot with cross-pillar and keyboard navigation (9.233513ms)
+✔ plaza needs clarification and there are no local place or weather results (26.810204ms)
+✔ Spark intent delegates only to known owning modules (2.432467ms)
+✔ owner handoff uses approved routes and shares query only with Shop search (1.232423ms)
+✔ stale caller snapshot cannot be rescued by a live getter (0.623913ms)
+✔ transcripts keep recognized segments and bound length; permission errors offer typing (0.804504ms)
+✔ regional news queries are explicit; local search never guesses location (1.034286ms)
+✔ community article section accepts only visible public article codes with matching routes (1.548201ms)
+✔ Connect API failures and malformed payloads remain errors rather than empty results (0.47436ms)
+✔ article cover URLs allow only http(s), same-origin paths and bounded image data (1.986222ms)
+✔ SP02 provider copy requires a confirmed available mock or real capability (0.951423ms)
+✔ SP02: renders mock provider honest banner (35.023314ms)
+✔ SP02: provider status failure does not claim mock mode and blocks sending (12.537173ms)
+✔ SP02: session switch purges previous user messages and state (24.036156ms)
+✔ CANONICAL_PILLARS: exactly the 6 frozen pillars defined (5.72415ms)
+✔ parseSSE handles split chunks and keeps the remainder (1.089082ms)
+✔ error text is honest, specific and never misleading (0.66492ms)
+✔ streamMessage delivers events in order and sends auth headers + JSON body (1.939717ms)
+✔ non-stream error responses reject with the server code (0.929095ms)
+✔ cancelStream calls cancel endpoint and handles response (0.938256ms)
+✔ getAssistants fetches list of available assistants (0.87069ms)
+✔ classifyPillarIntent routes queries to each of the 6 canonical pillars (2.230406ms)
+✔ parseStructuredActions extracts explicit tags and structured intents (1.576666ms)
+✔ routeMessage routes query to backend or falls back to canonical pillar (0.698193ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3362.808392

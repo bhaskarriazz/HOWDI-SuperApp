@@ -1,0 +1,1643 @@
+{
+  "baseline": false,
+  "mode": "Mounted Customer React with intercepted synthetic HTTP fixtures",
+  "results": [
+    {
+      "width": 390,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 14,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 137.328125,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 260.65625,
+            "y": 358.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 14,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 137.328125,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 260.65625,
+            "y": 418.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 23,
+            "y": 771,
+            "width": 55.65625,
+            "height": 58,
+            "current": "page"
+          },
+          {
+            "x": 80.65625,
+            "y": 771,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 138.328125,
+            "y": 763,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 196,
+            "y": 771,
+            "width": 55.65625,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 253.65625,
+            "y": 771,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 311.328125,
+            "y": 771,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 16,
+          "y": 764,
+          "width": 358,
+          "height": 72,
+          "position": "fixed",
+          "background": "rgba(20, 35, 55, 0.933)",
+          "border": "rgb(51, 76, 98)",
+          "borderRadius": "16px",
+          "shadow": "rgba(22, 58, 85, 0.17) 0px 12px 38px 0px",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "none",
+          "activeColor": "rgb(183, 224, 255)",
+          "sparkClass": " spark",
+          "sparkTransform": "matrix(1, 0, 0, 1, 0, -8)",
+          "sparkBackground": "linear-gradient(140deg, rgb(251, 191, 36), rgb(56, 189, 248) 56%, rgb(37, 99, 235))",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(183, 224, 255)",
+            "rgb(214, 230, 246)",
+            "rgb(255, 255, 255)",
+            "rgb(214, 230, 246)",
+            "rgb(214, 230, 246)",
+            "rgb(214, 230, 246)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 390,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "6px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 115.328125,
+          "tileHeight": 52,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 17
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 390,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "6px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 115.328125,
+          "tileHeight": 52,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 19,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 23.03125,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 142.8125,
+            "y": 410.078125,
+            "width": 111.796875,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 262.609375,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 23.03125,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 142.8125,
+            "y": 478.078125,
+            "width": 111.796875,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 262.609375,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 768,
+        "height": 68
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 26,
+            "y": 936,
+            "width": 115.15625,
+            "height": 62,
+            "current": "page"
+          },
+          {
+            "x": 146.15625,
+            "y": 936,
+            "width": 115.171875,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 266.328125,
+            "y": 928,
+            "width": 115.15625,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 386.484375,
+            "y": 936,
+            "width": 115.171875,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 506.65625,
+            "y": 936,
+            "width": 115.171875,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 626.828125,
+            "y": 936,
+            "width": 115.15625,
+            "height": 62,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 16,
+          "y": 926,
+          "width": 736,
+          "height": 82,
+          "position": "fixed",
+          "background": "rgba(20, 35, 55, 0.933)",
+          "border": "rgb(51, 76, 98)",
+          "borderRadius": "20px",
+          "shadow": "rgba(22, 58, 85, 0.17) 0px 12px 38px 0px",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "none",
+          "activeColor": "rgb(183, 224, 255)",
+          "sparkClass": " spark",
+          "sparkTransform": "matrix(1, 0, 0, 1, 0, -8)",
+          "sparkBackground": "linear-gradient(140deg, rgb(251, 191, 36), rgb(56, 189, 248) 56%, rgb(37, 99, 235))",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(183, 224, 255)",
+            "rgb(214, 230, 246)",
+            "rgb(255, 255, 255)",
+            "rgb(214, 230, 246)",
+            "rgb(214, 230, 246)",
+            "rgb(214, 230, 246)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 768,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "11.52px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 111.78125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 17
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 768,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "11.52px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 111.78125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 16,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 266.390625,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 426.921875,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 587.453125,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 266.390625,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 426.921875,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 587.453125,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 68
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 14,
+            "y": 86,
+            "width": 162,
+            "height": 44,
+            "current": "page"
+          },
+          {
+            "x": 14,
+            "y": 140,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 194,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 248,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 302,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 356,
+            "width": 162,
+            "height": 44,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 800,
+          "position": "fixed",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(232, 238, 255)",
+          "borderRadius": "0px",
+          "shadow": "none",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "linear-gradient(90deg, rgb(22, 119, 255) 0%, rgb(79, 70, 229) 55%, rgb(124, 58, 237) 100%)",
+          "activeColor": "rgb(220, 230, 255)",
+          "sparkClass": " spark",
+          "sparkTransform": "none",
+          "sparkBackground": "none",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 1052,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 152.53125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 19
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 1052,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 152.53125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 17,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 271.1875,
+            "y": 453.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 456.78125,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 642.390625,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 271.1875,
+            "y": 521.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 456.78125,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 642.390625,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 68
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 14,
+            "y": 86,
+            "width": 162,
+            "height": 44,
+            "current": "page"
+          },
+          {
+            "x": 14,
+            "y": 140,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 194,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 248,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 302,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 356,
+            "width": 162,
+            "height": 44,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "position": "fixed",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(232, 238, 255)",
+          "borderRadius": "0px",
+          "shadow": "none",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "linear-gradient(90deg, rgb(22, 119, 255) 0%, rgb(79, 70, 229) 55%, rgb(124, 58, 237) 100%)",
+          "activeColor": "rgb(220, 230, 255)",
+          "sparkClass": " spark",
+          "sparkTransform": "none",
+          "sparkBackground": "none",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)",
+            "rgb(220, 230, 255)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 1212,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 177.59375,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 15
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "dark",
+          "rootBackground": "rgb(8, 15, 34)",
+          "rootColorScheme": "dark",
+          "rootWidth": 1212,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(21, 34, 62)",
+          "tileWidth": 177.59375,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 15,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 14,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 137.328125,
+            "y": 358.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 260.65625,
+            "y": 358.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 14,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 137.328125,
+            "y": 418.796875,
+            "width": 115.328125,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 260.65625,
+            "y": 418.796875,
+            "width": 115.34375,
+            "height": 52,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 60
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 23,
+            "y": 771,
+            "width": 55.65625,
+            "height": 58,
+            "current": "page"
+          },
+          {
+            "x": 80.65625,
+            "y": 771,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 138.328125,
+            "y": 763,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 196,
+            "y": 771,
+            "width": 55.65625,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 253.65625,
+            "y": 771,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          },
+          {
+            "x": 311.328125,
+            "y": 771,
+            "width": 55.671875,
+            "height": 58,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 16,
+          "y": 764,
+          "width": 358,
+          "height": 72,
+          "position": "fixed",
+          "background": "rgba(237, 248, 255, 0.94)",
+          "border": "rgba(255, 255, 255, 0.604)",
+          "borderRadius": "16px",
+          "shadow": "rgba(22, 58, 85, 0.17) 0px 12px 38px 0px",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "none",
+          "activeColor": "rgb(7, 92, 157)",
+          "sparkClass": " spark",
+          "sparkTransform": "matrix(1, 0, 0, 1, 0, -8)",
+          "sparkBackground": "linear-gradient(140deg, rgb(251, 191, 36), rgb(56, 189, 248) 56%, rgb(37, 99, 235))",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(7, 92, 157)",
+            "rgb(37, 69, 95)",
+            "rgb(255, 255, 255)",
+            "rgb(37, 69, 95)",
+            "rgb(37, 69, 95)",
+            "rgb(37, 69, 95)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 390,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "6px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 115.328125,
+          "tileHeight": 52,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 20
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 390,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "6px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 115.328125,
+          "tileHeight": 52,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 19,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 23.03125,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 142.8125,
+            "y": 410.078125,
+            "width": 111.796875,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 262.609375,
+            "y": 410.078125,
+            "width": 111.78125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 23.03125,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 142.8125,
+            "y": 478.078125,
+            "width": 111.796875,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 262.609375,
+            "y": 478.078125,
+            "width": 111.78125,
+            "height": 64.59375,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 768,
+        "height": 68
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 26,
+            "y": 936,
+            "width": 115.15625,
+            "height": 62,
+            "current": "page"
+          },
+          {
+            "x": 146.15625,
+            "y": 936,
+            "width": 115.171875,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 266.328125,
+            "y": 928,
+            "width": 115.15625,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 386.484375,
+            "y": 936,
+            "width": 115.171875,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 506.65625,
+            "y": 936,
+            "width": 115.171875,
+            "height": 62,
+            "current": null
+          },
+          {
+            "x": 626.828125,
+            "y": 936,
+            "width": 115.15625,
+            "height": 62,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 16,
+          "y": 926,
+          "width": 736,
+          "height": 82,
+          "position": "fixed",
+          "background": "rgba(237, 248, 255, 0.94)",
+          "border": "rgba(255, 255, 255, 0.604)",
+          "borderRadius": "20px",
+          "shadow": "rgba(22, 58, 85, 0.17) 0px 12px 38px 0px",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "none",
+          "activeColor": "rgb(7, 92, 157)",
+          "sparkClass": " spark",
+          "sparkTransform": "matrix(1, 0, 0, 1, 0, -8)",
+          "sparkBackground": "linear-gradient(140deg, rgb(251, 191, 36), rgb(56, 189, 248) 56%, rgb(37, 99, 235))",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(7, 92, 157)",
+            "rgb(37, 69, 95)",
+            "rgb(255, 255, 255)",
+            "rgb(37, 69, 95)",
+            "rgb(37, 69, 95)",
+            "rgb(37, 69, 95)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 768,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "11.52px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 111.78125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 13
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 768,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "11.52px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 111.78125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 16,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 266.390625,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 426.921875,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 587.453125,
+            "y": 453.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 266.390625,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 426.921875,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 587.453125,
+            "y": 521.765625,
+            "width": 152.53125,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 68
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 14,
+            "y": 86,
+            "width": 162,
+            "height": 44,
+            "current": "page"
+          },
+          {
+            "x": 14,
+            "y": 140,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 194,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 248,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 302,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 356,
+            "width": 162,
+            "height": 44,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 800,
+          "position": "fixed",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(13, 26, 58)",
+          "borderRadius": "0px",
+          "shadow": "none",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "linear-gradient(90deg, rgb(22, 119, 255) 0%, rgb(79, 70, 229) 55%, rgb(124, 58, 237) 100%)",
+          "activeColor": "rgb(255, 255, 255)",
+          "sparkClass": " spark",
+          "sparkTransform": "none",
+          "sparkBackground": "none",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(255, 255, 255)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 1052,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 152.53125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 16
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 1052,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 152.53125,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 19,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "geometry": {
+        "tiles": [
+          {
+            "label": "Personal",
+            "x": 271.1875,
+            "y": 453.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Business / Seller",
+            "x": 456.78125,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Worker",
+            "x": 642.390625,
+            "y": 453.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Teacher / Student",
+            "x": 271.1875,
+            "y": 521.9375,
+            "width": 177.59375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Kisan / Farmer",
+            "x": 456.78125,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          },
+          {
+            "label": "Organisation",
+            "x": 642.390625,
+            "y": 521.9375,
+            "width": 177.609375,
+            "height": 60,
+            "inside": true,
+            "font": 12
+          }
+        ],
+        "columns": 3,
+        "overlap": false,
+        "horizontalOverflow": 0
+      },
+      "headerGeometry": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 68
+      },
+      "dockGeometry": {
+        "boxes": [
+          {
+            "x": 14,
+            "y": 86,
+            "width": 162,
+            "height": 44,
+            "current": "page"
+          },
+          {
+            "x": 14,
+            "y": 140,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 194,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 248,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 302,
+            "width": 162,
+            "height": 44,
+            "current": null
+          },
+          {
+            "x": 14,
+            "y": 356,
+            "width": 162,
+            "height": 44,
+            "current": null
+          }
+        ],
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "position": "fixed",
+          "background": "rgba(0, 0, 0, 0)",
+          "border": "rgb(13, 26, 58)",
+          "borderRadius": "0px",
+          "shadow": "none",
+          "icons": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "activeLabel": "Connect",
+          "activeBackground": "linear-gradient(90deg, rgb(22, 119, 255) 0%, rgb(79, 70, 229) 55%, rgb(124, 58, 237) 100%)",
+          "activeColor": "rgb(255, 255, 255)",
+          "sparkClass": " spark",
+          "sparkTransform": "none",
+          "sparkBackground": "none",
+          "sparkIconColor": "rgb(255, 255, 255)",
+          "itemColors": [
+            "rgb(255, 255, 255)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)",
+            "rgb(13, 26, 58)"
+          ]
+        }
+      },
+      "initialStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 1212,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 177.59375,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 17
+      },
+      "refreshStyle": {
+        "firstPaint": {
+          "theme": "light",
+          "rootBackground": "rgb(246, 248, 255)",
+          "rootColorScheme": "light",
+          "rootWidth": 1212,
+          "shellDisplay": "grid",
+          "shellPaddingTop": "22px",
+          "tileDisplay": "grid",
+          "tileBorderRadius": "12px",
+          "tileBorderStyle": "solid",
+          "tileBackground": "rgb(244, 247, 255)",
+          "tileWidth": 177.59375,
+          "tileHeight": 60,
+          "cssResources": [
+            "http://127.0.0.1:35435/assets/main-BI1QKlhs.css",
+            "http://127.0.0.1:35435/assets/homeShared-CGAwA-fN.css",
+            "http://127.0.0.1:35435/assets/zrKit-CFaAPOix.css",
+            "http://127.0.0.1:35435/assets/ZenHome-boPrD342.css"
+          ]
+        },
+        "sampleCount": 15,
+        "hasCss": true
+      },
+      "personaWrite": {
+        "persona": "TEACHER",
+        "primary": true
+      },
+      "identityCount": 0,
+      "checks": 17
+    }
+  ],
+  "confirmationGuard": {
+    "check": "mismatched 2xx persona response stays unconfirmed",
+    "pass": true
+  },
+  "failures": []
+}

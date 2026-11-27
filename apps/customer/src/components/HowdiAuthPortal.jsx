@@ -4,7 +4,7 @@ import HowdiAuthV2 from "./HowdiAuthV2.jsx";
 import { useLifecycle } from "../v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "../v8/lifecycle/LifecycleStatus.jsx";
 import { jsonWrite, lifecycleView } from "./onboardingWrite.js";
-import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, NativeRoleWorkspaceReady, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
+import { HandleStep, RoleSelectStep, AreaRoleStep, KisanLanguageStep, savedOnboardingStep, saveOnboardingStep, onboardingWho } from "./HowdiOnboardingV2.jsx";
 import { INTERESTS, toggleInterest } from "../howdiInterests.js";
 import { accountKey } from "../v8/connect/connect-auth-lifecycle.mjs";
 import { discardRoleDraft, LEGACY_ROLE_DRAFT_KEY, tabRoleStorage } from "./nativeRoleDraft.mjs";
@@ -172,17 +172,6 @@ function subscribeToBrowserSession(update) {
   return () => { for (const event of events) window.removeEventListener(event, update); };
 }
 
-export function NativeOnboardingCompletion({ ready, sessionScope, user, apiBase, onContinue, onDismiss }) {
-  const token = React.useSyncExternalStore(subscribeToBrowserSession, () => browserSessionFor(user), () => "");
-  const isCurrent = () => Boolean(token && ready.isCurrent() && sessionScope.isCurrent() && browserSessionFor(user) === token);
-  if (!isCurrent()) return null;
-  return <NativeRoleWorkspaceReady
-    user={user} apiBase={apiBase} sessionToken={token} isCurrent={isCurrent} persona={ready.persona}
-    onContinue={() => { if (isCurrent()) onContinue(ready.persona); }}
-    onDismiss={onDismiss}
-  />;
-}
-
 function NativeOnboardingBoundary({ sessionScope, user, ...props }) {
   const token = React.useSyncExternalStore(subscribeToBrowserSession, () => browserSessionFor(user), () => "");
   // Capture the native entry before destination routing normalizes the URL.
@@ -243,9 +232,7 @@ function OnboardingFlow({ apiBase, user, sessionToken, isCurrent, requestedStep,
     if (!isCurrent()) return;
     discardRoleDraft(tabRoleStorage());
     saveOnboardingStep(who, null);
-    const persona = opts?.persona || confirmedPersona;
-    const workspace = persona && !opts?.organisation && !opts?.kisan ? { persona, isCurrent } : null;
-    onDone?.(list, { ...opts, workspace });
+    onDone?.(list, opts);
   };
 
   const restoreArea = useLifecycle({ kind: "read", method: "GET", signedIn: true });

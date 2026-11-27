@@ -4,7 +4,7 @@ import { PREVIEW_REFERRALS_DISABLED, signupReferralCode } from "./previewReferra
 import { Component, Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./App.css";
-import HowdiAuthPortal, { NativeOnboardingCompletion } from "./components/HowdiAuthPortal";
+import HowdiAuthPortal from "./components/HowdiAuthPortal";
 import { saveInterests } from "./howdiInterests.js";
 import ShopCatalogue from "./components/ShopCatalogue";
 import GlobalSearchK5B from "./components/GlobalSearchK5B";
@@ -55,7 +55,7 @@ import { trackLabel as storyTrackLabel } from "./components/storyMusic.js";
 import "./components/HowdiVibeV8.css";
 import HowdiHome from "./components/HowdiHome.jsx";
 import MoveHandleSetup from "./components/MoveHandleSetup.jsx";
-import { WelcomeIntro, welcomeSeen, savedOnboardingStep, onboardingWho, NATIVE_WORKSPACE_NEXT } from "./components/HowdiOnboardingV2.jsx";
+import { WelcomeIntro, welcomeSeen, savedOnboardingStep, onboardingWho } from "./components/HowdiOnboardingV2.jsx";
 import { zenForgetStacks } from "./v8/zen/ZenKit.jsx";
 import { useLifecycle } from "./v8/lifecycle/useLifecycle.js";
 import { LifecycleStatus } from "./v8/lifecycle/LifecycleStatus.jsx";
@@ -2766,9 +2766,7 @@ function App() {
     } catch { return false; }
   });
   const [howdiOnboardingChoice, setHowdiOnboardingChoice] = useState(null);
-  const [nativeWorkspaceReady, setNativeWorkspaceReady] = useState(null);
   const closeHowdiOnboarding = (interests, opts) => {
-    setNativeWorkspaceReady(opts?.workspace || null);
     // Kisan path: the location step is the last step, so onboarding ends on Kisan Home (Zen K01), not the interest picker.
     if (opts?.kisan && typeof window !== "undefined" && !/[?&]legacy=1/.test(window.location.search)) {
       setHowdiOnboardingPending(false);
@@ -13527,7 +13525,7 @@ const removeNotification = async (notificationId) => {
     }
   };
   useEffect(()=>{
-    const onDockNavigate=(event)=>{const detail=event?.detail;if(!detail)return;if(howdiDockNavRef.current?.(detail.destination, detail)){setNativeWorkspaceReady(null);detail.handled=true;}};
+    const onDockNavigate=(event)=>{const detail=event?.detail;if(!detail)return;if(howdiDockNavRef.current?.(detail.destination, detail))detail.handled=true;};
     const onBoost = (e) => {
       const p = e.detail?.target || e.detail?.post;
       if (ZEN_ON) openZen("spark", "B01", { target: p, kind: "post" });
@@ -14172,18 +14170,6 @@ const removeNotification = async (notificationId) => {
 
       </header>
 
-      {nativeWorkspaceReady && !howdiOnboardingPending && <NativeOnboardingCompletion
-        ready={nativeWorkspaceReady}
-        sessionScope={cw2CustomerScope()}
-        user={currentUser}
-        apiBase={SHOP_API_BASE}
-        onDismiss={() => setNativeWorkspaceReady(null)}
-        onContinue={(persona) => {
-          setNativeWorkspaceReady(null);
-          const next = NATIVE_WORKSPACE_NEXT[persona];
-          if (next?.destination) openNavigationOSArea(next.destination, next.view);
-        }}
-      />}
       {globalSearchPage && <GlobalSearchResultsK5B
         query={globalSearchPage.query}
         scope={globalSearchPage.scope}

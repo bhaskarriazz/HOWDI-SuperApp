@@ -1,6 +1,5 @@
 /* Native role onboarding V4. The shared Identity Card and pillar dock keep their own styles. */
-.hv2-onb.nr4,
-.nr4-ready {
+.hv2-onb.nr4 {
   --nr4-ink: #f6f8ff;
   --nr4-muted: #b6c4de;
   --nr4-panel: #101a31;
@@ -22,8 +21,7 @@
   background: transparent;
 }
 
-:root[data-theme="light"] .hv2-onb.nr4,
-:root[data-theme="light"] .nr4-ready {
+:root[data-theme="light"] .hv2-onb.nr4 {
   --nr4-ink: #111c36;
   --nr4-muted: #465775;
   --nr4-panel: #fff;
@@ -152,8 +150,7 @@
 }
 
 .nr4 .nr4-body h1,
-.nr4 .nr4-body h2,
-.nr4-ready .nr4-ready-copy h2 {
+.nr4 .nr4-body h2 {
   margin: 0;
   color: inherit;
   font-weight: 800;
@@ -161,8 +158,7 @@
   overflow-wrap: anywhere;
 }
 
-.nr4 .nr4-body h1,
-.nr4-ready .nr4-ready-copy h2 {
+.nr4 .nr4-body h1 {
   font-size: clamp(24px, 3.1vw, 34px);
 }
 
@@ -175,8 +171,7 @@
 }
 
 .nr4 .nr4-intro,
-.nr4 .nr4-details-empty,
-.nr4-ready .nr4-ready-copy p {
+.nr4 .nr4-details-empty {
   margin: 0;
   color: var(--nr4-muted);
   font-size: 14px;
@@ -336,9 +331,7 @@
   gap: 10px;
 }
 
-.nr4 .nr4-primary,
-.nr4-ready .nr4-primary,
-.nr4-ready .nr4-secondary {
+.nr4 .nr4-primary {
   display: inline-flex;
   min-width: 44px;
   min-height: 44px;
@@ -362,27 +355,19 @@
   width: 100%;
 }
 
-.nr4-ready .nr4-secondary {
-  border-color: var(--nr4-line);
-  background: var(--nr4-soft);
-  color: var(--nr4-ink);
-}
-
 .nr4 button:disabled,
 .nr4 .rsel-card[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: .62;
 }
 
-.nr4 :is(button, input, a):focus-visible,
-.nr4-ready button:focus-visible {
+.nr4 :is(button, input, a):focus-visible {
   outline: 3px solid var(--nr4-focus);
   outline-offset: 2px;
 }
 
 /* These modifiers apply only to the card's native onboarding presentation. */
-.nr4 .nr4-identity-card,
-.nr4-ready .nr4-identity-card {
+.nr4 .nr4-identity-card {
   min-width: 0;
   gap: 10px;
   padding: 14px;
@@ -394,20 +379,17 @@
   color: #fff;
 }
 
-.nr4 .nr4-identity-card .hos-pass-top strong,
-.nr4-ready .nr4-identity-card .hos-pass-top strong {
+.nr4 .nr4-identity-card .hos-pass-top strong {
   font-size: 12px;
   letter-spacing: .015em;
 }
 
-.nr4 .nr4-identity-card .hos-pass-badge,
-.nr4-ready .nr4-identity-card .hos-pass-badge {
+.nr4 .nr4-identity-card .hos-pass-badge {
   padding: 3px 7px;
   font-size: 11px;
 }
 
-.nr4 .nr4-identity-person,
-.nr4-ready .nr4-identity-person {
+.nr4 .nr4-identity-person {
   position: relative;
   z-index: 1;
   display: flex;
@@ -416,8 +398,7 @@
   gap: 10px;
 }
 
-.nr4 .nr4-avatar,
-.nr4-ready .nr4-avatar {
+.nr4 .nr4-avatar {
   display: inline-grid;
   flex: none;
   width: 40px;
@@ -433,24 +414,20 @@
 }
 
 .nr4 .nr4-avatar img,
-.nr4-ready .nr4-avatar img,
-.nr4 img.nr4-avatar,
-.nr4-ready img.nr4-avatar {
+.nr4 img.nr4-avatar {
   display: block;
   width: 40px;
   height: 40px;
   object-fit: cover;
 }
 
-.nr4 .nr4-identity-copy,
-.nr4-ready .nr4-identity-copy {
+.nr4 .nr4-identity-copy {
   display: grid;
   min-width: 0;
   gap: 3px;
 }
 
-.nr4 .nr4-identity-card .hos-pass-identity :is(h2, h3, strong),
-.nr4-ready .nr4-identity-card .hos-pass-identity :is(h2, h3, strong) {
+.nr4 .nr4-identity-card .hos-pass-identity :is(h2, h3, strong) {
   margin: 0;
   color: #fff;
   font-size: 0.95rem;
@@ -458,8 +435,7 @@
   overflow-wrap: anywhere;
 }
 
-.nr4 .nr4-identity-card .hos-pass-handle,
-.nr4-ready .nr4-identity-card .hos-pass-handle {
+.nr4 .nr4-identity-card .hos-pass-handle {
   width: fit-content;
   max-width: 100%;
   margin: 0;
@@ -481,77 +457,6 @@
 .nr4 .nr4-card-strip .nr4-avatar img {
   width: 32px;
   height: 32px;
-}
-
-.nr4-ready {
-  box-sizing: border-box;
-  position: fixed;
-  z-index: 9100;
-  inset: 68px 0 0;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin: 0;
-  padding: clamp(12px, 2.6vw, 28px);
-  padding-bottom: max(104px, calc(env(safe-area-inset-bottom) + 88px));
-  overflow: auto;
-  background: var(--nr4-backdrop);
-}
-@media (min-width: 1024px) {
-  .howdi-founder-shell .nr4-ready {
-    inset-inline-start: 222px;
-    padding-bottom: 28px;
-  }
-}
-
-.nr4-ready .nr4-ready-inner {
-  display: grid;
-  width: min(100%, 49rem);
-  min-width: 0;
-  gap: clamp(14px, 2.4vw, 24px);
-  margin: auto;
-  flex: none;
-  padding: clamp(16px, 3vw, 30px);
-  border: 1px solid var(--nr4-line);
-  border-radius: 22px;
-  background: var(--nr4-panel);
-  box-shadow: var(--nr4-shadow);
-}
-
-.nr4-ready .nr4-ready-copy {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
-.nr4-ready .nr4-ready-copy .nr4-confirmation {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--nr4-accent);
-  font-weight: 750;
-}
-
-.nr4-ready .nr4-ready-role {
-  width: fit-content;
-  max-width: 100%;
-  padding: 5px 9px;
-  border: 1px solid var(--nr4-line);
-  border-radius: 999px;
-  color: var(--nr4-ink);
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.nr4-ready .nr4-ready-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.nr4-ready .nr4-ready-actions > button {
-  flex: 1 1 135px;
 }
 
 @media (min-width: 355px) {
@@ -624,25 +529,11 @@
     grid-column: 2;
   }
 
-  .nr4-ready .nr4-ready-inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-  }
-
-  .nr4-ready .nr4-ready-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
-  }
-
-  .nr4-ready .nr4-ready-actions > button {
-    flex: 0 1 auto;
-  }
 }
 
 @media (hover: hover) {
   .nr4 .rsel-card:not(:disabled):hover,
-  .nr4 .nr4-back:not(:disabled):hover,
-  .nr4-ready .nr4-secondary:hover {
+.nr4 .nr4-back:not(:disabled):hover {
     border-color: var(--nr4-accent);
   }
 }
@@ -780,33 +671,9 @@
 .nr4-onboarding-page .nr4-session-required h1 { margin-top: 0; }
 .nr4-onboarding-page .nr4-session-required a { display: inline-flex; min-height: 44px; align-items: center; }
 
-/* Completion is a non-modal confirmation over the real, now-visible workspace.
-   Pointer events pass through everywhere except the compact confirmation card. */
-.nr4-ready {
-  position: fixed;
-  z-index: 910;
-  inset: 80px 14px auto;
-  display: block;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: visible;
-  background: transparent;
-  color: var(--nr4-ink);
-  pointer-events: none;
-}
-
-.nr4-ready .nr4-ready-inner {
-  width: min(100%, 72rem);
-  margin: 0 auto;
-  background: var(--nr4-panel);
-  pointer-events: auto;
-}
-
 @media (min-width: 1024px) {
   .nr4-onboarding-page { inset-inline-start: 228px; padding-bottom: 32px; }
   .nr4 .nr4-shell { padding-top: 22px; }
-  .nr4-ready { inset-inline-start: 242px; inset-inline-end: 18px; top: 80px; }
 }
 
 @media (max-width: 599px) {

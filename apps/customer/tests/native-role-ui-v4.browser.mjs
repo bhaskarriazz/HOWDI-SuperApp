@@ -204,7 +204,105 @@ async function verifyDock(page) {
   }));
   assert.ok(boxes.every(box => box.width > 0 && box.height > 0), "dock pillars must be rendered");
   assert.ok(boxes.filter(box => box.current === "page").length <= 1);
-  return boxes;
+  return {
+    boxes,
+    rail: await nav.evaluate(node => {
+      const css = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      const spark = node.querySelector("button.spark");
+      const active = node.querySelector("button[aria-current='page']");
+      const iconNames = Array.from(node.querySelectorAll("button"), button => button.querySelector(".howdi-icon")?.getAttribute("data-icon") || null);
+      return {
+        x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+        position: css.position, background: css.backgroundColor, border: css.borderColor,
+        borderRadius: css.borderRadius, shadow: css.boxShadow,
+        icons: iconNames,
+        activeLabel: active?.textContent?.trim() || null,
+        activeBackground: active ? getComputedStyle(active).backgroundImage || getComputedStyle(active).backgroundColor : null,
+        activeColor: active ? getComputedStyle(active).color : null,
+        sparkClass: spark?.className || null,
+        sparkTransform: spark ? getComputedStyle(spark).transform : null,
+        sparkBackground: spark ? getComputedStyle(spark).backgroundImage || getComputedStyle(spark).backgroundColor : null,
+        sparkIconColor: spark ? getComputedStyle(spark.querySelector(".howdi-icon")).color : null,
+        itemColors: Array.from(node.querySelectorAll("button"), item => getComputedStyle(item).color),
+      };
+    }),
+  };
+}
+
+async function installFirstPaintSampler(page) {
+  await page.addInitScript(() => {
+    window.__nr4PaintSamples = [];
+    let observer;
+    const inspect = () => {
+      const root = document.querySelector(".nr4-onboarding-page");
+      const form = document.querySelector('[data-howdi-onboarding="role"]');
+      const shell = form?.querySelector(".nr4-shell");
+      const tile = form?.querySelector(".rsel-card");
+      if (!root || !shell || !tile || window.__nr4PaintSamples.length >= 20) return;
+      const rootStyle = getComputedStyle(root);
+      const shellStyle = getComputedStyle(shell);
+      const tileStyle = getComputedStyle(tile);
+      const rootBox = root.getBoundingClientRect();
+      const tileBox = tile.getBoundingClientRect();
+      window.__nr4PaintSamples.push({
+        theme: document.documentElement.getAttribute("data-theme"),
+        rootBackground: rootStyle.backgroundColor,
+        rootColorScheme: rootStyle.colorScheme,
+        rootWidth: rootBox.width,
+        shellDisplay: shellStyle.display,
+        shellPaddingTop: shellStyle.paddingTop,
+        tileDisplay: tileStyle.display,
+        tileBorderRadius: tileStyle.borderRadius,
+        tileBorderStyle: tileStyle.borderTopStyle,
+        tileBackground: tileStyle.backgroundColor,
+        tileWidth: tileBox.width,
+        tileHeight: tileBox.height,
+        cssResources: Array.from(document.styleSheets, sheet => sheet.href).filter(Boolean).filter(href => href.includes(".css")),
+      });
+    };
+    const start = () => {
+      if (!document.documentElement) { requestAnimationFrame(start); return; }
+      observer = new MutationObserver(() => requestAnimationFrame(inspect));
+      observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true });
+      const tick = () => { inspect(); if (window.__nr4PaintSamples.length < 20) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    };
+    if (document.documentElement) start();
+    else document.addEventListener("DOMContentLoaded", start, { once: true });
+  });
+}
+
+async function verifyStyledFirstPaint(page, theme, width, suffix) {
+  const check = async () => {
+    await form(page).waitFor();
+    await page.waitForFunction(({ theme }) => {
+      const root = document.querySelector(".nr4-onboarding-page");
+      const tile = document.querySelector(".nr4 .rsel-card");
+      const stage = document.querySelector(".nr4-page-stage");
+      if (!root || !tile || !stage) return false;
+      const rootCss = getComputedStyle(root);
+      const tileCss = getComputedStyle(tile);
+      return document.documentElement.getAttribute("data-theme") === theme
+        && rootCss.colorScheme === theme
+        && (theme === "dark" ? rootCss.backgroundColor === "rgb(8, 15, 34)" : rootCss.backgroundColor === "rgb(246, 248, 255)")
+        && tileCss.display === "grid" && tileCss.borderTopStyle === "solid" && tileCss.borderRadius === "12px"
+        && tile.getBoundingClientRect().width >= 44 && tile.getBoundingClientRect().height >= 44
+        && getComputedStyle(stage).colorScheme === theme;
+    }, { theme });
+    const paint = await page.evaluate(() => window.__nr4PaintSamples || []);
+    assert.ok(paint.length > 0, "the first onboarding paint was not observed");
+    const initial = paint[0];
+    assert.equal(initial.theme, theme, "the first onboarding paint used the wrong theme");
+    assert.equal(initial.rootColorScheme, theme, "the first onboarding paint did not apply its color scheme");
+    assert.equal(initial.tileDisplay, "grid", "the first onboarding paint lacked role-tile CSS");
+    assert.equal(initial.tileBorderRadius, "12px", "the first onboarding paint was an unstyled fallback");
+    assert.equal(initial.tileBorderStyle, "solid", "the first onboarding paint lacked the native role control border");
+    assert.ok(initial.tileWidth >= 44 && initial.tileHeight >= 44, "the first onboarding paint clipped the primary role target");
+    if (output) await page.screenshot({ path: path.join(output, `${theme}-${width}-${suffix}.png`), animations: "disabled" });
+    return { firstPaint: initial, sampleCount: paint.length };
+  };
+  return check();
 }
 
 async function verifyOneIdentityCard(page, token, testId = "native-role-identity") {
@@ -235,10 +333,13 @@ async function runCase(browser, base, width, theme) {
   const errors = [];
   await mockApi(context, base, writes);
   const page = await context.newPage();
+  await installFirstPaintSampler(page);
   page.setDefaultTimeout(12000);
   page.on("pageerror", e => errors.push(e.message));
   try {
     await openRole(page, base, theme, "ui-v4-a");
+    const initialStyle = baseline ? null : await verifyStyledFirstPaint(page, theme, width, "initial-load-styled");
+    let refreshStyle = null;
     if (!baseline) {
       await verifyDock(page);
       await verifyOneIdentityCard(page, "ui-v4-a");
@@ -275,9 +376,22 @@ async function runCase(browser, base, width, theme) {
       await role(page, "Teacher").click();
       await checkFields(page, "Teacher", { write: false });
     }
-    await role(page, "Teacher").click();
     if (!baseline) {
-      await checkFields(page, "Teacher", { write: false });
+      await page.reload();
+      await form(page).waitFor();
+      refreshStyle = await verifyStyledFirstPaint(page, theme, width, "refresh-styled");
+      assert.equal(await form(page).locator(".nr4-identity-card").count(), 1, "refresh retains exactly one approved Identity Card");
+      await role(page, "Teacher / Student").click();
+      await role(page, "Teacher").click();
+      await form(page).getByRole("textbox", { name: "School or Educational Institution", exact: true }).fill("Northwind Academy");
+      await form(page).getByRole("textbox", { name: "Subject or Domain", exact: true }).fill("Mathematics");
+      refreshStyle.hasCss = refreshStyle.firstPaint.cssResources.some(href => href.includes(".css"));
+      assert.equal(refreshStyle.hasCss, true, "refresh must load the application stylesheet before rendering onboarding");
+    }
+    if (!baseline) {
+      assert.equal(await form(page).getByRole("textbox", { name: "School or Educational Institution", exact: true }).inputValue(), "Northwind Academy",
+        "the same authenticated account may restore its encrypted role draft after refresh");
+      assert.equal(await form(page).getByRole("textbox", { name: "Subject or Domain", exact: true }).inputValue(), "Mathematics");
       await role(page, "Student").click();
       await checkFields(page, "Student");
       await role(page, "Teacher").click();
@@ -318,29 +432,26 @@ async function runCase(browser, base, width, theme) {
     assert.deepEqual(writes, [{ persona: "TEACHER", primary: true }]);
     await page.locator('[data-howdi-onboarding="area"]').getByRole("button", { name: "Finish and continue" }).click();
     await page.getByRole("button", { name: "Skip", exact: true }).click();
-    const ready = page.getByTestId("native-role-workspace-ready");
-    await ready.waitFor();
-    await verifyIdentity(ready, "ui-v4-a");
-    assert.equal(await ready.getByTestId("native-role-confirmed-persona").textContent(), "Selected role · Teacher");
-    assert.equal(await page.locator(".howdi-founder-pillar-host > .howdi-app").getAttribute("inert"), null, "the real workspace becomes active after onboarding");
-    assert.equal(await ready.evaluate(node => getComputedStyle(node).position), "fixed", "workspace-ready uses a compact non-modal confirmation layer");
-    assert.equal(await ready.getAttribute("aria-modal"), null, "workspace-ready does not block the app as a dialog");
-    assert.equal(await ready.evaluate(node => getComputedStyle(node).pointerEvents), "none", "workspace remains interactive outside the confirmation card");
-    assert.ok(await page.locator(".howdi-founder-pillar-host .howdi-app").isVisible(), "the existing HOWDI workspace remains visible with the ready message");
+    await page.waitForFunction(() => !document.querySelector("[data-howdi-onboarding-page]")
+      && document.querySelector('.howdi-founder-pillar-host > .howdi-app[data-active-pillar="howdihome"]'));
+    assert.equal(await page.getByTestId("native-role-workspace-ready").count(), 0, "completion must not float a confirmation over unrelated workspace content");
+    assert.equal(await page.locator(".nr4-ready").count(), 0, "the floating completion overlay is removed");
+    assert.equal(await page.locator(".howdi-founder-pillar-host > .howdi-app").getAttribute("inert"), null, "the actual Home workspace becomes active after onboarding");
+    assert.equal(await page.locator(".howdi-founder-pillar-host > .howdi-app").getAttribute("data-active-pillar"), "howdihome", "successful persona save continues to the actual HOWDI Home workspace");
+    assert.ok(await page.locator(".howdi-founder-pillar-host .howdi-app").isVisible(), "the actual HOWDI Home workspace is visible after completion");
+    assert.doesNotMatch(await page.locator(".howdi-founder-pillar-host .howdi-app").innerText(), /Teacher approved|Role approved|Verified Teacher/i,
+      "persona persistence must not be presented as role review or approval");
     const dockGeometry = await verifyDock(page);
     const headerGeometry = await page.locator(".howdi-founder-shell > .fhv-header").boundingBox();
-    const identityCount = await ready.locator(".nr4-identity-card").count();
-    assert.equal(identityCount, 1, "workspace-ready must show a single approved Identity Card");
-    await capture(page, theme, width, "step-03-ready");
-    await ready.getByRole("button", { name: "Go to Learn", exact: true }).click();
-    await ready.waitFor({ state: "hidden" });
-    await page.locator('.howdi-app[data-active-pillar="learn"]').waitFor();
-    await page.waitForFunction(() => document.querySelector('nav[aria-label="HOWDI pillars"] button[aria-current="page"]')?.textContent === "Learn");
+    const identityCount = await page.locator("[data-howdi-onboarding-page] .nr4-identity-card").count();
+    assert.equal(identityCount, 0, "the onboarding Identity Card is removed with the onboarding route; it is not duplicated over Home");
+    await capture(page, theme, width, "step-03-real-home");
+    await page.locator('.howdi-founder-pillar-host .howdi-app[data-active-pillar="howdihome"]').getByRole("main", { name: "HOWDI" }).waitFor();
     await openRole(page, base, theme, "ui-v4-b");
     await verifyIdentity(page.getByTestId("native-role-identity"), "ui-v4-b");
     if (width === 390) await capture(page, theme, width, "account-b");
     assert.deepEqual(errors, []);
-    return { width, theme, geometry, headerGeometry, dockGeometry, personaWrite: writes[0], identityCount, checks: 12 };
+    return { width, theme, geometry, headerGeometry, dockGeometry, initialStyle, refreshStyle, personaWrite: writes[0], identityCount, checks: 17 };
   } finally {
     const video = page.video();
     await context.close();

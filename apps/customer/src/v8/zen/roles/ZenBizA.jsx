@@ -1,42 +1,83 @@
 // Business OS screens BZ01–BZ06 (Zen V2 approved). Real data: /api/vendor/me, /api/vendor/products, /api/vendor/orders (+PUT status),
 // /api/onboarding/vendor/draft + /submit. Store design is local preview (no storefront-settings API for sellers).
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { S, useLoad, useVendor, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, initial, firstName, dTime, rupee, itemNames, itemCount, RI } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZChips, ZSeg, ZSearch, ZToggle, ZTeal, ZStat, ZPill, ZCheck, ZKeyVal, ZAvatar, ZPhoto, ZSection, useDirtyGuard, useRootBack } from "../ZenKit.jsx";
+import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 import {commerceHandle} from "../shop/commerceHandoffs.mjs";
 
 const CATS = ["Crochet & Handmade", "Food & snacks", "Fashion", "Home & decor", "Other"];
 
 // ---- BZ01 Apply -----------------------------------------------------------------------------------------------------------
-export function BZ01({ go, back, replace, say, ctx }) {
+export function BZ01(props) {
+  const { ctx } = props;
+  const identity = ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest";
+  const scope = JSON.stringify([moduleSessionKey(ctx), identity]);
+  const activeScope = useRef(scope);
+  activeScope.current = scope;
+  const isCurrent = useCallback(() => activeScope.current === scope && moduleSessionReady(ctx), [ctx, scope]);
+  const scoped = useMemo(() => sessionRequests(ctx), [ctx]);
+  return <VendorApplication key={scope} {...props} ctx={scoped} isCurrent={isCurrent} />;
+}
+
+function VendorApplication({ go, back, replace, say, ctx, isCurrent }) {
   const vendor = useVendor(ctx);
-  const role = useLoad(ctx, ctx.user ? "/api/my-howdi/roles" : "", d => (d.roles || []).find(x => x.code === "VENDOR"), !!ctx.user);
+  const role = useLoad(ctx, ctx.user ? "/api/my-howdi/roles" : "", d => {
+    if (!Array.isArray(d?.roles)) throw new Error("The role-status response was incomplete.");
+    return d.roles.find(x => x.code === "VENDOR") || null;
+  }, !!ctx.user);
   const [step, setStep] = useState(0);
   const [f, setF] = useState({ businessName: "", ownerName: "", phone: "", city: "", category: CATS[0], pickup: "", gstin: "", consent: false });
   const [saved, setSaved] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [done, setDone] = useState(null);
+  const [draftState, setDraftState] = useState(() => ({ status: ctx.user ? "loading" : "guest", error: "" }));
+  const [draftRetry, setDraftRetry] = useState(0);
   const [touched, setTouched] = useState(false); // R3-B R8: edits on the current step not yet saved as a draft
   const set = (k) => (e) => { setSaved(false); setTouched(true); setF((x) => ({ ...x, [k]: e.target.value })); };
   useDirtyGuard(touched && !saved && !done);
-  useEffect(() => { if (!ctx.user) return; let live = true;
-    ctx.api("/api/onboarding/vendor/draft").then((d) => { const dr = d.draft; if (!live || !dr?.updatedAt) return; setF((x) => ({ ...x, ...(dr.fields || {}), pickup: dr.fields?.pickup || String(dr.fields?.productSummary || "").replace(/^Pickup: /, ""), consent: false })); setStep(Math.max(0, Math.min(3, Number(dr.step || 1) - 1))); setSaved(true); }).catch(() => {});
-    return () => { live = false; }; }, [ctx]);
+  useEffect(() => {
+    if (!ctx.user) { setDraftState({ status: "guest", error: "" }); return undefined; }
+    let live = true;
+    setDraftState({ status: "loading", error: "" });
+    ctx.api("/api/onboarding/vendor/draft").then((d) => {
+      if (!live || !isCurrent()) return;
+      const dr = d?.draft;
+      if (!dr || String(dr.role || "").toLowerCase() !== "vendor" || !dr.fields || typeof dr.fields !== "object" || Array.isArray(dr.fields)) {
+        throw new Error("The saved shop application response was incomplete.");
+      }
+      if (dr.updatedAt) {
+        setF((x) => ({ ...x, ...(dr.fields || {}), pickup: dr.fields?.pickup || String(dr.fields?.productSummary || "").replace(/^Pickup: /, ""), consent: false }));
+        setStep(Math.max(0, Math.min(3, Number(dr.step || 1) - 1)));
+        setSaved(true);
+      }
+      setDraftState({ status: "ready", error: "" });
+    }).catch((error) => {
+      if (!live || !isCurrent()) return;
+      setDraftState({ status: "error", error: error?.message || "Couldn't check your saved shop application." });
+    });
+    return () => { live = false; };
+  }, [ctx, isCurrent, draftRetry]);
   const titles = ["Tell us about your shop", "Where do orders leave from?", "How you get paid", "Review and send"];
   const valid = [f.businessName.trim() && f.ownerName.trim() && f.phone.trim() && f.city.trim(), f.pickup.trim().length > 5, true, f.consent][step];
   const next = async () => {
     if (!ctx.user) return ctx.requireLogin?.();
+    if (!isCurrent()) return setErr("Your sign-in changed. Reopen the application before continuing.");
+    if (draftState.status !== "ready" || role.loading || role.err) return setErr("The saved application and current role status must load before continuing.");
     setErr(""); setBusy(true);
     try {
       if (step < 3) { await ctx.api("/api/onboarding/vendor/draft", { method: "PUT", body: JSON.stringify({ step: step + 2, fields: { businessName: f.businessName, ownerName: f.ownerName, phone: f.phone, city: f.city, category: f.category, gstin: f.gstin, productSummary: f.pickup ? `Pickup: ${f.pickup}` : "" } }) }); setSaved(true); setStep(step + 1); }
       else { const d = await ctx.api("/api/onboarding/vendor/submit", { method: "POST", body: JSON.stringify({ businessName: f.businessName.trim(), ownerName: f.ownerName.trim(), phone: f.phone.trim(), city: f.city.trim(), category: f.category, gstin: f.gstin.trim(), productSummary: `Pickup: ${f.pickup.trim()}`, businessType: "Individual Creator", consent: true }) }); setDone(d.application || {}); }
     } catch (e) { setErr(e.message || "Couldn't save. Try again."); } finally { setBusy(false); }
   };
+  if (!done && ctx.user && (role.loading || draftState.status === "loading")) return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><Loading label="Checking your saved shop application…" /></S>;
+  if (!done && ctx.user && role.err) return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ErrorBox msg="We couldn't confirm whether a shop application already exists. No application was sent." onRetry={role.reload} /><ZBtn kind="ghost" onClick={back}>Back</ZBtn></S>;
+  if (!done && ctx.user && draftState.status === "error") return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ErrorBox msg={`We couldn't load your saved application. Your details haven't been changed. ${draftState.error}`} onRetry={() => setDraftRetry((n) => n + 1)} /><ZBtn kind="ghost" onClick={back}>Back</ZBtn></S>;
   if (!done && vendor.data && role.data?.status === "ACTIVE") return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ZCard><ZPill kind="ok">Seller account active</ZPill><h2 className="sub-h">{vendor.data.businessName}</h2><p className="muted">Your existing store is ready. Manage its catalogue and setup from Business OS.</p></ZCard><ZBtn onClick={()=>replace("BZ02")}>Open Business OS</ZBtn></S>;
   if (!done && role.data?.status === "PENDING") return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ZCard><ZPill>Application in review</ZPill><h2 className="sub-h">Your shop application is saved</h2><p className="muted">{role.data.onboardingState === "VERIFICATION" ? "Your application has reached verification. Store access appears after the checks are complete." : "HOWDI is reviewing your submitted details. Do not send a second application."}</p>{role.data.rejectionReason && <ZNote>{role.data.rejectionReason}</ZNote>}</ZCard><ZBtn onClick={role.reload}>Refresh application status</ZBtn><ZBtn kind="sec" onClick={back}>Back</ZBtn></S>;
   if (done) return <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><ZPill kind="ok">Application sent</ZPill><h2 className="sub-h">We're reviewing your shop</h2><p className="muted">{done.applicationCode ? `Reference ${done.applicationCode}. ` : ""}We'll tell you here when your store is approved.</p></div></ZCard><ZBtn onClick={back}>Done</ZBtn></S>;
   return (
     <S id="BZ01" title="Sell on HOWDI Shop" onBack={back}>
-      {role.err && <ErrorBox msg={role.err} onRetry={role.reload} />}{role.data?.status === "REJECTED" && <ZNote kind="warn">Your previous application needs changes. {role.data.rejectionReason || "Review your details and submit the corrected application."}</ZNote>}
+      {role.data?.status === "REJECTED" && <ZNote kind="warn">Your previous application needs changes. {role.data.rejectionReason || "Review your details and submit the corrected application."}</ZNote>}
       {vendor.data && <ZCard onClick={() => replace("BZ02")}><b>You already have a store</b><p className="muted">{vendor.data.businessName} · open Business OS</p></ZCard>}
       <ZSteps check tone="done-accent" steps={["Business", "Location & tax", "Payout", "Review"]} current={step} />
       <ZCard>
@@ -62,7 +103,7 @@ export function BZ01({ go, back, replace, say, ctx }) {
         </div>
       </ZCard>
       {err && <ZNote kind="err">{err}</ZNote>}
-      <ZBtn disabled={!valid || busy} onClick={next}>{busy ? "Saving…" : step === 3 ? "Send application" : "Continue"}</ZBtn>
+      <ZBtn disabled={!valid || busy || (ctx.user && draftState.status !== "ready") || (ctx.user && (role.loading || role.err))} onClick={next}>{busy ? "Saving…" : step === 3 ? "Send application" : "Continue"}</ZBtn>
       {step > 0 && <ZBtn kind="ghost" onClick={() => setStep(step - 1)}>Back</ZBtn>}
       {saved && <p className="muted" style={{ display: "flex", gap: 8, alignItems: "center", color: "var(--z-ink2)" }}><span style={{ color: "var(--z-cobalt)", display: "grid" }}>{ZI.check}</span>Progress saved — you can finish later</p>}
     </S>

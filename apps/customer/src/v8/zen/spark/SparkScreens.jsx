@@ -1,12 +1,15 @@
 // SP01–SP06 (Zen V2): Spark home, Ask, Voice, Snap, Review plan ("Moments"), What Spark uses.
 // Real: first name (ctx.user), product lookups in Ask (GET /api/search, same endpoint as Ask HOWDI/global search), "Download my data" (GET /api/v8/me/export).
-// Preview only (no Spark assistant / voice / vision / life-moments / privacy-preference APIs exist): sample plan, voice, snap, review, toggles.
-import { useEffect, useRef, useState } from "react";
+// SP02 uses the configured text gateway and browser dictation. SP03 remains a preview of a separate voice conversation.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { streamMessage, errorText, cancelStream, parseStructuredActions, sparkProviderMode, BASE as SPARK } from "./sparkChat.mjs";
 import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZToggle, ZCheck, ZPage } from "../ZenKit.jsx";
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
 import SparkImageCapability from './SparkImageQuestion.jsx';
+import { SparkMascot, SparkMicButton, SparkReadAloud, SparkVoiceStatus } from "./SparkMascot.jsx";
+import { useSparkVoice } from "./useSparkVoice.js";
+import { isCurrent, openSparkDestination, sparkIntent, SPARK_DESTINATIONS } from "./sparkMascotLogic.mjs";
 
 const SAMPLE_PLAN = [
   { id: "k", t: "Crochet keychain by Lakshmi", s: "Shop · Hanamkonda", p: 249 },
@@ -25,7 +28,11 @@ export function SP02(props) {
 }
 
 function SparkChatSession({ back, go, params, ctx }) {
-  const [msgs, setMsgs] = useState([]); const [t, setT] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [msgs, setMsgs] = useState([]); const [t, setT] = useState(() => String(params?.q || "").slice(0, 2000)); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [answer, setAnswer] = useState(null);
+  const [online, setOnline] = useState(() => globalThis.navigator?.onLine !== false);
+  const live = useRef(ctx); live.current = ctx;
+  const voice = useSparkVoice(ctx, setT);
   const [hist, setHist] = useState(null); // null (closed) | { loading, items, error }
   const [st, setSt] = useState(null); const [statusState, setStatusState] = useState("loading"); const [statusRetry, setStatusRetry] = useState(0);
   const code = useRef(null); const ctl = useRef(null); const bottom = useRef(null); const auto = useRef(false);
@@ -44,53 +51,127 @@ function SparkChatSession({ back, go, params, ctx }) {
     return () => { live = false; };
   }, [ctx.user?.id, statusRetry]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: "end" }); }, [msgs]);
-  useEffect(() => () => ctl.current?.abort(), []);
+  useLayoutEffect(() => () => ctl.current?.abort(), []);
+  useEffect(() => {
+    const offline = () => { setOnline(false); ctl.current?.abort(); };
+    const reconnect = () => setOnline(true);
+    window.addEventListener?.("offline", offline);
+    window.addEventListener?.("online", reconnect);
+    return () => {
+      window.removeEventListener?.("offline", offline);
+      window.removeEventListener?.("online", reconnect);
+    };
+  }, []);
   const openHistory = async () => {
+    if (!isCurrent(ctx, live.current)) return;
     setHist({ loading: true, items: [], error: "" });
     try { const d = await ctx.api(`${SPARK}/conversations`); setHist({ loading: false, items: d?.conversations || [], error: "" }); }
     catch (e) { setHist({ loading: false, items: [], error: errorText(e?.code, e?.status) }); }
   };
   const resume = async (c) => {
-    if (busy) return; setErr("");
-    try { const d = await ctx.api(`${SPARK}/conversations/${c}`); code.current = c; setMsgs((d?.messages || []).map((m) => ({ role: m.role, content: m.content, status: m.status, mock: m.mock }))); setHist(null); }
+    if (busy || !isCurrent(ctx, live.current)) return; voice.stopSpeech(); setAnswer(null); setErr("");
+    try { const d = await ctx.api(`${SPARK}/conversations/${c}`); if (!isCurrent(ctx, live.current)) return; code.current = c; setMsgs((d?.messages || []).map((m) => ({ role: m.role, content: m.content, status: m.status, mock: m.mock }))); setHist(null); }
     catch (e) { setErr(e?.status === 404 ? "That chat is no longer available." : errorText(e?.code, e?.status)); }
   };
   const removeChat = async (c) => {
-    try { await ctx.api(`${SPARK}/conversations/${c}`, { method: "DELETE" }); setHist((h) => (h ? { ...h, items: h.items.filter((x) => x.code !== c) } : h)); if (code.current === c) { code.current = null; setMsgs([]); } }
+    if (!isCurrent(ctx, live.current)) return;
+    try { await ctx.api(`${SPARK}/conversations/${c}`, { method: "DELETE" }); if (!isCurrent(ctx, live.current)) return; setHist((h) => (h ? { ...h, items: h.items.filter((x) => x.code !== c) } : h)); if (code.current === c) { code.current = null; setMsgs([]); } }
     catch (e) { setErr(errorText(e?.code, e?.status)); }
   };
-  const newChat = () => { if (busy) return; code.current = null; setMsgs([]); setErr(""); setHist(null); };
+  const newChat = () => { if (busy) return; voice.stopSpeech(); code.current = null; setMsgs([]); setAnswer(null); setErr(""); setHist(null); };
   useEffect(() => { if (params?.code && ctx.user) resume(params.code); }, [ctx.user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const patchLast = (fn) => setMsgs((m) => m.map((x, i) => (i === m.length - 1 ? fn(x) : x)));
   const providerMode = !ctx.user ? "idle" : statusState === "ready" ? sparkProviderMode(st) : statusState;
   const real = providerMode === "real"; const mock = providerMode === "mock";
   const ask = async (text) => {
-    const v = String(text || "").trim(); if (!v || busy) return;
-    if (providerMode !== "real" && providerMode !== "mock") return;
+    const v = String(text || "").trim();
+    if (!v || ctl.current || !online || voice.micActive || !isCurrent(ctx, live.current)) return;
     if (!ctx.user) { ctx.requireLogin?.(); return; }
-    setErr(""); setBusy(true); setT(""); setMsgs((m) => [...m, { role: "user", content: v }, { role: "assistant", content: "", status: "streaming", mock: st?.real_ai !== true }]);
+    voice.stopSpeech(); setErr("");
+    const intent = sparkIntent(v);
+    if (intent.kind !== "chat") { setAnswer({ ...intent, query: v, origin: ctx }); return; }
+    if ((!real && !mock) || st?.quota?.remaining <= 0) return;
+    setAnswer(null);
     const ac = new AbortController(); ctl.current = ac;
+    setBusy(true);
+    setT("");
+    setMsgs((m) => [...m, { role: "user", content: v }, { role: "assistant", content: "", status: "streaming", mock: !real }]);
+    const current = () => !ac.signal.aborted && isCurrent(ctx, live.current);
+    let finished = false;
     try {
-      if (!code.current) code.current = (await ctx.api(`${SPARK}/conversations`, { method: "POST", body: {} })).conversation.code;
+      if (!code.current) {
+        const result = await ctx.api(`${SPARK}/conversations`, { method: "POST", body: {}, signal: ac.signal });
+        if (!current()) return;
+        code.current = result.conversation.code;
+      }
+      if (!current()) return;
       await streamMessage({ apiBase: ctx.apiBase, headers: ctx.headers(), code: code.current, text: v, signal: ac.signal, onEvent: ({ name, data }) => {
+        if (!current()) return;
         if (name === "meta") patchLast((x) => ({ ...x, mock: data?.mock !== false }));
         else if (name === "delta") patchLast((x) => ({ ...x, content: x.content + (data?.text || "") }));
-        else if (name === "done") { patchLast((x) => ({ ...x, content: data.message.content, status: "complete", mock: data.message.mock ?? x.mock })); setSt((s) => (s ? { ...s, quota: data.quota } : s)); }
-        else if (name === "cancelled") { patchLast((x) => ({ ...x, ...data.message, status: "cancelled" })); setSt((s) => s ? { ...s, quota: data.quota } : s); }
-        else if (name === "error") { patchLast((x) => ({ ...x, status: "failed" })); setErr(errorText(data?.code)); }
+        else if (name === "done" && typeof data?.message?.content === "string") {
+          finished = true;
+          patchLast((x) => ({ ...x, content: data.message.content, status: "complete", mock: data.message.mock ?? x.mock }));
+          if (data.quota) setSt((s) => (s ? { ...s, quota: data.quota } : s));
+        } else if (name === "cancelled") {
+          finished = true;
+          patchLast((x) => ({ ...x, ...data?.message, status: "cancelled" }));
+          if (data?.quota) setSt((s) => s ? { ...s, quota: data.quota } : s);
+        } else if (name === "error") {
+          finished = true;
+          patchLast((x) => ({ ...x, status: "failed" }));
+          setErr(errorText(data?.code));
+        }
       } });
+      if (current() && !finished) {
+        patchLast((x) => ({ ...x, status: "failed" }));
+        setErr(errorText("PROVIDER_FAILED"));
+      }
     } catch (e) {
-      if (e?.name === "AbortError") patchLast((x) => ({ ...x, status: "cancelled" }));
-      else { setMsgs((m) => (m.length && m[m.length - 1].role === "assistant" && !m[m.length - 1].content ? m.slice(0, -1) : m)); setErr(errorText(e?.code, e?.status)); if (e?.code === "QUOTA_EXHAUSTED") setSt((s) => (s ? { ...s, quota: { ...s.quota, remaining: 0 } } : s)); }
-    } finally { setBusy(false); ctl.current = null; }
+      if (!current()) return;
+      patchLast((x) => ({ ...x, status: "failed" }));
+      setErr(errorText(e?.code, e?.status));
+      if (e?.code === "QUOTA_EXHAUSTED") setSt((s) => (s ? { ...s, quota: { ...s.quota, remaining: 0 } } : s));
+    } finally {
+      if (isCurrent(ctx, live.current)) {
+        if (ac.signal.aborted) patchLast((x) => ({ ...x, status: "cancelled" }));
+        setBusy(false);
+      }
+      if (ctl.current === ac) ctl.current = null;
+    }
+  };
+  const stopAsk = () => {
+    ctl.current?.abort();
+    if (code.current && isCurrent(ctx, live.current) && online) {
+      void cancelStream({ apiBase: ctx.apiBase, headers: ctx.headers(), code: code.current });
+    }
+  };
+  const continueToOwner = async () => {
+    if (!answer?.key || !online || !isCurrent(answer.origin, live.current)) return;
+    voice.stopSpeech();
+    try { await openSparkDestination(answer.origin, SPARK_DESTINATIONS[answer.key], answer.query); }
+    catch { if (isCurrent(answer.origin, live.current)) setErr("This feature couldn’t open. Try again."); }
   };
   useEffect(() => { if (!auto.current && params?.q && ctx.user && (providerMode === "real" || providerMode === "mock")) { auto.current = true; ask(params.q); } }, [ctx.user?.id, providerMode]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = (e) => { e.preventDefault(); ask(t); };
   const q = real || mock ? st?.quota : null; const out = q && q.remaining <= 0; const off = !real && !mock;
+  const last = msgs.at(-1);
+  const displayed = last?.role === "assistant" && last.status !== "failed" && last.status !== "cancelled" && last.content;
+  let mascotState = voice.phase;
+  if (!voice.micActive) {
+    if (voice.speaking || answer || displayed) mascotState = "responding";
+    else if (busy) mascotState = "thinking";
+  }
+  const answerText = answer?.text || (answer?.key ? SPARK_DESTINATIONS[answer.key].description : "");
   return (
     <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      {real && <ZPreviewBanner>AI-generated answers — check important information. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>}
-      {mock && <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search, voice and HOWDI actions aren’t available yet.</ZPreviewBanner>}
+      <div className="spark-chat-mascot">
+        <SparkMascot state={mascotState} responseKey={answer || Boolean(displayed)} speaking={voice.speaking} />
+        <SparkVoiceStatus voice={voice} />
+        <span className="spark-chat-progress" role="status">{!online ? "You’re offline." : busy && !displayed ? "Thinking…" : ""}</span>
+      </div>
+      {real && <ZPreviewBanner>AI-generated answers — check important information. Citations, web search and live voice conversation aren’t available.</ZPreviewBanner>}
+      {mock && <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search and live voice conversation aren’t available.</ZPreviewBanner>}
       {providerMode === "loading" && <ZPreviewBanner>Checking Spark availability. No message will be sent until the provider is confirmed.</ZPreviewBanner>}
       {providerMode === "unavailable" && <ZNote kind="lock" icon={ZI.alert}>{st?.reason || "Spark isn’t available right now. No message was sent."}</ZNote>}
       {providerMode === "error" && <ZNote kind="err" icon={ZI.alert}>Spark’s provider mode couldn’t be confirmed. Nothing was sent. <ZLink onClick={() => setStatusRetry((n) => n + 1)}>Try again</ZLink></ZNote>}
@@ -108,14 +189,20 @@ function SparkChatSession({ back, go, params, ctx }) {
         : <div key={i} className="zsp-ai" data-testid="SP02-answer"><span className="zsp-aihead"><b>{ZI.spark}Spark</b><ZPreview>{m.mock === false ? "AI-generated" : "Test output"}</ZPreview></span>
           <p>{m.content || (m.status === "streaming" ? "…" : "")}</p>
           {m.status === "cancelled" && <small className="zsp-muted">Stopped.</small>}{m.status === "failed" && <small className="zsp-muted">Interrupted.</small>}</div>)}
+      {answer && <section className="spark-local-answer" aria-label="Spark response">
+        <p role="status">{answerText}</p>
+        {answer.key && <button type="button" className="spark-mascot-action" disabled={!online || voice.micActive} onClick={continueToOwner}>Continue to {SPARK_DESTINATIONS[answer.key].destination}</button>}
+        <SparkReadAloud voice={voice} text={answerText} />
+      </section>}
+      {!answer && last?.status === "complete" && displayed && <SparkReadAloud voice={voice} text={displayed} />}
       {err && <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>}
       {q && <small className="zsp-muted" data-testid="SP02-quota">{out ? `No ${real ? "" : "test "}messages left today.` : `${q.remaining} of ${q.daily_limit} ${real ? "" : "test "}messages left today.`}</small>}
       <div ref={bottom} />
       <form className="zsp-follow" onSubmit={send}>
-        <button type="button" aria-label="Voice (not available yet)" onClick={() => go("SP03")}>{ZI.mic}</button>
+        <SparkMicButton voice={voice} className="spark-chat-mic" disabled={!ctx.user || off || out || busy || !online} />
         <input value={t} maxLength={2000} disabled={Boolean(off || out) || !ctx.user} onChange={(e) => setT(e.target.value)} placeholder={ctx.user ? "Ask a follow-up…" : "Sign in to ask"} aria-label="Ask a follow-up" />
-        {busy ? <button className="go" type="button" aria-label="Stop" onClick={() => { ctl.current?.abort(); if (code.current) cancelStream({ apiBase: ctx.apiBase, headers: ctx.headers?.(), code: code.current }); }}>{ZI.close || "■"}</button>
-          : <button className="go" type="submit" aria-label="Send" disabled={!t.trim() || Boolean(off || out)}>{ZI.send}</button>}
+        {busy ? <button className="go" type="button" aria-label="Stop response" onClick={stopAsk}>{ZI.close || "■"}</button>
+          : <button className="go" type="submit" aria-label="Send" disabled={!t.trim() || Boolean(off || out) || !online || voice.micActive}>{ZI.send}</button>}
       </form>
     </Scr>
   );

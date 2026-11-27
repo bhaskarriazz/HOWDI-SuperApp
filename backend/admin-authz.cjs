@@ -56,7 +56,20 @@ const TEMPLATES = {
 const moneyEnabled = (env = process.env) => String(env.HOWDI_ADMIN_MONEY_ENABLED || "") === "1";
 const SHARED_BOOTSTRAP = new Set(["staff.read", "staff.invite"]);   // founder assignment always requires an individual Founder session
 const APPROVAL_TTL_H = 24;
-const hashPayload = (p) => crypto.createHash("sha256").update(JSON.stringify(p, Object.keys(p || {}).sort())).digest("hex");
+const digest = (value) => crypto.createHash("sha256").update(value).digest("hex");
+const hashPayload = (payload) => digest("howdi:admin-approval:v2\0" + JSON.stringify(payload, (_key, value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]));
+}));
+
+function payloadHashMatches(payload, storedHash) {
+  if (hashPayload(payload) === storedHash) return true;
+  // Older proposals remain verifiable only when all top-level values are primitives.
+  // The former global property list could omit data inside nested values.
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      Object.values(payload).some((value) => value !== null && typeof value === "object")) return false;
+  return digest(JSON.stringify(payload, Object.keys(payload).sort())) === storedHash;
+}
 
 function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) {
   // Organisation identity + status come ONLY from the authoritative Organisation OS records (howdi_org.howdi_org_tenants).
@@ -124,16 +137,39 @@ function createAdminAuthz({ pool, env = process.env, getOrgPool = () => null }) 
     return { row };
   }
   async function decide(session, id, decision, note) {
+    if (decision !== "approve" && decision !== "reject") return { error: "INVALID_DECISION", status: 400 };
     const a = (await pool.query(`SELECT * FROM howdi_admin_approvals WHERE id=$1`, [id])).rows[0];
     if (!a) return { error: "NOT_FOUND", status: 404 };
     const approveAction = CATALOG[a.action] && CATALOG[a.action].checker; if (!approveAction) return { error: "NOT_A_CHECKED_ACTION", status: 400 };
     const d = await can(session, approveAction, { organizationId: a.organization_id }); if (!d.allowed) return { error: d.reason, status: 403, audit: { action: a.action, approval: a.id } };
     if (Number(a.maker_staff_id) === Number(session.staff_id) || String(a.maker_session_id) === String(session.id)) return { error: "SELF_APPROVAL_FORBIDDEN", status: 403, audit: { action: a.action, approval: a.id } };
-    if (a.payload_hash !== hashPayload(a.payload)) return { error: "PAYLOAD_ALTERED", status: 409 };
+    if (!payloadHashMatches(a.payload, a.payload_hash)) return { error: "PAYLOAD_ALTERED", status: 409 };
     if (a.status !== "pending") return { error: "ALREADY_" + a.status.toUpperCase(), status: 409 };
-    if (new Date(a.expires_at) <= new Date()) { await pool.query(`UPDATE howdi_admin_approvals SET status='expired' WHERE id=$1 AND status='pending'`, [id]); return { error: "EXPIRED", status: 409 }; }
     const to = decision === "approve" ? "approved" : "rejected";
-    const row = (await pool.query(`UPDATE howdi_admin_approvals SET status=$2,checker_staff_id=$3,checker_session_id=$4,decided_at=NOW(),decision_note=$5 WHERE id=$1 AND status='pending' AND maker_staff_id<>$3 RETURNING *`, [id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null])).rows[0];
+    // Lock the exact reviewed version first. Check the database clock after acquiring that lock.
+    const row = (await pool.query(`WITH locked AS MATERIALIZED (
+      SELECT id,expires_at FROM howdi_admin_approvals
+      WHERE id=$1 AND status='pending' AND maker_staff_id<>$3
+        AND payload_hash=$6 AND payload=$7::jsonb AND action=$8
+        AND organization_id IS NOT DISTINCT FROM $9::bigint
+        AND maker_staff_id=$10 AND maker_session_id IS NOT DISTINCT FROM $11::uuid
+        AND maker_session_id IS DISTINCT FROM $4::uuid
+      FOR UPDATE
+    ), decision AS MATERIALIZED (
+      SELECT id,expires_at>clock_timestamp() AS live FROM locked
+    )
+    UPDATE howdi_admin_approvals a
+      SET status=CASE WHEN d.live THEN $2 ELSE 'expired' END,
+        checker_staff_id=CASE WHEN d.live THEN $3 ELSE NULL END,
+        checker_session_id=CASE WHEN d.live THEN $4::uuid ELSE NULL END,
+        decided_at=CASE WHEN d.live THEN clock_timestamp() ELSE NULL END,
+        decision_note=CASE WHEN d.live THEN $5 ELSE NULL END
+      FROM decision d WHERE a.id=d.id RETURNING a.*`, [
+      id, to, session.staff_id, session.id, String(note || "").slice(0, 300) || null,
+      a.payload_hash, JSON.stringify(a.payload), a.action, a.organization_id,
+      a.maker_staff_id, a.maker_session_id,
+    ])).rows[0];
+    if (row?.status === "expired") return { error: "EXPIRED", status: 409 };
     return row ? { row } : { error: "ALREADY_DECIDED", status: 409 };
   }
   return { ensureSchema, can, scopeOf, propose, decide, moneyEnabled: () => moneyEnabled(env), enforced };

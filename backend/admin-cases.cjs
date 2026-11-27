@@ -8,6 +8,7 @@ const BASE = '/api/admin/support-cases';
 const STATES = new Set(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']);
 const PRIORITIES = new Set(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
 const MODULES = new Set(['PLATFORM', 'CONNECT', 'SHOP', 'WORKS', 'LEARN', 'MOVE']);
+const ASSIGNMENTS = new Set(['me', 'assigned', 'unassigned']);
 const TRANSITIONS = Object.freeze({
   OPEN: new Set(['IN_PROGRESS']),
   IN_PROGRESS: new Set(['OPEN', 'RESOLVED']),
@@ -67,6 +68,23 @@ const safeText = (value, max = 1000) => String(value ?? '').slice(0, max)
   .replace(/\b\d{12,}\b/g, '[identifier]')
   .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, '[phone]');
 
+// Search the same kinds of redacted subject data shown to staff. Never search
+// internal notes, reference IDs or staff information.
+const CASE_QUEUE_WHERE = String.raw`
+  WHERE ($1::text IS NULL OR c.status=$1)
+    AND ($2::text IS NULL OR c.module=$2)
+    AND ($3::text IS NULL OR c.priority=$3)
+    AND ($4::text IS NULL OR ($4='me' AND c.assigned_staff_id=$6::bigint)
+      OR ($4='assigned' AND c.assigned_staff_id IS NOT NULL)
+      OR ($4='unassigned' AND c.assigned_staff_id IS NULL))
+    AND ($5::text IS NULL OR strpos(lower(left(
+      regexp_replace(regexp_replace(regexp_replace(regexp_replace(c.subject,
+        $$[[:alnum:]_.+-]+@[[:alnum:]_.-]+\.[[:alpha:]]{2,}$$, '[email]', 'g'),
+        $$\m[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27,}\M$$, '[identifier]', 'g'),
+        $$\m[0-9]{12,}\M$$, '[identifier]', 'g'),
+        $$\m[0-9][0-9[:space:]().-]{7,}[0-9]\M$$, '[phone]', 'g'), 220)),
+      lower($5::text)) > 0)`;
+
 function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.socket?.remoteAddress || null }) {
   if (!pool || !authz || typeof sendJSON !== 'function') throw new TypeError('Admin cases require pool, authz and sendJSON.');
   const reply = (res, status, code, message, extra = {}) => sendJSON(res, status, { status: status >= 200 && status < 300 ? 'success' : 'error', ...(code ? { code } : {}), ...(message ? { message } : {}), ...extra });
@@ -100,10 +118,10 @@ function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.s
     }
   }
 
-  async function withTransaction(work) {
+  async function withTransaction(work, { consistentRead = false } = {}) {
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query(consistentRead ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN');
       const value = await work(client);
       await client.query('COMMIT');
       return value;
@@ -151,23 +169,38 @@ function createAdminCases({ pool, authz, sendJSON, getRequestIp = (req) => req.s
 
   async function list(req, res) {
     if (!(await permitted(req, res, 'support.case.read'))) return;
-    if (!(await ready())) return unavailable(res);
-    const status = String(req.query?.status || '').toUpperCase();
+    const status = String(req.query?.status || '').trim().toUpperCase();
+    const module = String(req.query?.module || '').trim().toUpperCase();
+    const priority = String(req.query?.priority || '').trim().toUpperCase();
+    const assignment = String(req.query?.assignment || '').trim().toLowerCase();
+    const search = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
     if (status && status !== 'ALL' && !STATES.has(status)) return reply(res, 400, 'INVALID_STATUS', 'Choose a valid support case status.');
+    if (module && module !== 'ALL' && !MODULES.has(module)) return reply(res, 400, 'INVALID_MODULE', 'Choose a valid support case module.');
+    if (priority && priority !== 'ALL' && !PRIORITIES.has(priority)) return reply(res, 400, 'INVALID_PRIORITY', 'Choose a valid support case priority.');
+    if (assignment && assignment !== 'all' && !ASSIGNMENTS.has(assignment)) return reply(res, 400, 'INVALID_ASSIGNMENT', 'Choose a valid assignment filter.');
+    if ((req.query?.q != null && typeof req.query.q !== 'string') ||
+        (search && (search.length < 2 || search.length > 100 || /[\u0000-\u001f\u007f]/.test(search)))) {
+      return reply(res, 400, 'INVALID_SEARCH', 'Search by 2–100 characters of the case subject.');
+    }
+    if (!(await ready())) return unavailable(res);
     const limit = /^\d+$/.test(String(req.query?.limit ?? '')) ? Math.max(1, Math.min(Number(req.query.limit), 100)) : 50;
     const offset = /^\d+$/.test(String(req.query?.offset ?? '')) ? Math.min(Number(req.query.offset), 1000000) : 0;
-    const filter = status && status !== 'ALL' ? status : null;
+    const selected = (value) => value && value.toLowerCase() !== 'all' ? value : null;
+    const filters = [selected(status), selected(module), selected(priority), selected(assignment), search || null, Number(req.adminSession.staff_id)];
     try {
       const result = await withTransaction(async (client) => {
-        const count = Number((await client.query(`SELECT COUNT(*)::int AS count FROM howdi_admin_support_queue_v165c WHERE ($1::text IS NULL OR status=$1)`, [filter])).rows[0]?.count || 0);
+        const count = Number((await client.query(`SELECT COUNT(*)::int AS count FROM howdi_admin_support_queue_v165c c ${CASE_QUEUE_WHERE}`, filters)).rows[0]?.count || 0);
         const rows = (await client.query(`SELECT c.id::text AS case_id,c.module,c.reference_type,c.reference_id,c.subject,c.priority,c.status,
             c.assigned_staff_id::text AS assigned_staff_id,s.staff_code AS assigned_staff_code,s.display_name AS assigned_staff_name,
             c.sla_due_at,c.created_at,c.updated_at
           FROM howdi_admin_support_queue_v165c c LEFT JOIN howdi_staff s ON s.id=c.assigned_staff_id
-          WHERE ($1::text IS NULL OR c.status=$1) ORDER BY c.created_at ASC,c.id ASC LIMIT $2 OFFSET $3`, [filter, limit, offset])).rows;
-        await appendEventAuditOnly(client, req, 'SUPPORT_CASE_LIST_READ', { count: rows.length, status: filter });
+          ${CASE_QUEUE_WHERE} ORDER BY c.created_at ASC,c.id ASC LIMIT $7 OFFSET $8`, [...filters, limit, offset])).rows;
+        await appendEventAuditOnly(client, req, 'SUPPORT_CASE_LIST_READ', {
+          count: rows.length, status: filters[0], module: filters[1], priority: filters[2], assignment: filters[3],
+          subject_search: Boolean(search),
+        });
         return { count, cases: rows.map((row) => caseDto(row, req.adminSession)), limit, offset };
-      });
+      }, { consistentRead: true });
       reply(res, 200, null, null, result);
     } catch {
       reply(res, 500, 'SERVER_ERROR', 'Unable to load the support case queue.');

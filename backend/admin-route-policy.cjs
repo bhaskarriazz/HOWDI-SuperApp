@@ -15,6 +15,8 @@ const RULES = [
   // ---- MONEY (and alternate access paths) -------------------------------------------------------------------------------
   // Fixed-fixture reconciliation rehearsal only: no ledger/provider access or financial side effect.
   R(/^\/api\/admin\/hpay\/sandbox\/reconciliation$/, { kind: "action", action: "finance.read", readAction: "finance.read", staffOnly: true, platformOnly: true }),
+  // Transaction and refund-control records here are platform data, without a tenant filter.
+  R(/^\/api\/admin\/payments\/transactions(?:\/|$)/, { kind: "money", platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/commercial\/(platform-charges|billing|reconciliation)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/learn-earn\/(teacher-compensation|teacher-payouts|teacher-settlements|teacher-payout-reconciliation|teacher-dispute-adjustments|settlement-exceptions|hpay-economy|commerce|access-plans|dual-control)(\/|$)/, { kind: "money" }),
@@ -44,7 +46,8 @@ const RULES = [
   // Linking one's own HOWDI account: anyone with an Organisation review capability (reviewer or auditor).
   R(/^\/api\/admin\/reviewer\/link(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review", anyOf: ["verification.review", "audit.read"], staffOnly: true }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/kyc\//, { kind: "action", action: "learn.teacher.kyc", readAction: "learn.teacher.kyc" }),
-  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review" }),
+  R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/(review|approve|changes-required|reject|suspend)$/, { kind: "action", action: "learn.teacher.review", readAction: "learn.teacher.review", platformOnly: true }),
+  R(/^\/api\/admin\/learn-earn\/teachers$/, { kind: "action", action: "learn.manage", readAction: "learn.read", platformOnly: true }),
   R(/^\/api\/admin\/learn-earn\/incidents(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/learn-earn\/overview\/?$/, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/learn-earn\/ai-studio(\/|$)/, { kind: "action", action: "learn.manage", readAction: "learn.read", staffOnly: true, platformOnly: true }),
@@ -55,9 +58,14 @@ const RULES = [
   // Q001-04B Step A (emergency tenant-isolation containment): these handlers have no per-organisation data filter and the marketplace order tables carry no organisation link,
   // so only a PLATFORM-scope grant may reach them. An organisation-scoped grant never satisfies this family, whatever organisation id the caller supplies.
   R(/^\/api\/admin\/(orders|returns|shipments|logistics|warehouses|delivery-rates)(\/|$)/, { kind: "action", action: "orders.manage", readAction: "orders.read", platformOnly: true }),
-  R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review" }),
-  R(/^\/api\/admin\/(categories|subcategories|products|offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
+  R(/^\/api\/admin\/vendors\/applications(\/|$)/, { kind: "action", action: "vendors.review", readAction: "vendors.review", platformOnly: true }),
+  // The legacy catalogue handlers operate on shared lists, regardless of caller-supplied organisation.
+  R(/^\/api\/admin\/(categories|subcategories|products)(?:\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read", platformOnly: true }),
+  R(/^\/api\/admin\/(offers|bulk-supply|vendors|commercial)(\/|$)/, { kind: "action", action: "catalog.write", readAction: "catalog.read" }),
   R(/^\/api\/admin\/v8\/works\/oversight$/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
+  // Worker applications, documents and decisions use the shared marketplace
+  // application store. The handlers have no organisation ownership predicate.
+  R(/^\/api\/admin\/v8\/works\/applications(?:\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/(works|v8\/works)(\/|$)/, { kind: "action", action: "works.manage", readAction: "works.read" }),
   R(/^\/api\/admin\/v8\/rides\/oversight$/, { kind: "action", action: "rides.manage", readAction: "rides.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v8\/rides(\/|$)/, { kind: "action", action: "rides.manage", readAction: "rides.read" }),
@@ -92,7 +100,7 @@ function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
   for (const r of RULES) if (r.re.test(p)) {
     if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), platformOnly: Boolean(r.platformOnly), family: String(r.re) };
-    return { kind: r.kind, read };
+    return { kind: r.kind, read, ...(r.platformOnly ? { platformOnly: true } : {}) };
   }
   return { kind: "unclassified" };
 }

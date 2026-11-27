@@ -1,5 +1,5 @@
 'use strict';
-// The one place an INVITATION turns into an active membership (school invites and shared invitations both call it).
+// Shared suspension check for organisation membership acceptance (including school and shared invitations).
 // Rules (founder security direction, 25 Oct 2026):
 //  - a suspended person is never reactivated by accepting or claiming anything: suspension is lifted only by an authorised member
 //    through setMembershipStatus (explicit, audited, never by the person themselves);
@@ -11,11 +11,16 @@ const { OrgError } = require('./org-db.cjs');
 
 const M = 'howdi_org.howdi_org_memberships';
 
-async function joinByInvitation(q, { tenantId, userId, bundleId, invitedBy = null }) {
-  const mine = (await q.query(`SELECT id, bundle_id, status FROM ${M} WHERE tenant_id = $1 AND user_id = $2 FOR UPDATE`, [tenantId, String(userId)])).rows;
+async function lockJoinableMemberships(q, { tenantId, userId }) {
+  const mine = (await q.query(`SELECT id, bundle_id, status FROM ${M} WHERE tenant_id = $1 AND user_id = $2 ORDER BY id FOR UPDATE`, [tenantId, String(userId)])).rows;
   if (mine.some((r) => r.status === 'suspended')) {
     throw new OrgError(403, 'MEMBERSHIP_SUSPENDED', 'Your access to this organisation is suspended. Ask the organisation to lift the suspension; an invitation cannot do that.');
   }
+  return mine;
+}
+
+async function joinByInvitation(q, { tenantId, userId, bundleId, invitedBy = null }) {
+  const mine = await lockJoinableMemberships(q, { tenantId, userId });
   const same = mine.find((r) => String(r.bundle_id) === String(bundleId));
   if (!same) {
     await q.query(`INSERT INTO ${M} (tenant_id, user_id, bundle_id, status, invited_by_user_id) VALUES ($1, $2, $3, 'active', $4)`, [tenantId, String(userId), bundleId, invitedBy]);
@@ -26,4 +31,4 @@ async function joinByInvitation(q, { tenantId, userId, bundleId, invitedBy = nul
   return 'activated';
 }
 
-module.exports = { joinByInvitation };
+module.exports = { joinByInvitation, lockJoinableMemberships };

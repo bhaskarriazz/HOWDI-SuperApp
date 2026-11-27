@@ -3,6 +3,7 @@
 // members.manage decides; role changes are guarded (never your own, never to/from owner unless you are an owner, never leaving the organisation without an owner).
 const { OrgError, isId } = require('./org-db.cjs');
 const { appendAudit } = require('./org-audit.cjs');
+const { lockJoinableMemberships } = require('./org-join.cjs');
 const M = 'howdi_org.howdi_org_';
 const CODE_RE = /^ORG-[A-Z2-7]{6}$/;
 const need = (ctx, cap) => { if (!ctx.can(cap)) throw new OrgError(403, 'NOT_ALLOWED', 'Your role cannot do this.'); };
@@ -18,12 +19,18 @@ async function respondInvitation(db, userId, input, accept) {
   const code = space(input.space), role = String(input.role || '').slice(0, 48);
   return db.asUser(userId, async (q) => {
     const m = (await q.query(`SELECT m.id, m.tenant_id FROM ${M}memberships m JOIN ${M}tenants t ON t.id = m.tenant_id JOIN ${M}role_bundles b ON b.id = m.bundle_id
-      WHERE m.user_id = $1 AND m.status = 'invited' AND t.status = 'active' AND t.public_code = $2 AND b.code = $3 FOR UPDATE OF m`, [String(userId), code, role])).rows[0];
+      WHERE m.user_id = $1 AND m.status = 'invited' AND t.status = 'active' AND t.public_code = $2 AND b.code = $3`, [String(userId), code, role])).rows[0];
     if (!m) throw new OrgError(404, 'NOT_FOUND', 'You have no open invitation for that organisation and role.');
+    // User-scope RLS only lets the invitee lock the invited row. After proving
+    // ownership above, use that row's tenant to lock the invitee's other roles.
+    if (accept) {
+      await q.setScope('tenant', { tenantId: m.tenant_id, userId });
+      await lockJoinableMemberships(q, { tenantId: m.tenant_id, userId });
+    }
     const to = accept ? 'active' : 'ended';
-    const r = await q.query(`UPDATE ${M}memberships SET status = $2::varchar, ended_at = CASE WHEN $2::varchar = 'ended' THEN now() ELSE NULL END WHERE id = $1 AND user_id = $3 AND status = 'invited'`, [m.id, to, String(userId)]);
+    const r = await q.query(`UPDATE ${M}memberships SET status = $2::varchar, ended_at = CASE WHEN $2::varchar = 'ended' THEN now() ELSE NULL END WHERE id = $1 AND user_id = $3 AND tenant_id = $4 AND status = 'invited'`, [m.id, to, String(userId), m.tenant_id]);
     if (r.rowCount !== 1) throw new OrgError(409, 'BAD_TRANSITION', 'That invitation is no longer open.');
-    await q.setScope('tenant', { tenantId: m.tenant_id, userId }); // same transaction: the audit event belongs to the organisation
+    if (!accept) await q.setScope('tenant', { tenantId: m.tenant_id, userId }); // audit belongs to the organisation
     await audit(q, m.tenant_id, userId, accept ? 'membership.invitation_accepted' : 'membership.invitation_declined', 'membership', role, { role, subject_user_id: String(userId) });
     return { space: code, role, status: accept ? 'active' : 'declined' };
   });

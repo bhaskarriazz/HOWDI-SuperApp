@@ -1,0 +1,4 @@
+The unchanged legacy `zen-spark-sp02.browser.mjs` harness did not complete against the current candidate.
+1. It waited for `.howdi-dock-v2` to be visible, while the current shell renders the visible six-pillar navigation as `.fhv-dock`; `.howdi-dock-v2` is a zero-size hidden compatibility nav.
+2. A temporary copy with only the dock selector adjusted progressed to SP01 and then waited for the old accessible name “Ask anything”; the corrected composer is labelled “Ask Spark or search HOWDI”.
+No repository test or shell file was changed for this diagnosis. The current `spark-mascot.browser.mjs` suite independently exercises SP01 and SP02 and passes 17/17.

@@ -1,0 +1,19 @@
+PASS Customer build 360x800 light
+PASS Customer build 360x800 dark
+PASS Customer build 390x844 light
+PASS Customer build 390x844 dark
+PASS Customer build 768x1024 light
+PASS Customer build 768x1024 dark
+PASS Customer build 1280x800 light
+PASS Customer build 1280x800 dark
+PASS Customer build 1440x900 light
+PASS Customer build 1440x900 dark
+PASS audio-start gated listening, editable transcript, clarification, read-aloud stop
+PASS denied and unsupported speech leave keyboard fallback
+PASS account switch/logout/offline abort and stale transcript protection
+PASS six owner destinations require review and confirmation
+PASS Spark tools route to current secondary screens
+PASS dialog keyboard trap, focus restoration and stale continuation rejection
+PASS SP02 pending state, text response, cancellation, intercepted gateway
+SUMMARY: 17 passed, 0 failed; 0 page errors; 0 console errors; 0 owner writes.
+All sessions and gateway responses in this browser run were synthetic/intercepted. No authenticated backend acceptance is claimed.

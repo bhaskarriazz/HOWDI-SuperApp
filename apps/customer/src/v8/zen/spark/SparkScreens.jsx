@@ -7,7 +7,8 @@ import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewB
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
 import SparkImageCapability from './SparkImageQuestion.jsx';
-import { SparkMicButton, SparkReadAloud } from "./SparkMascot.jsx";
+import { SparkMicButton, SparkReadAloud } from "./SparkCompactSnowman.jsx";
+import SparkMascot, { MASCOT_STATES } from "./SparkMascot.jsx";
 import { SparkAssistantPane, SparkVoicePrivacy, SparkWorkspace } from "./SparkWorkspace.jsx";
 import { useSparkVoice } from "./useSparkVoice.js";
 import { isCurrent, openSparkDestination, sparkIntent, SPARK_DESTINATIONS } from "./sparkMascotLogic.mjs";
@@ -211,20 +212,80 @@ function SparkChatSession({ back, go, params, ctx }) {
     conversation={conversation} composer={composer} />;
 }
 
-export function SP03({ back, replace, prevId }) {
+export function SP03({ back, replace, prevId, ctx, go }) {
   const [te, setTe] = useState(false);
+  const [mascotState, setMascotState] = useState(MASCOT_STATES.IDLE);
+
+  const handleRoutePillar = (pillar) => {
+    if (ctx?.openArea) {
+      ctx.openArea(pillar);
+    } else if (ctx?.openZen) {
+      ctx.openZen(pillar);
+    } else if (go) {
+      go("SP01");
+    }
+  };
+
+  const handleSwitchToKeyboard = () => {
+    if (prevId === "SP02" && back) {
+      back();
+    } else if (replace) {
+      replace("SP02", {});
+    } else if (go) {
+      go("SP02");
+    } else if (back) {
+      back();
+    }
+  };
+
   return (
     <div data-testid="SP03" className="zsp">
       <ZPage bare title="Spark voice">
         <div className="zsp-voice">
-          <div className="zsp-vhead"><button className="zk-ib" aria-label="Close" onClick={back}>{ZI.x}</button>
-            <button className="zsp-lang" onClick={() => setTe((v) => !v)} aria-label="Switch language">{te ? "తెలుగు" : "English"} <span style={{ color: "var(--z-cobalt)" }}>⇄</span> {te ? "English" : "తెలుగు"}</button></div>
-          <div className="zk-chips" style={{ alignItems: "center" }}><span className="zsp-kick">SPARK VOICE</span><span className="zk-pill">Phase 2 — voice conversation</span><ZPreview /></div>
-          <div className="zsp-rings" aria-hidden="true"><i /><i /><i /><i /><b>{ZI.mic}</b></div>
-          <ZPreviewBanner>Voice isn't live yet — no microphone is used and nothing is recorded. This is how it will look.</ZPreviewBanner>
-          <p className="zsp-trans">Plan something small for a birthday — maybe a cake <span>from the bakery near…</span></p>
-          <p className="zsp-muted" style={{ fontSize: 13.5 }}>Spark shows you the plan first. Nothing is ordered or sent until you confirm.</p>
-          <div className="zsp-vfoot"><ZBtn kind="sec" onClick={back}>End</ZBtn><ZBtn icon={ZI.edit} onClick={() => (prevId === "SP02" ? back() : replace("SP02", {}))}>Keyboard</ZBtn></div>
+          <div className="zsp-vhead">
+            <button className="zk-ib" aria-label="Close" onClick={back}>
+              {ZI.x}
+            </button>
+            <button
+              className="zsp-lang"
+              onClick={() => setTe((v) => !v)}
+              aria-label="Switch language"
+            >
+              {te ? "తెలుగు" : "English"} <span style={{ color: "var(--z-cobalt)" }}>⇄</span> {te ? "English" : "తెలుగు"}
+            </button>
+          </div>
+
+          <div className="zk-chips" style={{ alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <span className="zsp-kick">SPARK ASSISTANT</span>
+              <span className="zk-pill">Voice & Intent</span>
+            </div>
+            <ZPreview />
+          </div>
+
+          {/* Interactive Mascot Presentation */}
+          <SparkMascot
+            initialState={MASCOT_STATES.IDLE}
+            onStateChange={setMascotState}
+            onRoutePillar={handleRoutePillar}
+            onSwitchToKeyboard={handleSwitchToKeyboard}
+          />
+
+          <p className="zsp-muted" style={{ fontSize: 13, textAlign: "center", marginTop: 4 }}>
+            Spark interprets your intent and prepares requests. Nothing is ordered, booked, or paid until confirmed in the owning pillar.
+          </p>
+
+          <div className="zsp-vfoot">
+            <ZBtn kind="sec" onClick={back}>
+              Close
+            </ZBtn>
+            <ZBtn
+              icon={ZI.edit}
+              onClick={handleSwitchToKeyboard}
+            >
+              Keyboard Chat
+            </ZBtn>
+          </div>
         </div>
       </ZPage>
     </div>

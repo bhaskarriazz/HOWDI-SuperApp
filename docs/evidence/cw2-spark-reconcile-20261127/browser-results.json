@@ -1,0 +1,1957 @@
+{
+  "rows": [
+    {
+      "name": "Customer build 360x800 light",
+      "pass": true,
+      "filename": null,
+      "layout": {
+        "rootWidth": 360,
+        "width": 360,
+        "height": 800,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 10,
+          "y": 727,
+          "width": 340,
+          "height": 65,
+          "top": 727,
+          "right": 350,
+          "bottom": 792,
+          "left": 10
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 60,
+          "top": 0,
+          "right": 360,
+          "bottom": 60,
+          "left": 0
+        },
+        "heading": {
+          "x": 10,
+          "y": 72,
+          "width": 340,
+          "height": 44,
+          "top": 72,
+          "right": 350,
+          "bottom": 116,
+          "left": 10
+        },
+        "grid": {
+          "x": 10,
+          "y": 128,
+          "width": 340,
+          "height": 436.78125,
+          "top": 128,
+          "right": 350,
+          "bottom": 564.78125,
+          "left": 10
+        },
+        "assistant": {
+          "x": 10,
+          "y": 128,
+          "width": 340,
+          "height": 157,
+          "top": 128,
+          "right": 350,
+          "bottom": 285,
+          "left": 10
+        },
+        "conversation": {
+          "x": 10,
+          "y": 379,
+          "width": 340,
+          "height": 185.78125,
+          "top": 379,
+          "right": 350,
+          "bottom": 564.78125,
+          "left": 10
+        },
+        "snow": {
+          "x": 130,
+          "y": 133,
+          "width": 100,
+          "height": 100,
+          "top": 133,
+          "right": 230,
+          "bottom": 233,
+          "left": 130
+        },
+        "composer": {
+          "x": 10,
+          "y": 297,
+          "width": 340,
+          "height": 56,
+          "top": 297,
+          "right": 350,
+          "bottom": 353,
+          "left": 10
+        },
+        "field": {
+          "x": 69,
+          "y": 307,
+          "width": 222,
+          "height": 36,
+          "top": 307,
+          "right": 291,
+          "bottom": 343,
+          "left": 69
+        },
+        "cards": [
+          {
+            "x": 10,
+            "y": 403,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 403,
+            "right": 118.65625,
+            "bottom": 480.390625,
+            "left": 10,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 125.65625,
+            "y": 403,
+            "width": 108.671875,
+            "height": 77.390625,
+            "top": 403,
+            "right": 234.328125,
+            "bottom": 480.390625,
+            "left": 125.65625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 241.328125,
+            "y": 403,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 403,
+            "right": 349.984375,
+            "bottom": 480.390625,
+            "left": 241.328125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 10,
+            "y": 487.390625,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 118.65625,
+            "bottom": 564.78125,
+            "left": 10,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 125.65625,
+            "y": 487.390625,
+            "width": 108.671875,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 234.328125,
+            "bottom": 564.78125,
+            "left": 125.65625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 241.328125,
+            "y": 487.390625,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 349.984375,
+            "bottom": 564.78125,
+            "left": 241.328125,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          15.673376984726369,
+          7.40502189530717
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 360x800 dark",
+      "pass": true,
+      "filename": null,
+      "layout": {
+        "rootWidth": 360,
+        "width": 360,
+        "height": 800,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 10,
+          "y": 727,
+          "width": 340,
+          "height": 65,
+          "top": 727,
+          "right": 350,
+          "bottom": 792,
+          "left": 10
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 60,
+          "top": 0,
+          "right": 360,
+          "bottom": 60,
+          "left": 0
+        },
+        "heading": {
+          "x": 10,
+          "y": 72,
+          "width": 340,
+          "height": 44,
+          "top": 72,
+          "right": 350,
+          "bottom": 116,
+          "left": 10
+        },
+        "grid": {
+          "x": 10,
+          "y": 128,
+          "width": 340,
+          "height": 436.78125,
+          "top": 128,
+          "right": 350,
+          "bottom": 564.78125,
+          "left": 10
+        },
+        "assistant": {
+          "x": 10,
+          "y": 128,
+          "width": 340,
+          "height": 157,
+          "top": 128,
+          "right": 350,
+          "bottom": 285,
+          "left": 10
+        },
+        "conversation": {
+          "x": 10,
+          "y": 379,
+          "width": 340,
+          "height": 185.78125,
+          "top": 379,
+          "right": 350,
+          "bottom": 564.78125,
+          "left": 10
+        },
+        "snow": {
+          "x": 130,
+          "y": 133,
+          "width": 100,
+          "height": 100,
+          "top": 133,
+          "right": 230,
+          "bottom": 233,
+          "left": 130
+        },
+        "composer": {
+          "x": 10,
+          "y": 297,
+          "width": 340,
+          "height": 56,
+          "top": 297,
+          "right": 350,
+          "bottom": 353,
+          "left": 10
+        },
+        "field": {
+          "x": 69,
+          "y": 307,
+          "width": 222,
+          "height": 36,
+          "top": 307,
+          "right": 291,
+          "bottom": 343,
+          "left": 69
+        },
+        "cards": [
+          {
+            "x": 10,
+            "y": 403,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 403,
+            "right": 118.65625,
+            "bottom": 480.390625,
+            "left": 10,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 125.65625,
+            "y": 403,
+            "width": 108.671875,
+            "height": 77.390625,
+            "top": 403,
+            "right": 234.328125,
+            "bottom": 480.390625,
+            "left": 125.65625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 241.328125,
+            "y": 403,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 403,
+            "right": 349.984375,
+            "bottom": 480.390625,
+            "left": 241.328125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 10,
+            "y": 487.390625,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 118.65625,
+            "bottom": 564.78125,
+            "left": 10,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 125.65625,
+            "y": 487.390625,
+            "width": 108.671875,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 234.328125,
+            "bottom": 564.78125,
+            "left": 125.65625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 241.328125,
+            "y": 487.390625,
+            "width": 108.65625,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 349.984375,
+            "bottom": 564.78125,
+            "left": 241.328125,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          13.88340687373737,
+          8.192350246991586
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 390x844 light",
+      "pass": true,
+      "filename": "spark-390-light.png",
+      "layout": {
+        "rootWidth": 390,
+        "width": 390,
+        "height": 844,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 10,
+          "y": 771,
+          "width": 370,
+          "height": 65,
+          "top": 771,
+          "right": 380,
+          "bottom": 836,
+          "left": 10
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 60,
+          "top": 0,
+          "right": 390,
+          "bottom": 60,
+          "left": 0
+        },
+        "heading": {
+          "x": 12,
+          "y": 72,
+          "width": 366,
+          "height": 44,
+          "top": 72,
+          "right": 378,
+          "bottom": 116,
+          "left": 12
+        },
+        "grid": {
+          "x": 12,
+          "y": 128,
+          "width": 366,
+          "height": 436.78125,
+          "top": 128,
+          "right": 378,
+          "bottom": 564.78125,
+          "left": 12
+        },
+        "assistant": {
+          "x": 12,
+          "y": 128,
+          "width": 366,
+          "height": 157,
+          "top": 128,
+          "right": 378,
+          "bottom": 285,
+          "left": 12
+        },
+        "conversation": {
+          "x": 12,
+          "y": 379,
+          "width": 366,
+          "height": 185.78125,
+          "top": 379,
+          "right": 378,
+          "bottom": 564.78125,
+          "left": 12
+        },
+        "snow": {
+          "x": 145,
+          "y": 133,
+          "width": 100,
+          "height": 100,
+          "top": 133,
+          "right": 245,
+          "bottom": 233,
+          "left": 145
+        },
+        "composer": {
+          "x": 12,
+          "y": 297,
+          "width": 366,
+          "height": 56,
+          "top": 297,
+          "right": 378,
+          "bottom": 353,
+          "left": 12
+        },
+        "field": {
+          "x": 71,
+          "y": 307,
+          "width": 248,
+          "height": 36,
+          "top": 307,
+          "right": 319,
+          "bottom": 343,
+          "left": 71
+        },
+        "cards": [
+          {
+            "x": 12,
+            "y": 403,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 403,
+            "right": 129.328125,
+            "bottom": 480.390625,
+            "left": 12,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 136.328125,
+            "y": 403,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 403,
+            "right": 253.65625,
+            "bottom": 480.390625,
+            "left": 136.328125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 260.65625,
+            "y": 403,
+            "width": 117.34375,
+            "height": 77.390625,
+            "top": 403,
+            "right": 378,
+            "bottom": 480.390625,
+            "left": 260.65625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 12,
+            "y": 487.390625,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 129.328125,
+            "bottom": 564.78125,
+            "left": 12,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 136.328125,
+            "y": 487.390625,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 253.65625,
+            "bottom": 564.78125,
+            "left": 136.328125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 260.65625,
+            "y": 487.390625,
+            "width": 117.34375,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 378,
+            "bottom": 564.78125,
+            "left": 260.65625,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          15.673376984726369,
+          7.40502189530717
+        ],
+        "motion": "none",
+        "longPromptScrollClearance": 26.84375
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 390x844 dark",
+      "pass": true,
+      "filename": "spark-390-dark.png",
+      "layout": {
+        "rootWidth": 390,
+        "width": 390,
+        "height": 844,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 10,
+          "y": 771,
+          "width": 370,
+          "height": 65,
+          "top": 771,
+          "right": 380,
+          "bottom": 836,
+          "left": 10
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 60,
+          "top": 0,
+          "right": 390,
+          "bottom": 60,
+          "left": 0
+        },
+        "heading": {
+          "x": 12,
+          "y": 72,
+          "width": 366,
+          "height": 44,
+          "top": 72,
+          "right": 378,
+          "bottom": 116,
+          "left": 12
+        },
+        "grid": {
+          "x": 12,
+          "y": 128,
+          "width": 366,
+          "height": 436.78125,
+          "top": 128,
+          "right": 378,
+          "bottom": 564.78125,
+          "left": 12
+        },
+        "assistant": {
+          "x": 12,
+          "y": 128,
+          "width": 366,
+          "height": 157,
+          "top": 128,
+          "right": 378,
+          "bottom": 285,
+          "left": 12
+        },
+        "conversation": {
+          "x": 12,
+          "y": 379,
+          "width": 366,
+          "height": 185.78125,
+          "top": 379,
+          "right": 378,
+          "bottom": 564.78125,
+          "left": 12
+        },
+        "snow": {
+          "x": 145,
+          "y": 133,
+          "width": 100,
+          "height": 100,
+          "top": 133,
+          "right": 245,
+          "bottom": 233,
+          "left": 145
+        },
+        "composer": {
+          "x": 12,
+          "y": 297,
+          "width": 366,
+          "height": 56,
+          "top": 297,
+          "right": 378,
+          "bottom": 353,
+          "left": 12
+        },
+        "field": {
+          "x": 71,
+          "y": 307,
+          "width": 248,
+          "height": 36,
+          "top": 307,
+          "right": 319,
+          "bottom": 343,
+          "left": 71
+        },
+        "cards": [
+          {
+            "x": 12,
+            "y": 403,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 403,
+            "right": 129.328125,
+            "bottom": 480.390625,
+            "left": 12,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 136.328125,
+            "y": 403,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 403,
+            "right": 253.65625,
+            "bottom": 480.390625,
+            "left": 136.328125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 260.65625,
+            "y": 403,
+            "width": 117.34375,
+            "height": 77.390625,
+            "top": 403,
+            "right": 378,
+            "bottom": 480.390625,
+            "left": 260.65625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 12,
+            "y": 487.390625,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 129.328125,
+            "bottom": 564.78125,
+            "left": 12,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 136.328125,
+            "y": 487.390625,
+            "width": 117.328125,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 253.65625,
+            "bottom": 564.78125,
+            "left": 136.328125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 260.65625,
+            "y": 487.390625,
+            "width": 117.34375,
+            "height": 77.390625,
+            "top": 487.390625,
+            "right": 378,
+            "bottom": 564.78125,
+            "left": 260.65625,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          13.88340687373737,
+          8.192350246991586
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 768x1024 light",
+      "pass": true,
+      "filename": "spark-768-light.png",
+      "layout": {
+        "rootWidth": 768,
+        "width": 768,
+        "height": 1024,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 164,
+          "y": 943,
+          "width": 440,
+          "height": 65,
+          "top": 943,
+          "right": 604,
+          "bottom": 1008,
+          "left": 164
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 68,
+          "top": 0,
+          "right": 768,
+          "bottom": 68,
+          "left": 0
+        },
+        "heading": {
+          "x": 20.734375,
+          "y": 90,
+          "width": 726.53125,
+          "height": 44,
+          "top": 90,
+          "right": 747.265625,
+          "bottom": 134,
+          "left": 20.734375
+        },
+        "grid": {
+          "x": 20.734375,
+          "y": 152,
+          "width": 726.53125,
+          "height": 344,
+          "top": 152,
+          "right": 747.265625,
+          "bottom": 496,
+          "left": 20.734375
+        },
+        "assistant": {
+          "x": 427.515625,
+          "y": 152,
+          "width": 319.75,
+          "height": 262,
+          "top": 152,
+          "right": 747.265625,
+          "bottom": 414,
+          "left": 427.515625
+        },
+        "conversation": {
+          "x": 20.734375,
+          "y": 152,
+          "width": 390.78125,
+          "height": 344,
+          "top": 152,
+          "right": 411.515625,
+          "bottom": 496,
+          "left": 20.734375
+        },
+        "snow": {
+          "x": 533.625,
+          "y": 206.734375,
+          "width": 107.515625,
+          "height": 107.515625,
+          "top": 206.734375,
+          "right": 641.140625,
+          "bottom": 314.25,
+          "left": 533.625
+        },
+        "composer": {
+          "x": 427.515625,
+          "y": 426,
+          "width": 319.75,
+          "height": 56,
+          "top": 426,
+          "right": 747.265625,
+          "bottom": 482,
+          "left": 427.515625
+        },
+        "field": {
+          "x": 486.515625,
+          "y": 436,
+          "width": 201.75,
+          "height": 36,
+          "top": 436,
+          "right": 688.265625,
+          "bottom": 472,
+          "left": 486.515625
+        },
+        "cards": [
+          {
+            "x": 34.734375,
+            "y": 283,
+            "width": 177.390625,
+            "height": 61,
+            "top": 283,
+            "right": 212.125,
+            "bottom": 344,
+            "left": 34.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 220.125,
+            "y": 283,
+            "width": 177.390625,
+            "height": 61,
+            "top": 283,
+            "right": 397.515625,
+            "bottom": 344,
+            "left": 220.125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 34.734375,
+            "y": 352,
+            "width": 177.390625,
+            "height": 61,
+            "top": 352,
+            "right": 212.125,
+            "bottom": 413,
+            "left": 34.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 220.125,
+            "y": 352,
+            "width": 177.390625,
+            "height": 61,
+            "top": 352,
+            "right": 397.515625,
+            "bottom": 413,
+            "left": 220.125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 34.734375,
+            "y": 421,
+            "width": 177.390625,
+            "height": 61,
+            "top": 421,
+            "right": 212.125,
+            "bottom": 482,
+            "left": 34.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 220.125,
+            "y": 421,
+            "width": 177.390625,
+            "height": 61,
+            "top": 421,
+            "right": 397.515625,
+            "bottom": 482,
+            "left": 220.125,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          15.673376984726369,
+          7.40502189530717
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 768x1024 dark",
+      "pass": true,
+      "filename": "spark-768-dark.png",
+      "layout": {
+        "rootWidth": 768,
+        "width": 768,
+        "height": 1024,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": false,
+        "dock": {
+          "x": 164,
+          "y": 943,
+          "width": 440,
+          "height": 65,
+          "top": 943,
+          "right": 604,
+          "bottom": 1008,
+          "left": 164
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 68,
+          "top": 0,
+          "right": 768,
+          "bottom": 68,
+          "left": 0
+        },
+        "heading": {
+          "x": 20.734375,
+          "y": 90,
+          "width": 726.53125,
+          "height": 44,
+          "top": 90,
+          "right": 747.265625,
+          "bottom": 134,
+          "left": 20.734375
+        },
+        "grid": {
+          "x": 20.734375,
+          "y": 152,
+          "width": 726.53125,
+          "height": 344,
+          "top": 152,
+          "right": 747.265625,
+          "bottom": 496,
+          "left": 20.734375
+        },
+        "assistant": {
+          "x": 427.515625,
+          "y": 152,
+          "width": 319.75,
+          "height": 262,
+          "top": 152,
+          "right": 747.265625,
+          "bottom": 414,
+          "left": 427.515625
+        },
+        "conversation": {
+          "x": 20.734375,
+          "y": 152,
+          "width": 390.78125,
+          "height": 344,
+          "top": 152,
+          "right": 411.515625,
+          "bottom": 496,
+          "left": 20.734375
+        },
+        "snow": {
+          "x": 533.625,
+          "y": 206.734375,
+          "width": 107.515625,
+          "height": 107.515625,
+          "top": 206.734375,
+          "right": 641.140625,
+          "bottom": 314.25,
+          "left": 533.625
+        },
+        "composer": {
+          "x": 427.515625,
+          "y": 426,
+          "width": 319.75,
+          "height": 56,
+          "top": 426,
+          "right": 747.265625,
+          "bottom": 482,
+          "left": 427.515625
+        },
+        "field": {
+          "x": 486.515625,
+          "y": 436,
+          "width": 201.75,
+          "height": 36,
+          "top": 436,
+          "right": 688.265625,
+          "bottom": 472,
+          "left": 486.515625
+        },
+        "cards": [
+          {
+            "x": 34.734375,
+            "y": 283,
+            "width": 177.390625,
+            "height": 61,
+            "top": 283,
+            "right": 212.125,
+            "bottom": 344,
+            "left": 34.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 220.125,
+            "y": 283,
+            "width": 177.390625,
+            "height": 61,
+            "top": 283,
+            "right": 397.515625,
+            "bottom": 344,
+            "left": 220.125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 34.734375,
+            "y": 352,
+            "width": 177.390625,
+            "height": 61,
+            "top": 352,
+            "right": 212.125,
+            "bottom": 413,
+            "left": 34.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 220.125,
+            "y": 352,
+            "width": 177.390625,
+            "height": 61,
+            "top": 352,
+            "right": 397.515625,
+            "bottom": 413,
+            "left": 220.125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 34.734375,
+            "y": 421,
+            "width": 177.390625,
+            "height": 61,
+            "top": 421,
+            "right": 212.125,
+            "bottom": 482,
+            "left": 34.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 220.125,
+            "y": 421,
+            "width": 177.390625,
+            "height": 61,
+            "top": 421,
+            "right": 397.515625,
+            "bottom": 482,
+            "left": 220.125,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          13.88340687373737,
+          8.192350246991586
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1280x800 light",
+      "pass": true,
+      "filename": "spark-1280-light.png",
+      "layout": {
+        "rootWidth": 1280,
+        "width": 1280,
+        "height": 800,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 800,
+          "top": 0,
+          "right": 228,
+          "bottom": 800,
+          "left": 0
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "top": 0,
+          "right": 1280,
+          "bottom": 68,
+          "left": 0
+        },
+        "heading": {
+          "x": 254.625,
+          "y": 92,
+          "width": 992.75,
+          "height": 53.171875,
+          "top": 92,
+          "right": 1247.375,
+          "bottom": 145.171875,
+          "left": 254.625
+        },
+        "grid": {
+          "x": 254.625,
+          "y": 163.171875,
+          "width": 992.75,
+          "height": 512,
+          "top": 163.171875,
+          "right": 1247.375,
+          "bottom": 675.171875,
+          "left": 254.625
+        },
+        "assistant": {
+          "x": 254.625,
+          "y": 163.171875,
+          "width": 370.15625,
+          "height": 425,
+          "top": 163.171875,
+          "right": 624.78125,
+          "bottom": 588.171875,
+          "left": 254.625
+        },
+        "conversation": {
+          "x": 644.78125,
+          "y": 163.171875,
+          "width": 602.59375,
+          "height": 425,
+          "top": 163.171875,
+          "right": 1247.375,
+          "bottom": 588.171875,
+          "left": 644.78125
+        },
+        "snow": {
+          "x": 376.703125,
+          "y": 287.671875,
+          "width": 126,
+          "height": 126,
+          "top": 287.671875,
+          "right": 502.703125,
+          "bottom": 413.671875,
+          "left": 376.703125
+        },
+        "composer": {
+          "x": 254.625,
+          "y": 605.171875,
+          "width": 992.75,
+          "height": 56,
+          "top": 605.171875,
+          "right": 1247.375,
+          "bottom": 661.171875,
+          "left": 254.625
+        },
+        "field": {
+          "x": 313.625,
+          "y": 615.171875,
+          "width": 874.75,
+          "height": 36,
+          "top": 615.171875,
+          "right": 1188.375,
+          "bottom": 651.171875,
+          "left": 313.625
+        },
+        "cards": [
+          {
+            "x": 661.78125,
+            "y": 286.171875,
+            "width": 184.1875,
+            "height": 138.5,
+            "top": 286.171875,
+            "right": 845.96875,
+            "bottom": 424.671875,
+            "left": 661.78125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 853.96875,
+            "y": 286.171875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 286.171875,
+            "right": 1038.171875,
+            "bottom": 424.671875,
+            "left": 853.96875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1046.171875,
+            "y": 286.171875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 286.171875,
+            "right": 1230.375,
+            "bottom": 424.671875,
+            "left": 1046.171875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 661.78125,
+            "y": 432.671875,
+            "width": 184.1875,
+            "height": 138.5,
+            "top": 432.671875,
+            "right": 845.96875,
+            "bottom": 571.171875,
+            "left": 661.78125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 853.96875,
+            "y": 432.671875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 432.671875,
+            "right": 1038.171875,
+            "bottom": 571.171875,
+            "left": 853.96875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1046.171875,
+            "y": 432.671875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 432.671875,
+            "right": 1230.375,
+            "bottom": 571.171875,
+            "left": 1046.171875,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          15.673376984726369,
+          7.40502189530717
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1280x800 dark",
+      "pass": true,
+      "filename": "spark-1280-dark.png",
+      "layout": {
+        "rootWidth": 1280,
+        "width": 1280,
+        "height": 800,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 800,
+          "top": 0,
+          "right": 228,
+          "bottom": 800,
+          "left": 0
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "top": 0,
+          "right": 1280,
+          "bottom": 68,
+          "left": 0
+        },
+        "heading": {
+          "x": 254.625,
+          "y": 92,
+          "width": 992.75,
+          "height": 53.171875,
+          "top": 92,
+          "right": 1247.375,
+          "bottom": 145.171875,
+          "left": 254.625
+        },
+        "grid": {
+          "x": 254.625,
+          "y": 163.171875,
+          "width": 992.75,
+          "height": 512,
+          "top": 163.171875,
+          "right": 1247.375,
+          "bottom": 675.171875,
+          "left": 254.625
+        },
+        "assistant": {
+          "x": 254.625,
+          "y": 163.171875,
+          "width": 370.15625,
+          "height": 425,
+          "top": 163.171875,
+          "right": 624.78125,
+          "bottom": 588.171875,
+          "left": 254.625
+        },
+        "conversation": {
+          "x": 644.78125,
+          "y": 163.171875,
+          "width": 602.59375,
+          "height": 425,
+          "top": 163.171875,
+          "right": 1247.375,
+          "bottom": 588.171875,
+          "left": 644.78125
+        },
+        "snow": {
+          "x": 376.703125,
+          "y": 287.671875,
+          "width": 126,
+          "height": 126,
+          "top": 287.671875,
+          "right": 502.703125,
+          "bottom": 413.671875,
+          "left": 376.703125
+        },
+        "composer": {
+          "x": 254.625,
+          "y": 605.171875,
+          "width": 992.75,
+          "height": 56,
+          "top": 605.171875,
+          "right": 1247.375,
+          "bottom": 661.171875,
+          "left": 254.625
+        },
+        "field": {
+          "x": 313.625,
+          "y": 615.171875,
+          "width": 874.75,
+          "height": 36,
+          "top": 615.171875,
+          "right": 1188.375,
+          "bottom": 651.171875,
+          "left": 313.625
+        },
+        "cards": [
+          {
+            "x": 661.78125,
+            "y": 286.171875,
+            "width": 184.1875,
+            "height": 138.5,
+            "top": 286.171875,
+            "right": 845.96875,
+            "bottom": 424.671875,
+            "left": 661.78125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 853.96875,
+            "y": 286.171875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 286.171875,
+            "right": 1038.171875,
+            "bottom": 424.671875,
+            "left": 853.96875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1046.171875,
+            "y": 286.171875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 286.171875,
+            "right": 1230.375,
+            "bottom": 424.671875,
+            "left": 1046.171875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 661.78125,
+            "y": 432.671875,
+            "width": 184.1875,
+            "height": 138.5,
+            "top": 432.671875,
+            "right": 845.96875,
+            "bottom": 571.171875,
+            "left": 661.78125,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 853.96875,
+            "y": 432.671875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 432.671875,
+            "right": 1038.171875,
+            "bottom": 571.171875,
+            "left": 853.96875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1046.171875,
+            "y": 432.671875,
+            "width": 184.203125,
+            "height": 138.5,
+            "top": 432.671875,
+            "right": 1230.375,
+            "bottom": 571.171875,
+            "left": 1046.171875,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          13.88340687373737,
+          8.192350246991586
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1440x900 light",
+      "pass": true,
+      "filename": "spark-1440-light.png",
+      "layout": {
+        "rootWidth": 1440,
+        "width": 1440,
+        "height": 900,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "top": 0,
+          "right": 228,
+          "bottom": 900,
+          "left": 0
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 68,
+          "top": 0,
+          "right": 1440,
+          "bottom": 68,
+          "left": 0
+        },
+        "heading": {
+          "x": 258.71875,
+          "y": 92,
+          "width": 1144.5625,
+          "height": 56.71875,
+          "top": 92,
+          "right": 1403.28125,
+          "bottom": 148.71875,
+          "left": 258.71875
+        },
+        "grid": {
+          "x": 258.71875,
+          "y": 166.71875,
+          "width": 1144.5625,
+          "height": 576,
+          "top": 166.71875,
+          "right": 1403.28125,
+          "bottom": 742.71875,
+          "left": 258.71875
+        },
+        "assistant": {
+          "x": 258.71875,
+          "y": 166.71875,
+          "width": 427.921875,
+          "height": 489,
+          "top": 166.71875,
+          "right": 686.640625,
+          "bottom": 655.71875,
+          "left": 258.71875
+        },
+        "conversation": {
+          "x": 706.640625,
+          "y": 166.71875,
+          "width": 696.640625,
+          "height": 489,
+          "top": 166.71875,
+          "right": 1403.28125,
+          "bottom": 655.71875,
+          "left": 706.640625
+        },
+        "snow": {
+          "x": 409.671875,
+          "y": 323.21875,
+          "width": 126,
+          "height": 126,
+          "top": 323.21875,
+          "right": 535.671875,
+          "bottom": 449.21875,
+          "left": 409.671875
+        },
+        "composer": {
+          "x": 258.71875,
+          "y": 672.71875,
+          "width": 1144.5625,
+          "height": 56,
+          "top": 672.71875,
+          "right": 1403.28125,
+          "bottom": 728.71875,
+          "left": 258.71875
+        },
+        "field": {
+          "x": 317.71875,
+          "y": 682.71875,
+          "width": 1026.5625,
+          "height": 36,
+          "top": 682.71875,
+          "right": 1344.28125,
+          "bottom": 718.71875,
+          "left": 317.71875
+        },
+        "cards": [
+          {
+            "x": 723.640625,
+            "y": 289.71875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 289.71875,
+            "right": 939.1875,
+            "bottom": 460.21875,
+            "left": 723.640625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 947.1875,
+            "y": 289.71875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 289.71875,
+            "right": 1162.734375,
+            "bottom": 460.21875,
+            "left": 947.1875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1170.734375,
+            "y": 289.71875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 289.71875,
+            "right": 1386.28125,
+            "bottom": 460.21875,
+            "left": 1170.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 723.640625,
+            "y": 468.21875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 468.21875,
+            "right": 939.1875,
+            "bottom": 638.71875,
+            "left": 723.640625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 947.1875,
+            "y": 468.21875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 468.21875,
+            "right": 1162.734375,
+            "bottom": 638.71875,
+            "left": 947.1875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1170.734375,
+            "y": 468.21875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 468.21875,
+            "right": 1386.28125,
+            "bottom": 638.71875,
+            "left": 1170.734375,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          15.673376984726369,
+          7.40502189530717
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Customer build 1440x900 dark",
+      "pass": true,
+      "filename": "spark-1440-dark.png",
+      "layout": {
+        "rootWidth": 1440,
+        "width": 1440,
+        "height": 900,
+        "navCount": 1,
+        "labels": [
+          "Connect",
+          "Shop",
+          "Spark",
+          "Move",
+          "Work",
+          "Learn"
+        ],
+        "selected": "Spark",
+        "logo": true,
+        "curve": true,
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "top": 0,
+          "right": 228,
+          "bottom": 900,
+          "left": 0
+        },
+        "header": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 68,
+          "top": 0,
+          "right": 1440,
+          "bottom": 68,
+          "left": 0
+        },
+        "heading": {
+          "x": 258.71875,
+          "y": 92,
+          "width": 1144.5625,
+          "height": 56.71875,
+          "top": 92,
+          "right": 1403.28125,
+          "bottom": 148.71875,
+          "left": 258.71875
+        },
+        "grid": {
+          "x": 258.71875,
+          "y": 166.71875,
+          "width": 1144.5625,
+          "height": 576,
+          "top": 166.71875,
+          "right": 1403.28125,
+          "bottom": 742.71875,
+          "left": 258.71875
+        },
+        "assistant": {
+          "x": 258.71875,
+          "y": 166.71875,
+          "width": 427.921875,
+          "height": 489,
+          "top": 166.71875,
+          "right": 686.640625,
+          "bottom": 655.71875,
+          "left": 258.71875
+        },
+        "conversation": {
+          "x": 706.640625,
+          "y": 166.71875,
+          "width": 696.640625,
+          "height": 489,
+          "top": 166.71875,
+          "right": 1403.28125,
+          "bottom": 655.71875,
+          "left": 706.640625
+        },
+        "snow": {
+          "x": 409.671875,
+          "y": 323.21875,
+          "width": 126,
+          "height": 126,
+          "top": 323.21875,
+          "right": 535.671875,
+          "bottom": 449.21875,
+          "left": 409.671875
+        },
+        "composer": {
+          "x": 258.71875,
+          "y": 672.71875,
+          "width": 1144.5625,
+          "height": 56,
+          "top": 672.71875,
+          "right": 1403.28125,
+          "bottom": 728.71875,
+          "left": 258.71875
+        },
+        "field": {
+          "x": 317.71875,
+          "y": 682.71875,
+          "width": 1026.5625,
+          "height": 36,
+          "top": 682.71875,
+          "right": 1344.28125,
+          "bottom": 718.71875,
+          "left": 317.71875
+        },
+        "cards": [
+          {
+            "x": 723.640625,
+            "y": 289.71875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 289.71875,
+            "right": 939.1875,
+            "bottom": 460.21875,
+            "left": 723.640625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 947.1875,
+            "y": 289.71875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 289.71875,
+            "right": 1162.734375,
+            "bottom": 460.21875,
+            "left": 947.1875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1170.734375,
+            "y": 289.71875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 289.71875,
+            "right": 1386.28125,
+            "bottom": 460.21875,
+            "left": 1170.734375,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 723.640625,
+            "y": 468.21875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 468.21875,
+            "right": 939.1875,
+            "bottom": 638.71875,
+            "left": 723.640625,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 947.1875,
+            "y": 468.21875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 468.21875,
+            "right": 1162.734375,
+            "bottom": 638.71875,
+            "left": 947.1875,
+            "labelFits": true,
+            "clickable": true
+          },
+          {
+            "x": 1170.734375,
+            "y": 468.21875,
+            "width": 215.546875,
+            "height": 170.5,
+            "top": 468.21875,
+            "right": 1386.28125,
+            "bottom": 638.71875,
+            "left": 1170.734375,
+            "labelFits": true,
+            "clickable": true
+          }
+        ],
+        "ratios": [
+          13.88340687373737,
+          8.192350246991586
+        ],
+        "motion": "none"
+      },
+      "session": "synthetic account, intercepted APIs"
+    },
+    {
+      "name": "Audio start is required for listening, Stop yields editable transcript, plaza clarifies, user starts/stops reading",
+      "pass": true
+    },
+    {
+      "name": "Denied and unsupported STT leave keyboard fallback available",
+      "pass": true
+    },
+    {
+      "name": "Account A to B, logout and offline abort capture and ignore late transcript",
+      "pass": true
+    },
+    {
+      "name": "All six owner destinations dispatch only after review and confirmation",
+      "pass": true
+    },
+    {
+      "name": "Compact Spark tools reach the existing secondary screens",
+      "pass": true
+    },
+    {
+      "name": "Draft review retains the keyboard trap, restores focus and rejects stale continuation",
+      "pass": true
+    },
+    {
+      "name": "Ask Spark renders actual pending, text response and cancellation from intercepted gateway",
+      "pass": true
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "ownerWrites": [],
+  "resourceErrors": []
+}

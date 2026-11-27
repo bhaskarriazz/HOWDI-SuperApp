@@ -1,5 +1,5 @@
 import { ZI, ZPage } from "../ZenKit.jsx";
-import { SparkMascot, SparkVoiceStatus } from "./SparkMascot.jsx";
+import { SparkCompactSnowman, SparkVoiceStatus } from "./SparkCompactSnowman.jsx";
 import "./spark-aurora.css";
 
 export function SparkWorkspace({ screen, title, subtitle, onBack, tools, assistant, conversation, composer, children }) {
@@ -27,7 +27,7 @@ export function SparkWorkspace({ screen, title, subtitle, onBack, tools, assista
 export function SparkAssistantPane({ state, responseKey, voice, offline }) {
   return <section className="spark-assistant-pane" aria-label="Spark assistant">
     <div className="spark-assistant-stage">
-      <SparkMascot state={state} responseKey={responseKey} speaking={voice.speaking} showStatus />
+      <SparkCompactSnowman state={state} responseKey={responseKey} speaking={voice.speaking} showStatus />
     </div>
     <div className="spark-assistant-caption">
       {!voice.caption && offline && <p role="status">You’re offline. You can still type.</p>}

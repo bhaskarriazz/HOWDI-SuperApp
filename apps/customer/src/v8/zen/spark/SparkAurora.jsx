@@ -2,7 +2,7 @@
 // Spark prepares navigation only. Owning pillars retain authentication and final confirmation.
 import { useEffect, useRef, useState } from "react";
 import { ZI } from "../ZenKit.jsx";
-import { SparkMicButton, SparkReadAloud } from "./SparkMascot.jsx";
+import { SparkMicButton, SparkReadAloud } from "./SparkCompactSnowman.jsx";
 import { SparkAssistantPane, SparkVoicePrivacy, SparkWorkspace } from "./SparkWorkspace.jsx";
 import { useSparkVoice } from "./useSparkVoice.js";
 import { isCurrent, openSparkDestination, sparkIntent, SPARK_DESTINATIONS } from "./sparkMascotLogic.mjs";

@@ -1,0 +1,4 @@
+Local Customer production-build route smoke, 390 x 844, dark theme.
+Synthetic localStorage seed only; no authenticated HOWDI session or backend was used.
+Observed the current visible six-pillar nav (`nav.fhv-dock`), clicked Spark, then observed SP01, the Snowman, and the Ask Spark composer mounted. The six labels were Connect, Shop, Spark, Move, Work, Learn. Browser page errors: 0.
+The root Home showed its signed-out state; Home API requests were unavailable in this local preview. This is not authentication or backend acceptance.

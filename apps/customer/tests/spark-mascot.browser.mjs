@@ -63,9 +63,10 @@ async function fakeSpeech(page, mode = "normal") {
     } });
   }, mode);
 }
+let fixtureRun = 0;
 async function fixture(page, screen = "SP01") {
   const name = screen === "SP01" ? "spark-aurora" : "spark-chat-provider";
-  await page.goto(`${base(dev)}/tests/fixtures/${name}.html#zen=${screen}`);
+  await page.goto(`${base(dev)}/tests/fixtures/${name}.html?review=${++fixtureRun}#zen=${screen}`);
   await mascot(page).waitFor();
 }
 async function submit(page, text) {
@@ -73,7 +74,7 @@ async function submit(page, text) {
   await ask(page).press("Enter");
 }
 try {
-  for (const [width, height] of [[390, 844], [768, 1024], [1280, 800], [1440, 900]]) {
+  for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1280, 800], [1440, 900]]) {
     for (const theme of ["light", "dark"]) await check(`Customer build ${width}x${height} ${theme}`, async () => {
       const page = await browser.newPage({ viewport: { width, height }, colorScheme: theme, reducedMotion: "reduce" });
       const filename = `spark-${width}-${theme}.png`;
@@ -94,22 +95,42 @@ try {
             : { settings: {}, status: "success", success: true, available: false, items: [], notifications: [], products: [], posts: [], features: {} };
           await route.fulfill({ json: body });
         });
+        if (width === 390 && theme === "dark") await fakeSpeech(page);
         await page.goto(`${base(built)}/?howdiTo=spark`);
         await state(page, "idle");
         await page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
         const layout = await page.evaluate(() => {
-          const dock = document.querySelector(".howdi-founder-shell > .fhv-dock");
-          const snow = document.querySelector("[data-spark-mascot]");
-          const field = [...document.querySelectorAll(".zsp-aurora input")].find(e => e.getBoundingClientRect().width > 0);
-          const rect = (el) => el.getBoundingClientRect().toJSON();
+          const shell = document.querySelector(".howdi-founder-shell");
+          const dock = shell.querySelector(":scope > .fhv-dock");
+          const header = shell.querySelector(":scope > .fhv-header");
+          const workspace = document.querySelector(".zsp-aurora");
+          const snow = workspace.querySelector("[data-spark-mascot]");
+          const rect = (selector) => workspace.querySelector(selector).getBoundingClientRect().toJSON();
+          const cards = [...workspace.querySelectorAll(".action-tile")].map((tile) => {
+            const bounds = tile.getBoundingClientRect();
+            const label = tile.querySelector("strong").getBoundingClientRect();
+            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            return { ...bounds.toJSON(), labelFits: label.left >= bounds.left && label.right <= bounds.right, clickable: tile.contains(hit) };
+          });
+          const parse = (rgb) => rgb.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+          const luminance = (channels) => channels.map(value => value / 255).map((v) => v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4))
+            .reduce((total, v, idx) => total + v * [.2126, .7152, .0722][idx], 0);
+          const tile = workspace.querySelector(".action-tile");
+          const ratios = [...tile.querySelectorAll("strong, small")].map((item) => {
+            const ranks = [luminance(parse(getComputedStyle(item).color)), luminance(parse(getComputedStyle(tile).backgroundColor))].sort((a,b) => b-a);
+            return (ranks[0] + .05) / (ranks[1] + .05);
+          });
           return {
             rootWidth: document.documentElement.scrollWidth, width: innerWidth, height: innerHeight,
-            navCount: document.querySelectorAll(".howdi-founder-shell > .fhv-dock").length,
+            navCount: shell.querySelectorAll(":scope > .fhv-dock").length,
             labels: [...dock.querySelectorAll("button")].map(button => button.textContent.trim()),
             selected: dock.querySelector("[aria-current=page]")?.textContent.trim(),
-            logo: Boolean(document.querySelector(".fhv-header a[aria-label='HOWDI Home']")),
+            logo: Boolean(header.querySelector("a[aria-label='HOWDI Home']")),
             curve: [...dock.querySelectorAll(".fhv-wave-svg")].some(svg => svg.getBoundingClientRect().width > 0),
-            dock: rect(dock), snow: rect(snow), field: rect(field),
+            dock: dock.getBoundingClientRect().toJSON(), header: header.getBoundingClientRect().toJSON(),
+            heading: rect(".spark-work-heading"), grid: rect(".spark-work-grid"),
+            assistant: rect(".spark-assistant-pane"), conversation: rect(".spark-conversation-pane"),
+            snow: snow.getBoundingClientRect().toJSON(), composer: rect(".spark-composer"), field: rect(".spark-composer input"), cards, ratios,
             motion: getComputedStyle(snow.querySelector(".snow-character")).animationName,
           };
         });
@@ -119,16 +140,44 @@ try {
         assert.equal(layout.selected, "Spark");
         assert(layout.logo);
         assert.equal(layout.motion, "none");
-        assert(layout.snow.width <= 126 && layout.snow.width >= 60 && layout.snow.right <= width);
+        assert(layout.snow.width <= 126 && layout.snow.width >= 95 && layout.snow.right <= width);
         assert(layout.field.width >= 55 && layout.field.right <= width);
+        assert(layout.heading.top - layout.header.bottom < 36, "Spark workspace starts directly below the header");
+        assert.equal(layout.cards.length, 6);
+        assert(layout.cards.every(card => card.labelFits && card.clickable));
+        assert(layout.ratios.every(ratio => ratio >= 4.5), "Shortcut labels meet WCAG AA text contrast");
         if (width < 1024) {
           assert(layout.dock.height < 100 && layout.dock.bottom <= height && layout.dock.top >= height - 120);
-          assert(layout.dock.top > Math.max(layout.snow.bottom, layout.field.bottom), "Dock must clear the mascot and composer");
+          assert(layout.dock.top > Math.max(layout.snow.bottom, layout.field.bottom, ...layout.cards.map(card => card.bottom)), "Dock clears mascot, composer and all six shortcuts");
+          if (width >= 640) {
+            assert(layout.conversation.right < layout.assistant.left, "Tablet displays the task and assistant panes side by side");
+            assert.equal(layout.composer.x, layout.assistant.x);
+          } else {
+            assert(layout.snow.bottom < layout.composer.top && layout.composer.bottom < layout.conversation.top, "Phone orders assistant, composer, then shortcuts");
+          }
         } else {
           assert(layout.curve && layout.dock.height >= height - 2 && layout.dock.right <= layout.snow.left);
+          assert(layout.assistant.right < layout.conversation.left, "Desktop keeps the assistant beside the active conversation");
+          assert(layout.grid.width / (width - layout.dock.right) >= .92, "Workspace fills the area beside the rail");
+          assert(layout.composer.top > layout.assistant.bottom && layout.composer.width === layout.grid.width);
         }
-        await page.screenshot({ path: path.join(out, filename) });
+        if (width >= 640) {
+          await submit(page, "Hey, I want a plaza");
+          await page.getByText("Did you mean a shopping plaza, pizza, or another place?", { exact: true }).waitFor();
+          await ask(page).blur();
+        }
+        if (width !== 360) await page.screenshot({ path: path.join(out, filename) });
         if (width === 390 && theme === "light") {
+          await submit(page, "I want a plaza " + "with space for the whole family ".repeat(42));
+          const lastTile = page.getByRole("button", { name: /Farm & mandi/ });
+          await lastTile.evaluate(el => el.scrollIntoView({ block: "end" }));
+          const scrollClearance = await lastTile.evaluate(el => {
+            const dockTop = document.querySelector(".howdi-founder-shell > .fhv-dock").getBoundingClientRect().top;
+            return dockTop - el.getBoundingClientRect().bottom;
+          });
+          assert(scrollClearance > 0, "The bottom action can scroll clear of the dock after long content");
+          layout.longPromptScrollClearance = scrollClearance;
+          await page.getByRole("button", { name: "Another place" }).click();
           await submit(page, "Find a product");
           await page.getByRole("button", { name: "Continue to HOWDI Shop" }).click();
           await page.locator('[data-testid="SH02"] .zk-page').waitFor();
@@ -138,7 +187,22 @@ try {
           await page.getByRole("button", { name: "Continue to HOWDI Connect" }).click();
           await page.locator(".howdi-founder-shell > .fhv-dock").getByRole("button", { name: "Connect", current: "page" }).waitFor();
         }
-        return { filename, layout, session: "synthetic account, intercepted APIs" };
+        if (width === 390 && theme === "dark") {
+          await mic(page).click();
+          await state(page, "permission");
+          assert.equal(await page.locator(".snow-ear:visible").count(), 0);
+          await page.evaluate(() => {
+            sparkSpeech.mic.onaudiostart();
+            sparkSpeech.mic.onresult({ results: [[{ transcript: "Hey, I want a plaza" }]] });
+          });
+          await state(page, "listening");
+          assert.equal(await page.locator(".snow-ear:visible").count(), 2);
+          await page.getByLabel("Transcript preview").waitFor();
+          await page.screenshot({ path: path.join(out,"mounted-listening-390-dark.png") });
+          await stop(page).click();
+          await state(page, "transcribing");
+        }
+        return { filename: width === 360 ? null : filename, layout, session: "synthetic account, intercepted APIs" };
       } finally { await page.close(); }
     });
   }
@@ -262,6 +326,54 @@ try {
         await dialog.waitFor({ state: "hidden" });
         assert.deepEqual(await page.evaluate(() => auroraTest.calls.at(-1)), expected);
       }
+    } finally { await page.close(); }
+  });
+  await check("Compact Spark tools reach the existing secondary screens", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await observe(page, "tools navigation");
+    try {
+      await page.route("**/synthetic-unreachable/api/**", route => route.fulfill({ json: {} }));
+      for (const [label, screen] of [
+        ["News", "SP07"], ["Learn & research", "SP08"], ["Weather & Kisan", "SP09"],
+        ["Utilities", "SP10"], ["Open SmartView", "SV01"], ["Your privacy", "SP06"],
+        ["Snap preview", "SP04"], ["Sample plan", "SP05"],
+        ["Voice conversation preview", "SP03"],
+      ]) {
+        await fixture(page);
+        await page.locator("summary").filter({ hasText: "Spark tools" }).click();
+        await page.getByRole("button", { name: label, exact: true }).click();
+        await page.locator(`[data-zen-screen="${screen}"] .zk-page`).waitFor();
+      }
+    } finally { await page.close(); }
+  });
+  await check("Draft review retains the keyboard trap, restores focus and rejects stale continuation", async () => {
+    const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+    await observe(page, "draft keyboard");
+    try {
+      await fixture(page);
+      const tile = page.getByRole("button", { name: /Find a product/ });
+      await ask(page).fill("SYNTHETIC_DRAFT");
+      await tile.focus();
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: "Find a product" });
+      await dialog.waitFor();
+      const close = dialog.getByRole("button", { name: "Close action preview" });
+      const proceed = dialog.getByRole("button", { name: "Continue to HOWDI Shop" });
+      assert(await close.evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Shift+Tab");
+      assert(await proceed.evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Tab");
+      assert(await close.evaluate(el => el === document.activeElement));
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert(await tile.evaluate(el => el === document.activeElement));
+      await tile.click();
+      await page.evaluate(() => auroraTest.refresh());
+      await dialog.getByText("SYNTHETIC_DRAFT", { exact: true }).waitFor();
+      await page.evaluate(() => auroraTest.revoke());
+      await proceed.click();
+      await dialog.getByRole("alert").waitFor();
+      assert.deepEqual(await page.evaluate(() => auroraTest.calls), []);
     } finally { await page.close(); }
   });
   await check("Ask Spark renders actual pending, text response and cancellation from intercepted gateway", async () => {

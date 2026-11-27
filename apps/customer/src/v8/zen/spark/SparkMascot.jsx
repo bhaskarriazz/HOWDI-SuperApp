@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { ZI } from "../ZenKit.jsx";
 import "./spark-mascot.css";
 
-export function SparkMascot({ state = "idle", responseKey, speaking = false }) {
+const LABELS = {
+  idle: "Ready to help", permission: "Waiting for permission", listening: "Listening…",
+  transcribing: "Transcribing…", thinking: "Thinking…", responding: "Responding…",
+  unsupported: "Type your request", unavailable: "Voice unavailable", denied: "Type your request", error: "Try again",
+};
+
+export function SparkMascot({ state = "idle", responseKey, speaking = false, showStatus = false }) {
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     setSettled(false);
@@ -10,7 +16,8 @@ export function SparkMascot({ state = "idle", responseKey, speaking = false }) {
     const timer = setTimeout(() => setSettled(true), 1800);
     return () => clearTimeout(timer);
   }, [state, speaking, responseKey]);
-  return <span className="spark-snowman" data-spark-mascot={settled && state === "responding" ? "idle" : state} aria-hidden="true">
+  const phase = settled && state === "responding" ? "idle" : state;
+  return <><span className="spark-snowman" data-spark-mascot={phase} aria-hidden="true">
     <span className="snow-orbit" />
     <span className="snow-character">
       <span className="snow-ear snow-left" /><span className="snow-ear snow-right" />
@@ -23,7 +30,7 @@ export function SparkMascot({ state = "idle", responseKey, speaking = false }) {
       </span>
       <span className="snow-scarf" />
     </span>
-  </span>;
+  </span>{showStatus && <span className="spark-assistant-state" role="status">{LABELS[phase]}</span>}</>;
 }
 
 export function SparkMicButton({ voice, className, disabled }) {
@@ -38,7 +45,6 @@ export function SparkMicButton({ voice, className, disabled }) {
 
 export function SparkVoiceStatus({ voice }) {
   return <div className="spark-voice-status">
-    <p id="spark-voice-privacy">Voice input uses your browser’s speech service. Review the transcript before sending.</p>
     <div role="status" aria-atomic="true">{voice.caption}</div>
     {voice.transcript && <p className="spark-live-transcript" aria-label="Transcript preview">{voice.transcript}</p>}
   </div>;

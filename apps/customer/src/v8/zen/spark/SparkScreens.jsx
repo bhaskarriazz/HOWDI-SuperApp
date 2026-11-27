@@ -7,7 +7,8 @@ import { ZI, ZRow, ZList, ZCard, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewB
 import { Scr, firstName, inr, PREVIEW_MSG, Loading, ErrorBox, Empty } from "./common.jsx";
 import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-local, Preview)
 import SparkImageCapability from './SparkImageQuestion.jsx';
-import { SparkMascot, SparkMicButton, SparkReadAloud, SparkVoiceStatus } from "./SparkMascot.jsx";
+import { SparkMicButton, SparkReadAloud } from "./SparkMascot.jsx";
+import { SparkAssistantPane, SparkVoicePrivacy, SparkWorkspace } from "./SparkWorkspace.jsx";
 import { useSparkVoice } from "./useSparkVoice.js";
 import { isCurrent, openSparkDestination, sparkIntent, SPARK_DESTINATIONS } from "./sparkMascotLogic.mjs";
 
@@ -50,7 +51,9 @@ function SparkChatSession({ back, go, params, ctx }) {
     });
     return () => { live = false; };
   }, [ctx.user?.id, statusRetry]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { bottom.current?.scrollIntoView?.({ block: "end" }); }, [msgs]);
+  useEffect(() => {
+    if (msgs.length) bottom.current?.scrollIntoView?.({ block: "nearest" });
+  }, [msgs]);
   useLayoutEffect(() => () => ctl.current?.abort(), []);
   useEffect(() => {
     const offline = () => { setOnline(false); ctl.current?.abort(); };
@@ -163,13 +166,8 @@ function SparkChatSession({ back, go, params, ctx }) {
     else if (busy) mascotState = "thinking";
   }
   const answerText = answer?.text || (answer?.key ? SPARK_DESTINATIONS[answer.key].description : "");
-  return (
-    <Scr id="SP02" title="Ask Spark" onBack={back} foot={null}>
-      <div className="spark-chat-mascot">
-        <SparkMascot state={mascotState} responseKey={answer || Boolean(displayed)} speaking={voice.speaking} />
-        <SparkVoiceStatus voice={voice} />
-        <span className="spark-chat-progress" role="status">{!online ? "You’re offline." : busy && !displayed ? "Thinking…" : ""}</span>
-      </div>
+  const conversation = <section className="spark-conversation-pane spark-chat-turns" aria-label="Spark conversation">
+      <span className="spark-chat-progress" role="status">{!online ? "You’re offline." : busy && !displayed ? "Thinking…" : ""}</span>
       {real && <ZPreviewBanner>AI-generated answers — check important information. Citations, web search and live voice conversation aren’t available.</ZPreviewBanner>}
       {mock && <ZPreviewBanner>Test mode — answers come from a mock provider, not a real AI. Citations, web search and live voice conversation aren’t available.</ZPreviewBanner>}
       {providerMode === "loading" && <ZPreviewBanner>Checking Spark availability. No message will be sent until the provider is confirmed.</ZPreviewBanner>}
@@ -198,14 +196,19 @@ function SparkChatSession({ back, go, params, ctx }) {
       {err && <ZNote kind="err" icon={ZI.alert}>{err}</ZNote>}
       {q && <small className="zsp-muted" data-testid="SP02-quota">{out ? `No ${real ? "" : "test "}messages left today.` : `${q.remaining} of ${q.daily_limit} ${real ? "" : "test "}messages left today.`}</small>}
       <div ref={bottom} />
-      <form className="zsp-follow" onSubmit={send}>
-        <SparkMicButton voice={voice} className="spark-chat-mic" disabled={!ctx.user || off || out || busy || !online} />
-        <input value={t} maxLength={2000} disabled={Boolean(off || out) || !ctx.user} onChange={(e) => setT(e.target.value)} placeholder={ctx.user ? "Ask a follow-up…" : "Sign in to ask"} aria-label="Ask a follow-up" />
-        {busy ? <button className="go" type="button" aria-label="Stop response" onClick={stopAsk}>{ZI.close || "■"}</button>
-          : <button className="go" type="submit" aria-label="Send" disabled={!t.trim() || Boolean(off || out) || !online || voice.micActive}>{ZI.send}</button>}
-      </form>
-    </Scr>
-  );
+  </section>;
+  const composer = <>
+    <form className="spark-composer" onSubmit={send}>
+      <SparkMicButton voice={voice} className="spark-mic" disabled={!ctx.user || off || out || busy || !online} />
+      <input value={t} maxLength={2000} disabled={Boolean(off || out) || !ctx.user} onChange={(e) => setT(e.target.value)} placeholder={ctx.user ? "Ask a follow-up…" : "Sign in to ask"} aria-label="Ask a follow-up" />
+      {busy ? <button className="spark-send" type="button" aria-label="Stop response" onClick={stopAsk}>{ZI.close || "■"}</button>
+        : <button className="spark-send" type="submit" aria-label="Send" disabled={!t.trim() || Boolean(off || out) || !online || voice.micActive}>{ZI.send}</button>}
+    </form>
+    <SparkVoicePrivacy />
+  </>;
+  return <SparkWorkspace screen="SP02" title="Ask Spark" subtitle="Your HOWDI assistant" onBack={back}
+    assistant={<SparkAssistantPane state={mascotState} responseKey={answer || Boolean(displayed)} voice={voice} offline={!online} />}
+    conversation={conversation} composer={composer} />;
 }
 
 export function SP03({ back, replace, prevId }) {

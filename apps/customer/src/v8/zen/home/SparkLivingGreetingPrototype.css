@@ -1,0 +1,205 @@
+/* HOWDI Spark Living Greeting Prototype Styling */
+
+.spark-living-greeting-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  backdrop-filter: blur(14px);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.spark-living-greeting-card.dark {
+  background: rgba(17, 26, 51, 0.85);
+  border-color: rgba(36, 49, 84, 0.8);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+}
+
+/* Top Meta Bar */
+.slg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.slg-date-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #1f5af6;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.spark-living-greeting-card.dark .slg-date-tag {
+  color: #818cf8;
+}
+
+.slg-cal-icon {
+  flex: none;
+}
+
+.slg-season-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.1);
+  color: #4f46e5;
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 6px;
+}
+
+.spark-living-greeting-card.dark .slg-season-badge {
+  background: rgba(129, 140, 248, 0.15);
+  color: #c7d2fe;
+}
+
+.slg-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.slg-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.slg-action-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #0f172a;
+}
+
+.spark-living-greeting-card.dark .slg-action-btn {
+  color: #94a3b8;
+}
+
+.spark-living-greeting-card.dark .slg-action-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+}
+
+/* Hero Row */
+.slg-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.slg-text-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.slg-title {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  color: #0b1528;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.spark-living-greeting-card.dark .slg-title {
+  color: #f8fafc;
+}
+
+.slg-typed-text {
+  display: inline;
+}
+
+/* Blinking Cursor during typing */
+.slg-cursor {
+  display: inline-block;
+  margin-left: 2px;
+  color: #4f46e5;
+  font-weight: 300;
+  animation: slg-blink 0.7s infinite;
+}
+
+.spark-living-greeting-card.dark .slg-cursor {
+  color: #818cf8;
+}
+
+@keyframes slg-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.slg-ambient-sub {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.spark-living-greeting-card.dark .slg-ambient-sub {
+  color: #94a3b8;
+}
+
+/* Companion Anchor */
+.slg-companion-anchor {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+}
+
+.slg-companion-anchor .fhv-companion {
+  margin: 0;
+}
+
+/* Reduced Motion Override */
+@media (prefers-reduced-motion: reduce) {
+  .slg-cursor {
+    display: none !important;
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 640px) {
+  .spark-living-greeting-card {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+  .slg-hero-row {
+    gap: 12px;
+  }
+  .slg-title {
+    font-size: 24px;
+  }
+  .slg-companion-anchor {
+    width: 48px;
+    height: 48px;
+  }
+  .slg-actions {
+    gap: 6px;
+  }
+  .slg-action-btn span {
+    font-size: 11.5px;
+  }
+}

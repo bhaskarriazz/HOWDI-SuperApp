@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HOWDI Spark Living Greetings — Concept Prototype</title>
+  <style>
+    :root {
+      --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: var(--font);
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    header {
+      max-width: 1200px;
+      margin: 0 auto 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    h1 { margin: 0 0 6px; font-size: 26px; font-weight: 850; letter-spacing: -0.03em; }
+    p.lead { margin: 0; color: #475569; font-size: 14px; }
+    
+    /* Control Toolbar */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      background: #fff;
+      padding: 14px 18px;
+      border-radius: 14px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+      margin-bottom: 28px;
+      max-width: 1200px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .ctrl-group { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+    .btn {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #1e293b;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn.active {
+      background: #4f46e5;
+      color: #fff;
+      border-color: #4f46e5;
+    }
+    .btn-replay {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    .btn-replay:hover { background: #334155; }
+
+    /* Concept Grid */
+    .concept-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .concept-frame {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #fff;
+      padding: 18px;
+      border-radius: 20px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    }
+    .concept-label {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+
+    /* Card styling */
+    .greeting-card {
+      padding: 20px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+      transition: all 0.2s ease;
+    }
+    .greeting-card.dark {
+      background: #111a33;
+      border-color: #243154;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      color: #f8fafc;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .date-text {
+      color: #1f5af6;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .greeting-card.dark .date-text { color: #818cf8; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.12);
+      color: #4f46e5;
+      font-weight: 600;
+    }
+    .greeting-card.dark .badge {
+      background: rgba(129, 140, 248, 0.2);
+      color: #c7d2fe;
+    }
+    .meta-actions {
+      display: flex;
+      gap: 10px;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .greeting-card.dark .meta-actions { color: #94a3b8; }
+
+    .hero-content {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .headline {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 850;
+      letter-spacing: -0.04em;
+      line-height: 1.15;
+    }
+    .cursor {
+      display: inline-block;
+      margin-left: 2px;
+      color: #4f46e5;
+      animation: blink 0.7s infinite;
+    }
+    .greeting-card.dark .cursor { color: #818cf8; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+    .subline {
+      margin: 6px 0 0;
+      color: #64748b;
+      font-size: 13.5px;
+      line-height: 1.4;
+    }
+    .greeting-card.dark .subline { color: #94a3b8; }
+
+    /* Mascot circle */
+    .mascot-anchor {
+      width: 58px;
+      height: 58px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(99, 102, 241, 0.2), rgba(56, 189, 248, 0.1));
+      border: 1px solid rgba(99, 102, 241, 0.25);
+    }
+    .mascot-svg {
+      width: 44px;
+      height: 44px;
+      animation: float-mascot 3.6s ease-in-out infinite;
+    }
+    @keyframes float-mascot {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>HOWDI Spark Living Greetings — Concept Review</h1>
+    <p class="lead">Interactive visual prototype prepared for Founder review. Preserves canonical personalized Home layout with subtle typewriter reveal and local-time intelligence.</p>
+  </header>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <span>Time of Day:</span>
+      <button class="btn active" onclick="setPeriod('morning')">Morning (8 AM)</button>
+      <button class="btn" onclick="setPeriod('afternoon')">Afternoon (2 PM)</button>
+      <button class="btn" onclick="setPeriod('evening')">Evening (7 PM)</button>
+      <button class="btn" onclick="setPeriod('night')">Night (11 PM)</button>
+    </div>
+    <div class="ctrl-group">
+      <span>Reduced Motion:</span>
+      <button class="btn" id="motion-toggle" onclick="toggleMotion()">Off</button>
+    </div>
+    <button class="btn btn-replay" onclick="replayTyping()">▶ Replay Typewriter Reveal</button>
+  </div>
+
+  <div class="concept-grid">
+    <!-- Desktop Light -->
+    <div class="concept-frame">
+      <div class="concept-label">Desktop Viewport · Light Theme</div>
+      <div class="greeting-card light" id="card-desktop-light">
+        <div class="top-bar">
+          <div class="date-text">
+            <span>📅 Friday 27 November</span>
+            <span class="badge">🌸 Spring</span>
+          </div>
+          <div class="meta-actions">
+            <span>📍 Add location</span>
+            <span>⚙ Customise Home</span>
+          </div>
+        </div>
+        <div class="hero-content">
+          <div>
+            <h2 class="headline"><span class="typed">Good morning, Sam</span><span class="cursor">|</span></h2>
+            <p class="subline" id="sub-desktop-light">Here’s what’s happening in your community today.</p>
+          </div>
+          <div class="mascot-anchor">
+            <svg class="mascot-svg" viewBox="0 0 100 100" fill="none">
+              <ellipse cx="50" cy="50" rx="36" ry="38" fill="url(#blue-grad)"/>
+              <circle cx="38" cy="45" r="5" fill="#ffffff"/>
+              <circle cx="62" cy="45" r="5" fill="#ffffff"/>
+              <circle cx="39" cy="46" r="2" fill="#0f172a"/>
+              <circle cx="63" cy="46" r="2" fill="#0f172a"/>
+              <path d="M44 56 Q50 62 56 56" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+              <defs>
+                <linearGradient id="blue-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#38bdf8"/>
+                  <stop offset="100%" stop-color="#4f46e5"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Desktop Dark -->
+    <div class="concept-frame">
+      <div class="concept-label">Desktop Viewport · Dark Theme</div>
+      <div class="greeting-card dark" id="card-desktop-dark">
+        <div class="top-bar">
+          <div class="date-text">
+            <span>📅 Friday 27 November</span>
+            <span class="badge">🌸 Spring</span>
+          </div>
+          <div class="meta-actions">
+            <span>📍 Add location</span>
+            <span>⚙ Customise Home</span>
+          </div>
+        </div>
+        <div class="hero-content">
+          <div>
+            <h2 class="headline"><span class="typed">Good morning, Sam</span><span class="cursor">|</span></h2>
+            <p class="subline" id="sub-desktop-dark">Here’s what’s happening in your community today.</p>
+          </div>
+          <div class="mascot-anchor">
+            <svg class="mascot-svg" viewBox="0 0 100 100" fill="none">
+              <ellipse cx="50" cy="50" rx="36" ry="38" fill="url(#dark-grad)"/>
+              <circle cx="38" cy="45" r="5" fill="#ffffff"/>
+              <circle cx="62" cy="45" r="5" fill="#ffffff"/>
+              <circle cx="39" cy="46" r="2" fill="#0f172a"/>
+              <circle cx="63" cy="46" r="2" fill="#0f172a"/>
+              <path d="M44 56 Q50 62 56 56" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+              <defs>
+                <linearGradient id="dark-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#818cf8"/>
+                  <stop offset="100%" stop-color="#6366f1"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Light -->
+    <div class="concept-frame" style="max-width: 440px;">
+      <div class="concept-label">Mobile (390px) · Light Theme</div>
+      <div class="greeting-card light" id="card-mobile-light">
+        <div class="top-bar">
+          <div class="date-text">
+            <span>📅 Friday 27 November</span>
+          </div>
+          <div class="meta-actions">
+            <span>⚙ Customise</span>
+          </div>
+        </div>
+        <div class="hero-content">
+          <div>
+            <h2 class="headline" style="font-size: 23px;"><span class="typed">Good morning, Sam</span><span class="cursor">|</span></h2>
+            <p class="subline" id="sub-mobile-light" style="font-size: 12.5px;">Today’s community highlights.</p>
+          </div>
+          <div class="mascot-anchor" style="width: 46px; height: 46px;">
+            <svg class="mascot-svg" viewBox="0 0 100 100" style="width: 36px; height: 36px;" fill="none">
+              <ellipse cx="50" cy="50" rx="36" ry="38" fill="url(#blue-grad)"/>
+              <circle cx="38" cy="45" r="5" fill="#ffffff"/>
+              <circle cx="62" cy="45" r="5" fill="#ffffff"/>
+              <path d="M44 56 Q50 62 56 56" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Dark -->
+    <div class="concept-frame" style="max-width: 440px;">
+      <div class="concept-label">Mobile (390px) · Dark Theme</div>
+      <div class="greeting-card dark" id="card-mobile-dark">
+        <div class="top-bar">
+          <div class="date-text">
+            <span>📅 Friday 27 November</span>
+          </div>
+          <div class="meta-actions">
+            <span>⚙ Customise</span>
+          </div>
+        </div>
+        <div class="hero-content">
+          <div>
+            <h2 class="headline" style="font-size: 23px;"><span class="typed">Good morning, Sam</span><span class="cursor">|</span></h2>
+            <p class="subline" id="sub-mobile-dark" style="font-size: 12.5px;">Today’s community highlights.</p>
+          </div>
+          <div class="mascot-anchor" style="width: 46px; height: 46px;">
+            <svg class="mascot-svg" viewBox="0 0 100 100" style="width: 36px; height: 36px;" fill="none">
+              <ellipse cx="50" cy="50" rx="36" ry="38" fill="url(#dark-grad)"/>
+              <circle cx="38" cy="45" r="5" fill="#ffffff"/>
+              <circle cx="62" cy="45" r="5" fill="#ffffff"/>
+              <path d="M44 56 Q50 62 56 56" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const GREETINGS = {
+      morning: { title: "Good morning, Sam", sub: "Here’s what’s happening in your community today.", mobileSub: "Today’s community highlights." },
+      afternoon: { title: "Good afternoon, Sam", sub: "Stay updated with your spaces, learning and bookings.", mobileSub: "Spaces and activity for you." },
+      evening: { title: "Good evening, Sam", sub: "Catch up with your circle tonight.", mobileSub: "Stories and circles updates." },
+      night: { title: "Good night, Sam", sub: "HOWDI stays active whenever inspiration strikes.", mobileSub: "Restful evening ahead." }
+    };
+
+    let currentPeriod = 'morning';
+    let reducedMotion = false;
+    let typingTimer = null;
+
+    function setPeriod(period) {
+      currentPeriod = period;
+      document.querySelectorAll('.ctrl-group .btn').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent.toLowerCase().includes(period));
+      });
+      replayTyping();
+    }
+
+    function toggleMotion() {
+      reducedMotion = !reducedMotion;
+      document.getElementById('motion-toggle').textContent = reducedMotion ? 'On (Instant)' : 'Off';
+      document.getElementById('motion-toggle').classList.toggle('active', reducedMotion);
+      replayTyping();
+    }
+
+    function replayTyping() {
+      if (typingTimer) clearInterval(typingTimer);
+      const data = GREETINGS[currentPeriod];
+      const typedEls = document.querySelectorAll('.typed');
+      const cursors = document.querySelectorAll('.cursor');
+      
+      document.getElementById('sub-desktop-light').textContent = data.sub;
+      document.getElementById('sub-desktop-dark').textContent = data.sub;
+      document.getElementById('sub-mobile-light').textContent = data.mobileSub;
+      document.getElementById('sub-mobile-dark').textContent = data.mobileSub;
+
+      if (reducedMotion) {
+        typedEls.forEach(el => el.textContent = data.title);
+        cursors.forEach(c => c.style.display = 'none');
+        return;
+      }
+
+      cursors.forEach(c => c.style.display = 'inline-block');
+      typedEls.forEach(el => el.textContent = '');
+
+      let idx = 0;
+      typingTimer = setInterval(() => {
+        idx++;
+        typedEls.forEach(el => el.textContent = data.title.slice(0, idx));
+        if (idx >= data.title.length) {
+          clearInterval(typingTimer);
+          setTimeout(() => {
+            cursors.forEach(c => c.style.display = 'none');
+          }, 1200);
+        }
+      }, 45);
+    }
+
+    // Initial run
+    replayTyping();
+  </script>
+</body>
+</html>

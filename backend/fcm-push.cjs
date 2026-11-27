@@ -198,10 +198,14 @@ async function sendToUser(pool, userId, payload) {
   let tokens;
   try {
     const r = await pool.query(
-      `SELECT id, fcm_token FROM howdi_device_tokens
-       WHERE user_id = $1 AND revoked_at IS NULL
-         AND last_seen_at > NOW() - INTERVAL '90 days'
-       ORDER BY last_seen_at DESC LIMIT 10`,
+      `SELECT device.id, device.fcm_token FROM howdi_device_tokens device
+       WHERE device.user_id = $1 AND device.revoked_at IS NULL
+         AND device.last_seen_at > NOW() - INTERVAL '90 days'
+         AND NOT EXISTS (
+           SELECT 1 FROM howdi_device_tokens other
+            WHERE other.fcm_token=device.fcm_token AND other.user_id<>device.user_id AND other.revoked_at IS NULL
+         )
+       ORDER BY device.last_seen_at DESC LIMIT 10`,
       [userId],
     );
     tokens = r.rows;

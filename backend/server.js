@@ -34581,6 +34581,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // CUSTOMER SECURITY — LOGOUT CURRENT SESSION
     // Identity comes only from the bearer token; never accept a caller's user ID.
     if (req.method === "POST" && pathname === "/api/auth/logout") {
+      res.setHeader("Cache-Control", "private, no-store");
       const authorization = String(req.headers.authorization || "");
       const token = authorization.toLowerCase().startsWith("bearer ")
         ? authorization.slice(7).trim() : "";
@@ -34591,29 +34592,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         let fcmTokenToRevoke = "";
         try {
           const body = await getBody(req);
-          fcmTokenToRevoke = String(body.fcm_token || body.fcmToken || "").trim();
+          fcmTokenToRevoke = body?.fcm_token || body?.fcmToken;
         } catch (_) {}
 
-        // Revoke active session
-        await pool.query(`
-          UPDATE user_sessions
-          SET is_active = FALSE, revoked_at = NOW(), revoked_reason = 'LOGOUT'
-          WHERE (session_token_hash = $2 OR (session_token_hash IS NULL AND session_token = $1)) AND is_active = TRUE
-        `, [token, sr04.hashSessionToken(token)]);
-
-        // Detach / deactivate FCM device token if provided
-        if (fcmTokenToRevoke) {
-          await pool.query(`
-            UPDATE howdi_device_tokens
-            SET revoked_at = NOW(), updated_at = NOW()
-            WHERE fcm_token = $1 AND revoked_at IS NULL
-          `, [fcmTokenToRevoke]).catch(() => {});
+        const { revokeCustomerSession } = require("./customer-session-revocation.cjs");
+        const { userId, deviceCleanupFailed } = await revokeCustomerSession(pool, token, fcmTokenToRevoke);
+        if (userId != null) {
+          await logSecurityEvent({
+            userId, req, eventType: "SESSION_REVOKED", eventMessage: "Signed out this device",
+            metadata: { device_cleanup_failed: deviceCleanupFailed },
+          }).catch(() => {});
         }
+        if (deviceCleanupFailed) console.warn("[Customer logout] Device token cleanup failed.");
 
         // Idempotent: an already revoked token is also successfully signed out.
         return sendJSON(res, 200, { status: "success", message: "Signed out" });
       } catch (error) {
-        console.error("Logout current session error:", error);
+        const code = String(error?.code || "");
+        console.error("[Customer logout] Session revocation failed:", /^[A-Z0-9]{5}$/.test(code) ? code : "UNCLASSIFIED");
         return sendJSON(res, 500, { status: "error", message: "Unable to sign out" });
       }
     }

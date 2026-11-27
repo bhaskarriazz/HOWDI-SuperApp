@@ -23,21 +23,81 @@
  */
 
 const fcm = require('./fcm-push.cjs');
+const { createHash } = require('node:crypto');
+const { normalizeDeviceToken: validateToken } = require('./customer-session-revocation.cjs');
 
 // ─── Validation helpers ───────────────────────────────────────────────────────
 
 const VALID_PLATFORMS = new Set(['WEB', 'ANDROID', 'IOS']);
-const FCM_TOKEN_RE    = /^[A-Za-z0-9\-_:]{20,4096}$/;
-
-function validateToken(raw) {
-  const t = String(raw || '').trim();
-  if (!FCM_TOKEN_RE.test(t)) return null;
-  return t;
-}
 
 function validatePlatform(raw) {
   const p = String(raw || 'WEB').toUpperCase();
   return VALID_PLATFORMS.has(p) ? p : 'WEB';
+}
+
+function lockKey(namespace, value) {
+  return createHash('sha256').update(namespace).update('\0').update(String(value)).digest().readBigInt64BE().toString();
+}
+
+async function registerDeviceToken(pool, actor, token, platform, bundle) {
+  const client = await pool.connect();
+  let clean = false;
+  let discard;
+  try {
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    await client.query("SET LOCAL lock_timeout = '3s'");
+    // Hold the verified session row until registration finishes, so a concurrent logout either
+    // revokes after the registration or makes the recheck fail before any device write.
+    const active = await client.query(
+      `SELECT 1 FROM user_sessions s JOIN users u ON u.id=s.user_id
+        WHERE s.id=$1 AND s.user_id=$2 AND s.is_active=TRUE AND s.expires_at>NOW()
+          AND u.is_active IS TRUE AND UPPER(TRIM(COALESCE(u.account_status,'')))='ACTIVE'
+        FOR SHARE OF s`,
+      [actor.__sr04SessionId, actor.id],
+    );
+    let outcome = 'AUTH_REQUIRED';
+    if (active.rows.length) {
+      // Locks are always acquired account first, then token. READ COMMITTED lets the lookup
+      // after the lock see a registration that committed while this client waited.
+      for (const key of [lockKey('howdi.fcm.account', actor.id), lockKey('howdi.fcm.token', token)]) {
+        await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [key]);
+      }
+      const conflict = await client.query(
+        `SELECT 1 FROM howdi_device_tokens
+          WHERE fcm_token=$1 AND user_id<>$2 AND revoked_at IS NULL LIMIT 1`,
+        [token, actor.id],
+      );
+      outcome = 'DEVICE_TOKEN_IN_USE';
+      if (!conflict.rows.length) {
+        const rate = await client.query(
+          `SELECT COUNT(*)::int AS cnt FROM howdi_device_tokens
+            WHERE user_id=$1 AND created_at>NOW()-INTERVAL '1 hour'`,
+          [actor.id],
+        );
+        outcome = 'RATE_LIMIT_EXCEEDED';
+        if ((rate.rows[0]?.cnt || 0) < 20) {
+          await client.query(
+            `INSERT INTO howdi_device_tokens (user_id,fcm_token,platform,app_bundle,last_seen_at,updated_at)
+             VALUES ($1,$2,$3,$4,NOW(),NOW())
+             ON CONFLICT (user_id,fcm_token) DO UPDATE SET last_seen_at=NOW(),updated_at=NOW(),
+               platform=EXCLUDED.platform,revoked_at=NULL`,
+            [actor.id, token, platform, bundle],
+          );
+          outcome = null;
+        }
+      }
+    }
+    await client.query(outcome ? 'ROLLBACK' : 'COMMIT');
+    clean = true;
+    return outcome;
+  } catch (error) {
+    if (!clean) {
+      try { await client.query('ROLLBACK'); } catch (rollbackError) { discard = rollbackError; }
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
 }
 
 // ─── Runtime Table Check ───────────────────────────────────────────────────
@@ -80,9 +140,8 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
   // Register or refresh a FCM device token for the authenticated user.
   app.post('/api/push/v1/tokens', async (req, res) => {
     try {
-      const session = await getSessionUserFromRequest(req);
-      const userId = session?.id || session?.userId;
-      if (!userId) return res.status(401).json({ ok: false, error: 'AUTH_REQUIRED' });
+      const session = await getSessionUserFromRequest(req, { readOnly: true });
+      if (!session?.id || !session.__sr04SessionId) return res.status(401).json({ ok: false, error: 'AUTH_REQUIRED' });
 
       const { token: rawToken, platform: rawPlatform, appBundle } = req.body || {};
       const fcmToken = validateToken(rawToken);
@@ -90,31 +149,19 @@ function createFcmPushRoutes({ app, pool, getSessionUserFromRequest, howdiRequir
       const platform  = validatePlatform(rawPlatform);
       const bundle    = appBundle ? String(appBundle).slice(0, 255) : null;
 
-      // Rate-limit: max 20 unique registrations per user per hour
-      const rateR = await pool.query(
-        `SELECT COUNT(*)::int AS cnt FROM howdi_device_tokens
-         WHERE user_id = $1 AND created_at > NOW() - INTERVAL '1 hour'`,
-        [userId],
-      );
-      if ((rateR.rows[0]?.cnt || 0) >= 20) {
-        return res.status(429).json({ ok: false, error: 'RATE_LIMIT_EXCEEDED' });
+      const outcome = await registerDeviceToken(pool, session, fcmToken, platform, bundle);
+      if (outcome) {
+        const status = { AUTH_REQUIRED: 401, DEVICE_TOKEN_IN_USE: 409, RATE_LIMIT_EXCEEDED: 429 }[outcome];
+        return res.status(status).json({ ok: false, error: outcome });
       }
-
-      // Upsert: same user + same token → refresh last_seen_at and unrevoke
-      await pool.query(
-        `INSERT INTO howdi_device_tokens (user_id, fcm_token, platform, app_bundle, last_seen_at, updated_at)
-         VALUES ($1, $2, $3, $4, NOW(), NOW())
-         ON CONFLICT (user_id, fcm_token) DO UPDATE
-           SET last_seen_at = NOW(),
-               updated_at   = NOW(),
-               platform     = EXCLUDED.platform,
-               revoked_at   = NULL`,
-        [userId, fcmToken, platform, bundle],
-      );
 
       res.json({ ok: true, registered: true, platform });
     } catch (e) {
-      console.error('[FCM] register error:', e.message);
+      const code = String(e?.code || '');
+      console.error('[FCM] register error:', /^[A-Z0-9]{5}$/.test(code) ? code : 'UNCLASSIFIED');
+      if (['42P01', '42501', '55P03'].includes(code)) {
+        return res.status(503).json({ ok: false, error: 'DEVICE_TOKEN_STORAGE_UNAVAILABLE' });
+      }
       res.status(500).json({ ok: false, error: 'INTERNAL_ERROR' });
     }
   });

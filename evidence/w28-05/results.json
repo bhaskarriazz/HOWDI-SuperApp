@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Account A late draft cannot replace Account B; saved application loads before editing",
+    "pass": true
+  },
+  {
+    "name": "Draft load failure is visible, retry restores server draft, and no write occurs while unavailable",
+    "pass": true,
+    "draftGets": 2,
+    "writes": 0
+  },
+  {
+    "name": "Server-pending seller application cannot be duplicated",
+    "pass": true
+  },
+  {
+    "name": "Malformed current-role response fails closed and sends no application write",
+    "pass": true
+  },
+  {
+    "name": "BZ01 existing design fits 390px without horizontal overflow",
+    "pass": true,
+    "overflow": false
+  },
+  {
+    "name": "BZ01 saves draft progress through the existing authenticated API at 390px",
+    "pass": true
+  },
+  {
+    "name": "BZ01 existing design fits 768px without horizontal overflow",
+    "pass": true,
+    "overflow": false
+  },
+  {
+    "name": "BZ01 saves draft progress through the existing authenticated API at 768px",
+    "pass": true
+  },
+  {
+    "name": "BZ01 existing design fits 1280px without horizontal overflow",
+    "pass": true,
+    "overflow": false
+  },
+  {
+    "name": "BZ01 saves draft progress through the existing authenticated API at 1280px",
+    "pass": true
+  },
+  {
+    "name": "BZ01 existing design fits 1440px without horizontal overflow",
+    "pass": true,
+    "overflow": false
+  },
+  {
+    "name": "BZ01 saves draft progress through the existing authenticated API at 1440px",
+    "pass": true
+  }
+]

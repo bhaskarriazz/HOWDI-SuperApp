@@ -98,49 +98,203 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   const city = user ? ctx.user?.city || ctx.user?.location : null;
 
   const courseDest = homeCourseDestination(course);
-  const contBlock = on("continue") && (sectionLoading("continueYourJourney") ? <ZCard className="zh-cont"><Skel w={44} h={44} r={14} /><div style={{ flex: 1, display: "grid", gap: 8 }}><Skel w="40%" h={10} /><Skel w="80%" h={14} /></div></ZCard>
-    : course ? (
-      <ZCard className="zh-cont" onClick={() => {
-        if (courseDest?.area) ctx.openArea(courseDest.area, courseDest.params);
-        else ctx.openArea("learn");
-      }}>
-        <span className="zk-ric tile">{ZI.book}</span>
-        <span className="zk-rt"><span className="zh-kk">CONTINUE</span><b style={{ fontSize: 16 }}>{course.title}</b><ZProgress pct={course.progress_percent || 0} /></span>
-        <span className="zk-rch">{ZI.chev}</span>
-      </ZCard>
-    ) : sectionError("continueYourJourney") ? <div className="zh-cont">{sectionRetry("continueYourJourney", "Your learning journey")}</div> : null);
+  const contBlock = on("continue") && (
+    <section className="surface zh-journey-card" aria-labelledby="home-journey">
+      <div className="zh-journey-inner">
+        <span className="zh-journey-icon">{ZI.book}</span>
+        <div className="zh-journey-info">
+          <h2 id="home-journey" style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "var(--z-text, #0f172a)" }}>Continue your journey</h2>
+          {sectionLoading("continueYourJourney") ? (
+            <div style={{ marginTop: 6 }}><Skel w="60%" h={12} /></div>
+          ) : course ? (
+            <div style={{ marginTop: 4 }}>
+              <b style={{ fontSize: 14, display: "block" }}>{course.title}</b>
+              <ZProgress pct={course.progress_percent || 0} />
+            </div>
+          ) : sectionError("continueYourJourney") ? (
+            <div style={{ marginTop: 4 }}>{sectionRetry("continueYourJourney", "Your learning journey")}</div>
+          ) : (
+            <p className="zh-empty-copy" style={{ margin: "4px 0 0", fontSize: 13, color: "var(--z-muted, #64748b)" }}>No courses in progress.</p>
+          )}
+        </div>
+        <button
+          type="button"
+          className="zh-btn-sec"
+          onClick={() => {
+            if (course && courseDest?.area) ctx.openArea(courseDest.area, courseDest.params);
+            else ctx.openArea("learn");
+          }}
+          aria-label="My learning"
+        >
+          <span>My learning</span> {ZI.chev}
+        </button>
+      </div>
+    </section>
+  );
 
   const todayBlock = on("today") && (
-    <ZSection title="Today for you" action="Customise" onAction={() => go("G10")}>
-      {on("quote") && (sectionLoading("dailyQuote") ? <Skel h={190} r={20} /> : quote ? (
-        <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{quote.text}"</q>
-          <div className="f"><span>{quote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
-      ) : sectionError("dailyQuote") ? sectionRetry("dailyQuote", "Today’s quote")
-        : <ZNote>No daily quote today. Check back soon.</ZNote>)}
-      {loading ? <div className="zh-two"><Skel h={190} r={18} /><Skel h={190} r={18} /></div> : (post || worker || sectionError("forYou") || sectionError("worksRecommendations")) ? (
-        <div className="zh-two">
-          {post && <ZCard className="zh-tile zh-post-tile" onClick={openHomePost} aria-label={`Open post by ${postAuthor}`}>
-            {safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)
-              ? <ZPhoto ratio="4/3" src={safeImg(post.content?.image_url || post.image_url || post.content?.media?.[0]?.url, ctx.apiBase)} />
-              : <div className="zh-post-preview-media" aria-hidden="true"><span>{ZI.doc}</span><small>{post.content?.has_media ? "MEDIA ATTACHED" : "COMMUNITY POST"}</small></div>}
-            <span className="kk">FROM YOUR CIRCLE</span>
-            <small className="zh-post-author">{postAuthor}</small>
-            <b>{postExcerpt || (post.content?.has_media ? "Open this shared post" : "Open community post")}</b>
-            <span className="zh-post-meta">{Number(post.counts?.reactions || 0)} reactions · {Number(post.counts?.comments || 0)} comments</span>
-          </ZCard>}
-          {worker && <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}><ZPhoto ratio="4/3">{ZI.shield}</ZPhoto><span className="kk">WORK</span><b>{[worker.skill, worker.display_name].filter(Boolean).join(" · ") || "Trusted worker"}</b></ZCard>}
-          {sectionError("forYou") ? sectionRetry("forYou", "People you follow") : null}
-          {sectionError("worksRecommendations") ? sectionRetry("worksRecommendations", "Nearby services") : null}
+    <section className="surface zh-panel" aria-labelledby="home-today" style={{ border: "1px solid var(--z-line, #e1e8f4)", borderRadius: 16, padding: "16px 18px", background: "var(--z-card, #ffffff)" }}>
+      <header className="zh-panel-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <h2 id="home-today" style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "var(--z-text, #0f172a)" }}>Today for you</h2>
+      </header>
+      <div className="zh-today-content">
+        {/* Daily quote */}
+        <div className="zh-quote">
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ color: "var(--z-ctext, #1f5af6)", display: "inline-grid", placeItems: "center" }}>{ZI.doc}</span>
+            <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>Daily quote</h3>
+          </div>
+          {sectionLoading("dailyQuote") ? (
+            <Skel h={60} r={10} style={{ marginTop: 12 }} />
+          ) : quote ? (
+            <div style={{ marginTop: 10 }}>
+              <q style={{ fontSize: 15, fontWeight: 600, display: "block", fontStyle: "italic" }}>"{quote.text}"</q>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+                <span style={{ fontSize: 12, color: "var(--z-muted)" }}>{quote.attribution || "HOWDI"}</span>
+                <button type="button" className="zh-text-action" onClick={() => ctx.openArea("spark")}>Open {ZI.chev}</button>
+              </div>
+            </div>
+          ) : sectionError("dailyQuote") ? (
+            <div style={{ marginTop: 10 }}>{sectionRetry("dailyQuote", "Today’s quote")}</div>
+          ) : (
+            <p className="zh-empty-copy" style={{ fontSize: 18, fontWeight: 700, margin: "14px 0 0", color: "var(--z-ink, #0d1a3a)", lineHeight: 1.3 }}>
+              No daily quote today.<br />Check back soon.
+            </p>
+          )}
         </div>
-      ) : !loading && st.status === "ready" ? <ZNote>Nothing new for you yet. Follow people or explore Shop to see updates here.</ZNote> : null}
-    </ZSection>);
+
+        {/* For You */}
+        <div className="zh-spotlight">
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ color: "var(--z-ctext, #1f5af6)", display: "inline-grid", placeItems: "center" }}>{ZI.users}</span>
+              <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>For You</h3>
+            </div>
+            {sectionLoading("forYou") ? (
+              <Skel h={60} r={10} style={{ marginTop: 12 }} />
+            ) : post ? (
+              <div style={{ marginTop: 8, cursor: "pointer" }} onClick={openHomePost}>
+                <small style={{ color: "var(--z-muted)", fontSize: 12 }}>{postAuthor}</small>
+                <b style={{ fontSize: 13.5, display: "block", margin: "3px 0 5px" }}>{postExcerpt || "Community update"}</b>
+                <span style={{ fontSize: 12, color: "var(--z-muted)" }}>{Number(post.counts?.reactions || 0)} reactions · {Number(post.counts?.comments || 0)} comments</span>
+              </div>
+            ) : sectionError("forYou") ? (
+              <div style={{ marginTop: 8 }}>{sectionRetry("forYou", "People you follow")}</div>
+            ) : (
+              <p className="zh-empty-copy" style={{ fontSize: 13, lineHeight: 1.45, margin: "10px 0 12px", color: "var(--z-muted, #5a6784)" }}>
+                Nothing new for you yet. Follow people to see updates from your community.
+              </p>
+            )}
+          </div>
+          <button type="button" className="zh-text-action" onClick={() => ctx.openArea("connect")} style={{ marginTop: 8, alignSelf: "flex-start" }}>
+            <span>Open Connect</span> <span style={{ marginLeft: 2 }}>→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+
+  const circleBlock = on("circle") && (
+    <section className="surface zh-panel" aria-labelledby="home-circle" style={{ border: "1px solid var(--z-line, #e1e8f4)", borderRadius: 16, padding: "16px 18px", background: "var(--z-card, #ffffff)" }}>
+      <header className="zh-panel-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <h2 id="home-circle" style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "var(--z-text, #0f172a)" }}>Your circle</h2>
+      </header>
+      <div className="zh-feature-list">
+        <button type="button" className="zh-route-btn" onClick={() => ctx.openArea("connect", "stories")}>
+          <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.camera}</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b>Stories</b>
+            <small>Catch up with people you follow</small>
+          </span>
+          <span className="zh-chev">{ZI.chev}</span>
+        </button>
+        <button type="button" className="zh-route-btn" onClick={() => ctx.openArea("connect", { mode: "vibe" })}>
+          <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.play}</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b>Vibe</b>
+            <small>Explore short videos</small>
+          </span>
+          <span className="zh-chev">{ZI.chev}</span>
+        </button>
+        <button type="button" className="zh-route-btn" onClick={() => ctx.openArea("connect", "following")}>
+          <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.users}</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b>Following</b>
+            <small>Updates from people you follow</small>
+          </span>
+          <span className="zh-chev">{ZI.chev}</span>
+        </button>
+        <button type="button" className="zh-route-btn" onClick={() => ctx.openArea("connect", "communities")}>
+          <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.users}</span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b>Communities</b>
+            <small>Find groups and channels</small>
+          </span>
+          <span className="zh-chev">{ZI.chev}</span>
+        </button>
+      </div>
+    </section>
+  );
+
+  const recommsBlock = on("recommendations") && (
+    <section className="surface zh-panel" aria-labelledby="home-recommendations" style={{ border: "1px solid var(--z-line, #e1e8f4)", borderRadius: 16, padding: "16px 18px", background: "var(--z-card, #ffffff)" }}>
+      <header className="zh-panel-head" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <h2 id="home-recommendations" style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "var(--z-text, #0f172a)" }}>Recommended for you</h2>
+      </header>
+      <div className="zh-recomms-grid">
+        {/* Shop products */}
+        <article className="zh-recomm-card">
+          <div className="zh-recomm-head">
+            <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.bag}</span>
+            <h3>Shop products</h3>
+          </div>
+          <p className="zh-empty-copy" style={{ flex: 1, margin: "6px 0 10px", fontSize: 13, color: "var(--z-muted)" }}>No products listed yet.</p>
+          <button type="button" className="zh-text-action" onClick={() => ctx.openArea("shop")}>
+            <span>Browse Shop</span> <span style={{ marginLeft: 2 }}>→</span>
+          </button>
+        </article>
+
+        {/* Workers and local services */}
+        <article className="zh-recomm-card">
+          <div className="zh-recomm-head">
+            <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.shield}</span>
+            <h3>Workers and local services</h3>
+          </div>
+          {worker ? (
+            <div style={{ flex: 1, margin: "6px 0 10px" }}>
+              <b style={{ fontSize: 13.5, display: "block" }}>{[worker.skill, worker.display_name].filter(Boolean).join(" · ") || "Trusted worker"}</b>
+            </div>
+          ) : sectionError("worksRecommendations") ? (
+            <div style={{ flex: 1, margin: "6px 0 10px" }}>{sectionRetry("worksRecommendations", "Local services")}</div>
+          ) : (
+            <p className="zh-empty-copy" style={{ flex: 1, margin: "6px 0 10px", fontSize: 13, color: "var(--z-muted)" }}>No verified workers to show.</p>
+          )}
+          <button type="button" className="zh-text-action" onClick={() => ctx.openArea("work")}>
+            <span>Find a worker</span> <span style={{ marginLeft: 2 }}>→</span>
+          </button>
+        </article>
+
+        {/* Courses */}
+        <article className="zh-recomm-card">
+          <div className="zh-recomm-head">
+            <span className="zh-feature-ic" style={{ background: "var(--z-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)" }}>{ZI.book}</span>
+            <h3>Courses</h3>
+          </div>
+          <p className="zh-empty-copy" style={{ flex: 1, margin: "6px 0 10px", fontSize: 13, color: "var(--z-muted)" }}>No course recommendations yet.</p>
+          <button type="button" className="zh-text-action" onClick={() => ctx.openArea("learn")}>
+            <span>Explore Learn</span> <span style={{ marginLeft: 2 }}>→</span>
+          </button>
+        </article>
+      </div>
+    </section>
+  );
 
   const quoteBlock = on("quote") && !on("today") && (sectionLoading("dailyQuote") ? <Skel h={190} r={20} /> : quote ? (
     <div className="zh-quote"><span className="k">DAILY QUOTE</span><q>"{quote.text}"</q>
       <div className="f"><span>{quote.attribution || "HOWDI"}</span><button type="button" onClick={() => ctx.openArea("spark")}>Open</button></div></div>
   ) : sectionError("dailyQuote") ? sectionRetry("dailyQuote", "Today’s quote") : null);
 
-  const storiesBlock = on("stories") && (
+  const storiesBlock = on("stories") && !on("circle") && (
     <ZCard onClick={() => ctx.openArea("connect")}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -155,7 +309,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
     </ZCard>
   );
 
-  const followingBlock = on("following") && (
+  const followingBlock = on("following") && !on("circle") && (
     <ZCard onClick={() => ctx.openArea("connect")}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -185,7 +339,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
     </ZCard>
   );
 
-  const shopBlock = on("shop") && (
+  const shopBlock = on("shop") && !on("recommendations") && (
     <ZCard onClick={() => ctx.openArea("shop")}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -200,7 +354,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
     </ZCard>
   );
 
-  const workBlock = on("work") && !on("today") && (
+  const workBlock = on("work") && !on("today") && !on("recommendations") && (
     worker ? (
       <ZCard className="zh-tile" onClick={() => ctx.openArea("work")}>
         <span className="zk-ric tile">{ZI.shield}</span>
@@ -210,7 +364,7 @@ function HomeMain({ go, ctx, say, isCurrent }) {
     ) : null
   );
 
-  const learnBlock = on("learn") && !on("continue") && (
+  const learnBlock = on("learn") && !on("continue") && !on("recommendations") && (
     <ZCard onClick={() => ctx.openArea("learn")}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -241,8 +395,10 @@ function HomeMain({ go, ctx, say, isCurrent }) {
   );
 
   const sectionRendererMap = {
-    continue: contBlock,
     today: todayBlock,
+    continue: contBlock,
+    circle: circleBlock,
+    recommendations: recommsBlock,
     quote: quoteBlock,
     stories: storiesBlock,
     following: followingBlock,
@@ -258,11 +414,32 @@ function HomeMain({ go, ctx, say, isCurrent }) {
 
   return (
     <Page id="G01" bare className="zh-home">
-      <div className="zh-chiprow">
-        <button type="button" className="zh-chip" onClick={() => ctx.openAccount("addresses")}>{ZI.pin}{city || "Add location"}</button>
-        <button type="button" className="zh-chip soft" onClick={() => go("G08")}>Personal space {ZI.down}</button>
-      </div>
-      <div><div className="zh-date">{date}</div><h1 className="zh-greet">{user ? `${greeting()}${first ? `, ${first}` : ""}` : "Welcome to HOWDI"}</h1></div>
+      <header className="zh-greeting-bar">
+        <div>
+          <div className="zh-context">
+            <span style={{ color: "var(--z-ctext, #1f5af6)", display: "inline-grid", placeItems: "center" }}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16v14H4Zm0 5h16M8 3v6m8-6v6" /></svg>
+            </span>
+            <time className="zh-date" style={{ fontSize: 14 }}>{date}</time>
+          </div>
+          <h1 className="zh-greet" style={{ fontSize: 32, fontWeight: 700, margin: 0, color: "var(--z-text, #0f172a)", letterSpacing: "-0.02em" }}>
+            {user ? `${greeting()}${first ? `, ${first}` : ""}` : greeting()}
+          </h1>
+        </div>
+        <div className="zh-heading-tools">
+          <button type="button" className="zh-text-action" onClick={() => ctx.openAccount?.("addresses")} aria-label="Add location">
+            <span style={{ color: "var(--z-ctext, #1f5af6)", display: "inline-grid", placeItems: "center" }}>{ZI.pin}</span>
+            <span>{city || "Add location"}</span>
+          </button>
+          <button type="button" className="zh-btn-sec" onClick={() => go("G10")} aria-label="Customise Home">
+            <span style={{ display: "inline-grid", placeItems: "center" }}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h4m4 0h8M4 12h8m4 0h4M4 17h2m4 0h10M8 5v4m4 1v4m-6 1v4" /></svg>
+            </span>
+            <span>Customise Home</span>
+          </button>
+        </div>
+      </header>
+
       {!user && <ZCard><div style={{ display: "grid", gap: 10 }}><b>Sign in to see your Home</b><small style={{ color: "var(--z-muted)" }}>Continue learning, orders and updates from people you follow.</small><ZBtn onClick={() => ctx.requireLogin?.()}>Sign in</ZBtn></div></ZCard>}
       {st.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Some Home sections couldn’t load{st.error?.status ? ` (HTTP ${st.error.status})` : st.error?.code ? ` (${st.error.code})` : st.error?.reason === "timeout" ? " (request timed out)" : st.error?.reason === "offline" ? " (offline)" : ""}. </span><ZLink onClick={() => setTick((n) => n + 1)}>Retry Home</ZLink></ZNote>}
       <div className="zh-cols">

@@ -36,10 +36,11 @@ export function lsGet(key, fallback) { try { const v = JSON.parse(localStorage.g
 export function lsSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } }
 
 export const HOME_SECTION_DEFS = [
-  ["continue", "Continue"], ["today", "Today for you"], ["quote", "Daily Quote"], ["following", "Following updates"], ["stories", "Stories"],
+  ["today", "Today for you"], ["continue", "Continue your journey"], ["circle", "Your circle"], ["recommendations", "Recommended for you"],
+  ["quote", "Daily Quote"], ["following", "Following updates"], ["stories", "Stories"],
   ["hype", "Hype & Tips"], ["shop", "Shop offers"], ["work", "Work nearby"], ["learn", "Learn & Earn"], ["affairs", "Current affairs"],
 ];
-const DEFAULT_OFF = ["shop", "affairs"];
+const DEFAULT_OFF = ["quote", "following", "stories", "hype", "shop", "work", "learn", "affairs"];
 export const HOME_LAYOUT_KEY = "howdi.zen.homeLayout";
 export function getHomeLayoutKey(accountRef) {
   if (!accountRef || accountRef === "guest") return HOME_LAYOUT_KEY;

@@ -179,8 +179,11 @@ export default function FounderOnboardingHome({ onOpenNative }) {
   useEffect(() => {
     if (route.startsWith('/onboarding/') || route === FOUNDER_ROUTES.home) {
       if (!signedIn) go(FOUNDER_ROUTES.login, true);
+      else if (route === FOUNDER_ROUTES.home && onOpenNative) {
+        onOpenNative('home');
+      }
     }
-  }, [go, route, signedIn]);
+  }, [go, route, signedIn, onOpenNative]);
   useEffect(() => {
     if (!otp) return;
     const tick = () => setResendLeft(Math.max(0, Math.ceil((otp.resendAt - Date.now()) / 1000)));
@@ -762,12 +765,14 @@ export default function FounderOnboardingHome({ onOpenNative }) {
                 )}
                 <p className="hos-field-hint">Your HOWDI identity shows only your public @username and never displays your internal identity ID. Verification badges require separate review.</p>
                 <button className="hos-secondary" type="button" onClick={enrollPasskey} disabled={busy}>Secure your account with a device passkey (optional)</button>
-                <button className="hos-primary" type="button" onClick={() => go(FOUNDER_ROUTES.home)}>Open My HOWDI Home →</button>
+                <button className="hos-primary" type="button" onClick={() => onOpenNative ? onOpenNative('home') : go(FOUNDER_ROUTES.home)}>Open My HOWDI Home →</button>
               </div>
             </div>
           </section>
         )}
-        {isHome && signedIn && <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />}
+        {isHome && signedIn && (
+          onOpenNative ? null : <FounderDesktopHome user={user} theme={theme} selected={selectedForRender} aura={auraForRender} nickname={nicknameForRender} onThemeChange={setTheme} onOpenNative={openNative} onEditPreferences={() => go(FOUNDER_ROUTES.pillars)} onSignOut={clearAccount} notice={notice} onDismissNotice={() => setNotice('')} />
+        )}
       </div>
       {notice && !isHome && !isAuth && !isOnboarding && <div className="hfv-notice" role="alert"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice('')}>×</button></div>}
     </div>

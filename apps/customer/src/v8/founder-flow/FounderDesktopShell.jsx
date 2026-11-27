@@ -9,7 +9,7 @@ import { HowdiAssistantCharacter } from "./HowdiOnboardingArt.jsx";
 // authenticated host can reuse its approved desktop header, backdrop and dock.
 export const PILLARS = Object.freeze(["Connect", "Shop", "Spark", "Move", "Work", "Learn"]);
 export const DESTINATIONS = Object.freeze({ Connect: "connect", Shop: "shop", Spark: "spark", Move: "move", Work: "works", Learn: "learn" });
-const UTILITIES = Object.freeze([["Search", "search", "search"], ["Notifications", "notifications", "bell"], ["HPay", "hpay", "wallet"], ["My HOWDI", "account", "user"]]);
+const UTILITIES = Object.freeze([["Search", "search", "search"], ["Notifications", "notifications", "bell"], ["HPay", "hpay", "wallet"], ["Profile", "profile", "user"]]);
 export const ICON = Object.freeze({ Connect: "connect", Shop: "shop", Spark: "spark", Move: "move", Work: "works", Learn: "learn" });
 
 export function HowdiMark({ size = 42 }) {

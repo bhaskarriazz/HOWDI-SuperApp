@@ -29,13 +29,12 @@ function hasStoredSession() {
 }
 
 const founderDefault = import.meta.env.VITE_FOUNDER_AUTH_V3 === '1' || import.meta.env.VITE_FOUNDER_AUTH_V3 !== '0';
-if (founderDefault && window.location.pathname === '/') {
-  const initialParams = new URLSearchParams(window.location.search);
-  const initialHowdiTo = (initialParams.get('howdiTo') || '').toLowerCase();
-  const initialAuthError = initialParams.get('auth_error') || '';
-  if (!initialHowdiTo || (PROTECTED_HOWDI_DESTS.has(initialHowdiTo) && !hasStoredSession())) {
-    // Storage can be disabled by browser privacy settings. Treat that as a guest
-    // start and let the server-authenticated flow establish the real session.
+if (founderDefault) {
+  const currentPath = window.location.pathname;
+  if (currentPath === '/' || currentPath === '/home') {
+    const initialParams = new URLSearchParams(window.location.search);
+    const initialHowdiTo = (initialParams.get('howdiTo') || '').toLowerCase();
+    const initialAuthError = initialParams.get('auth_error') || '';
     let hasSession = false;
     let seen = false;
     try {
@@ -43,12 +42,12 @@ if (founderDefault && window.location.pathname === '/') {
       seen = localStorage.getItem('howdiFounderWelcomeSeen') === '1';
       if (!hasSession) localStorage.removeItem('howdiUser');
     } catch { /* fail closed to the welcome flow */ }
-    if (PROTECTED_HOWDI_DESTS.has(initialHowdiTo) && !hasSession) {
+    if ((currentPath === '/home' || PROTECTED_HOWDI_DESTS.has(initialHowdiTo)) && !hasSession) {
       window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
     } else if (initialAuthError) {
       window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=${encodeURIComponent(initialAuthError)}`);
-    } else {
-      window.history.replaceState({}, '', hasSession ? FOUNDER_ROUTES.home : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
+    } else if (currentPath === '/') {
+      window.history.replaceState({}, '', hasSession ? '/home' : seen ? FOUNDER_ROUTES.login : FOUNDER_ROUTES.welcome);
     }
   }
 }
@@ -57,14 +56,20 @@ function FounderRouteSwitch() {
   const [founderPath, setFounderPath] = useState(() => {
     const hasHowdiTo = Boolean(new URLSearchParams(window.location.search).get('howdiTo'));
     if (hasHowdiTo) return false;
-    return isFounderRoute(window.location.pathname) || window.location.pathname === '/';
+    const path = window.location.pathname;
+    if (path === '/home') {
+      return !hasStoredSession();
+    }
+    return isFounderRoute(path) || path === '/';
   });
   const [unavailable, setUnavailable] = useState('');
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('howdiThemeV3') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
   });
   const [activePillar, setActivePillar] = useState(() => {
+    if (window.location.pathname === '/home') return '';
     const dest = (new URLSearchParams(window.location.search).get('howdiTo') || (typeof window !== 'undefined' && window.__howdiActiveDestination) || '').toLowerCase();
+    if (dest === 'home' || dest === 'howdihome') return '';
     const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest);
     return entry ? entry[0] : (dest === 'spark' ? 'Spark' : '');
   });
@@ -92,6 +97,15 @@ function FounderRouteSwitch() {
         const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest.toLowerCase());
         setActivePillar(entry ? entry[0] : (dest.toLowerCase() === 'spark' ? 'Spark' : ''));
         requestHowdiDestination(dest.toLowerCase());
+      } else if (window.location.pathname === '/home') {
+        if (!hasStoredSession()) {
+          window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
+          setFounderPath(true);
+        } else {
+          setFounderPath(false);
+          setActivePillar('');
+          requestHowdiDestination('home');
+        }
       } else {
         setFounderPath(isFounderRoute(window.location.pathname) || window.location.pathname === '/');
       }
@@ -103,6 +117,10 @@ function FounderRouteSwitch() {
   useEffect(() => {
     const onActive = (event) => {
       const dest = String(event.detail?.destination || '').toLowerCase();
+      if (dest === 'home' || dest === 'howdihome') {
+        setActivePillar('');
+        return;
+      }
       const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === dest);
       if (entry) setActivePillar(entry[0]);
       else if (dest === 'spark') setActivePillar('Spark');
@@ -115,7 +133,7 @@ function FounderRouteSwitch() {
   useEffect(() => {
     if (founderPath) return undefined;
     const params = new URLSearchParams(window.location.search);
-    const destination = params.get('howdiTo');
+    const destination = params.get('howdiTo') || (window.location.pathname === '/home' ? 'home' : '');
     if (!destination) return undefined;
     const destKey = destination.toLowerCase();
     const queryParam = params.get('q') || '';
@@ -133,7 +151,7 @@ function FounderRouteSwitch() {
         window.clearInterval(timer);
         const keepUrl = queryParam
           ? `/?howdiTo=${encodeURIComponent(destKey)}&q=${encodeURIComponent(queryParam)}`
-          : `/?howdiTo=${encodeURIComponent(destKey)}`;
+          : destKey === 'home' || destKey === 'howdihome' ? '/home' : `/?howdiTo=${encodeURIComponent(destKey)}`;
         window.history.replaceState({}, '', keepUrl);
       } else if (attempts >= 18) {
         window.clearInterval(timer);
@@ -145,10 +163,12 @@ function FounderRouteSwitch() {
 
   const openNative = (destination, query = '') => {
     const rawDest = String(destination || '').toLowerCase();
-    if (rawDest === 'home') {
-      window.history.pushState({}, '', FOUNDER_ROUTES.home);
+    if (rawDest === 'home' || rawDest === 'howdihome') {
+      setActivePillar('');
+      window.history.pushState({}, '', '/home');
       setUnavailable('');
-      setFounderPath(true);
+      setFounderPath(false);
+      requestHowdiDestination('home');
       return;
     }
     const entry = Object.entries(DESTINATIONS).find(([k, v]) => v.toLowerCase() === rawDest);

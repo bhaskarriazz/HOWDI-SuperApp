@@ -10844,7 +10844,8 @@ return () => window.clearInterval(timer);
     closeHeaderPanels();
     setAuthMode("login");
     setLoginMessage("");
-    setShowLogin(true);
+    window.history.pushState({}, '', '/auth/login');
+    window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
   // ==============================
@@ -10852,9 +10853,11 @@ return () => window.clearInterval(timer);
   // ==============================
 
   const openSignup = () => {
+    closeHeaderPanels();
     setAuthMode("signup");
     setLoginMessage("");
-    setShowLogin(true);
+    window.history.pushState({}, '', '/auth/signup');
+    window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
   // A sign-up that was in progress when the page was refreshed: reopen sign-up so the resume read (signup/status) can run.

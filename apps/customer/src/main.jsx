@@ -43,7 +43,7 @@ if (founderDefault) {
       if (!hasSession) localStorage.removeItem('howdiUser');
     } catch { /* fail closed to the welcome flow */ }
     if ((currentPath === '/home' || PROTECTED_HOWDI_DESTS.has(initialHowdiTo)) && !hasSession) {
-      window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
+      window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?howdiTo=${encodeURIComponent(initialHowdiTo || 'home')}`);
     } else if (initialAuthError) {
       window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=${encodeURIComponent(initialAuthError)}`);
     } else if (currentPath === '/') {
@@ -54,8 +54,13 @@ if (founderDefault) {
 
 function FounderRouteSwitch() {
   const [founderPath, setFounderPath] = useState(() => {
-    const hasHowdiTo = Boolean(new URLSearchParams(window.location.search).get('howdiTo'));
-    if (hasHowdiTo) return false;
+    const dest = (new URLSearchParams(window.location.search).get('howdiTo') || '').toLowerCase();
+    if (dest) {
+      if (PROTECTED_HOWDI_DESTS.has(dest) && !hasStoredSession()) {
+        return true;
+      }
+      return false;
+    }
     const path = window.location.pathname;
     if (path === '/home') {
       return !hasStoredSession();
@@ -89,7 +94,7 @@ function FounderRouteSwitch() {
       if (dest) {
         if (PROTECTED_HOWDI_DESTS.has(dest.toLowerCase()) && !hasStoredSession()) {
           try { localStorage.removeItem('howdiUser'); } catch { /* ignore */ }
-          window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
+          window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?howdiTo=${encodeURIComponent(dest.toLowerCase())}`);
           setFounderPath(true);
           return;
         }
@@ -99,7 +104,7 @@ function FounderRouteSwitch() {
         requestHowdiDestination(dest.toLowerCase());
       } else if (window.location.pathname === '/home') {
         if (!hasStoredSession()) {
-          window.history.replaceState({}, '', `${FOUNDER_ROUTES.login}?auth_error=session_required`);
+          window.history.replaceState({}, '', FOUNDER_ROUTES.login);
           setFounderPath(true);
         } else {
           setFounderPath(false);

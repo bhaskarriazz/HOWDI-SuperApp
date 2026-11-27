@@ -67,6 +67,20 @@
   gap: clamp(18px, 2.5vw, 28px);
 }
 
+@media (min-width: 1024px) {
+  .hos-card {
+    width: min(1360px, 100%);
+    max-width: 1360px;
+  }
+}
+
+@media (min-width: 1400px) {
+  .hos-card {
+    width: min(1420px, 100%);
+    max-width: 1420px;
+  }
+}
+
 .hos-header {
   display: flex;
   align-items: center;

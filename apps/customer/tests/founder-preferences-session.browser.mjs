@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
 
 const customerRoot = fileURLToPath(new URL('..', import.meta.url));
 const evidence = path.resolve(process.env.EVIDENCE_DIR || path.join(customerRoot, '../../evidence/w28-12'));
@@ -12,7 +13,7 @@ const playwrightModule = process.env.PLAYWRIGHT_MODULE || 'playwright';
 const { chromium } = await import(playwrightModule.startsWith('/') ? `file://${playwrightModule}` : playwrightModule);
 await fs.mkdir(evidence, { recursive: true });
 
-const server = await createServer({ root: customerRoot, server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+const server = await createServer({ root: customerRoot, configFile: false, plugins: [react()], server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
 let browser;
 const requests = [];
 const pageErrors = [];

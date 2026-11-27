@@ -36,7 +36,7 @@ async function open(width, { user = USER, db, now = NOW } = {}) {
     }
     return route.fulfill({ status: r.status || 200, contentType: "application/json", body: JSON.stringify(r.json) });
   });
-  await page.goto(`${BASE}/`); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+  await page.goto(`${BASE}/`); await page.locator(".howdi-dock-v2, .fhv-dock").first().waitFor({ timeout: 20000 });
   await page.clock.setFixedTime(now);
   return { ctx, page, errs, st };
 }
@@ -107,7 +107,7 @@ for (const W of WIDTHS) {
     ok(390, "guest: draft never holds the idempotency key or any token", !Object.keys(dj).some((k) => /^(key|idempotency.*|token.*|pin|password)$/i.test(k)));
     // sign in (full reload = the strictest case: the sheet's own state is gone), then the draft must come back
     st.user = USER; db.user = USER; await page.evaluate((u) => { localStorage.setItem("howdiUser", JSON.stringify(u)); localStorage.setItem("howdiSessionToken", "t"); }, USER);
-    await page.reload(); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+    await page.reload(); await page.locator(".howdi-dock-v2, .fhv-dock").first().waitFor({ timeout: 20000 });
     await describeJob(page); await page.locator('[data-testid="W03-request"]').waitFor({ timeout: 15000 }).catch(() => {}); await page.waitForTimeout(900);
     ok(390, "after sign-in: sheet reopens; the guest's typed address (Flat 4B) is NOT restored from the draft", (await on(page, "W03-request")) && !/Flat 4B/.test(await page.locator('[data-testid="W03-request"] textarea').first().inputValue()));
     await page.locator('[data-testid="W03-request"] textarea').first().fill("Flat 4B, Gandhi Street, Hanamkonda"); await page.waitForTimeout(200);
@@ -270,7 +270,7 @@ for (const W of WIDTHS) {
       sessionStorage.removeItem("s");
     }, USER_B);
     await page.reload();
-    await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+    await page.locator(".howdi-dock-v2, .fhv-dock").first().waitFor({ timeout: 20000 });
     await describeJob(page);
     await btn(page, "Book Suresh").click();
     await page.locator('[data-testid="W03-request"]').waitFor();
@@ -306,7 +306,7 @@ for (const W of WIDTHS) {
       localStorage.setItem("howdiSessionToken", "t");
     }, USER);
     await page.reload();
-    await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+    await page.locator(".howdi-dock-v2, .fhv-dock").first().waitFor({ timeout: 20000 });
     await describeJob(page);
     await page.locator('[data-testid="W03-request"]').waitFor({ timeout: 15000 });
     await page.waitForTimeout(500);

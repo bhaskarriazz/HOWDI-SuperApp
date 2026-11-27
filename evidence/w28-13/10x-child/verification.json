@@ -1,0 +1,14 @@
+{
+  "packet": "W28-13",
+  "source": "apps/customer/tests/browser/10x-child/",
+  "status": "existing targeted child flows verified; no new 10X product changes",
+  "phase": "after",
+  "viewports": [390, 768, 1280, 1440],
+  "themes": ["light", "dark"],
+  "matrixCasesPassed": 8,
+  "matrixCasesFailed": 0,
+  "coveredSurfaces": ["Connect post actions", "Shop variant selection and server validation", "Move destination focus and service safety", "Work missing-worker availability safety"],
+  "fixtureOnly": true,
+  "screenshots": "390/768/1440px captures are in this directory; the test harness does not capture 1280px screenshots",
+  "liveAuthenticatedAcceptance": false
+}

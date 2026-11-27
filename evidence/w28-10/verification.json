@@ -1,0 +1,16 @@
+{
+  "packet": "W28-10",
+  "source": [
+    "apps/customer/src/v8/zen/home/HomeAccount.jsx",
+    "apps/customer/src/v8/zen/home/HomeMore.jsx",
+    "apps/customer/src/v8/zen/home/HomeSettings.jsx",
+    "apps/customer/src/v8/zen/account/ThemeStudio.jsx"
+  ],
+  "status": "existing source verified; no settings redesign",
+  "unitAndSourceTests": { "passed": 24, "failed": 0, "skipped": 1, "skipReason": "G20/G21 render-only test requires esbuild, unavailable in the execution environment" },
+  "notificationsSettingsMountedBrowser": { "passed": 14, "failed": 0, "data": "synthetic API interception" },
+  "homeAccountBoundaryBrowser": { "passed": 32, "failed": 0, "widths": [390, 768, 1280, 1440], "data": "synthetic session and API fixtures" },
+  "customerBuild": "passed; 463 modules; existing large main chunk warning",
+  "screenshots": "My HOWDI and Roles responsive captures are in ../w28-11; this packet made no visual source changes",
+  "liveAuthenticatedAcceptance": false
+}

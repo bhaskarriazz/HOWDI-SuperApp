@@ -1,0 +1,7 @@
+{
+  "packet": "W28-13",
+  "result": "BLOCKED: authenticated native shell entry was not established by the existing test harness",
+  "reproduction": "Open /?howdiTo=connect with no stored customer session; current launch flow redirects to /welcome, so the harness cannot locate the signed-in Connect page or exercise dock navigation.",
+  "interpretation": "No bypass or fake session was added. This is not a claim that six-pillar routing failed; signed-in route proof still needs an approved test session or a fixture that preserves the native auth boundary.",
+  "liveAuthenticatedAcceptance": false
+}

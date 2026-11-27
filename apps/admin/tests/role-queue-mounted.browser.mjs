@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 const playwrightModule = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const chromium = playwrightModule.chromium || playwrightModule.default?.chromium;
 if (!chromium) throw new Error('The configured Playwright module did not export chromium.');
+const base = process.env.ADMIN_FIXTURE_BASE || 'http://127.0.0.1:5213';
 const out = process.env.EVIDENCE_DIR || '/workspace/shared/HOWDI-W28-03-04-role-queues';
 await fs.mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
@@ -60,7 +61,7 @@ try {
         return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: `Unexpected synthetic route: ${path}` }) });
       });
 
-      await page.goto(`http://127.0.0.1:5213/tests/browser/#/roles?theme=${theme}&status=submitted`);
+      await page.goto(`${base}/tests/browser/#/roles?theme=${theme}&status=submitted`);
       await page.getByRole('heading', { name: 'Role applications', exact: true }).waitFor();
       await page.getByRole('link', { name: /Pending review/ }).waitFor();
       assert.equal(await page.getByRole('link', { name: /Needs information/ }).count(), 1);
@@ -120,7 +121,7 @@ try {
         results.push({ width, theme, test: 'all API-supported status queues and read-only closed states', pass: true, apiAcceptance: false });
 
         mode = 'conflict';
-        await page.goto('http://127.0.0.1:5213/tests/browser/#/roles?theme=light&status=submitted');
+        await page.goto(`${base}/tests/browser/#/roles?theme=light&status=submitted`);
         await page.getByRole('heading', { name: 'Role applications', exact: true }).waitFor();
         await page.getByRole('button', { name: 'Review application RAP-BBBBBBBBBBBB' }).waitFor();
         await page.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -169,7 +170,7 @@ try {
     return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: `Unexpected synthetic route: ${url.pathname}` }) });
   });
   const oldRead = page.waitForRequest((request) => request.url().includes('/api/admin/v8/roles/applications?status=submitted') && request.headers()['x-howdi-admin-token'] === 'SYNTHETIC-A');
-  await page.goto('http://127.0.0.1:5213/tests/browser/#/roles?theme=light&status=submitted');
+  await page.goto(`${base}/tests/browser/#/roles?theme=light&status=submitted`);
   await page.getByRole('heading', { name: 'Role applications', exact: true }).waitFor();
   await oldRead;
   await page.evaluate(() => window.adminFixture.switch('SYNTHETIC-B'));

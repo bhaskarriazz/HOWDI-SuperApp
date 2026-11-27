@@ -44,7 +44,7 @@ try {
     return json(route, { status: "success", preferences: body });
   });
   await page.goto(`${base}/tests/fixtures/xa01-harness.html`);
-  await page.locator('[data-testid="XA01"]').waitFor();
+  await page.locator('[data-testid="XA01"]').first().waitFor();
   await firstGetSeen;
   check("loading is announced and account controls are disabled", await page.getByRole("status").getByText("Loading your account settings…").count() === 1 && !(await page.getByRole("switch", { name: "Messages" }).isEnabled()));
   await page.getByRole("button", { name: "Switch test account" }).click();

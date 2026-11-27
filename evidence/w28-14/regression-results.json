@@ -1,0 +1,21 @@
+{
+  "packet": "W28-14",
+  "focusedRegressionRuns": [
+    { "name": "Admin application queue contract and mounted browser", "passed": 15, "failed": 0, "synthetic": true, "viewports": [390, 768, 1280, 1440], "themes": ["light", "dark"] },
+    { "name": "Admin consolidated integration browser", "passed": 31, "failed": 0, "pageErrors": 0, "unexpectedRequests": 0, "synthetic": true },
+    { "name": "School OS/Auth/education focused regressions", "passed": 20, "failed": 0, "fixtureOrContract": true },
+    { "name": "My HOWDI account/theme/notification source tests", "passed": 24, "failed": 0, "skipped": 1, "synthetic": true },
+    { "name": "My HOWDI notifications mounted browser", "passed": 14, "failed": 0, "synthetic": true },
+    { "name": "Home account/session boundary mounted browser", "passed": 32, "failed": 0, "synthetic": true, "viewports": [390, 768, 1280, 1440] },
+    { "name": "Customer auth/onboarding source and API adapter", "passed": 15, "failed": 0, "sourceOrContract": true },
+    { "name": "Customer handle-session mounted checks", "passed": 2, "failed": 0, "fixtureOnly": true },
+    { "name": "Onboarding preferences save failure/recovery", "passed": 7, "failed": 0, "synthetic": true, "evidence": "../w28-12/preferences-save-results.json" },
+    { "name": "W28-13 existing child flows", "passed": 8, "failed": 0, "synthetic": true }
+  ],
+  "builds": { "admin": "passed after W28-02/W28-03/W28-04; 53 modules", "customer": "passed; 463 modules" },
+  "notes": [
+    "Browser and API-interception fixtures are implementation evidence only, not authenticated customer or staff acceptance.",
+    "One render test was skipped because the execution environment lacks the optional esbuild package.",
+    "The signed-in six-pillar root navigation journey remains unverified because the test harness had no authenticated session; guest redirect was observed and no auth bypass was used."
+  ]
+}

@@ -194,8 +194,8 @@ try {
         await answer("B:9", "success", retry.i);
         assert.ok((await page.locator("#home-main").textContent()).includes("PRIVATE_B_9_"));
         const orderBefore = (await requests()).length;
-        await page.locator("#home-wide").getByRole("button", { name: "Try again", exact: true, includeHidden: true }).first().evaluate(button => button.click());
-        await page.waitForFunction(n => window.requests.length === n + 1, orderBefore);
+        await page.locator("#home-wide").getByRole("button", { name: "Try again", exact: true, includeHidden: true }).last().evaluate(button => button.click());
+        await page.waitForFunction(({ n }) => window.requests.length === n + 1 && window.requests.at(-1).route.includes("/api/v8/activity/timeline"), { n: orderBefore });
         await answer("B:9", "success", (await requests()).at(-1).i);
         assert.match(await page.locator("#home-wide").textContent(), /PRIVATE_B_9_ORDER/);
       });

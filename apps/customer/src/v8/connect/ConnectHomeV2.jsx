@@ -519,7 +519,7 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
         <span>{refresh.state === "busy" ? "Refreshing…" : pull >= 64 ? "Release to refresh" : "Pull to refresh"}</span></div>}
       <div className="ch-titlerow"><div><p className="ch-eyebrow">CONNECT</p><h1 className="ch-h1" tabIndex={-1}>Your people, close by</h1></div>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <button type="button" className="ch-create-top pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} aria-label="Create post" style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 14px", borderRadius: "999px", background: "var(--z-cobalt, #1F5AF6)", color: "#fff", fontWeight: 700, fontSize: "13px", border: 0, cursor: "pointer" }}>{I.plus} Create post</button>
+          <button type="button" className="ch-create-top pri" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} aria-label="Create post">{I.plus} Create post</button>
           <button type="button" className="ch-refresh" onClick={() => refreshFeed("button")} disabled={refresh.state === "busy"} aria-label="Refresh feed" aria-keyshortcuts="R">{I.refresh}{refresh.state === "busy" ? "Refreshing…" : "Refresh"}</button>
         </div></div>
 
@@ -541,16 +541,16 @@ export default function ConnectHomeV2({ sessionScope, apiBase = "", getAuthHeade
           <span className="ring new"><span className="in soft">{I.group}</span></span><span className="l ell">{g.name}</span></button>)}
       </nav>
 
-      <div className="ch-composer-invite" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())} style={{ background: "var(--z-card, #fff)", border: "1px solid var(--z-line, #e2e8f0)", borderRadius: "14px", padding: "12px 16px", margin: "14px 0", cursor: "pointer", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
+      <div className="ch-composer-invite" onClick={() => (user ? onCreatePost?.() : onRequireLogin?.())}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "var(--z-muted, #64748b)" }}>
           <span className="ch-ava sm" style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--z-cobalt-soft, #eff6ff)", color: "var(--z-cobalt, #1F5AF6)", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700 }}>
             {user ? initial(user.full_name || user.name || user.public_username) : I.plus}
           </span>
           <span style={{ fontSize: "14px", flex: 1, color: "var(--z-ink, #0f172a)", opacity: 0.85 }}>Share a thought, moment or memory…</span>
         </div>
-        <div style={{ display: "flex", gap: "8px", marginTop: "10px", paddingTop: "8px", borderTop: "1px solid var(--z-line-soft, #f1f5f9)", overflowX: "auto" }}>
+        <div className="ch-composer-chips">
           {[["Thoughts", "💭"], ["Moment", "📸"], ["Memory", "✨"], ["Ask", "❓"], ["Opinion", "💡"]].map(([lbl, emoji]) => (
-            <button key={lbl} type="button" onClick={(e) => { e.stopPropagation(); if (user) onCreatePost?.({ prompt: lbl }); else onRequireLogin?.(); }} style={{ display: "inline-flex", alignItems: "center", gap: "4px", padding: "4px 10px", borderRadius: "999px", background: "var(--z-btn-sec, #f8fafc)", border: "1px solid var(--z-line, #e2e8f0)", fontSize: "12px", fontWeight: 600, color: "var(--z-ink, #0f172a)", cursor: "pointer" }}>
+            <button key={lbl} type="button" className="ch-composer-chip" onClick={(e) => { e.stopPropagation(); if (user) onCreatePost?.({ prompt: lbl }); else onRequireLogin?.(); }}>
               <span>{emoji}</span> {lbl}
             </button>
           ))}

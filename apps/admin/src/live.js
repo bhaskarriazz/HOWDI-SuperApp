@@ -5,7 +5,10 @@ let token = null;
 let sessionEpoch = 0;
 try { token = sessionStorage.getItem(KEY) || null; } catch { /* storage unavailable: session lives in memory only */ }
 let onExpired = () => {};
+let onStepUpRequired = () => {};
 export const setOnExpired = (fn) => { onExpired = fn; };
+export const setOnStepUpRequired = (fn) => { onStepUpRequired = fn; };
+export const STAFF_STEP_UP_PATH = "/api/admin/staff/me/step-up";
 export const hasToken = () => Boolean(token);
 export function setToken(t) { sessionEpoch++; token = t || null; try { if (t) sessionStorage.setItem(KEY, t); else sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
@@ -18,11 +21,15 @@ const redirectFailure = (res) => unavailableResponse(res.status, "ADMIN_API_REDI
 //   kind: ok | denied (403 FORBIDDEN/UNCLASSIFIED) | money (403 MONEY_DISABLED) | expired (401) | unavailable (5xx/network) | invalid (400/404/409/422) | error
 export async function call(path, { method = "GET", body, auth = true, headers: extra } = {}) {
   const requestEpoch = sessionEpoch;
+  const requestRoute = globalThis.location?.hash;
   const headers = { "content-type": "application/json", ...(extra || {}) };
   if (auth && token) headers["x-howdi-admin-token"] = token;
   let res;
-  try { res = await fetch(path, { method, headers, redirect: "manual", body: method === "GET" ? undefined : JSON.stringify(body || {}) }); }
-  catch { return { ok: false, status: 0, kind: "unavailable", message: "The server could not be reached." }; }
+  try { res = await fetch(path, { method, headers, redirect: "manual", cache: "no-store", body: method === "GET" ? undefined : JSON.stringify(body || {}) }); }
+  catch {
+    if (auth && requestEpoch !== sessionEpoch) return staleSession();
+    return { ok: false, status: 0, kind: "unavailable", message: "The server could not be reached." };
+  }
   if (auth && requestEpoch !== sessionEpoch) return staleSession();
   if (isRedirect(res)) return redirectFailure(res);
   let data = null; try { data = await res.json(); } catch { /* non-JSON */ }
@@ -36,8 +43,22 @@ export async function call(path, { method = "GET", body, auth = true, headers: e
     }
     return { ok: true, status: res.status, kind: "ok", data };
   }
-  if (res.status === 401 && auth) { onExpired(); return { ok: false, status: 401, kind: "expired", code, message }; }
-  if (res.status === 403) return { ok: false, status: 403, kind: code === "MONEY_DISABLED" ? "money" : "denied", code, message };
+  if (res.status === 401 && auth) {
+    if (path === STAFF_STEP_UP_PATH && code === "STAFF_AUTH_FAILED") {
+      return { ok: false, status: 401, kind: "invalid", code, message };
+    }
+    onExpired();
+    return { ok: false, status: 401, kind: "expired", code, message };
+  }
+  if (res.status === 403) {
+    // Connect Safety has its own inline verification. Leave the original action
+    // in its caller for every screen. Verification never replays a write.
+    if (auth && method !== "GET" && code === "STEP_UP_REQUIRED" &&
+        requestRoute === globalThis.location?.hash && !path.startsWith("/api/admin/moderation/")) {
+      onStepUpRequired();
+    }
+    return { ok: false, status: 403, kind: code === "MONEY_DISABLED" ? "money" : "denied", code, message };
+  }
   if (res.status >= 500) {
     // A reverse proxy can return an HTML 502/504 when the backend is down. Never
     // turn that infrastructure failure into the sign-in form's bad-password copy.

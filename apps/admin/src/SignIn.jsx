@@ -15,6 +15,10 @@ export default function SignIn({ onSignedIn, expired, route }) {
   const fail = (r, fallback) => { setErr(r.kind === "unavailable" ? (r.message || "The Admin service is temporarily unavailable. Try again shortly.") : (r.message && r.status !== 401 ? r.message : fallback)); setBusy(false); };
 
   const routeMfa = async (data) => {
+    if (!["enroll", "verify"].includes(data.step) || typeof data.pending_token !== "string" || !data.pending_token.trim()) {
+      setBusy(false); setErr("The Admin service couldn’t confirm the next verification step.");
+      return;
+    }
     setPending(data.pending_token); setErr(""); setF((x) => ({ ...x, code: "", recovery: "" }));
     if (data.step === "enroll") { const r = await call("/api/admin/staff/mfa/enroll", { method: "POST", auth: false, body: { pending_token: data.pending_token } }); if (!r.ok) return fail(r, "Couldn't start authenticator setup."); setEnroll(r.data); setStep("enroll"); }
     else setStep("verify");
@@ -33,13 +37,21 @@ export default function SignIn({ onSignedIn, expired, route }) {
     const r = await call("/api/admin/staff/mfa/verify", { method: "POST", auth: false, body });
     if (!r.ok) return fail(r, "That code didn't work.");
     if (r.data.status === "mfa_required") { setUseRecovery(false); return routeMfa(r.data); }   // recovery accepted → set up a new authenticator
+    if (typeof r.data.token !== "string" || !r.data.token.trim()) {
+      setBusy(false); setErr("The Admin service couldn’t confirm your sign-in."); return;
+    }
     onSignedIn(r.data.token);
   };
   const confirm = async (e) => {
     e.preventDefault(); setBusy(true); setErr("");
     const r = await call("/api/admin/staff/mfa/confirm", { method: "POST", auth: false, body: { pending_token: pending, code: f.code.trim() } });
     if (!r.ok) return fail(r, "That code didn't match. Check your authenticator and try again.");
-    setSession(r.data.token); setCodes(r.data.recovery_codes || []); setStep("codes"); setBusy(false);
+    if (typeof r.data.token !== "string" || !r.data.token.trim() ||
+        !Array.isArray(r.data.recovery_codes) || !r.data.recovery_codes.length ||
+        !r.data.recovery_codes.every((code) => typeof code === "string" && code.trim())) {
+      setBusy(false); setErr("Setup couldn’t be confirmed. Return to sign-in if the code no longer works."); return;
+    }
+    setSession(r.data.token); setCodes(r.data.recovery_codes); setStep("codes"); setBusy(false);
   };
   const activate = async (e) => {
     e.preventDefault(); setErr("");

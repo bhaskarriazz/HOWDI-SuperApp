@@ -5,10 +5,42 @@
 // permissions ticked below (at most 40, each with an explicit scope), and the list only ever offers what the signed-in person holds themself.
 import React, { useEffect, useMemo, useState } from "react";
 import { useLive, PageHead, stateView, EmptyState, useAct, Msg, when } from "../core.jsx";
-import { adminSessionBoundary, call } from "../live.js";
+import { adminSessionBoundary, call, holds } from "../live.js";
 
 const ROLES = ["super_admin", "operations", "support", "reviewer", "finance", "founder"];
 export const MAX_GRANTS = 40;
+const NO_GRANTS = [];
+const STAFF_LIFECYCLE_STATES = {
+  suspend: ["active"],
+  reactivate: ["suspended"],
+  revoke: ["active", "suspended", "invited"],
+};
+
+function staffGrantInScope(grants, action, organizationId) {
+  if (organizationId === null) return holds(grants, action);
+  if (!/^[1-9]\d*$/.test(String(organizationId))) return false;
+  return holds(grants, action) || grants.some((grant) => grant.action === action && grant.scope === `org:${organizationId}`);
+}
+
+export function canInviteStaff(grants, me, role, organizationId) {
+  if (!me?.staff_code || !ROLES.includes(role)) return false;
+  const platform = role === "founder" || role === "super_admin";
+  if (platform ? organizationId !== null : !Number.isSafeInteger(organizationId) || organizationId <= 0) return false;
+  if (!staffGrantInScope(grants, "staff.invite", organizationId) || !staffGrantInScope(grants, "staff.grant", organizationId)) return false;
+  if (role === "founder") return me.role === "founder";
+  return !platform || holds(grants, "staff.grant.global");
+}
+
+export function canChangeStaffLifecycle(grants, me, target, action) {
+  if (!me?.staff_code || !target?.staff_code || me.staff_code === target.staff_code) return false;
+  if (target.role === "founder" && !holds(grants, "staff.manage.founder")) return false;
+  return Boolean(STAFF_LIFECYCLE_STATES[action]?.includes(target.status) && staffGrantInScope(grants, `staff.${action}`, target.organization_id));
+}
+
+export function canChangeStaffGrant(grants, me, target, organizationId) {
+  if (!me?.staff_code || !target?.staff_code || me.staff_code === target.staff_code || !["active", "invited"].includes(target.status)) return false;
+  return staffGrantInScope(grants, "staff.grant", organizationId) && (organizationId != null || holds(grants, "staff.grant.global"));
+}
 
 // Which of the signed-in person's own grants may be offered for a target role and organisation.
 // A global role (founder, super_admin) takes platform-scope permissions, which the person must hold globally.
@@ -24,7 +56,7 @@ export function candidateGrants({ catalogue, mine, role, organizationId }) {
     if (def.money && !catalogue.money_enabled) continue;
     if (roleDef.global) { if (mine.some((g) => g.action === def.action && g.scope === "global")) out.push({ action: def.action, organization_id: null }); continue; }
     if (def.global_only) continue;
-    if (org === null) continue;
+    if (!Number.isSafeInteger(org) || org <= 0) continue;
     if (mine.some((g) => g.action === def.action && (g.scope === "global" || g.scope === `org:${org}`))) out.push({ action: def.action, organization_id: org });
   }
   return out.filter((c) => byAction.has(c.action));
@@ -67,31 +99,48 @@ export function createStaffGrantPanelScope(boundary) {
   };
 }
 
-export default function StaffRoles() {
+export default function StaffRoles({ grants: mine = NO_GRANTS, me }) {
   const st = useLive("/api/admin/staff"); const act = useAct(st.reload);
   const [f, setF] = useState({ email: "", display_name: "", role: "support", organization_id: "" }); const [token, setToken] = useState("");
   const [scope] = useState(() => createStaffGrantPanelScope(adminSessionBoundary));
   const [panel, setPanel] = useState(null);
-  const [catalogue, setCatalogue] = useState(null); const [mine, setMine] = useState(null); const [picked, setPicked] = useState([]);
+  const [catalogue, setCatalogue] = useState(null); const [picked, setPicked] = useState([]);
   const [addAction, setAddAction] = useState("");
+  const canReadCatalogue = holds(mine, "staff.read");
   useEffect(() => () => scope.dispose(), [scope]);
-  useEffect(() => { (async () => {
-    const [c, w] = await Promise.all([call("/api/admin/authz/catalogue"), call("/api/admin/authz/whoami")]);
-    setCatalogue(c.ok ? c.data : { actions: [], roles: {}, money_enabled: false, unavailable: true }); setMine(w.ok ? w.data.grants || [] : []);
-  })(); }, []);
-  const candidates = useMemo(() => candidateGrants({ catalogue, mine, role: f.role, organizationId: f.organization_id }), [catalogue, mine, f.role, f.organization_id]);
+  useEffect(() => {
+    if (!canReadCatalogue) { setCatalogue(null); return undefined; }
+    const boundary = adminSessionBoundary();
+    let current = true;
+    call("/api/admin/authz/catalogue").then((r) => {
+      if (!current || boundary !== adminSessionBoundary()) return;
+      const ready = r.ok && Array.isArray(r.data?.actions) && r.data?.roles && typeof r.data.roles === "object";
+      setCatalogue(ready ? r.data : { actions: [], roles: {}, money_enabled: false, unavailable: true });
+    });
+    return () => { current = false; };
+  }, [canReadCatalogue]);
+  const roleDefinition = catalogue?.roles[f.role];
+  const isGlobalRole = roleDefinition?.global === true;
+  const org = isGlobalRole ? null : Number(f.organization_id);
+  const orgMissing = !isGlobalRole && (!Number.isSafeInteger(org) || org <= 0);
+  const inviteAllowed = canReadCatalogue && roleDefinition && !orgMissing && canInviteStaff(mine, me, f.role, org);
+  const candidates = useMemo(() => inviteAllowed ? candidateGrants({ catalogue, mine, role: f.role, organizationId: f.organization_id }) : [], [inviteAllowed, catalogue, mine, f.role, f.organization_id]);
   // Nothing is pre-ticked: every permission is a deliberate choice (founder direction, S2.2). When the role or organisation changes, the
   // list starts empty again; a tick that is no longer offered is dropped. The reference set is applied only when the person asks for it.
   useEffect(() => { setPicked([]); }, [f.role, f.organization_id]);
   useEffect(() => { setPicked((p) => p.filter((a) => candidates.some((c) => c.action === a))); }, [candidates]);
   const head = <PageHead kicker="ARV-014 · PROPOSAL" title="Staff admin roles" />;
   const sv = stateView(st, { what: "Staff", need: "staff.read" }); if (sv) return <>{head}{sv}</>;
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v })); const setRole = (r) => set("role", r);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const setRole = (role) => {
+    setPicked([]);
+    setF((state) => ({ ...state, role, organization_id: catalogue?.roles[role]?.global ? "" : state.organization_id }));
+  };
   const toggle = (a) => setPicked((p) => (p.includes(a) ? p.filter((x) => x !== a) : p.length >= MAX_GRANTS ? p : [...p, a]));
-  const isGlobalRole = Boolean(catalogue && catalogue.roles[f.role] && catalogue.roles[f.role].global);
-  const orgMissing = !isGlobalRole && !f.organization_id.trim();
-  const invite = async () => { setToken("");
-    const body = { email: f.email.trim(), display_name: f.display_name.trim(), role: f.role, ...(f.organization_id.trim() ? { organization_id: Number(f.organization_id) } : {}),
+  const invite = async () => {
+    if (!inviteAllowed || act.busy || !f.email.trim() || !f.display_name.trim() || !picked.length || picked.some((action) => !candidates.some((candidate) => candidate.action === action))) return;
+    setToken("");
+    const body = { email: f.email.trim(), display_name: f.display_name.trim(), role: f.role, ...(isGlobalRole ? {} : { organization_id: org }),
       grants: picked.map((a) => ({ action: a, organization_id: isGlobalRole ? null : Number(f.organization_id) })) };
     const r = await act.run("/api/admin/staff", { method: "POST", body }, `Invited with ${picked.length} explicit permission${picked.length === 1 ? "" : "s"}. Give the activation token to the person over a trusted channel.`);
     if (r.ok) { setToken(r.data.activation_token); setF({ ...f, email: "", display_name: "" }); } };
@@ -105,13 +154,14 @@ export default function StaffRoles() {
     setPanel({ selection, grants: ready ? result.data.grants : [], loading: false, message: ready ? "" : result.message || "Permissions are unavailable." });
   };
   const show = (s) => {
+    if (!staffGrantInScope(mine, "staff.read", s.organization_id)) return;
     const selection = scope.select(s.id);
     if (!selection) return;
     setAddAction("");
     void loadGrants(selection);
   };
   const revokeGrant = async (selection, s, g) => {
-    if (!scope.beginWrite(selection, s.id)) return;
+    if (!canChangeStaffGrant(mine, me, s, g.organization_id) || !scope.beginWrite(selection, s.id)) return;
     let result;
     let current;
     try {
@@ -122,7 +172,7 @@ export default function StaffRoles() {
     if (result.ok && current) await loadGrants(current);
   };
   const addGrant = async (selection, s) => {
-    if (!addAction || !scope.beginWrite(selection, s.id)) return;
+    if (!addable.some((candidate) => candidate.action === addAction) || !scope.beginWrite(selection, s.id)) return;
     const body = { action: addAction, organization_id: s.organization_id == null ? null : Number(s.organization_id) };
     let result;
     let current;
@@ -137,36 +187,44 @@ export default function StaffRoles() {
   const currentPanel = panel?.selection.session === adminSessionBoundary() ? panel : null;
   const person = currentPanel ? staff.find((x) => x.id === currentPanel.selection.staffId) : null;
   const grants = currentPanel?.grants || [];
-  const addable = person && !currentPanel.loading && !currentPanel.message ? candidateGrants({ catalogue, mine, role: person.role, organizationId: person.organization_id }).filter((c) => !grants.some((g) => !g.revoked_at && g.action === c.action)) : [];
+  const addable = person && canReadCatalogue && canChangeStaffGrant(mine, me, person, person.organization_id) && !currentPanel.loading && !currentPanel.message
+    ? candidateGrants({ catalogue, mine, role: person.role, organizationId: person.organization_id }).filter((c) => !grants.some((g) => !g.revoked_at && g.action === c.action && String(g.organization_id) === String(c.organization_id))) : [];
+  const showInvite = canReadCatalogue && me?.staff_code && mine.some((grant) => grant.action === "staff.invite" && (
+    grant.scope === "global" ? mine.some((entry) => entry.action === "staff.grant") :
+      (grant.scope?.startsWith("org:") && staffGrantInScope(mine, "staff.grant", grant.scope.slice(4)))
+  ));
   return <>{head}<p className="hint">A role is a label and a reference set only; nothing is granted by it. What a person can do is exactly the list of explicit permissions chosen here, each one held by you in that scope, and the server checks every request. Money permissions cannot be granted while money actions are off.</p>
     <div className="split"><div className="card"><div className="pad"><div className="sectionlbl">INVITE</div>
-      <label className="fieldlbl" htmlFor="st-e">Email</label><input id="st-e" className="input" value={f.email} onChange={(e) => set("email", e.target.value)} />
+      {!showInvite ? <p className="dim">Staff invitations require the platform permission catalogue and scoped invitation and grant permissions.</p> : <>
+      <label className="fieldlbl" htmlFor="st-e">Email</label><input id="st-e" className="input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} />
       <label className="fieldlbl" htmlFor="st-n">Display name</label><input id="st-n" className="input" value={f.display_name} onChange={(e) => set("display_name", e.target.value)} />
-      <label className="fieldlbl" htmlFor="st-r">Role (reference set)</label><select id="st-r" className="input" value={f.role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select>
+      <label className="fieldlbl" htmlFor="st-r">Role (reference set)</label><select id="st-r" className="input" value={f.role} onChange={(e) => setRole(e.target.value)}>{ROLES.map((r) => <option key={r} disabled={r === "founder" && !canInviteStaff(mine, me, r, null)}>{r}</option>)}</select>
       {!isGlobalRole && <><label className="fieldlbl" htmlFor="st-o">Organisation id (this role is bound to one organisation)</label><input id="st-o" className="input" value={f.organization_id} onChange={(e) => set("organization_id", e.target.value.replace(/\D/g, ""))} /></>}
       <div className="sectionlbl" style={{ marginTop: 14 }}>PERMISSIONS TO CONFER <span className="dim" data-testid="st-count">{picked.length} of {MAX_GRANTS}</span></div>
       {catalogue && catalogue.unavailable && <p className="dim">The permission catalogue could not be loaded; invitations need it.</p>}
       {catalogue && !catalogue.unavailable && orgMissing && <p className="dim">Enter the organisation id to see which permissions you can confer for it.</p>}
-      {catalogue && !catalogue.unavailable && !orgMissing && !candidates.length && <p className="dim">You hold no permission that this role can receive in this scope, so you cannot invite for it.</p>}
+      {roleDefinition && !orgMissing && !inviteAllowed && <p className="dim">You don’t have invitation and grant permissions for this role and scope.</p>}
+      {inviteAllowed && !candidates.length && <p className="dim">You hold no permission that this role can receive in this scope, so you cannot invite for it.</p>}
       {candidates.length > 0 && <>
         <div className="btnrow"><button type="button" className="btn" data-testid="st-tick-reference" style={{ whiteSpace: "normal" }} title={`The ${f.role} reference set, limited to the permissions you hold yourself`} onClick={() => setPicked(referenceSelection({ catalogue, candidates, role: f.role }))}>Tick the {referenceSelection({ catalogue, candidates, role: f.role }).length} reference permissions</button>
           <button type="button" className="btn" onClick={() => setPicked([])}>Clear</button></div>
         <ul className="audit plain mx" data-testid="st-picker" aria-label="Permissions to confer">{candidates.map((c) => <li key={c.action}><label><input type="checkbox" checked={picked.includes(c.action)} disabled={!picked.includes(c.action) && picked.length >= MAX_GRANTS} onChange={() => toggle(c.action)} /> {c.action} <span className="dim">· {c.organization_id == null ? "platform" : `org ${c.organization_id}`}</span></label></li>)}</ul>
       </>}
       {f.role === "founder" && <p className="dim">A second Founder can only be invited by an active Founder with a fresh authenticator step, holding platform-level staff.invite and staff.grant; at least one permission must be chosen.</p>}
-      <div className="btnrow" style={{ marginTop: 10 }}><button className="btn primary" disabled={act.busy || !f.email.trim() || !f.display_name.trim() || !picked.length} onClick={invite}>Invite with {picked.length} permission{picked.length === 1 ? "" : "s"}</button></div><Msg m={act.msg} />
-      {token && <p role="status" data-testid="st-token">Activation token (shown once): <code>{token}</code></p>}</div></div>
+      {inviteAllowed && <div className="btnrow" style={{ marginTop: 10 }}><button className="btn primary" disabled={act.busy || !f.email.trim() || !f.display_name.trim() || !picked.length} onClick={invite}>Invite with {picked.length} permission{picked.length === 1 ? "" : "s"}</button></div>}
+      {token && <p role="status" data-testid="st-token">Activation token (shown once): <code>{token}</code></p>}</>}
+      <Msg m={act.msg} /></div></div>
     <div className="card"><div className="pad"><div className="sectionlbl">STAFF</div>
       {!staff.length ? <EmptyState what="staff" hint="No staff identities yet." /> : <ul className="audit plain" aria-label="Staff">{staff.map((s) => <li key={s.id}>{s.staff_code} · {s.display_name} · {s.role} · <span className="chip soft">{s.status}</span>{s.organization_id ? ` · org ${s.organization_id}` : ""}{" "}
-        <button className="btn" onClick={() => show(s)}>Permissions</button>{" "}
-        {s.status === "active" && <button className="btn" disabled={act.busy} onClick={() => act.run(`/api/admin/staff/${s.id}/suspend`, { method: "POST", body: {} }, "Suspended. Their sessions were ended.")}>Suspend</button>}
-        {s.status === "suspended" && <button className="btn" disabled={act.busy} onClick={() => act.run(`/api/admin/staff/${s.id}/reactivate`, { method: "POST", body: {} }, "Reactivated.")}>Reactivate</button>}
-        {["active", "suspended", "invited"].includes(s.status) && <button className="btn" disabled={act.busy} title="Final: a revoked identity is never restored" onClick={() => { if (window.confirm(`Revoke ${s.display_name}? This is final.`)) act.run(`/api/admin/staff/${s.id}/revoke`, { method: "POST", body: {} }, "Revoked."); }}>Revoke</button>}</li>)}</ul>}
+        {staffGrantInScope(mine, "staff.read", s.organization_id) && <button className="btn" onClick={() => show(s)}>Permissions</button>}{" "}
+        {canChangeStaffLifecycle(mine, me, s, "suspend") && <button className="btn" disabled={act.busy} onClick={() => act.run(`/api/admin/staff/${s.id}/suspend`, { method: "POST", body: {} }, "Suspended. Their sessions were ended.")}>Suspend</button>}
+        {canChangeStaffLifecycle(mine, me, s, "reactivate") && <button className="btn" disabled={act.busy} onClick={() => act.run(`/api/admin/staff/${s.id}/reactivate`, { method: "POST", body: {} }, "Reactivated.")}>Reactivate</button>}
+        {canChangeStaffLifecycle(mine, me, s, "revoke") && <button className="btn" disabled={act.busy} title="Final: a revoked identity is never restored" onClick={() => { if (window.confirm(`Revoke ${s.display_name}? This is final.`)) act.run(`/api/admin/staff/${s.id}/revoke`, { method: "POST", body: {} }, "Revoked."); }}>Revoke</button>}</li>)}</ul>}
       {person && <div data-testid="st-grants"><div className="sectionlbl">PERMISSIONS · {person.staff_code}</div>
         {currentPanel.loading ? <p role="status" className="dim">Loading permissions…</p>
           : currentPanel.message ? <p role="status">{currentPanel.message}</p>
             : !grants.some((g) => !g.revoked_at) ? <p className="dim">No active permissions.</p>
-              : <ul className="audit plain">{grants.filter((g) => !g.revoked_at).map((g) => <li key={g.id}>{g.action} · {g.organization_id ? `org ${g.organization_id}` : "platform"} · since {when(g.granted_at)} <button className="btn" disabled={act.busy} onClick={() => revokeGrant(currentPanel.selection, person, g)}>Remove</button></li>)}</ul>}
+              : <ul className="audit plain">{grants.filter((g) => !g.revoked_at).map((g) => <li key={g.id}>{g.action} · {g.organization_id ? `org ${g.organization_id}` : "platform"} · since {when(g.granted_at)} {canChangeStaffGrant(mine, me, person, g.organization_id) && <button className="btn" disabled={act.busy} onClick={() => revokeGrant(currentPanel.selection, person, g)}>Remove</button>}</li>)}</ul>}
         {["active", "invited"].includes(person.status) && addable.length > 0 && <div className="btnrow" style={{ marginTop: 10 }} data-testid="st-add-grant">
           <label className="fieldlbl" htmlFor="st-add">Add a permission you hold ({person.organization_id ? `org ${person.organization_id}` : "platform"})</label>
           <select id="st-add" className="input" value={addAction} onChange={(e) => setAddAction(e.target.value)}><option value="">Choose…</option>{addable.map((c) => <option key={c.action} value={c.action}>{c.action}</option>)}</select>

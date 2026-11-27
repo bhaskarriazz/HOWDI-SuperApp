@@ -242,6 +242,12 @@ ul.plain { list-style: none; padding: 0; margin: 0; }
 .tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: -4px 0 24px; overflow-x: auto; }
 .tab { border: 0; background: none; padding: 8px 2px 13px; font-weight: 600; font-size: 15px; color: var(--ink); border-bottom: 3px solid transparent; white-space: nowrap; margin-bottom: -1px; }
 .tab.active { color: var(--cobalt); border-bottom-color: var(--cobalt); font-weight: 700; }
+.role-status-tabs { flex-wrap: wrap; gap: 0 14px; overflow: visible; }
+.role-status-tabs .tab { display: flex; align-items: center; gap: 6px; flex: 1 1 145px; min-width: 0; min-height: 44px; text-align: left; }
+.role-queue-controls .input { min-height: 44px; }
+.role-queue-controls > .btn { height: 44px; }
+.role-queue-layout .casecard { min-height: 72px; }
+.role-queue-layout .btn { min-height: 44px; }
 
 .toggle { width: 44px; height: 26px; border-radius: 999px; background: var(--hold-soft); border: 1px solid var(--line); position: relative; flex: none; }
 .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }

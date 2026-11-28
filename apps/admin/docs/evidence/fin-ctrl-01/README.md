@@ -24,8 +24,11 @@
 - Viewports: 390, 768, 1280, 1440 pixels.
 - Themes: Light and Dark.
 - 48 PNG captures: `{f01..f06}-{width}-{light|dark}.png`.
+- Targeted domain-expansion captures: `f02-390-light-domain-expansion.png` and `f02-1440-dark-domain-expansion.png`.
+- Targeted provider-cost correction captures: `f05-390-light-unconfigured.png` and `f05-1440-dark-unconfigured.png`.
 - `verification.json`: layout and interaction receipt.
 - `accessibility.json`: keyboard activation, form accessible-name and sampled text-contrast checks.
+- `targeted-visual-check.json`: confirms unconfigured gateway cost and HOWDI margin render as “Unavailable” in the latest Codex DTO scenario.
 
 Browser checks used a **synthetic staff session** and intercepted `/api/admin/staff/me` and `/api/admin/authz/whoami` responses. This is visual/client behavior evidence only, not authenticated Finance API acceptance.
 

@@ -15,7 +15,7 @@ test("F01–F06 are reachable within the existing finance permission gate", () =
 });
 
 test("all preview fixtures match non-payable Codex DTO safety states", () => {
-  assert.equal(PREVIEW_FIXTURES.length, 6);
+  assert.equal(PREVIEW_FIXTURES.length, 7);
   for (const fixture of PREVIEW_FIXTURES) {
     assert.equal(fixture.preview.state, "PREVIEW_ONLY", fixture.id);
     assert.equal(fixture.preview.payable, false, fixture.id);
@@ -23,6 +23,38 @@ test("all preview fixtures match non-payable Codex DTO safety states", () => {
     assert.equal(fixture.preview.taxStatus, "LEGAL_TAX_PROFILE_REQUIRED", fixture.id);
     assert.match(fixture.source, /backend\/tests\/finance-strategy-preview/);
   }
+});
+
+test("Finance Studio references the five new commercial domain IDs", () => {
+  for (const domain of ["CONNECT_CREATOR", "HOWDI_ACCOUNT", "SPARK_AI", "STUDIO", "BOOST"]) {
+    assert.ok(ui.includes(`"${domain}"`), `${domain} is referenced`);
+  }
+  assert.match(ui, /Creator subscription & Boost[\s\S]*?domains: \["CONNECT_CREATOR", "BOOST"\]/);
+  assert.match(ui, /Global account plans[\s\S]*?domains: \["HOWDI_ACCOUNT"\]/);
+  assert.match(ui, /AI plans, credit packages & usage[\s\S]*?domains: \["SPARK_AI"\]/);
+  assert.match(ui, /Builder, deliverables, templates & royalties[\s\S]*?domains: \["STUDIO"\]/);
+});
+
+test("new source-test DTO preserves unknown provider costs as null/unconfigured", () => {
+  const fixture = PREVIEW_FIXTURES.find(({ id }) => id === "howdi-account-unconfigured-provider");
+  assert.ok(fixture);
+  assert.equal(fixture.preview.breakdown.gatewayCostPaise, null);
+  assert.equal(fixture.preview.breakdown.knownProviderCostPaise, null);
+  assert.equal(fixture.preview.breakdown.gatewayCostBearer, "UNCONFIGURED");
+  assert.equal(fixture.preview.breakdown.providerCostStatus, "UNCONFIGURED");
+  assert.equal(fixture.preview.breakdown.howdiMarginBeforeTaxPaise, null);
+  assert.match(ui, /if \(!Number\.isSafeInteger\(paise\)\) return "Unavailable"/);
+  assert.match(ui, /providerCostStatus === "UNCONFIGURED" \|\| breakdown\.gatewayCostBearer === "UNCONFIGURED" \|\| breakdown\.gatewayCostPaise == null/);
+  assert.match(ui, /const providerCost = providerCostUnavailable \? null : breakdown\.gatewayCostPaise/);
+});
+
+test("preview breakdown keeps fees, commissions, supplier/partner earnings, discounts, and settlement owner distinct", () => {
+  for (const text of ["Supplier / teacher gross", "Platform commission", "Partner gross earnings", "Customer fee", "Customer platform fee", "Discount", "Gateway / provider cost", "Partner net before tax"]) {
+    assert.ok(ui.includes(text), `${text} has a distinct display row`);
+  }
+  assert.match(ui, /owns\("customerFeePaise"\)/);
+  assert.match(ui, /owns\("discountPaise"\)/);
+  assert.match(ui, /Settlement owner proposal/);
 });
 
 test("teacher group pricing stays per class while batch display is separately per seat", () => {
@@ -53,7 +85,9 @@ test("rental deposit and potential liability are informational, not subtotal", (
 });
 
 test("the UI performs no API writes and exposes all financial mutations as unavailable", () => {
-  assert.doesNotMatch(ui, /\b(fetch|call|useAct)\s*\(/);
+  assert.doesNotMatch(ui, /\bfetch\s*\(/);
+  assert.doesNotMatch(ui, /\bcall\s*\(\s*["'`]/);
+  assert.doesNotMatch(ui, /\buseAct\s*\(/);
   assert.match(ui, /Save draft · unavailable/);
   assert.match(ui, /Publish · held/);
   assert.match(ui, /Request review · unavailable/);

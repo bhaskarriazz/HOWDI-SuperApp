@@ -1,0 +1,47 @@
+{
+  "classification": "Synthetic mounted browser captures with intercepted staff/authz fixtures. No finance API acceptance.",
+  "captures": [
+    {
+      "screen": "F02",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f02-390-light-domain-expansion.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f02-1440-dark-domain-expansion.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "scenario": "HOWDI Member · provider cost unconfigured",
+      "gatewayCost": "Unavailable",
+      "margin": "Unavailable",
+      "settlementOwnerDisplayed": true
+    },
+    {
+      "screen": "F05",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f05-390-light-unconfigured.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "scenario": "HOWDI Member · provider cost unconfigured",
+      "gatewayCost": "Unavailable",
+      "margin": "Unavailable",
+      "settlementOwnerDisplayed": true
+    },
+    {
+      "screen": "F05",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f05-1440-dark-unconfigured.png",
+      "noHorizontalOverflow": true
+    }
+  ]
+}

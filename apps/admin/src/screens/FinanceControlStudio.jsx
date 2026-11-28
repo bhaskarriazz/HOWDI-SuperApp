@@ -10,15 +10,15 @@ const PAGES = [
 ];
 
 const CATEGORIES = [
-  { pillar: "Connect", title: "Creator memberships & Boost", domains: [], state: "Proposal only", detail: "Creator-owned income and HOWDI-owned Boost are distinct; no price or delivery feed is connected." },
+  { pillar: "Connect", title: "Creator memberships & Boost", domains: ["CONNECT_CREATOR", "BOOST"], state: "Proposal only", detail: "Creator-owned income and HOWDI-owned Boost are distinct; no price or delivery feed is connected." },
   { pillar: "Shop", title: "Shop vendor commerce", domains: ["SHOP_VENDOR"], state: "Preview taxonomy", detail: "Vendor order commission and transaction-fee inputs are not loaded from an approved commercial contract." },
-  { pillar: "Spark", title: "AI usage, credits & Studio", domains: [], state: "Proposal only", detail: "No verified usage meter, plan limit, hosting or royalty quote is connected." },
+  { pillar: "Spark", title: "AI usage, credits & Studio", domains: ["SPARK_AI", "STUDIO"], state: "Proposal only", detail: "No verified usage meter, plan limit, hosting or royalty quote is connected." },
   { pillar: "Move", title: "Passenger rides & delivery", domains: ["RIDE", "DELIVERY"], state: "Preview taxonomy", detail: "The current preview samples are not an active fare, local legal profile, or delivery quote." },
   { pillar: "Move", title: "Freight & vehicle rental", domains: ["MOVE_FREIGHT", "MOVE_RENTAL"], state: "Preview taxonomy", detail: "Freight transport is separate from Work equipment hire; rental deposits stay outside the pricing subtotal." },
   { pillar: "Work", title: "Worker services & equipment hire", domains: ["WORK"], state: "Preview taxonomy", detail: "Agricultural equipment hire for farm work belongs to Work; rates and supplier contracts are not loaded." },
   { pillar: "Learn", title: "Courses, subscriptions & teaching", domains: ["LEARN_COURSE", "LEARN_SUBSCRIPTION", "LEARN_CLASS", "LEARN_TUTORING", "LEARN_BATCH"], state: "Preview taxonomy", detail: "Course access, class/session pricing and per-seat batches are separate models; no learner billing is connected." },
   { pillar: "Organisation", title: "Business OS, School & institute", domains: ["ORGANISATION", "SCHOOL"], state: "Preview taxonomy", detail: "Tenant-owned collections remain with the organisation's separately approved merchant arrangement." },
-  { pillar: "HOWDI account", title: "Member · Plus · Premium", domains: [], state: "Separate product", detail: "Canonical account plan identifiers are distinct from Creator subscriptions, Learn subscriptions and organisation plans." },
+  { pillar: "HOWDI account", title: "Member · Plus · Premium", domains: ["HOWDI_ACCOUNT"], state: "Separate product", detail: "Canonical account plan identifiers are distinct from Creator subscriptions, Learn subscriptions and organisation plans." },
 ];
 
 const RATE_CARDS = [
@@ -32,8 +32,10 @@ const RATE_CARDS = [
   { group: "Move", name: "Freight & agricultural transport", domains: ["MOVE_FREIGHT"], basis: "Base + distance / time / waiting / cargo weight", allocation: "Toll/parking requires evidence; no price is active" },
   { group: "Move", name: "Vehicle rental", domains: ["MOVE_RENTAL"], basis: "Hour / day / week / month + allowance/excess distance", allocation: "Refundable deposit is informational and excluded from subtotal" },
   { group: "Organisation", name: "School / institute collections", domains: ["SCHOOL", "ORGANISATION"], basis: "Issued obligation and organisation's own contract", allocation: "Merchant beneficiary and gateway ownership are not attested here" },
-  { group: "Connect", name: "Creator subscription & Boost", domains: [], basis: "Creator-owned membership vs HOWDI-owned Boost", allocation: "No creator payout, paid campaign or reach data" },
-  { group: "HOWDI", name: "Member · Plus · Premium / Studio", domains: [], basis: "Global account plan or Studio product reference", allocation: "No price, paid entitlement or royalty terms supplied" },
+  { group: "Connect", name: "Creator subscription & Boost", domains: ["CONNECT_CREATOR", "BOOST"], basis: "Creator-owned membership vs HOWDI-owned Boost", allocation: "No creator payout, paid campaign or reach data" },
+  { group: "HOWDI", name: "Global account plans", domains: ["HOWDI_ACCOUNT"], basis: "HOWDI_MEMBER / HOWDI_PLUS / HOWDI_PREMIUM; one period preview only", allocation: "No price or paid entitlement is approved" },
+  { group: "Spark", name: "AI plans, credit packages & usage", domains: ["SPARK_AI"], basis: "Subscription period, package, request / minute / token block", allocation: "No provider rate, credits, capability or usage is activated" },
+  { group: "Spark Studio", name: "Builder, deliverables, templates & royalties", domains: ["STUDIO"], basis: "Builder plan period or one-time deliverable/template", allocation: "No builder access, deliverable, designer royalty or settlement is activated" },
 ];
 
 const PRODUCT_CARDS = [
@@ -167,7 +169,7 @@ function DynamicControlsPage({ canDraft, domain, setDomain, scope, setScope, wea
     <div className="fin-edit-banner" role="note">{canDraft ? "A draft grant allows local preview editing only; no Save or Publish API is connected." : "A platform-level finance.pricing.draft grant is required to edit local draft controls."}</div>
     <div className="fin-layout-two">
       <section className="card fin-panel" aria-labelledby="fin-rule-input-heading"><div className="fin-panel-head"><div><p className="fin-kicker">UNPERSISTED RULE PREVIEW</p><h3 id="fin-rule-input-heading">Proposed rule inputs</h3></div><span className="fin-state-chip">Local version v1</span></div>
-        <label className="fin-field"><span>Domain</span><select className="input" value={domain} onChange={(event) => setDomain(event.target.value)} disabled={!canDraft}><option value="RIDE">Passenger ride · RIDE</option><option value="DELIVERY">Delivery · DELIVERY</option><option value="MOVE_FREIGHT">Freight · MOVE_FREIGHT</option><option value="MOVE_RENTAL">Vehicle rental · MOVE_RENTAL</option><option value="WORK">Worker service · WORK</option></select></label>
+        <label className="fin-field"><span>Domain</span><select className="input" value={domain} onChange={(event) => setDomain(event.target.value)} disabled={!canDraft}><option value="RIDE">Passenger ride · RIDE</option><option value="DELIVERY">Delivery · DELIVERY</option><option value="MOVE_FREIGHT">Freight · MOVE_FREIGHT</option><option value="MOVE_RENTAL">Vehicle rental · MOVE_RENTAL</option><option value="WORK">Worker service · WORK</option><option value="CONNECT_CREATOR">Creator membership · CONNECT_CREATOR</option><option value="HOWDI_ACCOUNT">HOWDI account plan · HOWDI_ACCOUNT</option><option value="SPARK_AI">Spark AI · SPARK_AI</option><option value="STUDIO">Spark Studio · STUDIO</option><option value="BOOST">Boost · BOOST</option></select></label>
         <label className="fin-field"><span>Location scope · preview only</span><select className="input" value={scope} onChange={(event) => setScope(event.target.value)} disabled={!canDraft}><option value="IN">Country · IN</option><option value="TG">State · TG (fixture)</option><option value="KHM">City · KHM (fixture)</option></select></label>
         <div className="fin-synthetic-scope"><b>Scope is unpersisted fixture context</b><span>{scope} — not an enabled service location or geographic price rule</span><small>Partner, service class, regulatory and vehicle scopes require trusted server-side policy data.</small></div>
         <label className="fin-field"><span>Proposed effective date (local only)</span><input className="input" type="date" value={effectiveDate} onChange={(event) => setEffectiveDate(event.target.value)} disabled={!canDraft} /></label>
@@ -212,16 +214,28 @@ function SimulatorPage({ scenario, scenarioId, setScenarioId }) {
 }
 
 function BreakdownRows({ breakdown, compact = false }) {
+  const owns = (key) => Object.prototype.hasOwnProperty.call(breakdown, key);
+  const providerCostUnavailable = breakdown.providerCostStatus === "UNCONFIGURED" || breakdown.gatewayCostBearer === "UNCONFIGURED" || breakdown.gatewayCostPaise == null;
+  const providerCost = providerCostUnavailable ? null : breakdown.gatewayCostPaise;
+  const providerMeta = providerCostUnavailable ? "provider cost unconfigured" : compact ? breakdown.gatewayCostBearer : `bearer: ${breakdown.gatewayCostBearer || "unspecified"}`;
   const rows = [
-    ["Customer subtotal before tax", breakdown.customerSubtotalBeforeTaxPaise],
-    ["Supplier / teacher gross", breakdown.supplierGrossPaise],
-    ["HOWDI commission", breakdown.commissionPaise],
-    ["Customer platform fee", breakdown.platformFeePaise],
-    ["Gateway cost · proposed bearer", breakdown.gatewayCostPaise, breakdown.gatewayCostBearer],
-    ["Partner net before tax", breakdown.partnerNetBeforeTaxPaise],
-    ["HOWDI margin before tax", breakdown.howdiMarginBeforeTaxPaise],
+    { label: "Customer subtotal before tax", value: breakdown.customerSubtotalBeforeTaxPaise },
+    { label: "Supplier / teacher gross", value: breakdown.supplierGrossPaise },
+    { label: breakdown.platformCommissionPaise != null ? "Platform commission" : "HOWDI commission", value: breakdown.platformCommissionPaise ?? breakdown.commissionPaise, meta: breakdown.commissionMode },
   ];
-  return <dl className={`fin-breakdown ${compact ? "compact" : ""}`}>{rows.map(([label, value, bearer]) => <div key={label}><dt>{label}{bearer ? <small> · {bearer}</small> : null}</dt><dd>{formatMoney(value)}</dd></div>)}</dl>;
+  if (!compact && owns("partnerGrossEarningsPaise")) rows.push({ label: "Partner gross earnings", value: breakdown.partnerGrossEarningsPaise });
+  if (!compact && owns("customerFeePaise")) {
+    const beneficiary = breakdown.customerFeeBeneficiary;
+    rows.push({ label: "Customer fee", value: breakdown.customerFeePaise,
+      meta: beneficiary ? `beneficiary: ${beneficiary.kind} · ${beneficiary.publicRef}` : "no fee beneficiary · zero fee" });
+  }
+  rows.push({ label: "Customer platform fee", value: breakdown.platformFeePaise });
+  if (!compact && owns("discountPaise")) rows.push({ label: "Discount", value: breakdown.discountPaise, meta: `funded by: ${breakdown.discountFundedBy || "unavailable"}`, negative: true });
+  rows.push({ label: compact ? "Gateway cost · proposed bearer" : "Gateway / provider cost", value: providerCost, meta: providerMeta });
+  rows.push({ label: "Partner net before tax", value: breakdown.partnerNetBeforeTaxPaise });
+  rows.push({ label: "HOWDI margin before tax", value: breakdown.howdiMarginBeforeTaxPaise,
+    meta: breakdown.providerCostStatus === "UNCONFIGURED" ? "unavailable while provider costs are unconfigured" : undefined });
+  return <dl className={`fin-breakdown ${compact ? "compact" : ""}`}>{rows.map(({ label, value, meta, negative }) => <div key={label}><dt>{label}{meta ? <small> · {meta}</small> : null}</dt><dd>{negative && Number.isSafeInteger(value) && value > 0 ? `−${formatMoney(value)}` : formatMoney(value)}</dd></div>)}</dl>;
 }
 
 function ApprovalsPage({ canDraft }) {

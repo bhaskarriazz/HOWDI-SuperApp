@@ -757,5 +757,92 @@ export const PREVIEW_FIXTURES = Object.freeze([
       },
       "notes": "Simulation only. No taxes, legal price confirmation, payment, settlement, refund, entitlement, or immutable booking quote is performed."
     }
+  },
+  {
+    "id": "howdi-account-unconfigured-provider",
+    "label": "HOWDI Member · provider cost unconfigured",
+    "description": "Codex source-test DTO with provider costs deliberately unconfigured; null is unavailable, not zero.",
+    "source": "backend/tests/finance-strategy-preview-revenue-domains.test.cjs · new commercial preview never invents provider cost or its bearer",
+    "policy": {
+      "id": "FIN-REVENUE-HOWDI_ACCOUNT",
+      "version": 1,
+      "status": "DRAFT",
+      "domain": "HOWDI_ACCOUNT",
+      "currency": "INR",
+      "scope": { "countryCode": "IN" },
+      "effectiveFrom": "2026-01-01T00:00:00.000Z",
+      "product": { "kind": "ACCOUNT_PLAN", "planCode": "HOWDI_MEMBER", "monthlyPricePaise": 500, "yearlyPricePaise": 5000 },
+      "parties": {
+        "payer": { "kind": "CUSTOMER", "publicRef": "CUSTOMER-A" },
+        "supplier": { "kind": "SERVICE_PROVIDER", "publicRef": "SUPPLIER-A" },
+        "settlementOwner": { "kind": "BUSINESS", "publicRef": "BUSINESS-A" }
+      },
+      "charges": { "commissionBps": 0, "platformFeePaise": 0, "customerFeePaise": 0 }
+    },
+    "request": {
+      "domain": "HOWDI_ACCOUNT",
+      "currency": "INR",
+      "scope": { "countryCode": "IN" },
+      "at": "2026-11-28T10:00:00.000Z",
+      "billingPeriod": "MONTHLY"
+    },
+    "preview": {
+      "state": "PREVIEW_ONLY",
+      "payable": false,
+      "finalTotalPaise": null,
+      "taxStatus": "LEGAL_TAX_PROFILE_REQUIRED",
+      "paymentState": "NOT_STARTED",
+      "settlementState": "NOT_EXECUTED",
+      "policyId": "FIN-REVENUE-HOWDI_ACCOUNT",
+      "policyVersion": 1,
+      "domain": "HOWDI_ACCOUNT",
+      "currency": "INR",
+      "parties": {
+        "payer": { "kind": "CUSTOMER", "publicRef": "CUSTOMER-A" },
+        "supplier": { "kind": "SERVICE_PROVIDER", "publicRef": "SUPPLIER-A" },
+        "settlementOwner": { "kind": "BUSINESS", "publicRef": "BUSINESS-A" }
+      },
+      "product": {
+        "kind": "ACCOUNT_PLAN",
+        "planCode": "HOWDI_MEMBER",
+        "billingPeriod": "MONTHLY",
+        "unitPricePaise": 500,
+        "renewal": "NOT_EXECUTED",
+        "entitlement": "NOT_ACTIVATED",
+        "discountState": "UNCONFIGURED",
+        "partnerEarningsState": "PROPOSED",
+        "productCommercialState": "PREVIEW_ONLY"
+      },
+      "breakdown": {
+        "serviceBasePaise": 500,
+        "fixedPaise": 0,
+        "distancePaise": 0,
+        "timePaise": 0,
+        "waitingPaise": 0,
+        "weightPaise": 0,
+        "serviceSubtotalPaise": 500,
+        "surchargePaise": 0,
+        "surgeBps": 0,
+        "supplierGrossPaise": 500,
+        "commissionPaise": 0,
+        "platformCommissionPaise": 0,
+        "commissionMode": "PERCENTAGE",
+        "commissionRateBps": 0,
+        "partnerGrossEarningsPaise": 500,
+        "partnerNetBeforeTaxPaise": 500,
+        "customerFeePaise": 0,
+        "customerFeeBeneficiary": null,
+        "discountPaise": 0,
+        "discountFundedBy": "NONE",
+        "platformFeePaise": 0,
+        "gatewayCostPaise": null,
+        "providerCostStatus": "UNCONFIGURED",
+        "knownProviderCostPaise": null,
+        "gatewayCostBearer": "UNCONFIGURED",
+        "howdiMarginBeforeTaxPaise": null,
+        "customerSubtotalBeforeTaxPaise": 500
+      },
+      "notes": "Simulation only. The caller must load policies, product prices, party identities, and issued fee obligations from authenticated server sources; this calculator does not prove their authority. No tax, legal price confirmation, payment, settlement, refund, entitlement, or immutable booking quote is performed."
+    }
   }
 ]);

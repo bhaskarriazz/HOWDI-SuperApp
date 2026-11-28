@@ -24,6 +24,18 @@ const CATALOG = {
   "learn.teacher.review": { risk: "standard" }, "learn.teacher.kyc": { risk: "sensitive" },
   "ops.config.change.initiate": { risk: "sensitive", checker: "ops.config.change.approve" }, "ops.config.change.approve": { risk: "sensitive" },
   "finance.read": { risk: "sensitive" },
+  // FIN-CTRL-02 actions are explicit and platform-scoped. Listing an action here
+  // does not grant it to any staff member; active grant rows remain authoritative.
+  "finance.pricing.read": { risk: "sensitive", global_only: true },
+  "finance.pricing.draft": { risk: "sensitive", global_only: true },
+  "finance.pricing.review": { risk: "sensitive", global_only: true },
+  "finance.pricing.approve": { risk: "sensitive", global_only: true },
+  "finance.coupon.read": { risk: "sensitive", global_only: true },
+  "finance.coupon.create": { risk: "sensitive", global_only: true },
+  "finance.coupon.edit": { risk: "sensitive", global_only: true },
+  "finance.coupon.review": { risk: "sensitive", global_only: true },
+  "finance.coupon.approve": { risk: "sensitive", global_only: true },
+  "finance.coupon.pause": { risk: "sensitive", global_only: true },
   // Batch 3 domain actions (non-money). *.read are standard; writes/management are sensitive.
   "catalog.read": { risk: "standard" }, "catalog.write": { risk: "sensitive" }, "orders.manage": { risk: "sensitive" }, "users.manage": { risk: "sensitive" },
   "vendors.review": { risk: "sensitive" }, "works.read": { risk: "standard" }, "works.manage": { risk: "sensitive" }, "learn.read": { risk: "standard" }, "learn.manage": { risk: "sensitive" },
@@ -41,7 +53,13 @@ const CATALOG = {
   "finance.payout.initiate": { risk: "money", money: true, checker: "finance.payout.approve" }, "finance.payout.approve": { risk: "money", money: true },
   "hpay.manage": { risk: "money", money: true }, "settlement.run": { risk: "money", money: true },
 };
-const NONMONEY = Object.keys(CATALOG).filter((a) => !CATALOG[a].money);
+// FIN-CTRL-02 actions are deliberately excluded from the provisional template
+// list. Adding an action to the catalogue never auto-grants it by role label.
+const FINANCE_CONTROL_ACTIONS = new Set([
+  "finance.pricing.read", "finance.pricing.draft", "finance.pricing.review", "finance.pricing.approve",
+  "finance.coupon.read", "finance.coupon.create", "finance.coupon.edit", "finance.coupon.review", "finance.coupon.approve", "finance.coupon.pause",
+]);
+const NONMONEY = Object.keys(CATALOG).filter((a) => !CATALOG[a].money && !FINANCE_CONTROL_ACTIONS.has(a));
 const MONEY = Object.keys(CATALOG).filter((a) => CATALOG[a].money);
 // Role metadata/reference matrix. `global` roles are platform-level; other roles are tied to ONE organisation at invite time.
 // The actions arrays are documentation/test fixtures only and are never applied by role assignment.

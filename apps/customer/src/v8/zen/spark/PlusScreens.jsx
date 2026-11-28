@@ -1,126 +1,113 @@
 // P01–P06 (Zen V2 HOWDI+). HOWDI+ is "coming soon": no plan price, checkout, pause/cancel or theme-entitlement API exists, so those are preview-only.
 // Prices are shown as "Price to be announced" (the proof's [PRICE TBD]); nothing pretends a purchase or an upgrade happened.
 // Real: current plan + history from GET /api/subscription/user/me (the existing account subscription endpoint).
-import { useEffect, useState } from "react";
-import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZInput, ZField } from "../ZenKit.jsx";
-import { Scr, Loading, ErrorBox, Empty, SignIn, firstName, PREVIEW_MSG } from "./common.jsx";
-import { PlanComparison } from "./bridge/BridgeParts.jsx";
-
-const TBD = "Price to be announced";
-const FEATS = [[ZI.doc, "Theme packs", "Midnight, Sky, Paper"], [ZI.heart, "Custom accent", "Pick your shade of blue"], [ZI.settings, "Icon styles", "Line or Soft icons"], [ZI.home, "Dock appearance", "Classic or Glass-light"]];
+import { useState } from "react";
+import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreviewBanner } from "../ZenKit.jsx";
+import { Scr, Loading, Empty, SignIn } from "./common.jsx";
+import { BridgeState, PlanComparison, useBridgeRead } from "./bridge/BridgeParts.jsx";
+import { membershipRecordView, plansApi, planRows } from "./bridge/bridgeClient.mjs";
 
 export function P01({ back, go }) {
   return (
-    <Scr id="P01" title="HOWDI+" onBack={back}>
-      <div className="zk-hero" style={{ gap: 10 }}><small className="k" style={{ color: "#8FB0FF" }}>HOWDI+ · COMING SOON</small><h2 style={{ fontSize: 26 }}>Make HOWDI feel like yours</h2><p style={{ opacity: .85, fontSize: 15, lineHeight: 1.45 }}>Calm theme packs, your own accent and a dock that fits your day.</p></div>
-      <h2 className="zsp-h2">What HOWDI+ adds</h2>
-      <div className="zsp-feat">{FEATS.map(([ic, t, s]) => <ZCard key={t}><span className="ic">{ic}</span><b>{t}</b><small>{s}</small></ZCard>)}</div>
-      <ZNote kind="shield">Everyone keeps light, dark, high-contrast and HOWDI Blue — free.</ZNote>
-      <ZBtn onClick={() => go("P02")}>See plans</ZBtn>
+    <Scr id="P01" title="Membership" onBack={back}>
+      <div className="zk-hero" style={{ gap: 10 }}><small className="k" style={{ color: "#8FB0FF" }}>GLOBAL HOWDI MEMBERSHIP</small><h2 style={{ fontSize: 26 }}>Compare Member, Plus and Premium</h2><p style={{ opacity: .85, fontSize: 15, lineHeight: 1.45 }}>See the current server-published plan names, benefits and availability. Access is confirmed separately by HOWDI.</p></div>
+      <ZNote kind="lock">Membership checkout and paid access are unavailable in this build. No payment or plan change can be made.</ZNote>
+      <ZBtn onClick={() => go("P02")}>Compare memberships</ZBtn>
+      <ZLink onClick={() => go("P04")}>View membership record</ZLink>
     </Scr>
   );
 }
 
-const PLANS = {
-  me: ["HOWDI+", ["Theme packs", "Accent & icons", "Dock appearance"]],
-  creators: ["Creator", ["Benefits to be announced", "For people with a Creator workspace"]],
-  business: ["Business OS", ["Benefits to be announced", "For sellers on HOWDI Shop"]],
-};
-export function P02({ back, go, say, ctx }) {
-  const [tab, setTab] = useState("me"); const [name, feats] = PLANS[tab];
+export function P02({ back, go, ctx }) {
   return (
     <Scr id="P02" title="Compare plans" onBack={back}>
-      <div className="zsp-seg3" role="tablist">{[["me", "For me"], ["creators", "For creators"], ["business", "For business"]].map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-      <div className="zsp-plans">
-        <div className="zsp-plan1"><span className="zk-pill" style={{ alignSelf: "flex-start" }}>Current</span><h3>Free</h3><span className="p">₹0, always</span><ul>{["Light, dark & System", "High-contrast", "Official HOWDI Blue"].map((x) => <li key={x}>{ZI.check}{x}</li>)}</ul></div>
-        <div className="zsp-plan1 sel"><span className="zk-pill" style={{ alignSelf: "flex-start", background: "var(--z-cobalt)", color: "#fff" }}>Selected</span><h3>{name}</h3><span className="p">{TBD}</span><ul>{feats.map((x) => <li key={x}>{ZI.check}{x}</li>)}</ul></div>
-      </div>
-      <h2 className="zsp-h2">Feature comparison</h2>
-      <PlanComparison ctx={ctx} />
-      <div className="zk-sec-h"><h2 className="zsp-h2">Also planned</h2><small className="zsp-muted">Organisation · {TBD}</small></div>
-      <div className="zk-card zk-list zsp-also">{[["Creator", "For people with a Creator workspace"], ["Business OS", "For sellers on HOWDI Shop"], ["Professional", "Eligibility to be confirmed"]].map(([t, s]) =>
-        <div className="zk-row" key={t}><div className="top"><b>{t}</b><b style={{ fontSize: 13 }}>{TBD}</b></div><small>Benefits to be announced</small><small>{s}</small></div>)}</div>
-      <ZBtn onClick={() => (tab === "me" ? go("P03") : say("Preview — this plan isn't available yet"))}>{`Choose ${name}`}</ZBtn>
+      <p className="zsp-muted">Global HOWDI plans apply to the account. Role access, identity verification and Creator fan memberships are separate.</p>
+      <PlanComparison ctx={ctx} onSelect={(plan) => go("P03", { planCode: plan.slug })} />
+      <ZList><ZRow icon={ZI.card} title="Manage subscription record" sub="View server-returned status and billing activity" chev onClick={() => go("P04")} /></ZList>
     </Scr>
   );
 }
 
-export function P03({ back, go, ctx, say }) {
-  const [cycle, setCycle] = useState("monthly"); const nm = firstName(ctx.user);
-  return (
-    <Scr id="P03" title="Checkout" onBack={back}>
-      <ZPreviewBanner>Preview — HOWDI+ isn't on sale yet. Nothing is charged and no plan is started.</ZPreviewBanner>
-      <ZCard>
-        <div className="zsp-post"><span className="zk-ric tile">{ZI.doc}</span><div><b style={{ fontSize: 16 }}>HOWDI+</b><small className="zsp-muted" style={{ display: "block" }}>Theme packs · accent · icons · dock</small></div></div>
-        <b style={{ display: "block", fontSize: 13.5, margin: "14px 0 8px" }}>Billing cycle</b>
-        <ZChips items={[["monthly", "Monthly"], ["yearly", "Yearly"]]} value={cycle} onChange={setCycle} />
-        <div className="zk-kv" style={{ borderTop: "1px solid var(--z-line)", marginTop: 14, paddingTop: 14 }}>
-          <div><span style={{ color: "var(--z-ink)" }}>Due today</span><b style={{ fontSize: 15 }}>{TBD}</b></div>
-          <div><span>Renews on</span><b>After you confirm</b></div>
-        </div>
-        <p className="zsp-muted" style={{ marginTop: 8 }}>Cancel anytime from My HOWDI. Light, dark, high-contrast and HOWDI Blue stay free.</p>
-      </ZCard>
-      <h2 className="zsp-h2">Pay with</h2>
-      <ZRow className="zk-card" icon={ZI.card} title="HPay wallet" sub={`${nm ? nm + " · " : ""}auto-renew ${cycle}`} right={<span style={{ color: "var(--z-cobalt)" }}>Change</span>} onClick={() => say("Preview — HPay isn't connected yet")} />
-      <ZPreview>Preview — payments not live</ZPreview>
-      <small className="zsp-muted">You confirm before you pay</small>
-      <ZBtn onClick={() => say("Preview — HOWDI+ can't be started yet. Nothing was charged.")}>Start HOWDI+</ZBtn>
-      <ZLink onClick={() => go("P04")}>See how managing a plan will look</ZLink>
-    </Scr>
-  );
+const PAYMENT_FIXTURE_STATES = Object.freeze({
+  pending: ["Pending", "Synthetic fixture only. A real provider result has not been received; no payment was started."],
+  success: ["Success", "Synthetic fixture only. No payment was submitted and no membership or entitlement was created."],
+  failure: ["Failure", "Synthetic fixture only. No provider was contacted and no charge or plan change occurred."],
+  receipt: ["Receipt", "Synthetic receipt fixture only. It is not a financial receipt and cannot be used as proof of payment."],
+});
+
+function SyntheticPaymentState({ state }) {
+  const item = PAYMENT_FIXTURE_STATES[state];
+  if (!item) return null;
+  return <ZNote kind="info" data-testid={`synthetic-payment-${state}`}><b>Synthetic payment UI fixture — not a real transaction</b><br />{item[0]}: {item[1]}</ZNote>;
 }
 
-function useSub(ctx) {
-  const [s, setS] = useState({ loading: !!ctx.user, error: "", sub: null, history: [] }); const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!ctx.user) return undefined; let live = true; setS((x) => ({ ...x, loading: true, error: "" }));
-    ctx.api("/api/subscription/user/me").then((d) => { if (!live) return; if (d?.status && d.status !== "success") throw new Error(d.message || "Unable to load subscription."); setS({ loading: false, error: "", sub: d?.subscription || {}, history: Array.isArray(d?.history) ? d.history : [] }); })
-      .catch((e) => live && setS({ loading: false, error: e.message || "Unable to load subscription.", sub: null, history: [] }));
-    return () => { live = false; };
-  }, [ctx, n]);
-  return { ...s, retry: () => setN((x) => x + 1) };
-}
-const planName = (c) => (!c || c === "free" ? "HOWDI Free" : String(c).replace(/[_-]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()));
-
-export function P04({ back, go, ctx, say }) {
-  const s = useSub(ctx); const code = s.sub?.plan_code || "free"; const paid = code !== "free"; const cyc = s.sub?.billing_cycle === "yearly" ? "Yearly" : "Monthly";
+export function P03({ back, go, ctx, params = {} }) {
+  const read = useBridgeRead(ctx, (api) => plansApi(api).get());
+  const catalog = read.status === "ok" ? planRows(read.data) : null;
+  const selected = catalog?.plans.find((plan) => plan.slug === params.planCode) || null;
   return (
-    <Scr id="P04" title="Your subscription" onBack={back}>
-      {!ctx.user ? <SignIn ctx={ctx} what="your subscription" /> : s.loading ? <Loading /> : s.error ? <ErrorBox message={s.error} onRetry={s.retry} /> : <>
-        <div className="zk-hero" style={{ gap: 6 }}><small className="k" style={{ color: "#8FB0FF" }}>CURRENT PLAN</small><div className="zsp-head2"><h2>{planName(code)}{paid ? ` · ${cyc}` : ""}</h2></div>
-          <small style={{ opacity: .8 }}>{paid ? (s.sub?.auto_renew === false ? "Auto-renew is off" : "Renews automatically") : "HOWDI+ is coming soon"}</small></div>
-        <ZList>
-          <ZRow icon={ZI.sort} title="Change plan" sub="Upgrade or downgrade" chev onClick={() => go("P02")} />
-          <ZRow icon={ZI.clock} title="Pause" sub="Take a break, keep your setup" right={<ZBtn kind="sec" full={false} onClick={(e) => { e.stopPropagation(); say(PREVIEW_MSG); }} style={{ minHeight: 40, padding: "8px 16px" }}>Pause</ZBtn>} />
-          <ZRow icon={ZI.card} title="Payment method" sub="HPay wallet · billing history" chev onClick={() => go("P05")} />
-        </ZList>
-        {paid ? <>
-          <ZCard><b style={{ fontSize: 15 }}>▾ What happens if I cancel</b><p style={{ marginTop: 8, fontSize: 14, lineHeight: 1.5 }}>Your plan stays on until the end of the period you paid for. After that you go back to Light, dark, System, high-contrast and HOWDI Blue — your posts, shop and HPay are not affected.</p></ZCard>
-          <button className="zk-link" style={{ color: "var(--z-red)", fontSize: 15, textAlign: "left" }} onClick={() => say("Preview — cancelling isn't connected yet. Use My HOWDI account settings.")}>Cancel plan</button>
-        </> : <ZNote>You're on the free plan, so there's nothing to cancel. Light, dark, System, high-contrast and HOWDI Blue are always free.</ZNote>}
+    <Scr id="P03" title="Checkout availability" onBack={back}>
+      {read.status !== "ok" ? <BridgeState read={read} ctx={ctx} what="the membership catalog" /> : <>
+        <ZPreviewBanner>Checkout is unavailable while MONEY_DISABLED=true. Nothing is charged and no plan is started.</ZPreviewBanner>
+        {selected ? <ZCard data-testid="selected-membership-plan"><div className="zsp-head2"><b>{selected.name}</b><span className="zk-pill">{selected.price}</span></div>
+          {selected.description ? <p>{selected.description}</p> : null}
+          {selected.benefits.length ? <ul>{selected.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul> : <p className="zsp-muted">No benefits are listed for this plan in the current catalog.</p>}
+        </ZCard> : <Empty icon="doc" title="Plan not selected" sub="Choose a canonical plan from the membership comparison." />}
+        <ZNote kind="lock">The current API is catalog-only. There is no checkout, provider status, cancellation, renewal or receipt contract. No payment method was selected.</ZNote>
+        {import.meta.env.DEV ? <SyntheticPaymentState state={params.fixtureState} /> : null}
+        <ZBtn disabled aria-disabled="true">Checkout unavailable</ZBtn>
+        <ZLink onClick={() => go("P04")}>View membership record</ZLink>
       </>}
     </Scr>
   );
 }
 
-export function P05({ back, ctx, say }) {
-  const s = useSub(ctx); const [addr, setAddr] = useState(""); const [gst, setGst] = useState("");
+function useSub(ctx) {
+  return useBridgeRead(ctx, async (api) => {
+    const d = await api("/api/subscription/user/me");
+    if (d?.status && d.status !== "success") throw new Error(d.message || "Unable to load the membership record.");
+    return d;
+  });
+}
+
+export function P04({ back, go, ctx }) {
+  const s = useSub(ctx); const record = s.data?.subscription ?? s.data?.membership ?? null; const view = membershipRecordView(record);
+  const history = Array.isArray(s.data?.history) ? s.data.history : [];
   return (
-    <Scr id="P05" title="Billing history" onBack={back}>
-      <h2 className="zsp-h2">Invoices</h2>
-      {!ctx.user ? <SignIn ctx={ctx} what="your invoices" /> : s.loading ? <Loading /> : s.error ? <ErrorBox message={s.error} onRetry={s.retry} />
-        : !s.history.length ? <Empty icon="doc" title="No invoices yet" sub="Invoices appear here after you start a paid plan." />
-        : <ZList>{s.history.slice(0, 20).map((h, i) => <ZRow key={h.id || i} icon={ZI.doc} title={h.created_at ? new Date(h.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"} sub={`${h.plan_name || planName(h.plan_code)} · ${h.billing_cycle === "yearly" ? "Yearly" : "Monthly"}`}
-          right={<button className="zk-ib" style={{ border: 0, background: "none", color: "var(--z-cobalt)" }} aria-label="Download invoice" onClick={() => say("Preview — invoice downloads aren't connected yet")}>{ZI.download}</button>} />)}</ZList>}
-      <ZRow className="zk-card" icon={ZI.card} title="HPay wallet" sub="Payment method" right={<span style={{ color: "var(--z-cobalt)" }}>Change</span>} onClick={() => ctx.openArea?.("hpay")} />
-      <ZCard>
-        <div className="zsp-head2"><b style={{ fontSize: 17 }}>Billing details</b><small className="zsp-muted">Optional</small></div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
-          <ZField label="Billing address"><ZInput value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Street, city, state" /></ZField>
-          <ZField label="GSTIN for business invoices"><ZInput value={gst} onChange={(e) => setGst(e.target.value.toUpperCase())} placeholder="Add GSTIN" maxLength={15} /></ZField>
-        </div>
-      </ZCard>
-      <ZBtn onClick={() => say("Preview — billing details can't be saved yet")}>Save billing details</ZBtn>
+    <Scr id="P04" title="Membership record" onBack={back}>
+      {!ctx.user ? <SignIn ctx={ctx} what="your membership record" /> : s.status === "loading" ? <Loading /> : s.status !== "ok" ? <BridgeState read={s} ctx={ctx} what="your membership record" /> : <>
+        {record ? <ZCard data-testid="membership-record"><small className="k" style={{ color: "#8FB0FF" }}>SERVER-RETURNED RECORD</small><h2>{view.planLabel}</h2>
+          <p>Status reported by the subscription API: <b>{view.statusLabel}</b></p>
+          {record.ends_at ? <p>End date reported by the server: {new Date(record.ends_at).toLocaleDateString("en-IN")}</p> : null}
+          {typeof record.auto_renew === "boolean" ? <p>Auto-renew field returned: {record.auto_renew ? "On" : "Off"}</p> : null}
+        </ZCard> : <Empty icon="doc" title="No membership record returned" sub="This response did not include a membership or subscription record." />}
+        <ZNote kind="lock">This read-only subscription record is not a paid-entitlement check. Paid access is not confirmed here, and no membership benefits are unlocked by this screen.</ZNote>
+        <ZList>
+          <ZRow icon={ZI.sort} title="Compare membership plans" sub="Member · Plus · Premium" chev onClick={() => go("P02")} />
+          <ZRow icon={ZI.doc} title="Billing activity" sub={`${history.length} server-returned record${history.length === 1 ? "" : "s"}`} chev onClick={() => go("P05")} />
+        </ZList>
+        <ZCard><b>Plan changes and renewal</b><p className="zsp-muted">Upgrade, downgrade, cancel and renewal controls are unavailable while billing is disabled.</p>
+          <div className="zsp-btnrow"><ZBtn disabled aria-disabled="true">Renewal unavailable</ZBtn><ZBtn kind="sec" disabled aria-disabled="true">Cancel unavailable</ZBtn></div>
+        </ZCard>
+      </>}
+    </Scr>
+  );
+}
+
+export function P05({ back, ctx }) {
+  const s = useSub(ctx); const history = Array.isArray(s.data?.history) ? s.data.history : [];
+  return (
+    <Scr id="P05" title="Billing activity" onBack={back}>
+      {!ctx.user ? <SignIn ctx={ctx} what="your billing activity" /> : s.status === "loading" ? <Loading /> : s.status !== "ok" ? <BridgeState read={s} ctx={ctx} what="billing activity" />
+        : !history.length ? <Empty icon="doc" title="No billing activity returned" sub="The current API returned no billing-history records. Invoice and receipt downloads are not available." />
+        : <ZList>{history.slice(0, 100).map((h, i) => {
+          const code = String(h.plan_code || "").toUpperCase();
+          const name = ({ HOWDI_MEMBER: "HOWDI Member", HOWDI_PLUS: "HOWDI Plus", HOWDI_PREMIUM: "HOWDI Premium" })[code] || "Membership not confirmed";
+          const action = typeof h.action === "string" && h.action.trim() ? h.action.replaceAll("_", " ") : "Activity";
+          const date = h.created_at ? new Date(h.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Date not provided";
+          return <ZRow key={`${h.created_at || "event"}:${i}`} icon={ZI.doc} title={date} sub={`${name} · ${action}`} />;
+        })}</ZList>}
+      <ZNote kind="lock">This endpoint returns billing activity records only. It does not provide invoices, payment receipts, payment methods or billing-profile editing.</ZNote>
     </Scr>
   );
 }
@@ -130,8 +117,8 @@ const ACC = [["Ink", "#0D1A3A"], ["Navy", "#1B3C9E"], ["Cobalt", "#1F5AF6"], ["S
 export function P06({ back, say }) {
   const [pack, setPack] = useState("midnight"); const [acc, setAcc] = useState(2); const [tint, setTint] = useState(65); const [icon, setIcon] = useState("line"); const [dock, setDock] = useState("glass");
   return (
-    <Scr id="P06" title="What's unlocked" onBack={back} sub="Switch back to HOWDI Blue anytime.">
-      <ZPreviewBanner>Preview — HOWDI+ isn't live, so these choices only change this preview and aren't applied to the app.</ZPreviewBanner>
+    <Scr id="P06" title="Theme preview" onBack={back} sub="This screen does not change your account theme.">
+      <ZPreviewBanner>Preview only. These choices do not represent confirmed membership benefits and are not applied to the app.</ZPreviewBanner>
       <h2 className="zsp-h2">Theme pack</h2>
       <div className="zsp-packs">{PACKS.map(([k, t, bg, bar, ac]) => <button key={k} type="button" className="zsp-pack" aria-pressed={pack === k} onClick={() => setPack(k)}>
         <span className="pv" style={{ background: bg, border: bg === "#fff" ? "1px solid var(--z-line)" : 0 }}><i style={{ background: ac, width: "55%" }} /><i style={{ background: bar, height: 18 }} /><i style={{ background: ac, width: "30%" }} /></span>

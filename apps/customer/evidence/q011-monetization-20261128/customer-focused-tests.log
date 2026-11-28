@@ -1,0 +1,25 @@
+✔ Boost draft store isolates account changes and new login sessions in memory (6.593469ms)
+✔ Boost draft reset starts clean and its scope contains no request or form contents (1.052857ms)
+✔ Boost audience and duration review do not manufacture defaults or paid delivery (0.914664ms)
+✔ membership labels accept only canonical HOWDI subscription identifiers (1.79109ms)
+✔ legacy subscription entry is read-only and links to the canonical membership center (2.014079ms)
+✔ Customer source no longer calls the legacy account subscription write API (6.436494ms)
+✔ describeError maps statuses to renderable kinds (3.752437ms)
+✔ buildBoostPayload: only what the API takes, no ids, no links, no price (1.009207ms)
+✔ canSubmitBoost: samples and unpublished posts cannot be submitted (0.329111ms)
+✔ status pills: approved is never shown as live/running (0.704222ms)
+✔ reportTarget sends only the origin and refuses private/official/non-web (1.627032ms)
+✔ planRows: shapes only the canonical informational catalog; purchase and access remain disabled (1.135348ms)
+✔ planRows never invents a missing canonical plan or substitutes proposal tiers (0.403427ms)
+✔ membership record display never treats a subscription row as entitlement proof (0.675719ms)
+✔ plan discovery uses the canonical membership API (3.077177ms)
+✔ scope guards: network only in the bridge client; no payment/entitlement/enforcement code; SmartView stays network-free (6.264502ms)
+✔ Q-011 membership screens are read-only and creator memberships remain separate (0.963433ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 255.012488

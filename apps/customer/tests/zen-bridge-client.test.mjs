@@ -58,19 +58,42 @@ test("reportTarget sends only the origin and refuses private/official/non-web", 
 
 test("planRows: shapes only the canonical informational catalog; purchase and access remain disabled", () => {
   const data = { billing_available: false, organisation_access: false, plans: [
-    { plan_code: "HOWDI_MEMBER", name: "HOWDI Member", price: 0, catalog_status: "AVAILABLE", purchase_enabled: false, benefits: ["Member profile badge"] },
-    { plan_code: "HOWDI_PLUS", name: "HOWDI Plus", price: null, catalog_status: "PRICING_NOT_FINAL", purchase_enabled: false, benefits: ["Member profile badge", "Enhanced member benefits"] },
-    { plan_code: "HOWDI_PREMIUM", name: "HOWDI Premium", price: null, catalog_status: "PRICING_NOT_FINAL", purchase_enabled: false, benefits: ["Premium member benefits"] },
+    { plan_code: "OTHER_PRO", name: "Invented plan", price: 999, catalog_status: "AVAILABLE", purchase_enabled: true, benefits: ["Invented benefit"] },
+    { plan_code: "HOWDI_MEMBER", name: "Wrong client label", price: 0, catalog_status: "AVAILABLE", purchase_enabled: true, benefits: ["Member profile badge"] },
+    { plan_code: "HOWDI_PLUS", name: "HOWDI Plus", price: null, catalog_status: "PRICING_NOT_FINAL", purchase_enabled: true, benefits: ["Member profile badge", "Enhanced member benefits"] },
+    { plan_code: "HOWDI_PREMIUM", name: "HOWDI Premium", price: null, catalog_status: "PRICING_NOT_FINAL", purchase_enabled: true, benefits: ["Premium member benefits"] },
   ] };
   const v = B.planRows(data);
   assert.deepEqual(v.plans.map((p) => p.slug), ["HOWDI_MEMBER", "HOWDI_PLUS", "HOWDI_PREMIUM"]);
-  assert.deepEqual(v.plans.map((p) => p.price), ["Included", "Pricing not finalized", "Pricing not finalized"]);
+  assert.deepEqual(v.plans.map((p) => p.name), ["HOWDI Member", "HOWDI Plus", "HOWDI Premium"]);
+  assert.deepEqual(v.plans.map((p) => p.price), ["Included", "Price to be announced", "Price to be announced"]);
   assert.equal(v.billingAvailable, false);
   assert.equal(v.organisationAccess, false);
+  assert.deepEqual(v.missingPlans, []);
   assert.deepEqual(v.rows.find((row) => row.label === "Member profile badge").cells.map((c) => c.text), ["Listed benefit", "Listed benefit", "Not listed"]);
   assert.deepEqual(v.rows.find((row) => row.label === "Member profile badge").cells.map((c) => c.on), [true, true, false]);
   assert.ok(v.plans.every((plan) => !plan.purchaseEnabled));
   assert.ok(!v.plans.some((plan) => ["free", "plus", "pro", "org"].includes(plan.slug)));
+  assert.ok(!JSON.stringify(v).includes("Invented"));
+});
+
+test("planRows never invents a missing canonical plan or substitutes proposal tiers", () => {
+  const v = B.planRows({ plans: [{ plan_code: "HOWDI_MEMBER", price: 0, catalog_status: "AVAILABLE", benefits: [] }, { plan_code: "SUPER", name: "Super", benefits: ["Everything"] }] });
+  assert.deepEqual(v.plans.map((p) => p.slug), ["HOWDI_MEMBER"]);
+  assert.deepEqual(v.missingPlans, ["HOWDI_PLUS", "HOWDI_PREMIUM"]);
+  assert.equal(v.plans[0].price, "Included");
+  assert.equal(v.plans[0].purchaseEnabled, false);
+});
+
+test("membership record display never treats a subscription row as entitlement proof", () => {
+  assert.deepEqual(B.membershipRecordView(null), { kind: "none", planLabel: "No membership record", statusLabel: "No record returned", entitlementConfirmed: false });
+  const active = B.membershipRecordView({ plan_code: "HOWDI_PLUS", status: "ACTIVE" });
+  assert.deepEqual(active, { kind: "known", planLabel: "HOWDI Plus", statusLabel: "ACTIVE", entitlementConfirmed: false });
+  const malformed = B.membershipRecordView({ plan_code: "HOWDI_PREMIUM", status: "MADE_UP" });
+  assert.equal(malformed.planLabel, "HOWDI Premium");
+  assert.equal(malformed.statusLabel, "Unrecognized status");
+  assert.equal(malformed.entitlementConfirmed, false);
+  assert.equal(B.membershipRecordView({ plan_code: "SUPER", status: "ACTIVE" }).kind, "unknown");
 });
 
 test("plan discovery uses the canonical membership API", async () => {
@@ -88,4 +111,18 @@ test("scope guards: network only in the bridge client; no payment/entitlement/en
   for (const f of [parts, client, boost]) assert.ok(!/\/api\/hpay|\/api\/subscription\/(subscribe|checkout|upgrade)|payment_intent|checkout\(|razorpay|\/enforce/i.test(f), "no payment/billing/enforcement endpoints");
   assert.ok(/Price to be announced/.test(boost) && !/₹\s?\d/.test(boost.replace(/₹0/g, "")), "no invented prices in Boost");
   assert.ok(!/Preview — boosts can't be submitted/.test(boost), "old fake-submit message removed");
+});
+
+test("Q-011 membership screens are read-only and creator memberships remain separate", () => {
+  const plus = fs.readFileSync(path.join(spark, "PlusScreens.jsx"), "utf8");
+  assert.match(plus, /Creator fan memberships are separate/);
+  assert.match(plus, /Checkout is unavailable while MONEY_DISABLED=true/);
+  assert.match(plus, /Synthetic payment UI fixture — not a real transaction/);
+  assert.match(plus, /import\.meta\.env\.DEV \? <SyntheticPaymentState/);
+  assert.match(plus, /membershipRecordView\(record\)/);
+  assert.match(plus, /not a paid-entitlement check/);
+  assert.match(plus, /Renewal unavailable/);
+  assert.match(plus, /Cancel unavailable/);
+  assert.doesNotMatch(plus, /Start HOWDI\+|₹\s?\d|Renews automatically/);
+  assert.doesNotMatch(plus, /Download invoice|Save billing details/);
 });

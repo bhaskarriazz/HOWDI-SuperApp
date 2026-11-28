@@ -1,0 +1,11 @@
+✔ self subscription history excludes internal database identifiers and stored price fields (5.167267ms)
+✔ legacy and canonical subscription write paths fail closed before body parsing or SQL (1.575777ms)
+✔ server dispatch sends legacy subscription routes through the canonical contract before old handlers (61.448595ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 283.513139

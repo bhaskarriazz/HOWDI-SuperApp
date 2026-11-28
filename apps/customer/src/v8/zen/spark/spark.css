@@ -82,6 +82,7 @@
 .zsp-feat .zk-card{display:flex;flex-direction:column;gap:3px}.zsp-feat .ic{width:42px;height:42px;border-radius:13px;background:var(--z-tile);color:var(--z-ctext);display:grid;place-items:center;margin-bottom:12px}
 .zsp-feat b{font-size:15px}.zsp-feat small{font-size:12.5px;color:var(--z-muted)}
 .zsp-plans{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.q011-membership-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
 .zsp-plan1{background:var(--z-card);border:1px solid var(--z-line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:7px;text-align:left}
 .zsp-plan1.sel{border:2px solid var(--z-cobalt)}
 .zsp-plan1 h3{font-size:19px;font-weight:800;margin:0}.zsp-plan1 .p{font-size:13px;font-weight:700;color:var(--z-ink2)}

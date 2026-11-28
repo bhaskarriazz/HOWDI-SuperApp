@@ -1,0 +1,27 @@
+{
+  "branch": "cw2/q011-customer-membership-frontend-20261128",
+  "base_sha": "92d4c98ddaf2a59d49faa3274495fab0da572fe4",
+  "money_disabled": true,
+  "screenshots": [
+    { "file": "membership-plans-390-light.png", "viewport": "390x844", "theme": "light", "view": "membership catalog", "render": "actual React component in isolated fixture harness" },
+    { "file": "membership-plans-1440-dark.png", "viewport": "1440x900", "theme": "dark", "view": "membership catalog", "render": "actual React component in isolated fixture harness" },
+    { "file": "membership-record-390-dark.png", "viewport": "390x844", "theme": "dark", "view": "membership record empty state", "render": "actual React component in isolated fixture harness" },
+    { "file": "boost-budget-768-light.png", "viewport": "768x1024", "theme": "light", "view": "Boost review budget and duration", "render": "actual React component in isolated fixture harness" }
+  ],
+  "browser": {
+    "result": "PASS",
+    "fixture_only": true,
+    "interaction": "Selecting a canonical plan opens checkout availability; MONEY_DISABLED state is shown; no payment API request is made.",
+    "page_errors": 0,
+    "authenticated_backend_acceptance": false
+  },
+  "synthetic_payment_examples": { "development_build_only": true, "production_build_included": false, "user_action_available": false },
+  "automated_tests": {
+    "customer_focused": { "command": "node --test apps/customer/tests/zen-bridge-client.test.mjs apps/customer/tests/q011-boost-draft-session.test.mjs apps/customer/tests/q011-legacy-subscription-ui.test.mjs", "passed": 17, "failed": 0 },
+    "existing_backend_read_only_contract_regression": { "command": "node --test backend/tests/q011-membership-dispatch-safety.test.cjs backend/tests/q004-private-contracts.test.cjs", "passed": 3, "failed": 0, "backend_modified": false }
+  },
+  "customer_build": { "command": "npm run build", "result": "PASS", "vite_chunks_over_500kb_warning": true },
+  "real_provider_payment_or_entitlement_test": false,
+  "founder_visual_approval": false,
+  "merge_or_deployment": false
+}

@@ -1,34 +1,44 @@
 // B01–B08 (Zen V2 Boost). Review is real (customer-bridge API → the Admin Boost queue → status back here). Pricing, payment and delivery
 // do NOT exist: budgets/totals stay "Price to be announced", nothing is charged, and an approved request is shown as "Approved — Not Active".
 // Real: your published Vibes (GET /api/v1/vibes/mine) or your store, Submit for review, My boosts, Boost status, Edit-and-resend after Admin asks for changes.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreview, ZPreviewBanner, ZSheet, ZKeyVal, ZAvatar, ZProgress } from "../ZenKit.jsx";
-import { Scr, Loading, ErrorBox, Empty, SignIn, Sample, firstName, userName, PREVIEW_MSG } from "./common.jsx";
+import { Scr, Empty, SignIn, firstName, userName } from "./common.jsx";
 import { boostApi, describeError, buildBoostPayload, canSubmitBoost, boostGroup } from "./bridge/bridgeClient.mjs";
 import { useBridgeRead, BridgeState, BoostRequestStatus, BoostRequestList } from "./bridge/BridgeParts.jsx";
+import { boostDraftScope, createBoostDraftStore } from "./bridge/boostDraftStore.mjs";
+import { sessionRequests } from "../sessionRequest.mjs";
 const LIVE_NOTE = "Boost review is open. Paid promotion isn't available yet — nothing is charged and nothing runs.";
 
-const fresh = () => ({ kind: "post", post: null, goal: "reach", mode: "custom", locs: ["Warangal", "Hanamkonda"], radius: 15, ageMin: 18, ageMax: 45, interests: ["Handmade", "Home décor", "Gifts"], days: 7, where: ["Shop", "Connect"], storeGoal: "visits" });
-let draft = fresh();
-function useDraft() { const [, f] = useState(0); return [draft, (p) => { draft = { ...draft, ...p }; f((x) => x + 1); }]; }
+const fresh = () => ({ kind: "post", post: null, goal: null, mode: null, locs: [], radius: 15, ageMin: 13, ageMax: 65, interests: [], days: 7, storeGoal: null });
+const boostDrafts = createBoostDraftStore();
+function useDraft(ctx) {
+  const scope = boostDraftScope(ctx); const [, render] = useState(0); const liveScope = useRef(scope); liveScope.current = scope;
+  const value = boostDrafts.read(scope, fresh);
+  const set = useCallback((patch) => {
+    if (liveScope.current !== scope) return;
+    boostDrafts.update(scope, patch, fresh); render((n) => n + 1);
+  }, [scope]);
+  const reset = useCallback((patch = {}) => {
+    if (liveScope.current !== scope) return;
+    boostDrafts.reset(scope, fresh); if (Object.keys(patch).length) boostDrafts.update(scope, patch, fresh); render((n) => n + 1);
+  }, [scope]);
+  return [value, set, reset];
+}
 const GOALS = { reach: ["More people see it", "Reach past followers", ZI.eye], visits: ["More profile visits", "Grow your followers", ZI.user], msgs: ["More messages", "Get custom orders", ZI.msg], store: ["Visit my store", "Send people to Shop", ZI.store] };
 const Step = ({ n }) => <span className="zsp-step">Step {n} of 5</span>;
 
 function useMyVibes(ctx) {
-  const [s, setS] = useState({ loading: !!ctx.user, error: "", items: [] }); const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!ctx.user) return undefined; let live = true; setS((x) => ({ ...x, loading: true, error: "" }));
-    ctx.api("/api/v1/vibes/mine").then((d) => live && setS({ loading: false, error: "", items: (d?.items || []).filter((v) => String(v.status).toLowerCase() === "published" && String(v.visibility).toLowerCase() === "public" && v.vibe_code) })).catch((e) => live && setS({ loading: false, error: e.message || "Couldn't load your posts", items: [] }));
-    return () => { live = false; };
-  }, [ctx, n]);
-  return { ...s, retry: () => setN((x) => x + 1) };
+  const read = useBridgeRead(ctx, (api) => api("/api/v1/vibes/mine"));
+  const items = read.status === "ok" ? (read.data?.items || []).filter((v) => String(v.status).toLowerCase() === "published" && String(v.visibility).toLowerCase() === "public" && v.vibe_code) : [];
+  return { ...read, items };
 }
 const ago = (v) => { const t = v ? new Date(v).getTime() : 0; if (!t) return ""; const d = Math.max(0, Math.floor((Date.now() - t) / 864e5)); return d === 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
 const SAMPLE_POST = { sample: true, caption: "Sample post — your first blanket is finished", cover_url: "" };
 const postTitle = (p) => String(p?.caption || "Untitled post").slice(0, 60);
 
 export function B01({ back, go, ctx, params }) {
-  const [d, set] = useDraft(); const v = useMyVibes(ctx); const [pick, setPick] = useState(false);
+  const [d, set] = useDraft(ctx); const v = useMyVibes(ctx); const [pick, setPick] = useState(false);
   useEffect(() => {
     const target = params?.target || ctx?.params?.target;
     if (target && (!d.post || String(d.post.id) !== String(target.id))) {
@@ -48,7 +58,7 @@ export function B01({ back, go, ctx, params }) {
   return (
     <Scr id="B01" title="Boost this post" onBack={back} right={<Step n={1} />}>
       <ZPreviewBanner>{LIVE_NOTE}</ZPreviewBanner>
-      {!ctx.user ? <SignIn ctx={ctx} what="your posts" /> : v.loading ? <Loading /> : v.error ? <ErrorBox message={v.error} onRetry={v.retry} />
+      {!ctx.user ? <SignIn ctx={ctx} what="your posts" /> : v.status !== "ok" ? <BridgeState read={v} ctx={ctx} what="your posts" />
         : !post ? <Empty icon="photo" title="No posts to boost yet" sub="Publish a public Vibe on Connect first, or look around with a sample (a sample can't be submitted)."><ZBtn kind="sec" full={false} onClick={() => set({ post: SAMPLE_POST })}>Use a sample post</ZBtn></Empty>
         : <ZCard><div className="zsp-post"><span className="zsp-thumb">{post.cover_url ? <img src={post.cover_url} alt="" /> : "[Photo]"}</span>
             <div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 16 }}>{postTitle(post)}</b><small className="zsp-muted" style={{ display: "block" }}>{post.sample ? "Sample post" : `Post · ${ago(post.created_at) || "yours"}`}</small></div>
@@ -56,7 +66,7 @@ export function B01({ back, go, ctx, params }) {
       <h2 className="zsp-h2">What should it do?</h2>
       <div className="zsp-goals" role="radiogroup">{Object.entries(GOALS).map(([k, [t, s, ic]]) => <button key={k} type="button" role="radio" aria-checked={d.goal === k} className="zsp-goal" onClick={() => set({ goal: k })}><span className="ic">{ic}</span><b>{t}</b><small>{s}</small><span className="zk-dot" /></button>)}</div>
       <ZNote>Available for creator, seller and professional profiles. Every boost is reviewed by HOWDI before it runs.</ZNote>
-      <ZBtn disabled={!post} onClick={() => go("B02")}>Next: audience</ZBtn>
+      <ZBtn disabled={!post || !d.goal} onClick={() => go("B02")}>Next: audience</ZBtn>
       {pick && <ZSheet title="Choose a post" onClose={() => setPick(false)}><ZList>{v.items.slice(0, 20).map((x) => <ZRow key={x.id} icon={ZI.photo} title={postTitle(x)} sub={ago(x.created_at)} onClick={() => { set({ post: x }); setPick(false); }} />)}</ZList></ZSheet>}
     </Scr>
   );
@@ -69,8 +79,8 @@ function AddChip({ onAdd, label = "Add" }) {
 }
 const toggle = (arr, k) => (arr.includes(k) ? arr.filter((x) => x !== k) : [...arr, k]);
 
-export function B02({ back, go }) {
-  const [d, set] = useDraft(); const [locs, setLocs] = useState(() => [...new Set(["Warangal", "Hanamkonda", "Kazipet", ...d.locs])]); const [ints, setInts] = useState(() => [...new Set(["Handmade", "Home décor", "Gifts", "Food", "Learning", ...d.interests])]);
+export function B02({ back, go, ctx }) {
+  const [d, set] = useDraft(ctx); const draftKey = boostDraftScope(ctx);
   const custom = d.mode === "custom";
   return (
     <Scr id="B02" title="Who should see it?" onBack={back} right={<Step n={2} />}>
@@ -78,8 +88,8 @@ export function B02({ back, go }) {
         <button key={k} type="button" role="radio" aria-checked={d.mode === k} className="zk-row radio" onClick={() => set({ mode: k })}><span className="zk-rt"><b>{t}</b><small>{s}</small></span><span className="zk-dot" /></button>)}</div>
       {custom && <ZCard>
         <span className="zsp-fl">Locations</span>
-        <ZChips multi items={locs} value={d.locs} onChange={(k) => set({ locs: toggle(d.locs, k) })} />
-        <div className="zk-chips" style={{ marginTop: 8 }}><span className="zk-chips"><AddChip label="Add place" onAdd={(v) => { setLocs((l) => [...new Set([...l, v])]); set({ locs: [...new Set([...d.locs, v])] }); }} /></span></div>
+        <ZChips multi items={d.locs} value={d.locs} onChange={(k) => set({ locs: toggle(d.locs, k) })} />
+        <div className="zk-chips" style={{ marginTop: 8 }}><span className="zk-chips"><AddChip key={draftKey} label="Add place" onAdd={(v) => set({ locs: [...new Set([...d.locs, v])] })} /></span></div>
         <div className="zsp-slide" style={{ marginTop: 12 }}><div className="r"><span>Radius</span><b>{d.radius} km</b></div><input type="range" min="1" max="50" value={d.radius} aria-label="Radius in kilometres" onChange={(e) => set({ radius: +e.target.value })} /></div>
         <div className="zsp-slide"><div className="r"><span>Age range</span><b>{d.ageMin} – {d.ageMax}</b></div>
           <div className="zsp-dual">
@@ -88,38 +98,40 @@ export function B02({ back, go }) {
             <input type="range" min="13" max="65" value={d.ageMax} aria-label="Maximum age" onChange={(e) => set({ ageMax: Math.max(+e.target.value, d.ageMin) })} />
           </div></div>
         <div className="zsp-slide"><span className="zsp-fl" style={{ marginBottom: 0 }}>Interests</span>
-          <ZChips multi items={ints} value={d.interests} onChange={(k) => set({ interests: toggle(d.interests, k) })} />
-          <div className="zk-chips"><AddChip label="Add interest" onAdd={(v) => { setInts((l) => [...new Set([...l, v])]); set({ interests: [...new Set([...d.interests, v])] }); }} /></div></div>
+          <ZChips multi items={d.interests} value={d.interests} onChange={(k) => set({ interests: toggle(d.interests, k) })} />
+          <div className="zk-chips"><AddChip key={draftKey} label="Add interest" onAdd={(v) => set({ interests: [...new Set([...d.interests, v])] })} /></div></div>
       </ZCard>}
       <ZNote kind="shield">We never target by religion, caste, health or politics.</ZNote>
-      <ZBtn onClick={() => go("B03")}>Next: budget</ZBtn>
+      <ZNote kind="info">Places and interests are entered by you. No location or interest has been preselected.</ZNote>
+      <ZBtn disabled={!d.mode || (custom && d.locs.length === 0)} onClick={() => go("B03")}>Next: budget</ZBtn>
     </Scr>
   );
 }
 
-export function B03({ back, go, say }) {
-  const [d, set] = useDraft();
+export function B03({ back, go, ctx }) {
+  const [d, set] = useDraft(ctx);
   return (
     <Scr id="B03" title="Budget & duration" onBack={back} right={<Step n={3} />}>
-      <ZPreviewBanner>Boost pricing hasn't been announced, so there is no budget to set yet.</ZPreviewBanner>
+      <ZPreviewBanner>Budget and paid delivery are unavailable. This screen previews a review request only.</ZPreviewBanner>
       <h2 className="zsp-h2">Daily budget</h2>
-      <ZCard><div className="zsp-budget"><button className="zsp-sq2" aria-label="Decrease budget" disabled onClick={() => say(PREVIEW_MSG)}>{ZI.minus}</button><div className="c"><b>Price to be announced</b><small>per day</small></div><button className="zsp-sq2" aria-label="Increase budget" disabled>{ZI.plus}</button></div>
-        <p className="zsp-muted zsp-center" style={{ marginTop: 10 }}>You set the limit. Change or stop it any time.</p></ZCard>
-      <h2 className="zsp-h2">Duration</h2>
+      <ZCard><div className="zsp-budget"><button className="zsp-sq2" aria-label="Decrease budget" disabled>{ZI.minus}</button><div className="c"><b>Price to be announced</b><small>per day</small></div><button className="zsp-sq2" aria-label="Increase budget" disabled>{ZI.plus}</button></div>
+        <p className="zsp-muted zsp-center" style={{ marginTop: 10 }}>Budget controls are disabled until an approved price and payment contract exist.</p></ZCard>
+      <h2 className="zsp-h2">Requested review duration</h2>
       <ZChips items={[[3, "3 days"], [7, "7 days"], [14, "14 days"]]} value={d.days} onChange={(k) => set({ days: k })} />
-      <ZNote>Estimates appear after review — no guaranteed reach.</ZNote>
-      <ZCard><div className="zsp-head2"><span style={{ display: "flex", flexDirection: "column" }}><b style={{ fontSize: 16 }}>Total for {d.days} days</b><small className="zsp-muted">Charged only after you approve</small></span><b style={{ fontSize: 15 }}>To be announced</b></div></ZCard>
+      <ZNote>No reach or impression estimate is available. A duration preference does not schedule or launch a promotion.</ZNote>
+      <ZCard><div className="zsp-head2"><span style={{ display: "flex", flexDirection: "column" }}><b style={{ fontSize: 16 }}>Duration preference</b><small className="zsp-muted">Included in the moderation request</small></span><b style={{ fontSize: 15 }}>{d.days} days</b></div></ZCard>
       <ZBtn onClick={() => go("B04")}>Next: preview</ZBtn>
     </Scr>
   );
 }
 
 export function B04({ back, go, ctx }) {
-  const [d] = useDraft(); const nm = userName(ctx.user) || "Your name"; const store = d.kind === "store";
+  const [d] = useDraft(ctx); const nm = userName(ctx.user) || "Your name"; const store = d.kind === "store";
   return (
     <Scr id="B04" title="How it will look" onBack={back} right={<Step n={4} />}>
+      <ZPreviewBanner>Creative preview only — this isn't a live sponsored placement or paid promotion.</ZPreviewBanner>
       <ZCard><div className="zsp-feed">
-        <div className="zsp-feed"><div className="who"><ZAvatar name={nm} size={40} /><div><b>{store ? `${nm}'s store` : nm}</b><span><span className="zsp-tag">Sponsored</span><small>Your area</small></span></div></div></div>
+        <div className="zsp-feed"><div className="who"><ZAvatar name={nm} size={40} /><div><b>{store ? `${nm}'s store` : nm}</b><span><span className="zsp-tag">Sponsored · preview</span><small>Placement unavailable</small></span></div></div></div>
         {d.post?.cover_url && !store ? <img src={d.post.cover_url} alt="" style={{ width: "100%", borderRadius: 16, aspectRatio: "16/9", objectFit: "cover" }} /> : <div className="zsp-prevphoto">{store ? "[Photo — your store]" : "[Photo — your post]"}</div>}
         {!store && <p style={{ fontSize: 15.5, lineHeight: 1.4 }}>{d.post?.caption || "Your post text appears here."}</p>}
         <div className="zsp-acts" aria-hidden="true">{ZI.heart}{ZI.msg}{ZI.share}</div>
@@ -135,14 +147,16 @@ export function B04({ back, go, ctx }) {
 }
 
 export function B05({ back, go, say, ctx }) {
-  const [d, set] = useDraft(); const store = d.kind === "store"; const goal = store ? (d.storeGoal === "visits" ? "Store visits" : "Followers") : GOALS[d.goal][0];
+  const [d, set] = useDraft(ctx); const store = d.kind === "store"; const goal = store ? (d.storeGoal === "visits" ? "Store visits" : d.storeGoal === "followers" ? "Followers" : "Not selected") : (d.goal && GOALS[d.goal] ? GOALS[d.goal][0] : "Not selected");
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(null);
-  const aud = d.mode === "auto" ? ["Automatic", "People like your followers"] : [d.locs.join(", ") || "Anywhere nearby", `${d.radius} km · Ages ${d.ageMin}–${d.ageMax} · ${d.interests.length} interests`];
-  const ok = canSubmitBoost(d);
+  const aud = d.mode === "auto" ? ["Automatic", "Audience preference for reviewer"] : d.mode === "custom" ? [d.locs.join(", ") || "No place selected", `${d.radius} km · Ages ${d.ageMin}–${d.ageMax} · ${d.interests.length} interests`] : ["Not selected", "Choose an audience before sending for review"];
+  const audienceReady = d.mode === "auto" || (d.mode === "custom" && d.locs.length > 0);
+  const goalReady = store ? ["visits", "followers"].includes(d.storeGoal) : Boolean(d.goal && GOALS[d.goal]);
+  const ok = canSubmitBoost(d) && audienceReady && goalReady;
   const submit = async () => {
     if (!ctx.user) { ctx.requireLogin?.(); return; }
     if (!ok || busy) return; setBusy(true); setErr(null);
-    try { const r = await boostApi(ctx.api).submit(buildBoostPayload(d, firstName(ctx.user) || userName(ctx.user))); say?.("Sent for review. Nothing was charged."); go("B06", { code: r.request.code }); }
+    try { const r = await boostApi(sessionRequests(ctx).api).submit(buildBoostPayload(d, firstName(ctx.user) || userName(ctx.user))); say?.("Sent for review. Nothing was charged."); go("B06", { code: r.request.code }); }
     catch (e) { const x = describeError(e); setErr(x); if (x.kind === "signin") ctx.requireLogin?.(); }
     finally { setBusy(false); }
   };
@@ -157,7 +171,7 @@ export function B05({ back, go, say, ctx }) {
         <div><span>Daily budget</span><b>To be announced</b></div>
         <div className="strong"><span>Total</span><b>To be announced</b></div></div></ZCard>
       <ZRow className="zk-card" icon={ZI.card} title="Pay with HPay" sub="Not needed yet — nothing is charged" right={<span style={{ color: "var(--z-cobalt)" }}>Change</span>} onClick={() => say("HPay isn't connected yet")} />
-      {!ok && <ZNote kind="info">{store ? "" : "Choose one of your published Vibes to submit. A sample can't be sent."}</ZNote>}
+      {!ok && <ZNote kind="info">{!goalReady ? "Choose a goal before sending the review request." : !audienceReady ? "Choose an audience and, for Custom, add at least one place before sending the review request." : store ? "" : "Choose one of your published Vibes to submit. A sample can't be sent."}</ZNote>}
       {err && <ZNote kind="err">{err.kind === "duplicate" ? "You already have an active request for this." : err.message}{err.kind === "duplicate" && err.existing && <> <ZLink onClick={() => go("B06", { code: err.existing })}>See it</ZLink></>}</ZNote>}
       <ZBtn disabled={!ok || busy} onClick={submit}>{busy ? "Sending…" : "Submit for review"}</ZBtn>
       <ZLink onClick={() => go("B07")}>My boosts</ZLink>
@@ -171,12 +185,12 @@ export function B06({ back, go, say, ctx, params }) {
   const [busy, setBusy] = useState(false);
   const resend = async () => { // reopens the wizard prefilled is out of scope: resend the same copy, Admin sees it again
     const r = read.data.request; setBusy(true);
-    try { await boostApi(ctx.api).resubmit(r.code, { name: r.name, headline: r.headline || "", sub: r.sub || "" }); say?.("Sent for review again."); read.reload(); }
+    try { await boostApi(sessionRequests(ctx).api).resubmit(r.code, { name: r.name, headline: r.headline || "", sub: r.sub || "" }); say?.("Sent for review again."); read.reload(); }
     catch (e) { say?.(describeError(e).message); } finally { setBusy(false); }
   };
   const withdraw = async () => {
     const r = read.data.request; setBusy(true);
-    try { await boostApi(ctx.api).withdraw(r.code); say?.("Request withdrawn."); read.reload(); }
+    try { await boostApi(sessionRequests(ctx).api).withdraw(r.code); say?.("Request withdrawn."); read.reload(); }
     catch (e) { say?.(describeError(e).message); } finally { setBusy(false); }
   };
   return (
@@ -189,9 +203,10 @@ export function B06({ back, go, say, ctx, params }) {
 }
 
 export function B07({ back, go, ctx }) {
+  const [, , resetDraft] = useDraft(ctx);
   const [tab, setTab] = useState("review");
   const read = useBridgeRead(ctx, (api) => boostApi(api).list());
-  const start = (kind) => { draft = fresh(); if (kind === "store") { draft.kind = "store"; go("B08"); } else go("B01"); };
+  const start = (kind) => { resetDraft(kind === "store" ? { kind: "store", target: { type: "store", public_username: ctx.user?.public_username }, source: "seller" } : {}); if (kind === "store") go("B08"); else go("B01"); };
   const all = read.status === "ok" ? read.data.requests || [] : [];
   const shown = all.filter((r) => boostGroup(r) === tab);
   const EMPTY = { review: "Nothing in review", approved: "Nothing approved yet", finished: "No finished boosts" };
@@ -207,27 +222,26 @@ export function B07({ back, go, ctx }) {
 }
 
 export function B08({ back, go, ctx, params = {} }) {
-  const [d, set] = useDraft(); const nm = userName(ctx.user) || "Your store";
+  const [d, set] = useDraft(ctx); const nm = userName(ctx.user) || "Your store";
+  const paramKind = params?.kind; const paramTarget = params?.target; const paramSource = params?.source;
   useEffect(() => {
-    const isStore = params?.kind === "store" || params?.target?.type === "store" || draft.kind === "store";
+    const isStore = paramKind === "store" || paramTarget?.type === "store" || d.kind === "store";
     if (isStore) {
-      const target = params?.target || draft.target || { type: "store", public_username: ctx.user?.public_username };
-      const source = params?.source || draft.source || "seller";
+      const target = paramTarget || d.target || { type: "store", public_username: ctx.user?.public_username };
+      const source = paramSource || d.source || "seller";
       set({ kind: "store", target, source });
     }
-  }, [params]); // eslint-disable-line
+  }, [paramKind, paramTarget, paramSource, d.kind, d.target, d.source, ctx.user?.public_username]); // eslint-disable-line
   return (
     <Scr id="B08" title="Boost your store" onBack={back}>
-      <p style={{ fontSize: 15 }}>Help more people find your store.</p>
+      <p style={{ fontSize: 15 }}>Request a review of a proposed store promotion.</p>
       <ZPreviewBanner>{LIVE_NOTE}</ZPreviewBanner>
       <ZCard><div className="zsp-prevphoto" style={{ marginBottom: 12 }}>[Photo — your store]</div>
-        <div className="zsp-post"><ZAvatar name={nm} size={44} /><div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 16 }}>{nm}</b><div><span className="zsp-tag">Sponsored</span><small className="zsp-muted">Your area</small></div></div><ZBtn full={false} onClick={() => ctx.openArea?.("shop")}>Visit</ZBtn></div></ZCard>
+        <div className="zsp-post"><ZAvatar name={nm} size={44} /><div style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 16 }}>{nm}</b><div><span className="zsp-tag">Sponsored · preview</span><small className="zsp-muted">Placement unavailable</small></div></div><ZBtn full={false} onClick={() => ctx.openArea?.("shop")}>Visit Shop</ZBtn></div></ZCard>
       <h2 className="zsp-h2">Goal</h2>
       <div className="zsp-goals" role="radiogroup" style={{ gap: 10 }}>{[["visits", "Store visits", "Open your Shop"], ["followers", "Followers", "Grow on Connect"]].map(([k, t, s]) => <button key={k} type="button" role="radio" aria-checked={d.storeGoal === k} className="zsp-goal" style={{ minHeight: 0 }} onClick={() => set({ storeGoal: k })}><b>{t}</b><small>{s}</small><span className="zk-dot" /></button>)}</div>
-      <h2 className="zsp-h2">Where it shows</h2>
-      <ZChips multi items={["Shop", "Connect"]} value={d.where} onChange={(k) => set({ where: toggle(d.where, k) })} />
-      <p className="zsp-muted">Always marked Sponsored. HOWDI reviews it before it runs.</p>
-      <ZBtn disabled={!d.where.length} onClick={() => go("B02")}>Next: audience</ZBtn>
+      <ZNote kind="lock">Placement options and paid delivery are unavailable. A review request does not reserve a place or activate a promotion.</ZNote>
+      <ZBtn disabled={!d.storeGoal} onClick={() => go("B02")}>Next: audience</ZBtn>
     </Scr>
   );
 }

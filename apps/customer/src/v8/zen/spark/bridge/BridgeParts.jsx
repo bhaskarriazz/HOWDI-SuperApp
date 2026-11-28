@@ -115,14 +115,28 @@ export function ReportLinkSheet({ ctx, url, onClose, say }) {
 }
 
 // ---- HOWDI memberships: informational catalog only; no purchase or access grant
-export function PlanComparison({ ctx }) {
+export function PlanComparison({ ctx, onSelect }) {
   const read = useBridgeRead(ctx, (api) => plansApi(api).get());
   if (read.status !== "ok") return <BridgeState read={read} ctx={ctx} what="the plan comparison" />;
-  const { plans, rows } = planRows(read.data);
+  const { plans, rows, missingPlans } = planRows(read.data);
   return (
     <div data-testid="plan-comparison">
-      <div className="zk-card" style={{ overflowX: "auto" }}>
-        <h2 className="zsp-h2">HOWDI memberships</h2>
+      <div className="q011-membership-plans" aria-label="Global HOWDI membership options">
+        {plans.map((p) => <ZCard key={p.slug} data-testid={`membership-plan-${p.slug.toLowerCase()}`}>
+          <div className="zsp-head2"><h3 style={{ margin: 0 }}>{p.name}</h3><span className="zk-pill">{p.price}</span></div>
+          {p.description ? <p className="zsp-muted">{p.description}</p> : null}
+          <small className="zsp-muted">Catalog status: {p.catalogStatus.replaceAll("_", " ")}</small>
+          <h4 className="zsp-h2">Listed benefits</h4>
+          {p.benefits.length ? <ul>{p.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>
+            : <p className="zsp-muted">No benefits are listed for this plan in the current catalog.</p>}
+          <ZBtn disabled aria-disabled="true">Membership changes unavailable</ZBtn>
+          {onSelect ? <ZLink onClick={() => onSelect(p)}>View checkout availability</ZLink> : null}
+        </ZCard>)}
+      </div>
+      {missingPlans.length > 0 ? <ZNote kind="info">The current catalog did not return: {missingPlans.map((code) => code.replace("HOWDI_", "")).join(", ")}. No substitute plans are shown.</ZNote> : null}
+      {plans.length === 0 ? <Empty icon="lock" title="Membership catalog unavailable" sub="The server did not return any of the three canonical global plans." /> : null}
+      {rows.length > 0 ? <div className="zk-card" style={{ overflowX: "auto" }}>
+        <h2 className="zsp-h2">Benefit comparison</h2>
         <table className="zsp-cmp" aria-label="Membership catalog benefits (informational only)" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead><tr><th scope="col" style={{ textAlign: "left", padding: "8px 6px" }}>Listed benefit</th>{plans.map((p) => <th scope="col" key={p.slug} style={{ padding: "8px 6px", textAlign: "center" }}>{p.name}<small style={{ display: "block", fontWeight: 500, color: "var(--z-muted)" }}>{p.price}</small></th>)}</tr></thead>
           <tbody>{rows.map((r) => (
@@ -132,8 +146,8 @@ export function PlanComparison({ ctx }) {
             </tr>
           ))}</tbody>
         </table>
-      </div>
-      <ZNote kind="lock">Catalog benefits are informational and do not grant access. Billing and membership purchase are disabled. Organisation access separately requires authenticated membership and server-verified capabilities.</ZNote>
+      </div> : null}
+      <ZNote kind="lock">This is the global HOWDI membership catalog. Benefits are informational and do not grant access. Checkout, billing and entitlement verification are unavailable. Creator fan memberships are separate and do not change this plan.</ZNote>
     </div>
   );
 }

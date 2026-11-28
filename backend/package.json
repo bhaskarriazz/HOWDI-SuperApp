@@ -8,6 +8,7 @@
     "dev": "node server.js",
     "check": "node --check server.js",
     "test:s3-gate": "node tests/s3-closure-gate.cjs",
+    "test:c28": "node tests/run-c28-reconciliation-tests.cjs",
     "migrate:org": "node scripts/migrate.cjs",
     "test:org": "node tests/org-pg/run.cjs"
   },

@@ -62,17 +62,25 @@ async function listClasses(db, ctx, { year } = {}) {
   return db.asTenant(ctx, async (q) => {
     const y = await resolveYear(q, ctx, year);
     const rows = (await q.query(
-      `SELECT c.label, c.sort_order, s.name AS section, s.class_teacher_user_id,
+      `SELECT c.label, c.sort_order, s.name AS section,
+              (s.class_teacher_user_id IS NOT NULL) AS class_teacher_assigned,
+              cp.public_username AS class_teacher_username,
               (SELECT count(*)::int FROM howdi_org.howdi_school_students st
                 WHERE st.tenant_id = c.tenant_id AND st.section_id = s.id AND st.status <> 'left') AS students
        FROM howdi_org.howdi_school_classes c
        LEFT JOIN howdi_org.howdi_school_sections s ON s.class_id = c.id
+       LEFT JOIN howdi_connect_profiles cp ON cp.user_id = s.class_teacher_user_id
        WHERE c.tenant_id = $1 AND c.year_id = $2
        ORDER BY c.sort_order, c.label, s.name`, [ctx.tenantId, y.id])).rows;
     const byClass = new Map();
     for (const r of rows) {
       if (!byClass.has(r.label)) byClass.set(r.label, { label: r.label, sort_order: r.sort_order, sections: [] });
-      if (r.section) byClass.get(r.label).sections.push({ name: r.section, students: r.students, class_teacher_user_id: r.class_teacher_user_id });
+      if (r.section) byClass.get(r.label).sections.push({
+        name: r.section,
+        students: r.students,
+        class_teacher: r.class_teacher_username ? `@${r.class_teacher_username}` : null,
+        class_teacher_assigned: r.class_teacher_assigned === true,
+      });
     }
     return { year: y.name, classes: [...byClass.values()] };
   });
@@ -117,7 +125,9 @@ async function setClassTeacher(db, ctx, input) {
     const teacherId = input.teacher ? await memberId(q, ctx, input.teacher) : null;
     await q.query(`UPDATE howdi_org.howdi_school_sections SET class_teacher_user_id = $2 WHERE id = $1`, [section.id, teacherId]);
     await audit(q, ctx, 'school.class_teacher_set', 'section', `${year.name}/${cls.label}/${section.name}`, { assigned: teacherId ? 'yes' : 'no' });
-    return { year: year.name, class: cls.label, section: section.name, class_teacher_user_id: teacherId };
+    const handle = input.teacher ? String(input.teacher).trim().replace(/^@/, '').toLowerCase() : null;
+    return { year: year.name, class: cls.label, section: section.name,
+      class_teacher: handle ? `@${handle}` : null, class_teacher_assigned: Boolean(teacherId) };
   });
 }
 

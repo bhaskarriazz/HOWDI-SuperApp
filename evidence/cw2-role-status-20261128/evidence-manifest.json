@@ -1,0 +1,102 @@
+{
+  "syntheticApiFixtures": true,
+  "authenticatedBackendAcceptance": false,
+  "files": {
+    "c28-my-howdi-390-light.png": {
+      "bytes": 68520,
+      "sha256": "4ae0e9162e8b00e8941af8f8f7594738dd44bd9147cdbc6381f526a81395b42f"
+    },
+    "c28-roles-390-dark.png": {
+      "bytes": 65266,
+      "sha256": "44e07664a79aec0900bb788d684ab34ea5db05e119a085bb4f3bbf520fb3fd28"
+    },
+    "c28-roles-390-light.png": {
+      "bytes": 64031,
+      "sha256": "ffe3ae9e2f63fed6af4c0937ef5f0c9787807665660d338bac237d91df136e87"
+    },
+    "c28-vendor-approved-inactive-390-light.png": {
+      "bytes": 66382,
+      "sha256": "8cccb6b7116626a7bb5e3b46eb3553b2cdf154e39e92c052a13d22cff8c479da"
+    },
+    "c28-worker-correction-390-light.png": {
+      "bytes": 63619,
+      "sha256": "1b1fec45daf35f03f5d0c4c4014945d107eb19e3eea58942984391a210180deb"
+    },
+    "c28-workspace-activation-denied-390-light.png": {
+      "bytes": 47282,
+      "sha256": "0a9091ef2b281fc22f2b32a56e8dc5b5c1912e239e82e8f6adeaefea8732e819"
+    },
+    "my-howdi-1280-dark.png": {
+      "bytes": 72178,
+      "sha256": "3009742b20f8c1609768711bde3df3eef24f4f7fb2d4406caf11ffd879e4c840"
+    },
+    "my-howdi-1280-light.png": {
+      "bytes": 70461,
+      "sha256": "0d54347aaa732123faa3449b59eb31a01952124bff67291708fd7346f9467b08"
+    },
+    "my-howdi-1440-dark.png": {
+      "bytes": 73467,
+      "sha256": "e35822e11c2678602229d9cbd821e5ac02a66b629a2f34e3a5db832a54d3dfb6"
+    },
+    "my-howdi-1440-light.png": {
+      "bytes": 71952,
+      "sha256": "17b4029ca375cfa2de311c9ae662c2155bf40df4cb15207338cde44a5bcb3e8a"
+    },
+    "my-howdi-390-dark.png": {
+      "bytes": 66045,
+      "sha256": "c29e64af6d18cffcc546abe32ebe28b9361ca9bc6824e607309df59803f1ef3f"
+    },
+    "my-howdi-390-light.png": {
+      "bytes": 63877,
+      "sha256": "dc791fb6412599524742867a91ae37e93ca119aa7410beabaad6efd3fb8bff6d"
+    },
+    "my-howdi-768-dark.png": {
+      "bytes": 69945,
+      "sha256": "5448142b71fd1675b651e5127e748317cf7d14292959e0fee57d5b452f14c8dd"
+    },
+    "my-howdi-768-light.png": {
+      "bytes": 67578,
+      "sha256": "c7da7fe00eca96769f27a31eb6dc5e326242278f6863e825c32e82912304b544"
+    },
+    "my-roles-1280-dark.png": {
+      "bytes": 75994,
+      "sha256": "f62a6d3b846d8cb8e2cb2a0b8497c3059dc5aadd758541bcaace080f1551e865"
+    },
+    "my-roles-1280-light.png": {
+      "bytes": 73841,
+      "sha256": "0a3b701304c2b3d6ccc254a1df063d2d1e9c7889be9a60ab21f8c9bb143b9631"
+    },
+    "my-roles-1440-dark.png": {
+      "bytes": 77284,
+      "sha256": "4687dd0fb3b8c3223c4735bcd28648d62c6d036682e70888c00e896649ad323e"
+    },
+    "my-roles-1440-light.png": {
+      "bytes": 75245,
+      "sha256": "6e11102b6f2ff2969d2838d5d9ff874c5135a2bf118e215a516c265cf2f2e957"
+    },
+    "my-roles-390-dark.png": {
+      "bytes": 65751,
+      "sha256": "c39160d1934e44729886fd40a2e435932a3de71a427b5f36d952425b2b405181"
+    },
+    "my-roles-390-light.png": {
+      "bytes": 64114,
+      "sha256": "7954dafe7e21db7526c40a43e0a4a7c06735d16926004d0c53607745ac07ac09"
+    },
+    "my-roles-768-dark.png": {
+      "bytes": 72125,
+      "sha256": "34087e14a3c043d8333e0df35a3d9dac6b0bcdd3405b634c88998089c11549ac"
+    },
+    "my-roles-768-light.png": {
+      "bytes": 70055,
+      "sha256": "3e848600c1936f7d02ec93bc925329f7beee70e2c323419740a3dee601556c63"
+    },
+    "results.json": {
+      "bytes": 3648,
+      "sha256": "86d2ab3ef8a978fabe6333b11f2bba57d434edfdcd94fc13cddfc5cdfed509c5"
+    },
+    "verification.json": {
+      "bytes": 984,
+      "sha256": "d87880184ceb1297118938445efe73294d1ee4f1377ade071298c797d19a1a2e"
+    }
+  }
+}

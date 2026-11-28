@@ -2,7 +2,7 @@
 // this verifies current React consumers and session guards, not live authenticated service acceptance.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,7 +27,7 @@ import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {G06,G07,G09} from '${root}/apps/customer/src/v8/zen/home/HomeAccount.jsx';
 window.live={account:'A',epoch:1,boundary:'A:1',signedIn:true};
-window.navigation=[]; window.requests=[]; window.deferRoles=false; window.roleFixture=[]; window.riderFixture=[];
+window.navigation=[]; window.requests=[]; window.deferRoles=false; window.roleFixture=[]; window.riderFixture=[]; window.responseOverride=null; window.unauthorized=false;
 window.fixture={roles:[
   {code:'CREATOR',label:'Creator',description:'Creator tools',mode:'INSTANT',status:'ACTIVE',publicBadge:true},
   {code:'LEARNER',label:'Learner',description:'Learning',mode:'INSTANT',status:'ACTIVE',publicBadge:false},
@@ -44,7 +44,9 @@ function context(origin){return {
   isLiveGuest:()=>!window.live.signedIn&&window.live.epoch===origin.epoch,
   api:(route)=>{
     if(route==='/api/my-howdi/roles'){
+      if(window.unauthorized)return Promise.reject(Object.assign(new Error('Unauthorized fixture'),{status:401}));
       if(window.deferRoles)return new Promise(resolve=>window.requests.push({account:origin.account,resolve}));
+      if(window.responseOverride)return Promise.resolve(structuredClone(window.responseOverride));
       return Promise.resolve({status:'success',roles:structuredClone(window.roleFixture)});
     }
     if(route==='/api/v8/rides')return Promise.resolve({applications:structuredClone(window.riderFixture)});
@@ -65,8 +67,10 @@ function mount(kind='G06',params={}){
 window.mount=mount;
 window.mountFresh=(kind='G06',params={})=>{currentContext=context({...window.live});mount(kind,params);};
 window.switchAccount=(account,epoch)=>{window.live={account,epoch,boundary:account+':'+epoch,signedIn:true};currentContext=context({...window.live});mount('G07');};
-window.answerRoles=(account,roles)=>{for(const r of window.requests){if(r.account===account&&!r.done){r.done=true;r.resolve({status:'success',roles});}}};
+window.answerRoles=(account,response)=>{for(const r of window.requests){if(r.account===account&&!r.done){r.done=true;r.resolve(Array.isArray(response)?{status:'success',roles:response}:response);}}};
 window.setRoles=(roles)=>{window.roleFixture=roles;};
+window.setPayload=(payload)=>{window.responseOverride=payload;window.unauthorized=false;};
+window.setUnauthorized=()=>{window.responseOverride=null;window.unauthorized=true;};
 mount('G06'); window.fixtureReady=true;
 `);
 
@@ -93,10 +97,10 @@ try {
   });
   await page.evaluate(()=>{window.riderFixture=[{state:'approved'}];window.mountFresh('G06');});
   await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Rider'));
-  await test("Rider source without public-badge metadata is never labeled a public capability",async()=>{
+  await test("approved Rider application is not an active capability without a separate role grant",async()=>{
     const card=page.locator('[data-testid="G06-capabilities"]');
     assert.doesNotMatch(await card.locator('section').nth(0).innerText(),/Rider/);
-    assert.match(await card.innerText(),/Other active role access[\s\S]*Rider[\s\S]*public badge setting not provided/);
+    assert.match(await card.innerText(),/Role applications[\s\S]*Rider[\s\S]*Approved · not active/);
   });
   await page.evaluate(()=>{window.riderFixture=[];window.mountFresh('G06');});
   await page.evaluate(()=>window.mount('G07'));
@@ -106,16 +110,111 @@ try {
     assert.match(text,/Active public capabilities[\s\S]*Creator/);
     assert.match(text,/Other active role access[\s\S]*Student \/ Campus/);
     assert.match(text,/Changes requested/);
-    assert.match(text,/Review note: Update your business category/);
-    assert.match(text,/Worker[\s\S]*Approved · verification pending/);
-    assert.match(text,/uploaded qualification needs correction[\s\S]*Not approved/);
+    assert.match(text,/Reason: Update your business category/);
+    assert.match(text,/Worker[\s\S]*Approved · not active/);
+    assert.match(text,/uploaded qualification needs correction[\s\S]*Rejected/);
     assert.match(text,/Inactive role access[\s\S]*SUSPENDED/);
-    assert.match(text,/Application reference numbers are not provided/);
     assert.doesNotMatch(text,/applicationCode|publicIdentity|userId|\bUUID\b/i);
   });
+  const c28Payload={
+    status:'success',
+    roles:[
+      {code:'WORKER',status:'NEEDS_INFORMATION',publicBadge:false,application:{role:'WORKER',status:'needs_information',sourceStatus:'info_requested',publicReference:'WAP-A1B2C3D4E5F6',correctionRequired:true,reviewerReason:'Please add your service area.',resubmissionEligible:true,activated:false,nextAction:{code:'provide_corrections',destination:{area:'works',view:'become'}}}},
+      {code:'VENDOR',status:'APPROVED',application:{role:'VENDOR',status:'approved',publicReference:'HOWDI-VA-ONLY-FROM-API',approved:true,activated:false,nextAction:{code:'complete_verification',destination:{area:'shop',view:'vendor'}}}},
+      {code:'TEACHER',status:'UNRECOGNIZED_ROLE_STATUS',rejectionReason:'PRIVATE_REVIEW_NOTE',application:{role:'TEACHER',status:'bad-new-status',reviewerReason:null}},
+    ],
+    applications:[
+      {requestedRole:'WORKER',status:'needs_information',publicReference:'WAP-A1B2C3D4E5F6',reviewerReason:'Please add your service area.',correctionRequired:true,resubmissionEligible:true,nextAction:{code:'provide_corrections',destination:{area:'works',view:'become'}}},
+      {requestedRole:'VENDOR',status:'approved',publicReference:'HOWDI-VA-ONLY-FROM-API',approved:true,activated:false,nextAction:{code:'complete_verification',destination:{area:'shop',view:'vendor'}}},
+      {requestedRole:'TEACHER',status:'bad-new-status',reviewerReason:null},
+    ],
+    memberships:[{publicOrganisationCode:'ORG-PUBLIC-01',kind:'school',role:'OWNER',roleLabel:'Owner',active:true}],
+    applicationSources:{rider:'schema_unavailable',learn:'available',organisation:'available',vendor:'available',worker:'available',teacher:'available'},
+  };
+  await page.evaluate((payload)=>{window.setPayload(payload);window.mountFresh('G07');},c28Payload);
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]')?.textContent.includes('WAP-A1B2C3D4E5F6'));
+  await test("C28 role summaries show correction state, public reference, applicant-visible reason, membership, and source availability",async()=>{
+    const text=await rootText();
+    assert.match(text,/Correction required/);
+    assert.match(text,/Reference WAP-A1B2C3D4E5F6/);
+    assert.match(text,/Reason: Please add your service area\./);
+    assert.match(text,/ORG-PUBLIC-01/);
+    assert.match(text,/Rider application history is unavailable/);
+    assert.doesNotMatch(text,/PRIVATE_REVIEW_NOTE/);
+  });
+  await page.evaluate(()=>window.mount('G06'));
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]')?.textContent.includes('Organisation memberships'));
+  await test("G06 consumes top-level application, membership and source state without treating it as an empty history",async()=>{
+    const text=await page.locator('[data-testid="G06-capabilities"]').innerText();
+    assert.match(text,/Role applications[\s\S]*Worker[\s\S]*Correction required[\s\S]*WAP-A1B2C3D4E5F6/);
+    assert.match(text,/Organisation memberships[\s\S]*ORG-PUBLIC-01/);
+    assert.match(text,/Rider application history is unavailable/);
+  });
+  await page.screenshot({path:path.join(evidence,'c28-my-howdi-390-light.png'),fullPage:true});
+  await page.evaluate(()=>window.mount('G07'));
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]')?.textContent.includes('WAP-A1B2C3D4E5F6'));
+  await page.evaluate(()=>document.documentElement.setAttribute('data-theme','light'));
+  await page.screenshot({path:path.join(evidence,'c28-roles-390-light.png'),fullPage:true});
+  await page.evaluate(()=>document.documentElement.setAttribute('data-theme','dark'));
+  await page.screenshot({path:path.join(evidence,'c28-roles-390-dark.png'),fullPage:true});
+  await page.evaluate(()=>document.documentElement.setAttribute('data-theme','light'));
+  await page.evaluate(()=>window.navigation=[]);
+  await page.getByRole('button',{name:/Worker/}).first().click();
+  await page.evaluate(()=>window.mount('G09',{role:'worker'}));
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G09"]')?.textContent.includes('Provide corrections'));
+  await page.screenshot({path:path.join(evidence,'c28-worker-correction-390-light.png'),fullPage:true});
+  await page.getByRole('button',{name:'Provide corrections'}).click();
+  await test("verified nextAction routes the applicant to the existing Worker correction destination",async()=>{
+    assert.deepEqual(await page.evaluate(()=>window.navigation.at(-1)),['area','works','become']);
+  });
+  await page.evaluate(()=>window.mount('G09',{role:'seller'}));
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G09"]')?.textContent.includes('Continue verification'));
+  await page.screenshot({path:path.join(evidence,'c28-vendor-approved-inactive-390-light.png'),fullPage:true});
+  await page.getByRole('button',{name:'Continue verification'}).click();
+  await test("approved but inactive vendor follows only the verified completion destination",async()=>{
+    assert.deepEqual(await page.evaluate(()=>window.navigation.at(-1)),['area','shop','vendor']);
+    assert.match(await rootText(),/approved, but this role is not active yet/);
+  });
+  await page.evaluate(()=>{
+    window.setPayload({status:'success',roles:[{code:'VENDOR',status:'APPROVED',application:{role:'VENDOR',status:'approved',approved:true,activated:false,nextAction:{code:'open_workspace',destination:{area:'shop',view:'vendor'}}}}],applications:[],applicationSources:{vendor:'available'}});
+    window.mountFresh('G09',{role:'seller'});
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G09"]')?.textContent.includes('Verification pending'));
+  await page.screenshot({path:path.join(evidence,'c28-workspace-activation-denied-390-light.png'),fullPage:true});
+  await test("open_workspace nextAction is denied when the actual active role grant is absent",async()=>{
+    assert.equal(await page.getByRole('button',{name:'Verification pending'}).isDisabled(),true);
+    assert.doesNotMatch(await rootText(),/Open your role home/);
+  });
+  await page.evaluate(()=>{
+    window.setPayload({status:'success',roles:[{code:'VENDOR',status:'UNRECOGNIZED_ROLE_STATUS',application:{role:'VENDOR',status:'bad-status'}}],applications:[],applicationSources:{vendor:'available'}});
+    window.mountFresh('G07');
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]')?.textContent.includes('Status unavailable'));
+  await test("malformed application and role statuses stay unknown instead of becoming available",async()=>{
+    assert.match(await rootText(),/Status unavailable/);
+    assert.doesNotMatch(await rootText(),/Seller \/ Business[\s\S]*Not active/);
+  });
+  await page.evaluate(()=>{
+    window.setPayload({status:'success',roles:[],applications:[],memberships:[],applicationSources:{worker:'schema_unavailable',learn:'available'}});
+    window.mountFresh('G07');
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]')?.textContent.includes('Worker application history is unavailable'));
+  await test("unavailable application source is not displayed as an empty history",async()=>{
+    assert.match(await rootText(),/Worker application history is unavailable[\s\S]*This does not mean no application exists/);
+    assert.doesNotMatch(await rootText(),/No role applications are recorded/);
+  });
+  await page.evaluate(()=>{window.setUnauthorized();window.mountFresh('G07');});
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]')?.textContent.includes('no longer authorized'));
+  await test("401 role-status response is shown as unauthorized rather than empty",async()=>{
+    assert.match(await rootText(),/session is no longer authorized/);
+  });
+  await page.evaluate(()=>{window.riderFixture=[];window.setPayload(null);window.mountFresh('G06');});
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G06-capabilities"]'));
   await page.screenshot({path:path.join(evidence,'my-roles-390-light.png'),fullPage:true});
   await page.evaluate(()=>document.documentElement.setAttribute('data-theme','dark'));
   await page.screenshot({path:path.join(evidence,'my-roles-390-dark.png'),fullPage:true});
+  await page.evaluate(()=>window.mount('G07'));
+  await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]'));
   await page.getByRole('button',{name:/Creator/}).last().click();
   await test("active role selection opens the existing creator destination",async()=>assert.deepEqual(await page.evaluate(()=>window.navigation.at(-1)),['area','connect','creator-v2']));
   await page.evaluate(()=>window.navigation=[]);
@@ -175,12 +274,16 @@ try {
   await page.waitForFunction(()=>window.requests.some(x=>x.account==='A'));
   await page.evaluate(()=>window.switchAccount('B',3));
   await page.waitForFunction(()=>window.requests.some(x=>x.account==='B'));
-  await page.evaluate(()=>window.answerRoles('A',[{code:'VENDOR',status:'REJECTED',publicBadge:true,rejectionReason:'ACCOUNT_A_PRIVATE_NOTE'}]));
-  await page.evaluate(()=>window.answerRoles('B',[{code:'CREATOR',status:'ACTIVE',publicBadge:true}]));
+  await page.evaluate(()=>window.answerRoles('A',{status:'success',roles:[{code:'VENDOR',status:'REJECTED',application:{role:'VENDOR',status:'rejected',reviewerReason:'ACCOUNT_A_PRIVATE_NOTE',publicReference:'A-ONLY-REFERENCE'}}],applications:[{role:'VENDOR',status:'rejected',reviewerReason:'ACCOUNT_A_PRIVATE_NOTE',publicReference:'A-ONLY-REFERENCE'}],applicationSources:{vendor:'available'}}));
+  await page.evaluate(()=>window.answerRoles('B',{status:'success',roles:[{code:'CREATOR',status:'ACTIVE',publicBadge:true}],applications:[],memberships:[],applicationSources:{vendor:'available'}}));
   await page.waitForFunction(()=>document.querySelector('[data-testid="G07"]')?.textContent.includes('Creator'));
   await test("delayed role status from account A is not rendered after account B signs in",async()=>assert.doesNotMatch(await rootText(),/ACCOUNT_A_PRIVATE_NOTE/));
   await test("browser runtime has no uncaught React errors",async()=>assert.deepEqual(pageErrors,[]));
   await writeFile(path.join(evidence,'results.json'),JSON.stringify({cases,syntheticApiFixtures:true,authenticatedBackendAcceptance:false,screenshots:[...[390,768,1280,1440].flatMap((w)=>[`my-howdi-${w}-light.png`,`my-howdi-${w}-dark.png`,`my-roles-${w}-light.png`,`my-roles-${w}-dark.png`])],notes:["The React screens and callbacks were mounted in Chromium with synthetic responses shaped from the existing endpoint source. This is client-behavior evidence only; it does not verify authenticated persistence or server-side authorization."]},null,2));
+  const resultsPath=path.join(evidence,'results.json');
+  const results=JSON.parse(await readFile(resultsPath,'utf8'));
+  for(const name of ['c28-roles-390-light.png','c28-roles-390-dark.png','c28-my-howdi-390-light.png','c28-worker-correction-390-light.png','c28-vendor-approved-inactive-390-light.png','c28-workspace-activation-denied-390-light.png'])if(!results.screenshots.includes(name))results.screenshots.push(name);
+  await writeFile(resultsPath,JSON.stringify(results,null,2));
   await page.close();
 } finally { await browser?.close(); await server.close(); }
 console.log(`My HOWDI role-center mounted browser: ${cases.length}/${cases.length} passed; evidence ${evidence}`);

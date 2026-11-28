@@ -170,6 +170,9 @@
     let todayPrefsInst = null;
     let v8CustomerPreviewOn = false;
     let v8CustomerPreviewDbName = "";
+    let shopOrderTestModeOn = false;
+    let shopTestPaymentInst = null;
+    let shopCustomerReceiptInst = null;
     let connectPromptsInst = null; // CB-01 A — Join the Vibe prompts
     let storyReshareInst = null; // Q-005 Story Reshare
     const HOWDI_BACKEND_BUILD_V38 = "HOWDI-BACKEND-V44-VENDOR-BANK-HPAY-20260909";
@@ -9954,6 +9957,24 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     professionalVerificationInst=require("./connect-professional-verification.cjs").createProfessionalVerification({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a),getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE"))});
     adminStaffInst=adminStaffLib.createAdminStaff({authz:adminAuthzInst,pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),getRequestIp:(...a)=>getRequestIp(...a),adminTokenHash:(...a)=>adminTokenHash(...a),newAdminSessionToken:()=>newAdminSessionToken(),getAdminSessionFromRequest:(...a)=>getAdminSessionFromRequest(...a)});
     adminReviewerLinkInst=require("./admin-reviewer-link.cjs").createReviewerLink({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),sr04,otpDelivery,authz:adminAuthzInst,audit:(req,sess,action,meta)=>auditAdminSecurity(req,sess,action,meta)});
+    const vendorAdminLifecycleInst=require("./vendor-admin-lifecycle.cjs").createVendorAdminLifecycle({
+      pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),uploadDir:()=>VENDOR_KYC_UPLOAD_DIR,
+      fileSystem:fs,pathImpl:path,
+      authorize:(session)=>adminAuthzInst.can(session,"vendors.review",{organizationId:null}),
+      getReviewerIdentity:(session)=>adminReviewerLinkInst?adminReviewerLinkInst.reviewerIdentity(session):Promise.reject(new Error("REVIEWER_IDENTITY_UNAVAILABLE")),
+      audit:(db,req,action,metadata)=>insertStaffAuditSEC02(db,req,adminAuditActorSEC02(req),action,metadata),
+    });
+    const vendorOrderReportInst=require("./vendor-order-report.cjs").createVendorOrderReport({
+      pool,getSessionUserFromRequest,getVendorForUser,sendJSON:(...a)=>sendJSON(...a),
+    });
+    shopTestPaymentInst=require("./shop-test-payment.cjs").createShopTestPayment({
+      pool,getSessionUserFromRequest,getBody,sendJSON:(...a)=>sendJSON(...a),
+      enabled:()=>shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName),
+    });
+    shopCustomerReceiptInst=require("./shop-customer-receipt.cjs").createShopCustomerReceipt({
+      pool,requireCustomerSession:requireCustomerSessionV152X,sendJSON:(...a)=>sendJSON(...a),
+      enabled:()=>shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName),
+    });
     adminServicesInst=require("./admin-services.cjs").createAdminServices({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),authz:adminAuthzInst});
     adminSupportAccessInst=require("./admin-support-access.cjs").createAdminSupportAccess({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x),getSessionUserFromRequest:(...a)=>getSessionUserFromRequest(...a)});
     adminModerationInst=require("./admin-moderation.cjs").createAdminModeration({pool,sendJSON:(...a)=>sendJSON(...a),getBody:(...a)=>getBody(...a),audit:(...a)=>auditAdminSecurity(...a),actorOf:(x)=>admServerActor(x)});
@@ -20471,7 +20492,7 @@ async function paymentLifecycleSummaryV153N(client,orderId,userId){
   const attempts=(await client.query(`SELECT id,attempt_no,payment_kind,method,status,expires_at,created_at,updated_at FROM commerce_payment_attempts
     WHERE order_id=$1 ORDER BY attempt_no DESC,created_at DESC`,[orderId])).rows;
   const latest=attempts[0]||null,now=Date.now(),expires=latest?.expires_at?new Date(latest.expires_at).getTime():null;
-  const terminal=['VERIFIED_PAID','COD_CONFIRMED','EXPIRED','SUPERSEDED'].includes(String(latest?.status||'').toUpperCase());
+  const terminal=['VERIFIED_PAID','COD_CONFIRMED','SIMULATED','EXPIRED','SUPERSEDED'].includes(String(latest?.status||'').toUpperCase());
   return {payment_status:order.payment_status,confirmation_state:order.confirmation_state,payment_method:order.payment_method,
     latest_attempt:latest?{attempt_no:Number(latest.attempt_no||1),status:latest.status,expires_at:latest.expires_at||null}:null,
     retry_available:Boolean(latest&&latest.payment_kind==='ONLINE'&&!terminal&&(!expires||expires>now)&&Number(latest.attempt_no||1)<paymentMaxAttemptsV153N()),
@@ -21979,8 +22000,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       const dbName = String((await pool.query("SELECT current_database() AS name")).rows[0].name || "");
       v8CustomerPreviewDbName = dbName;
       v8CustomerPreviewOn = v8CustomerGate.previewEnabled(process.env, dbName);
+      shopOrderTestModeOn = require("./shop-test-mode.cjs").enabled(process.env, dbName);
       if (!v8CustomerPreviewOn) return; // normal mode: no schema; Learn/roles answer 404 V8_CUSTOMER_PREVIEW_DISABLED
-      console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; payments switched off`);
+      console.log(`[V8 customer preview] ON (database ${dbName}) — Learn, role applications, My HOWDI profile/family/size enabled; provider payment is disabled${shopOrderTestModeOn?'; isolated Shop TEST MODE simulation enabled':''}`);
       if (HOWDI_PREVIEW_SCHEMA_READY) return;
       await v8CustomerSupport.ensureSchema();
       // NOTE: no ledger table here by design — the V8 customer preview has payments switched off (tests 02/03/04 assert no money tables).
@@ -22121,7 +22143,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             const rawPath = String(req.url || "").split("?")[0].split("#")[0];
             const closed = v8CustomerGate.legacyOrderWrite(req.method, parsedPath, req.headers) || v8CustomerGate.legacyOrderWrite(req.method, rawPath, req.headers)
               || v8CustomerGate.commerceWrite(req.method, parsedPath, req.headers) || v8CustomerGate.commerceWrite(req.method, rawPath, req.headers); // extended closure: Vibes checkout state + vendor order/return/shipment writes
-            if (closed) {
+            const testModeAllowed = shopOrderTestModeOn
+              && require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName)
+              && require("./shop-test-mode.cjs").allowsMutation(req.method, parsedPath, req.headers, true)
+              && require("./shop-test-mode.cjs").allowsMutation(req.method, rawPath, req.headers, true);
+            if (closed && !testModeAllowed) {
               res.setHeader("Cache-Control", "no-store");
               if (closed.retryAfter) res.setHeader("Retry-After", String(closed.retryAfter));
               return sendJSON(res, closed.refuse[0], { status: "error", code: closed.refuse[1], message: closed.refuse[2] });
@@ -22210,6 +22236,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if (adminModerationInst && req.adminSession && await adminModerationInst.handle(req, res, pathname, req.adminSession)) return;
             if (adminServicesInst && req.adminSession && await adminServicesInst.handle(req, res, pathname, req.adminSession)) return;
             if (adminReviewerLinkInst && req.adminSession && await adminReviewerLinkInst.handle(req, res, pathname, req.adminSession)) return;
+            if (vendorAdminLifecycleInst && await vendorAdminLifecycleInst.handle(req, res, pathname)) return;
           } catch (e) {
             console.error("[Admin staff]", e && e.message);
             if (!res.headersSent) return sendJSON(res, 500, { status: "error", code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
@@ -30233,7 +30260,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           city:row.vendor_city||"",
           state:row.vendor_state||"",
           rating:Number(row.vendor_rating||0),
-          verified:String(row.vendor_kyc_status||"").toLowerCase()==="verified"
+          verified:row.vendor_is_verified===true||isVendorCatalogueEligible(row)
         },
         creator:{
           public_username:row.creator_public_username||null,
@@ -30250,12 +30277,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       // not under moderation) plus public creator identity. Re-checked in JS on every returned row.
       const build=(withModeration)=>`
         SELECT p.*,v.vendor_code,v.business_name,v.city AS vendor_city,v.state AS vendor_state,
-               v.rating AS vendor_rating,v.kyc_status AS vendor_kyc_status,COALESCE(v.status,'active') AS vendor_status,
+               v.rating AS vendor_rating,vendor_activation.profile_documents_verified AS vendor_is_verified,COALESCE(v.status,'active') AS vendor_status,
+               v.status AS profile_status,vendor_activation.profile_documents_verified,
+               vendor_activation.application_status,vendor_activation.business_status,vendor_activation.business_documents_verified,
+               vendor_activation.business_active,vendor_activation.catalogue_access,vendor_activation.documents_verified,vendor_activation.account_active,vendor_activation.capability_active,
                u.full_name AS creator_full_name,cp.public_username AS creator_public_username,
                COALESCE(cp.avatar_data,ps.profile_image,'') AS creator_avatar,
                ${withModeration?SHOP_S1_MODERATION_SQL:"NULL::text"} AS moderation_status
         FROM vendor_products p
         JOIN vendor_profiles v ON v.id=p.vendor_profile_id
+        ${SHOP_S1_VENDOR_ACTIVATION_JOIN}
         LEFT JOIN users u ON u.id=v.user_id
         LEFT JOIN howdi_connect_profiles cp ON cp.user_id=v.user_id
         LEFT JOIN user_profile_settings ps ON ps.user_id=v.user_id
@@ -30263,6 +30294,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           AND p.archived_at IS NULL
           AND (p.published_at IS NULL OR p.published_at<=NOW())
           AND COALESCE(v.status,'active')='active'
+          AND LOWER(COALESCE(v.kyc_status,'')) IN ('verified','approved')
+          AND LOWER(COALESCE(vendor_activation.application_status,''))='approved'
+          AND LOWER(COALESCE(vendor_activation.business_status,''))='active'
+          AND COALESCE(vendor_activation.business_documents_verified,FALSE)=TRUE
+          AND COALESCE(vendor_activation.business_active,FALSE)=TRUE
+          AND COALESCE(vendor_activation.catalogue_access,FALSE)=TRUE
+          AND COALESCE(vendor_activation.documents_verified,FALSE)=TRUE
+          AND COALESCE(vendor_activation.account_active,FALSE)=TRUE
+          AND vendor_activation.capability_active IS TRUE
           ${withModeration?`AND COALESCE(UPPER(${SHOP_S1_MODERATION_SQL}),'APPROVED')='APPROVED'`:""}
           ${whereSql}
         ORDER BY p.published_at DESC NULLS LAST,p.updated_at DESC
@@ -30306,6 +30346,48 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     const SHOP_S1_SORTS = new Set(["newest","price_asc","price_desc","relevance"]);
     const SHOP_S1_CANDIDATE_CAP = 1000;
     const SHOP_S1_MODERATION_SQL = `(SELECT m.status FROM howdi_shop_product_moderation_v162c m WHERE m.product_id=p.id ORDER BY m.created_at DESC,m.id DESC LIMIT 1)`;
+    const isVendorCatalogueEligible = require('./vendor-catalogue-eligibility.cjs').isVendorCatalogueEligible;
+    // Publication is a separate gate from application approval. Missing state fails closed.
+    const SHOP_S1_VENDOR_ACTIVATION_JOIN = `LEFT JOIN LATERAL (
+      SELECT LOWER(a.status) AS application_status,LOWER(hv.status) AS business_status,
+             LOWER(COALESCE(v.kyc_status,'')) IN ('verified','approved') AS profile_documents_verified,
+             LOWER(hv.kyc_status) IN ('verified','approved') AS business_documents_verified,hv.active AS business_active,
+             hv.catalogue_access AS catalogue_access,LOWER(vk.status) IN ('verified','approved') AS documents_verified,
+             EXISTS(SELECT 1 FROM users su WHERE su.id=v.user_id AND su.is_active=TRUE
+                    AND UPPER(COALESCE(su.account_status,''))='ACTIVE') AS account_active,
+             EXISTS(SELECT 1 FROM user_roles ur JOIN roles rr ON rr.id=ur.role_id
+                    WHERE ur.user_id=v.user_id AND rr.code='VENDOR' AND rr.is_active=TRUE
+                      AND UPPER(ur.role_status)='ACTIVE') AS capability_active
+        FROM howdi_vendor_applications a
+        LEFT JOIN howdi_vendors hv ON hv.id=a.converted_vendor_id
+        LEFT JOIN vendor_kyc vk ON vk.vendor_profile_id=v.id
+       WHERE a.user_id=v.user_id
+       ORDER BY a.created_at DESC,a.id DESC LIMIT 1
+    ) vendor_activation ON TRUE`;
+
+    async function loadVendorCatalogueActivation(db,vendorProfileId,{lock=false}={}) {
+      const lockSql=lock?' FOR SHARE':'';
+      const profile=(await db.query(`SELECT id,user_id,status AS profile_status,
+          LOWER(COALESCE(kyc_status,'')) IN ('verified','approved') AS profile_documents_verified
+        FROM vendor_profiles WHERE id=$1${lockSql}`,[vendorProfileId])).rows[0];
+      if(!profile)return null;
+      const application=(await db.query(`SELECT status AS application_status,converted_vendor_id
+        FROM howdi_vendor_applications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1${lockSql}`,[profile.user_id])).rows[0];
+      const business=application?.converted_vendor_id
+        ?(await db.query(`SELECT status AS business_status,
+              LOWER(COALESCE(kyc_status,'')) IN ('verified','approved') AS business_documents_verified,
+              active AS business_active,catalogue_access
+            FROM howdi_vendors WHERE id=$1${lockSql}`,[application.converted_vendor_id])).rows[0]
+        :null;
+      const kyc=(await db.query(`SELECT LOWER(COALESCE(status,'')) IN ('verified','approved') AS documents_verified FROM vendor_kyc
+        WHERE vendor_profile_id=$1 ORDER BY updated_at DESC,id DESC LIMIT 1${lockSql}`,[vendorProfileId])).rows[0];
+      const account=(await db.query(`SELECT is_active=TRUE AND UPPER(COALESCE(account_status,''))='ACTIVE' AS account_active
+        FROM users WHERE id=$1${lockSql}`,[profile.user_id])).rows[0];
+      const capability=(await db.query(`SELECT ur.role_status FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+        WHERE ur.user_id=$1 AND r.code='VENDOR' AND r.is_active=TRUE AND UPPER(ur.role_status)='ACTIVE'
+        LIMIT 1${lock?' FOR SHARE OF ur':''}`,[profile.user_id])).rows[0];
+      return {...profile,...application,...business,...kyc,...account,capability_active:Boolean(capability)};
+    }
 
     function shopS1Text(value, max = 500) {
       return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -30345,6 +30427,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if (String(row.status || "").toLowerCase() !== "published") return false;
       if (row.archived_at) return false;
       if (String(row.vendor_status || "active").toLowerCase() !== "active") return false;
+      if (!isVendorCatalogueEligible(row)) return false;
       const at = row.published_at ? new Date(row.published_at).getTime() : null;
       if (at && Number.isFinite(at) && at > Date.now()) return false;
       const moderation = row.moderation_status;
@@ -30428,12 +30511,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                  p.personalisation_enabled,p.personalisation_details,p.processing_days,
                  p.vendor_offer_enabled,p.vendor_offer_type,p.vendor_offer_value,p.vendor_offer_start,p.vendor_offer_end,p.offer_stock,
                  p.status,p.archived_at,p.published_at,p.updated_at,
-                 v.business_name,COALESCE(v.status,'active') vendor_status,
+                 v.business_name,COALESCE(v.status,'active') vendor_status,v.status AS profile_status,
+                 vendor_activation.profile_documents_verified AS vendor_is_verified,vendor_activation.profile_documents_verified,
+                 vendor_activation.application_status,vendor_activation.business_status,vendor_activation.business_documents_verified,
+                 vendor_activation.business_active,vendor_activation.catalogue_access,vendor_activation.documents_verified,vendor_activation.account_active,vendor_activation.capability_active,
                  u.full_name creator_full_name,cp.public_username creator_public_username,
                  COALESCE(cp.avatar_data,ps.profile_image,'') creator_avatar,
                  ${moderationExpr} moderation_status
           FROM vendor_products p
           JOIN vendor_profiles v ON v.id=p.vendor_profile_id
+          ${SHOP_S1_VENDOR_ACTIVATION_JOIN}
           LEFT JOIN users u ON u.id=v.user_id
           LEFT JOIN howdi_connect_profiles cp ON cp.user_id=v.user_id
           LEFT JOIN user_profile_settings ps ON ps.user_id=v.user_id
@@ -30441,6 +30528,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             AND p.archived_at IS NULL
             AND (p.published_at IS NULL OR p.published_at<=NOW())
             AND COALESCE(v.status,'active')='active'
+            AND LOWER(COALESCE(v.kyc_status,'')) IN ('verified','approved')
+            AND LOWER(COALESCE(vendor_activation.application_status,''))='approved'
+            AND LOWER(COALESCE(vendor_activation.business_status,''))='active'
+            AND COALESCE(vendor_activation.business_documents_verified,FALSE)=TRUE
+            AND COALESCE(vendor_activation.business_active,FALSE)=TRUE
+            AND COALESCE(vendor_activation.catalogue_access,FALSE)=TRUE
+            AND COALESCE(vendor_activation.documents_verified,FALSE)=TRUE
+            AND COALESCE(vendor_activation.account_active,FALSE)=TRUE
+            AND vendor_activation.capability_active IS TRUE
             ${withModeration ? `AND COALESCE(UPPER(${SHOP_S1_MODERATION_SQL}),'APPROVED')='APPROVED'` : ""}
             ${where.length ? "AND " + where.join(" AND ") : ""}
           ORDER BY p.published_at DESC NULLS LAST,p.updated_at DESC,p.id DESC
@@ -30817,9 +30913,24 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     async function shopS2LoadPurchasable(db, productId, { lock = false } = {}) {
       const moderation = await shopS2ModerationSql(db);
       const product = await db.query(
-        `SELECT p.*,v.vendor_code,v.business_name,COALESCE(v.status,'active') vendor_status,${moderation} moderation_status
+        `SELECT p.*,v.vendor_code,v.business_name,COALESCE(v.status,'active') vendor_status,
+                v.status AS profile_status,vendor_activation.profile_documents_verified,
+                vendor_activation.application_status,vendor_activation.business_status,vendor_activation.business_documents_verified,
+                vendor_activation.business_active,vendor_activation.catalogue_access,vendor_activation.documents_verified,vendor_activation.account_active,vendor_activation.capability_active,
+                ${moderation} moderation_status
            FROM vendor_products p JOIN vendor_profiles v ON v.id=p.vendor_profile_id
-          WHERE p.id=$1::bigint ${lock ? "FOR UPDATE OF p" : ""}`,
+           ${SHOP_S1_VENDOR_ACTIVATION_JOIN}
+          WHERE p.id=$1::bigint
+            AND LOWER(COALESCE(v.kyc_status,'')) IN ('verified','approved')
+            AND LOWER(COALESCE(vendor_activation.application_status,''))='approved'
+            AND LOWER(COALESCE(vendor_activation.business_status,''))='active'
+            AND COALESCE(vendor_activation.business_documents_verified,FALSE)=TRUE
+            AND COALESCE(vendor_activation.business_active,FALSE)=TRUE
+            AND COALESCE(vendor_activation.catalogue_access,FALSE)=TRUE
+            AND COALESCE(vendor_activation.documents_verified,FALSE)=TRUE
+            AND COALESCE(vendor_activation.account_active,FALSE)=TRUE
+            AND vendor_activation.capability_active IS TRUE
+          ${lock ? "FOR UPDATE OF p" : ""}`,
         [String(productId)]
       );
       const row = product.rows[0];
@@ -33673,6 +33784,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     // HOWDI V13 — VENDOR ORDER QUEUE
     // =====================================================
+    if(await vendorOrderReportInst.handle(req,res,url))return;
     if(req.method==="GET" && pathname==="/api/vendor/orders"){
       try{
         const user=await getSessionUserFromRequest(req);
@@ -33745,6 +33857,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         client=await pool.connect();
         await client.query("BEGIN");
+        const scopedOrder=(await client.query(`SELECT o.payment_status,o.confirmation_state
+          FROM orders o WHERE o.id=$1 AND EXISTS(SELECT 1 FROM order_items oi WHERE oi.order_id=o.id AND oi.vendor_profile_id=$2)
+          FOR UPDATE OF o`,[orderId,vendor.id])).rows[0];
+        if(!scopedOrder){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Vendor order not found"});}
+        const paymentConfirmed=['PAID','COD_CONFIRMED'].includes(String(scopedOrder.payment_status||'').toUpperCase())
+          ||['CONFIRMED_PAID','CONFIRMED_COD'].includes(String(scopedOrder.confirmation_state||'').toUpperCase())
+          ||(shopOrderTestModeOn&&String(scopedOrder.payment_status||'').toUpperCase()==='SIMULATED'
+            &&String(scopedOrder.confirmation_state||'').toUpperCase()==='CONFIRMED_SIMULATED');
+        if(!paymentConfirmed){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"ORDER_PAYMENT_NOT_CONFIRMED",message:"The order cannot enter vendor fulfilment before payment or COD confirmation."});}
         const vendorShipments=(await client.query(`
           SELECT s.id,s.order_id,s.status,s.delivery_method,s.awb_code
           FROM order_shipments s
@@ -33828,6 +33949,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const client=await pool.connect();
         try {
           await client.query('BEGIN');
+        if(status==='published'){
+          const activation=await loadVendorCatalogueActivation(client,vendor.id,{lock:true});
+          if(!isVendorCatalogueEligible(activation)){await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'VENDOR_ACTIVATION_REQUIRED',message:'Vendor application, document KYC, active Vendor capability and catalogue authorization must all be complete before publishing.'});}
+        }
         const q=await client.query(`INSERT INTO vendor_products(vendor_profile_id,name,sku,category,subcategory,description,mrp,price,stock,low_stock_threshold,variant_options,image_urls,video_url,status,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13,$14::varchar,CASE WHEN $14::varchar='published' THEN NOW() ELSE NULL END) RETURNING *`,[vendor.id,name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status]);
         await saveVendorStudioFields(q.rows[0].id,vendor.id,body,client);
         await replaceVendorVariantMatrix(client,q.rows[0].id,vendor.id,body);
@@ -33852,6 +33977,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const client=await pool.connect();
         try {
           await client.query('BEGIN');
+        if(status==='published'){
+          const activation=await loadVendorCatalogueActivation(client,vendor.id,{lock:true});
+          if(!isVendorCatalogueEligible(activation)){await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'VENDOR_ACTIVATION_REQUIRED',message:'Vendor application, document KYC, active Vendor capability and catalogue authorization must all be complete before publishing.'});}
+        }
         const q=await client.query(`UPDATE vendor_products SET name=$1,sku=$2,category=$3,subcategory=$4,description=$5,mrp=$6,price=$7,stock=$8,low_stock_threshold=$9,variant_options=$10::jsonb,image_urls=$11::jsonb,video_url=$12,status=$13::varchar,published_at=CASE WHEN $13::varchar='published' THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$14 AND vendor_profile_id=$15 RETURNING *`,[name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status,vendorProductId,vendor.id]);
         await saveVendorStudioFields(vendorProductId,vendor.id,body,client);
         await replaceVendorVariantMatrix(client,vendorProductId,vendor.id,body);
@@ -36578,6 +36707,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                   payment:{attempt_no:Number(result.attempt.attempt_no),status:result.attempt.status,expires_at:result.attempt.expires_at}});
               }catch(e){try{await client.query('ROLLBACK')}catch{};return sendJSON(res,e.statusCode||500,{status:'error',code:e.code||null,message:e.statusCode?e.message:'Unable to retry payment'})}finally{client.release()}
             }
+
+            if(shopTestPaymentInst && await shopTestPaymentInst.handle(req,res,pathname))return;
+            if(shopCustomerReceiptInst && await shopCustomerReceiptInst.handle(req,res,pathname))return;
 
             if(req.method==='POST'&&pathname==='/api/orders/payment-provider-event'){
               const provider=String(req.headers['x-howdi-payment-provider']||'').trim().toUpperCase();

@@ -1,0 +1,17 @@
+✔ runtime incident route is a staff-only platform audit read (3.8921ms)
+✔ incident DTO omits message, metadata, request ID and internal identifiers (2.1846ms)
+✔ unauthenticated, non-staff or non-MFA sessions cannot read incident records (0.8746ms)
+✔ authorization uncertainty and denial do not reach storage (0.3377ms)
+✔ invalid filter values are rejected before queries (2.048ms)
+✔ missing schema or unsafe runtime role fails closed before incident reads (0.4887ms)
+✔ successful list is audited, bounded and selects no sensitive incident columns (1.869ms)
+✔ audit failure prevents event data from being returned (0.7917ms)
+✔ registered interface exposes only GET (0.5777ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 259.669

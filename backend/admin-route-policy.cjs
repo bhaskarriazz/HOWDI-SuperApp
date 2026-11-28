@@ -101,6 +101,8 @@ const RULES = [
   // Support-case workflow is a global staff operation; it never replaces the separate read-only support queue.
   R(/^\/api\/admin\/support-cases(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/verification(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review" }),
+  // Runtime incident feed registers GET only and enforces named-staff audit.read itself.
+  R(/^\/api\/admin\/runtime-incidents$/, { methods: ["GET"], kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),

@@ -125,6 +125,7 @@ AS $function$
   JOIN public.howdi_staff st ON st.id=s.staff_id
   JOIN public.howdi_staff_grants g ON g.staff_id=s.staff_id
   WHERE s.id=p_session_id AND s.is_active=TRUE AND s.expires_at>clock_timestamp()
+    AND s.revoked_at IS NULL
     AND s.auth_method='staff' AND s.mfa_verified_at<=clock_timestamp()
     AND s.mfa_verified_at>=clock_timestamp()-interval '5 minutes'
     AND st.status='active' AND g.action=p_action AND g.organization_id IS NULL AND g.revoked_at IS NULL
@@ -340,7 +341,6 @@ BEGIN
   EXECUTE format('GRANT SELECT,INSERT ON howdi_finance.audit_events TO %I',v_role);
   EXECUTE format('GRANT SELECT,INSERT,UPDATE ON howdi_finance.idempotency TO %I',v_role);
   EXECUTE format('GRANT EXECUTE ON FUNCTION howdi_finance.authorized_staff(uuid,text) TO %I',v_role);
-  EXECUTE format('GRANT EXECUTE ON FUNCTION howdi_finance.assert_authorized_context(uuid,text) TO %I',v_role);
   EXECUTE format('GRANT EXECUTE ON FUNCTION howdi_finance.current_actor(text) TO %I',v_role);
 END
 $grants$;

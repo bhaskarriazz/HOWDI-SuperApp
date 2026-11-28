@@ -1856,6 +1856,273 @@
       "syntheticApiFixture": true,
       "readOnly": true,
       "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "EDU005",
+      "label": "Course catalog",
+      "file": "edu005-1440-light.jpg",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1440,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1218,
+          "height": 515,
+          "maxWidth": "1480px",
+          "paddingLeft": "30.24px",
+          "paddingRight": "30.24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1218,
+        "contentUsedWidth": 1158,
+        "screenScrollWidth": 1440,
+        "screenClientWidth": 1440,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "STU007",
+      "label": "Library / resources",
+      "file": "stu007-1440-light.jpg",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1440,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1218,
+          "height": 227,
+          "maxWidth": "1480px",
+          "paddingLeft": "30.24px",
+          "paddingRight": "30.24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1218,
+        "contentUsedWidth": 1158,
+        "screenScrollWidth": 1440,
+        "screenClientWidth": 1440,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "EDU005",
+      "label": "Course catalog",
+      "file": "edu005-1440-dark.jpg",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1440,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1218,
+          "height": 515,
+          "maxWidth": "1480px",
+          "paddingLeft": "30.24px",
+          "paddingRight": "30.24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1218,
+        "contentUsedWidth": 1158,
+        "screenScrollWidth": 1440,
+        "screenClientWidth": 1440,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "STU007",
+      "label": "Library / resources",
+      "file": "stu007-1440-dark.jpg",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1440,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1218,
+          "height": 227,
+          "maxWidth": "1480px",
+          "paddingLeft": "30.24px",
+          "paddingRight": "30.24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1218,
+        "contentUsedWidth": 1158,
+        "screenScrollWidth": 1440,
+        "screenClientWidth": 1440,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
     }
+  ],
+  "nonSchoolApiFixturePolicy": "Unlisted API paths receive synthetic JSON 404s; no request reaches a backend. The local shell’s profile settings and legacy Learn reads are outside this School visual fixture.",
+  "backgroundApiGaps": [
+    "/api/profile/me/settings",
+    "/api/learning/me/courses",
+    "/api/learning/me/home",
+    "/api/learning/catalog"
   ]
 }

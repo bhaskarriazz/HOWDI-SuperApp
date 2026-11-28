@@ -50,7 +50,8 @@ const targetMeta = new Map([
   ["CA03", ["Teacher tools", "teaching tools"]], ["SC01", ["Student roster", "students"]],
   ["SC02", ["Attendance", "attendance"]], ["SC03", ["Results review", "results"]],
   ["INS003", ["Timetable builder", "timetable builder"]], ["INS008", ["Reports", "reports"]],
-  ["EDU004", ["Academic year setup", "academic year setup"]], ["EDU006", ["Class and section setup", "class and section setup"]],
+  ["EDU004", ["Academic year setup", "academic year setup"]], ["EDU005", ["Course catalog", "course catalog"]],
+  ["EDU006", ["Class and section setup", "class and section setup"]], ["STU007", ["Library / resources", "library / resources"]],
 ]);
 
 async function row(page, root, text) {
@@ -80,7 +81,7 @@ async function navigateTo(page, id) {
   }
   await row(page, "CAHUB", "New proposals");
   await page.locator('[data-testid="SCX00"] .zk-page h1').waitFor({ state: "visible" });
-  return row(page, "SCX00", ({ INS003: "Timetable builder", INS008: "Reports", EDU004: "Academic year setup", EDU006: "Class and section setup" })[id]);
+  return row(page, "SCX00", ({ INS003: "Timetable builder", INS008: "Reports", EDU004: "Academic year setup", EDU005: "Course catalog", EDU006: "Class and section setup", STU007: "Library / resources" })[id]);
 }
 
 async function geometry(page, id, theme) {
@@ -124,9 +125,10 @@ async function captureContext(width, height, theme, targets) {
   }, { user: owner, theme });
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.origin === baseOrigin) return route.continue();
+    if (url.origin === baseOrigin && !url.pathname.startsWith("/api/")) return route.continue();
     const result = fixture(url);
     if (result) return route.fulfill({ status: result[0], contentType: "application/json", body: JSON.stringify(result[1]) });
+    if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "Not included in the read-only screenshot fixture." }) });
     return route.abort();
   });
   const page = await context.newPage();

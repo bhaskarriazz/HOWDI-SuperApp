@@ -2149,5 +2149,12 @@
       "readOnly": true,
       "authenticatedBackendAcceptance": false
     }
+  ],
+  "nonSchoolApiFixturePolicy": "Unlisted API paths receive synthetic JSON 404s; no request reaches a backend. The local shell’s profile settings and legacy Learn reads are outside this School visual fixture.",
+  "backgroundApiGaps": [
+    "/api/profile/me/settings",
+    "/api/learning/me/courses",
+    "/api/learning/me/home",
+    "/api/learning/catalog"
   ]
 }

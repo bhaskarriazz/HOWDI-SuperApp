@@ -20,7 +20,7 @@ The correction adds a School-local workspace class in `SchoolGate` and applies a
 - `apps/customer/src/v8/zen/learn/zen-learn.css`
 - `docs/school/issue-144-khammam-pilot-review/README.md`
 - `docs/school/issue-144-khammam-pilot-review/responsive-capture.mjs`
-- `docs/school/issue-144-khammam-pilot-review/responsive-review/` (84 full-viewport images, four JSON manifests, and this report/gallery)
+- `docs/school/issue-144-khammam-pilot-review/responsive-review/` (88 full-viewport images, four JSON manifests, and this report/gallery)
 
 ## Responsive measurements
 
@@ -40,9 +40,9 @@ The shared shell measures identically before and after: desktop header 68px high
 
 ## Mounted React evidence
 
-Open [the screenshot gallery](./index.html). It contains paired before/after Admin and Admissions screenshots at 1280px and 1440px in Light and Dark; all 14 representative School/Teacher/Learn screens at 1440px in both themes; responsive Admin, Admissions, Student and Timetable screenshots at 1024, 1280, 1366 and 1920px in both themes; and 390px/768px mobile-tablet regression captures in both themes.
+Open [the screenshot gallery](./index.html). It contains paired before/after Admin and Admissions screenshots at 1280px and 1440px in Light and Dark; all 16 representative School/Teacher/Learn screens at 1440px in both themes; responsive Admin, Admissions, Student and Timetable screenshots at 1024, 1280, 1366 and 1920px in both themes; and 390px/768px mobile-tablet regression captures in both themes.
 
-The 84 screenshots are full viewport images from the mounted Customer React application. The isolated capture runner uses synthetic, read-only fixtures with an explicitly synthetic school. It did not create or modify records. The browser reports **0 page errors** and **0 horizontal-overflow cases** across the captured sets. These results establish visual and routing behavior only; they do not establish authenticated role access, backend writes or hosted acceptance.
+The 88 screenshots are full viewport images from the mounted Customer React application. The isolated capture runner uses synthetic, read-only fixtures with an explicitly synthetic school. It did not create or modify records. The browser reports **0 uncaught page errors** and **0 horizontal-overflow cases** across the captured sets. These results establish visual and routing behavior only; they do not establish authenticated role access, backend writes or hosted acceptance.
 
 ## Verification
 
@@ -50,8 +50,10 @@ The 84 screenshots are full viewport images from the mounted Customer React appl
 - Customer production build: **passed**, 463 modules transformed. Existing large-chunk warning remains (main JS ~2.40MB uncompressed); no build failure.
 - `git diff --check`: **passed**.
 - Capture harness syntax: **passed** (`node --check`).
-- Mounted browser screenshots: **84**, all requested evidence runs reported zero page errors and zero horizontal overflow.
+- Mounted browser screenshots: **88**, all requested evidence runs reported zero uncaught page errors and zero horizontal overflow.
 - `MONEY_DISABLED=true` preserved. No database, backend, payment, DNS, production-data, shared-shell, global navigation or migration changes.
+
+The local Customer shell also attempts unrelated Account Settings and legacy Learn requests not included in this School screenshot fixture (`/api/profile/me/settings`, `/api/learning/me/courses`, `/api/learning/me/home`, `/api/learning/catalog`). Those fixture fallbacks return 404 and the shell logs background load errors. The captured School routes themselves rendered without uncaught page errors; this does not establish those shell services as working or authenticated.
 
 ## Unresolved acceptance boundaries
 

@@ -79,19 +79,70 @@ export const reportApi = (api) => ({
 export const REPORT_TONE = { open: "plain", blocked: "plain", dismissed: "plain" };
 
 // ---- Plans (read-only)
-export const plansApi = (api) => ({ get: () => api("/api/memberships/plans") });
+export const plansApi = (api) => ({ get: async () => {
+  const d = await api("/api/memberships/plans");
+  if (d?.status && d.status !== "success") throw new Error(d.message || "Membership catalog unavailable.");
+  return d;
+} });
 export const ACCESS_TEXT = { listed: "Listed benefit", not_listed: "Not listed" };
-// Benefits are descriptive catalog text only; this shape never grants access or entitlements.
+export const GLOBAL_MEMBERSHIP_CODES = Object.freeze(["HOWDI_MEMBER", "HOWDI_PLUS", "HOWDI_PREMIUM"]);
+const GLOBAL_MEMBERSHIP_NAMES = Object.freeze({
+  HOWDI_MEMBER: "HOWDI Member",
+  HOWDI_PLUS: "HOWDI Plus",
+  HOWDI_PREMIUM: "HOWDI Premium",
+});
+
+// Read-only catalog presentation. Only Codex's three canonical global membership codes are shown.
+// The current API does not expose a verified checkout, entitlement, cancellation or receipt contract.
 export function planRows(data) {
-  const plans = data?.plans || [];
+  const source = Array.isArray(data?.plans) ? data.plans : [];
+  const byCode = new Map(source.filter((p) => p && GLOBAL_MEMBERSHIP_CODES.includes(p.plan_code)).map((p) => [p.plan_code, p]));
+  const plans = GLOBAL_MEMBERSHIP_CODES.flatMap((code) => {
+    const p = byCode.get(code);
+    if (!p) return [];
+    const status = typeof p.catalog_status === "string" ? p.catalog_status : "";
+    const price = status === "AVAILABLE" && p.price === 0 ? "Included"
+      : status === "UNAVAILABLE" ? "Unavailable"
+        : status === "PRICING_NOT_FINAL" ? "Price to be announced"
+          : "Availability not confirmed";
+    return [{
+      slug: code,
+      name: GLOBAL_MEMBERSHIP_NAMES[code],
+      description: typeof p.description === "string" ? p.description.trim().slice(0, 500) : "",
+      catalogStatus: status || "UNKNOWN",
+      price,
+      benefits: Array.isArray(p.benefits) ? [...new Set(p.benefits.filter((b) => typeof b === "string" && b.trim()).map((b) => b.trim().slice(0, 200)))].slice(0, 20) : [],
+      // The catalog is informational and there is no customer checkout API in this contract.
+      purchaseEnabled: false,
+    }];
+  });
   const benefits = [...new Set(plans.flatMap((plan) => Array.isArray(plan.benefits) ? plan.benefits : []))];
   return {
-    plans: plans.map((p) => ({ slug: p.plan_code, name: p.name, catalogStatus: p.catalog_status,
-      price: p.catalog_status === "AVAILABLE" ? "Included" : p.catalog_status === "UNAVAILABLE" ? "Unavailable" : "Pricing not finalized",
-      purchaseEnabled: p.purchase_enabled === true })),
+    plans,
     rows: benefits.map((benefit, index) => ({ key: `${index}:${benefit}`, label: benefit,
-      cells: plans.map((p) => { const listed = (p.benefits || []).includes(benefit); return { plan: p.plan_code, text: ACCESS_TEXT[listed ? "listed" : "not_listed"], on: listed }; }) })),
+      cells: plans.map((p) => { const listed = (p.benefits || []).includes(benefit); return { plan: p.slug, text: ACCESS_TEXT[listed ? "listed" : "not_listed"], on: listed }; }) })),
     billingAvailable: data?.billing_available === true,
+    missingPlans: GLOBAL_MEMBERSHIP_CODES.filter((code) => !byCode.has(code)),
     organisationAccess: data?.organisation_access === true,
+  };
+}
+
+const GLOBAL_PLAN_LABEL = Object.freeze({
+  HOWDI_MEMBER: "HOWDI Member",
+  HOWDI_PLUS: "HOWDI Plus",
+  HOWDI_PREMIUM: "HOWDI Premium",
+});
+const SUBSCRIPTION_STATUSES = new Set(["ACTIVE", "CANCELLED", "CANCELED", "EXPIRED", "PAST_DUE", "PAUSED", "PENDING", "TRIALING"]);
+
+// A subscription row is a server-reported record, not a separate paid-entitlement proof.
+export function membershipRecordView(record) {
+  if (!record) return { kind: "none", planLabel: "No membership record", statusLabel: "No record returned", entitlementConfirmed: false };
+  const code = String(record.plan_code || "").trim().toUpperCase();
+  const rawStatus = String(record.status || "").trim().toUpperCase();
+  return {
+    kind: GLOBAL_PLAN_LABEL[code] ? "known" : "unknown",
+    planLabel: GLOBAL_PLAN_LABEL[code] || "Membership not confirmed",
+    statusLabel: SUBSCRIPTION_STATUSES.has(rawStatus) ? rawStatus.replaceAll("_", " ") : (rawStatus ? "Unrecognized status" : "Status not provided"),
+    entitlementConfirmed: false,
   };
 }

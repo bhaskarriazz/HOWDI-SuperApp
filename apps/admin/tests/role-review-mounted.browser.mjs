@@ -1,10 +1,67 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
-const evidence = process.env.EVIDENCE_DIR || "/tmp/howdi-admin-role-review";
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, "../../..");
+
+let playwrightModule;
+if (process.env.PLAYWRIGHT_MODULE) {
+  playwrightModule = await import(process.env.PLAYWRIGHT_MODULE);
+} else {
+  try {
+    playwrightModule = await import("playwright");
+  } catch {
+    const customerPlaywright = path.resolve(repoRoot, "apps/customer/node_modules/playwright/index.js");
+    playwrightModule = await import(pathToFileURL(customerPlaywright).href);
+  }
+}
+const chromium = playwrightModule.chromium || playwrightModule.default?.chromium;
+if (!chromium) throw new Error("The configured Playwright module did not export chromium.");
+
+const defaultEvidence = path.resolve(repoRoot, "evidence/admin-role-review");
+const evidence = process.env.EVIDENCE_DIR || defaultEvidence;
 await fs.mkdir(evidence, { recursive: true });
-const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+
+const candidateBrowsers = [
+  process.env.CHROMIUM_PATH,
+  process.platform !== "win32" ? "/usr/bin/chromium" : null,
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+].filter(Boolean);
+
+let chromiumPath = null;
+for (const p of candidateBrowsers) {
+  try {
+    await fs.stat(p);
+    chromiumPath = p;
+    break;
+  } catch {}
+}
+if (!chromiumPath) {
+  try {
+    chromiumPath = chromium.executablePath();
+  } catch {}
+}
+
+let viteServer = null;
+try {
+  await fetch("http://127.0.0.1:5174/tests/browser/");
+} catch {
+  const { createServer } = await import("vite");
+  const adminRoot = path.resolve(__dirname, "..");
+  viteServer = await createServer({
+    root: adminRoot,
+    server: { host: "127.0.0.1", port: 5174 }
+  });
+  await viteServer.listen();
+}
+
+const browser = await chromium.launch({
+  ...(chromiumPath ? { executablePath: chromiumPath } : {}),
+  args: ["--no-sandbox"]
+});
 const receipts = [];
 const rows = Array.from({ length: 12 }, (_, index) => {
   const number = index + 1;
@@ -183,7 +240,8 @@ try {
     }
   }
 } finally {
-  await browser.close();
+  if (browser) await browser.close();
+  if (viteServer) await viteServer.close();
   await fs.writeFile(`${evidence}/results.json`, JSON.stringify({ synthetic: true, pass: receipts.filter((item) => item.pass).length, fail: receipts.filter((item) => !item.pass).length, receipts }, null, 2));
 }
 console.log(JSON.stringify({ synthetic: true, pass: receipts.filter((item) => item.pass).length, fail: receipts.filter((item) => !item.pass).length, evidence }));

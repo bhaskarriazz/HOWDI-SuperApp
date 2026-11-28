@@ -7,14 +7,14 @@
 ✅ HOWDI FCM — howdi_device_tokens table verified
 ✅ HOWDI FCM Push Routes active: /api/push/v1/*
 ✅ HOWDI FCM — howdi_device_tokens table verified
-✔ logout revokes only a device on the account returned by the session update (13.6557ms)
-✔ unknown and previously revoked bearers cannot cause device cleanup (1.2308ms)
-✔ an unavailable device table cannot undo a successful session revocation (1.3783ms)
-✔ device registration uses the active session and commits before returning success (5.5701ms)
-✔ device write is refused with DEVICE_TOKEN_IN_USE (10.7182ms)
-✔ device write is refused with AUTH_REQUIRED (1.5485ms)
-✔ device write is refused with RATE_LIMIT_EXCEEDED (1.1492ms)
-✔ deliveries exclude legacy tokens with multiple active account associations (1.3114ms)
+✔ logout revokes only a device on the account returned by the session update (4.4843ms)
+✔ unknown and previously revoked bearers cannot cause device cleanup (1.0777ms)
+✔ an unavailable device table cannot undo a successful session revocation (0.6668ms)
+✔ device registration uses the active session and commits before returning success (3.0988ms)
+✔ device write is refused with DEVICE_TOKEN_IN_USE (0.867ms)
+✔ device write is refused with AUTH_REQUIRED (0.521ms)
+✔ device write is refused with RATE_LIMIT_EXCEEDED (0.5535ms)
+✔ deliveries exclude legacy tokens with multiple active account associations (1.6244ms)
 ℹ tests 8
 ℹ suites 0
 ℹ pass 8
@@ -22,13 +22,13 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 64.2413
+ℹ duration_ms 31.2155
 
 === SUITE: backend/tests/c28-home-preferences-connection.test.cjs ===
-✔ invalid Account A preferences roll back before Account B receives the client (14.7409ms)
-✔ unauthenticated preferences do not acquire a database session (1.8707ms)
-✔ beginFailure discards the connection and sends a sanitized error (1.2253ms)
-✔ rollbackFailure discards the connection and sends a sanitized error (15.1662ms)
+✔ invalid Account A preferences roll back before Account B receives the client (2.5242ms)
+✔ unauthenticated preferences do not acquire a database session (1.9337ms)
+✔ beginFailure discards the connection and sends a sanitized error (1.6633ms)
+✔ rollbackFailure discards the connection and sends a sanitized error (1.6361ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -36,12 +36,12 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 90.8171
+ℹ duration_ms 19.4583
 
 === SUITE: backend/tests/c28-profile-settings-isolation.test.cjs ===
-✔ adjacent bigint accounts remain separate and requests cannot select another owner (14.2759ms)
-✔ independent settings changes use single-statement updates with omitted fields intact (3.6379ms)
-✔ unauthenticated GET and PUT do not query settings and are not cacheable (12.6413ms)
+✔ adjacent bigint accounts remain separate and requests cannot select another owner (5.4388ms)
+✔ independent settings changes use single-statement updates with omitted fields intact (3.0238ms)
+✔ unauthenticated GET and PUT do not query settings and are not cacheable (1.3271ms)
 ℹ tests 3
 ℹ suites 0
 ℹ pass 3
@@ -49,14 +49,14 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 66.9321
+ℹ duration_ms 18.939
 
 === SUITE: backend/tests/vendor-application-reference.test.cjs ===
-✔ all applicant aliases only return the public reference, status and date (10.3839ms)
-✔ an application code collision retries on the same progressive transaction (1.0361ms)
-✔ exhausted reference attempts roll back while retaining the draft (0.9333ms)
-✔ other constraints are not mistaken for reference conflicts (1.5223ms)
-✔ progressive session and consent checks run before DB access (0.7503ms)
+✔ all applicant aliases only return the public reference, status and date (5.4704ms)
+✔ an application code collision retries on the same progressive transaction (0.8479ms)
+✔ exhausted reference attempts roll back while retaining the draft (0.7576ms)
+✔ other constraints are not mistaken for reference conflicts (1.908ms)
+✔ progressive session and consent checks run before DB access (0.5982ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -64,21 +64,21 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 37.7423
+ℹ duration_ms 20.2377
 
 === SUITE: backend/tests/works-v8-onboarding-state.test.cjs ===
-✔ a reviewer linked to the applicant is denied before a Works role decision begins (12.1565ms)
-✔ Works role decisions fail closed when reviewer identity cannot be verified (1.3074ms)
-✔ submit commits status, timestamp, pending grant and applicant history together (4.6992ms)
-✔ an overlapping submission sees the locked state and writes nothing (5.6212ms)
-✔ a history insert failure rolls back the submission and suppresses notification (1.9561ms)
-✔ overlapping draft edit and document upload do not change a frozen application (2.0432ms)
-✔ approval fails closed for suspended account (1.343ms)
-✔ approval fails closed for missing account (0.9032ms)
-✔ approval fails closed for retired or missing service (0.9981ms)
-✔ approval fails closed for incomplete reviewed application (0.7905ms)
-✔ eligible approval activates the worker using the locked application snapshot (2.299ms)
-✔ a missing or disabled Worker role leaves submit and approval unchanged (5.0141ms)
+✔ a reviewer linked to the applicant is denied before a Works role decision begins (9.8386ms)
+✔ Works role decisions fail closed when reviewer identity cannot be verified (0.8936ms)
+✔ submit commits status, timestamp, pending grant and applicant history together (8.3385ms)
+✔ an overlapping submission sees the locked state and writes nothing (2.1105ms)
+✔ a history insert failure rolls back the submission and suppresses notification (1.204ms)
+✔ overlapping draft edit and document upload do not change a frozen application (1.1618ms)
+✔ approval fails closed for suspended account (1.0543ms)
+✔ approval fails closed for missing account (0.8933ms)
+✔ approval fails closed for retired or missing service (0.8398ms)
+✔ approval fails closed for incomplete reviewed application (0.7036ms)
+✔ eligible approval activates the worker using the locked application snapshot (6.2244ms)
+✔ a missing or disabled Worker role leaves submit and approval unchanged (1.2842ms)
 ℹ tests 12
 ℹ suites 0
 ℹ pass 12
@@ -86,14 +86,14 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 68.9411
+ℹ duration_ms 53.4007
 
 === SUITE: backend/tests/org-membership-security.test.cjs ===
-✔ an organisation join approval cannot bypass a suspended membership through a second role (13.0347ms)
-✔ accepting an inline membership invitation cannot bypass a suspended role in the same Space (3.7409ms)
-✔ an eligible invitee accepts once and records the event inside the selected Space (15.963ms)
-✔ the suspended invitee may still decline without reopening access (4.9309ms)
-✔ a stale invitation cannot be activated and emits no duplicate audit (0.698ms)
+✔ an organisation join approval cannot bypass a suspended membership through a second role (3.8147ms)
+✔ accepting an inline membership invitation cannot bypass a suspended role in the same Space (6.6203ms)
+✔ an eligible invitee accepts once and records the event inside the selected Space (21.1683ms)
+✔ the suspended invitee may still decline without reopening access (2.9206ms)
+✔ a stale invitation cannot be activated and emits no duplicate audit (0.6719ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -101,15 +101,15 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 64.3884
+ℹ duration_ms 54.5929
 
 === SUITE: backend/tests/school-import-contact-privacy.test.cjs ===
-✔ student and staff imports hash valid contacts even when another field is invalid (24.2616ms)
-✔ import GET hides both legacy clear contacts and stored binding hashes (1.3502ms)
-✔ partial correction retains only the earlier server-side contact binding and appends a safe audit event (4.3559ms)
-✔ explicit invalid contact cannot reuse the old binding or be marked ready (2.53ms)
-✔ skipping a legacy staff row removes its clear contact from the update and keeps validation errors (8.0019ms)
-✔ without roster.import the row cannot be read or updated (0.8746ms)
+✔ student and staff imports hash valid contacts even when another field is invalid (7.55ms)
+✔ import GET hides both legacy clear contacts and stored binding hashes (0.8306ms)
+✔ partial correction retains only the earlier server-side contact binding and appends a safe audit event (4.3484ms)
+✔ explicit invalid contact cannot reuse the old binding or be marked ready (3.4359ms)
+✔ skipping a legacy staff row removes its clear contact from the update and keeps validation errors (1.1998ms)
+✔ without roster.import the row cannot be read or updated (0.3916ms)
 ℹ tests 6
 ℹ suites 0
 ℹ pass 6
@@ -117,15 +117,15 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 58.9373
+ℹ duration_ms 32.2427
 
 === SUITE: backend/tests/admin-approval-integrity.test.cjs ===
-✔ binds complete nested data and preserves key-order independence across JSONB (4.522ms)
-✔ decisions reject altered nested or unverifiable legacy nested payloads before writing (15.3374ms)
-✔ legacy flat payloads and new canonical payloads remain approvable in the correct scope (2.0804ms)
-✔ different-tenant, revoked or missing grant and same-session checker are denied without a write (7.3838ms)
-✔ a decision expired at the write returns a conflict without recording a checker decision (1.1096ms)
-✔ a concurrent decision or version change cannot overwrite the locked proposal (0.773ms)
+✔ binds complete nested data and preserves key-order independence across JSONB (5.4703ms)
+✔ decisions reject altered nested or unverifiable legacy nested payloads before writing (4.1585ms)
+✔ legacy flat payloads and new canonical payloads remain approvable in the correct scope (1.2702ms)
+✔ different-tenant, revoked or missing grant and same-session checker are denied without a write (2.3126ms)
+✔ a decision expired at the write returns a conflict without recording a checker decision (0.7145ms)
+✔ a concurrent decision or version change cannot overwrite the locked proposal (0.4407ms)
 ℹ tests 6
 ℹ suites 0
 ℹ pass 6
@@ -133,21 +133,21 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 50.9602
+ℹ duration_ms 29.3001
 
 === SUITE: backend/tests/admin-cases.test.cjs ===
-✔ support endpoints are covered by staff RBAC policy at platform scope (11.029ms)
-✔ schema preflight is read-only and schema absence fails closed (6.2587ms)
-✔ non-staff and missing-grant requests are rejected before database access (0.9385ms)
-✔ queue DTO omits internal user/staff IDs and masks sensitive text (13.9883ms)
-✔ queue filters, subject search and pagination share a consistent scoped snapshot (3.1085ms)
-✔ invalid filters return specific 400 codes after authorization and before queue I/O (1.0102ms)
-✔ queue results are withheld when the read audit cannot be appended (25.1301ms)
-✔ case creation rejects browser-supplied customer identity and internal reference IDs (1.6338ms)
-✔ create commits queue row, event and append-only staff audit in one transaction (2.1146ms)
-✔ case write rolls back if append-only audit recording fails (1.5806ms)
-✔ claim uses a row lock and refuses a case owned by another staff member (1.7207ms)
-✔ safe text filter removes email, phone, UUID and long numeric identifiers (0.2544ms)
+✔ support endpoints are covered by staff RBAC policy at platform scope (4.5469ms)
+✔ schema preflight is read-only and schema absence fails closed (4.385ms)
+✔ non-staff and missing-grant requests are rejected before database access (0.9283ms)
+✔ queue DTO omits internal user/staff IDs and masks sensitive text (6.257ms)
+✔ queue filters, subject search and pagination share a consistent scoped snapshot (5.3308ms)
+✔ invalid filters return specific 400 codes after authorization and before queue I/O (3.2667ms)
+✔ queue results are withheld when the read audit cannot be appended (2.3103ms)
+✔ case creation rejects browser-supplied customer identity and internal reference IDs (6.6721ms)
+✔ create commits queue row, event and append-only staff audit in one transaction (2.9799ms)
+✔ case write rolls back if append-only audit recording fails (12.8955ms)
+✔ claim uses a row lock and refuses a case owned by another staff member (1.9113ms)
+✔ safe text filter removes email, phone, UUID and long numeric identifiers (0.2131ms)
 ℹ tests 12
 ℹ suites 0
 ℹ pass 12
@@ -155,28 +155,28 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 94.9273
+ℹ duration_ms 71.8654
 
 === SUITE: backend/tests/admin-platform-scope.test.cjs ===
-✔ GET /api/admin/categories requires its explicit platform grant (36.5485ms)
-✔ POST /api/admin/subcategories requires its explicit platform grant (5.9629ms)
-✔ PUT /api/admin/products/example requires its explicit platform grant (2.7566ms)
-✔ GET /api/admin/vendors/applications requires its explicit platform grant (2.7558ms)
-✔ GET /api/admin/vendors/applications/HOWDI-VA-0123456789ABCDEF01234567 requires its explicit platform grant (3.0766ms)
-✔ PUT /api/admin/vendors/applications/1/status requires its explicit platform grant (2.1158ms)
-✔ GET /api/admin/works/applications/HOWDI-WA-1234567890 requires its explicit platform grant (5.413ms)
-✔ GET /api/admin/learn-earn/teachers requires its explicit platform grant (1.8035ms)
-✔ POST /api/admin/learn-earn/teachers/abc/approve requires its explicit platform grant (11.3836ms)
-✔ GET /api/admin/payments/transactions requires its explicit platform grant (1.5006ms)
-✔ GET /api/admin/payments/transactions/1/refunds requires its explicit platform grant (1.3966ms)
-✔ GET /api/admin/v8/works/applications requires its explicit platform grant (2.8764ms)
-✔ GET /api/admin/v8/works/applications/WAP-ABCDEF000001 requires its explicit platform grant (13.0709ms)
-✔ GET /api/admin/v8/works/applications/WAP-ABCDEF000001/document/id requires its explicit platform grant (1.7343ms)
-✔ POST /api/admin/v8/works/applications/WAP-ABCDEF000001/decide requires its explicit platform grant (8.0583ms)
-✔ GET /api/admin/v8/rides/applications requires its explicit platform grant (10.9503ms)
-✔ GET /api/admin/v8/rides/applications/RA-ABCDEF123456/documents requires its explicit platform grant (3.0803ms)
-✔ money writes remain disabled even with a platform grant and fresh MFA (5.3906ms)
-✔ platform catalogue writes still require recent MFA and production refuses shared access (1.1117ms)
+✔ GET /api/admin/categories requires its explicit platform grant (15.4136ms)
+✔ POST /api/admin/subcategories requires its explicit platform grant (1.9935ms)
+✔ PUT /api/admin/products/example requires its explicit platform grant (1.3635ms)
+✔ GET /api/admin/vendors/applications requires its explicit platform grant (1.2876ms)
+✔ GET /api/admin/vendors/applications/HOWDI-VA-0123456789ABCDEF01234567 requires its explicit platform grant (1.1847ms)
+✔ PUT /api/admin/vendors/applications/1/status requires its explicit platform grant (3.1591ms)
+✔ GET /api/admin/works/applications/HOWDI-WA-1234567890 requires its explicit platform grant (1.5361ms)
+✔ GET /api/admin/learn-earn/teachers requires its explicit platform grant (0.7351ms)
+✔ POST /api/admin/learn-earn/teachers/abc/approve requires its explicit platform grant (1.2164ms)
+✔ GET /api/admin/payments/transactions requires its explicit platform grant (1.376ms)
+✔ GET /api/admin/payments/transactions/1/refunds requires its explicit platform grant (0.8645ms)
+✔ GET /api/admin/v8/works/applications requires its explicit platform grant (0.9322ms)
+✔ GET /api/admin/v8/works/applications/WAP-ABCDEF000001 requires its explicit platform grant (0.8299ms)
+✔ GET /api/admin/v8/works/applications/WAP-ABCDEF000001/document/id requires its explicit platform grant (0.9907ms)
+✔ POST /api/admin/v8/works/applications/WAP-ABCDEF000001/decide requires its explicit platform grant (1.0153ms)
+✔ GET /api/admin/v8/rides/applications requires its explicit platform grant (2.1149ms)
+✔ GET /api/admin/v8/rides/applications/RA-ABCDEF123456/documents requires its explicit platform grant (6.7732ms)
+✔ money writes remain disabled even with a platform grant and fresh MFA (2.0507ms)
+✔ platform catalogue writes still require recent MFA and production refuses shared access (0.5566ms)
 ℹ tests 19
 ℹ suites 0
 ℹ pass 19
@@ -184,12 +184,12 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 171.9592
+ℹ duration_ms 57.6409
 
 === SUITE: backend/tests/c28-manager-grant-scope.test.cjs ===
-✔ Manager and Operations labels confer no permissions without a stored explicit grant (13.5711ms)
-✔ a Manager acts only inside the explicitly granted active organisation scope (1.2742ms)
-✔ revoked staff grants do not restore a Manager permission (0.6655ms)
+✔ Manager and Operations labels confer no permissions without a stored explicit grant (7.3093ms)
+✔ a Manager acts only inside the explicitly granted active organisation scope (1.1863ms)
+✔ revoked staff grants do not restore a Manager permission (0.479ms)
 ℹ tests 3
 ℹ suites 0
 ℹ pass 3
@@ -197,10 +197,10 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 63.0851
+ℹ duration_ms 33.0218
 
 === SUITE: backend/tests/worker-application-public-reference.test.cjs ===
-✔ legacy Worker applicant response exposes its public reference, not internal row identifiers (7.3971ms)
+✔ legacy Worker applicant response exposes its public reference, not internal row identifiers (2.3543ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 1
@@ -208,14 +208,14 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 23.216
+ℹ duration_ms 12.3528
 
 === SUITE: backend/tests/admin-application-review-safety.test.cjs ===
-✔ linked applicant identities cannot decide their own application (5.6089ms)
-✔ independent reviewer is permitted only after identity resolution succeeds (0.5083ms)
-✔ missing or failed reviewer identity fails closed without exposing lookup errors (0.6069ms)
-✔ legacy role review permits queue states only and rejects repeat/terminal decisions (0.5172ms)
-✔ Learn, Works and legacy Vendor/Worker review paths use the identity resolver before decisions (39.4541ms)
+✔ linked applicant identities cannot decide their own application (3.9809ms)
+✔ independent reviewer is permitted only after identity resolution succeeds (0.8045ms)
+✔ missing or failed reviewer identity fails closed without exposing lookup errors (0.4527ms)
+✔ legacy role review permits queue states only and rejects repeat/terminal decisions (0.3338ms)
+✔ Learn, Works and legacy Vendor/Worker review paths use the identity resolver before decisions (46.0519ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -223,15 +223,15 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 69.6635
+ℹ duration_ms 82.7721
 
 === SUITE: backend/tests/admin-public-application-reference.test.cjs ===
-✔ legacy Worker Admin detail resolves the persisted public application reference with a bound query (4.0804ms)
-✔ legacy numeric Worker detail remains addressable but returns the public-reference DTO (0.7542ms)
-✔ legacy Vendor Admin detail resolves stored public references and returns uniform 404 for absent values (0.9665ms)
-✔ legacy numeric Vendor detail is retained without exposing the internal numeric id (3.7606ms)
-✔ public-reference decision aliases preserve numeric compatibility and lock terminal decisions (17.9804ms)
-✔ malformed public references do not reach application lookup SQL (0.5301ms)
+✔ legacy Worker Admin detail resolves the persisted public application reference with a bound query (4.4651ms)
+✔ legacy numeric Worker detail remains addressable but returns the public-reference DTO (0.6163ms)
+✔ legacy Vendor Admin detail resolves stored public references and returns uniform 404 for absent values (0.8974ms)
+✔ legacy numeric Vendor detail is retained without exposing the internal numeric id (0.433ms)
+✔ public-reference decision aliases preserve numeric compatibility and lock terminal decisions (14.3562ms)
+✔ malformed public references do not reach application lookup SQL (0.4213ms)
 ℹ tests 6
 ℹ suites 0
 ℹ pass 6
@@ -239,19 +239,19 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 61.3288
+ℹ duration_ms 48.0692
 
 === SUITE: backend/tests/my-howdi-role-status.test.cjs ===
-✔ correction-required states remain distinct from pending review (3.1126ms)
-✔ approval and actual activation are represented separately (2.4958ms)
-✔ applicant-visible correction reason and resubmission action are returned only for correction/rejection states (0.5718ms)
-✔ suspension, revocation, expiry and ineligible rejection fail closed without invented appeal actions (2.1943ms)
-✔ summary DTO contains only explicit public fields and never copies internal identifiers or permissions (0.8241ms)
-✔ existing Role Center keeps authenticated, Account A/B-bound source predicates and returns 503 on source failure (34.1659ms)
-✔ Account A/B role projections are session-scoped, preserve correction state, and omit database identifiers (39.8345ms)
-✔ Role Center organization results preserve public-code and membership distinctions (34.4497ms)
-✔ role application routes retain domain-owned 401/404/409 behavior and no generic grant creation (30.8072ms)
-✔ mounted GET returns 401 without a session and a fixed 503 when its backing store is unavailable (44.6525ms)
+✔ correction-required states remain distinct from pending review (1.8111ms)
+✔ approval and actual activation are represented separately (1.5411ms)
+✔ applicant-visible correction reason and resubmission action are returned only for correction/rejection states (0.3044ms)
+✔ suspension, revocation, expiry and ineligible rejection fail closed without invented appeal actions (1.7222ms)
+✔ summary DTO contains only explicit public fields and never copies internal identifiers or permissions (0.5911ms)
+✔ existing Role Center keeps authenticated, Account A/B-bound source predicates and returns 503 on source failure (27.1875ms)
+✔ Account A/B role projections are session-scoped, preserve correction state, and omit database identifiers (23.1699ms)
+✔ Role Center organization results preserve public-code and membership distinctions (24.782ms)
+✔ role application routes retain domain-owned 401/404/409 behavior and no generic grant creation (21.5027ms)
+✔ mounted GET returns 401 without a session and a fixed 503 when its backing store is unavailable (21.1805ms)
 ℹ tests 10
 ℹ suites 0
 ℹ pass 10
@@ -259,14 +259,14 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 226.771
+ℹ duration_ms 143.2758
 
 STDERR:
 [my-howdi-role-status] source unavailable: 08006
 
 === SUITE: backend/tests/admin-application-queue-query.test.cjs ===
-✔ queue query defaults, status all, bounded pagination and allowlisted sorting (5.735ms)
-✔ status counts preserve zero states and ignore malformed count rows (0.9081ms)
+✔ queue query defaults, status all, bounded pagination and allowlisted sorting (3.5745ms)
+✔ status counts preserve zero states and ignore malformed count rows (0.4001ms)
 ℹ tests 2
 ℹ suites 0
 ℹ pass 2
@@ -274,14 +274,14 @@ STDERR:
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 31.5381
+ℹ duration_ms 15.8676
 
 === SUITE: backend/tests/admin-application-review-queue-contract.test.cjs ===
-✔ legacy Vendor and Worker queues are bounded, filterable, counted and reference-safe (38.0705ms)
-✔ V8 Worker queue returns all matching statuses, applicant-safe reason and bounded pagination (1.0357ms)
-✔ Rider queue is a separate read-only query path and keeps existing event history (5.3962ms)
-✔ Organisation and School review queue adds search, kind, counts and cursor-safe sorting using existing records (2.088ms)
-✔ global Rides application data requires named staff and platform-scoped grants (11.6743ms)
+✔ legacy Vendor and Worker queues are bounded, filterable, counted and reference-safe (30.0466ms)
+✔ V8 Worker queue returns all matching statuses, applicant-safe reason and bounded pagination (0.8581ms)
+✔ Rider queue is a separate read-only query path and keeps existing event history (4.0525ms)
+✔ Organisation and School review queue adds search, kind, counts and cursor-safe sorting using existing records (1.5695ms)
+✔ global Rides application data requires named staff and platform-scoped grants (5.0301ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -289,11 +289,11 @@ STDERR:
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 80.5084
+ℹ duration_ms 58.8468
 
 === SUITE: backend/tests/admin-application-review-queues.mock.test.cjs ===
-✔ V8 Worker queue applies bound search, status, allowlisted sort and pagination; returns all-status counts (17.0602ms)
-✔ Organisation/School queue keeps public metadata only and composes status, search, kind and cursor-safe order filters (12.9675ms)
+✔ V8 Worker queue applies bound search, status, allowlisted sort and pagination; returns all-status counts (9.4805ms)
+✔ Organisation/School queue keeps public metadata only and composes status, search, kind and cursor-safe order filters (4.0001ms)
 ℹ tests 2
 ℹ suites 0
 ℹ pass 2
@@ -301,21 +301,21 @@ STDERR:
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 51.4542
+ℹ duration_ms 28.6237
 
 === SUITE: apps/customer/tests/my-howdi-role-center.test.mjs ===
-✔ active roles are grouped by the server's publicBadge flag, not inferred from the role name (16.5862ms)
-✔ application states remain distinct and approval never implies active access (0.8973ms)
-✔ suspended, expired, revoked, available and unknown states are not presented as active (0.6345ms)
-✔ role application reference is only surfaced when the response contains a safe public code (1.2347ms)
-✔ role dates tolerate missing and invalid server values (258.3908ms)
-✔ C28 role and top-level application summaries normalize without breaking legacy fields (3.2088ms)
-✔ application lifecycle remains explicit, including malformed status and approved-but-inactive (1.2686ms)
-✔ only applicant-visible reviewerReason is exposed for C28; private legacy notes are not copied onto expanded applications (0.6998ms)
-✔ Account A and B status snapshots stay independent; invalid response shape is unavailable (0.8615ms)
-✔ public references are shown only from backend reference fields and remain opaque (0.7131ms)
-✔ nextAction destination is used only for a known role/action destination pair (4.7765ms)
-✔ application approval or Rider approval does not create an active workspace grant (0.9868ms)
+✔ active roles are grouped by the server's publicBadge flag, not inferred from the role name (7.8981ms)
+✔ application states remain distinct and approval never implies active access (0.8835ms)
+✔ suspended, expired, revoked, available and unknown states are not presented as active (0.4687ms)
+✔ role application reference is only surfaced when the response contains a safe public code (1.1842ms)
+✔ role dates tolerate missing and invalid server values (136.5226ms)
+✔ C28 role and top-level application summaries normalize without breaking legacy fields (1.4524ms)
+✔ application lifecycle remains explicit, including malformed status and approved-but-inactive (0.8711ms)
+✔ only applicant-visible reviewerReason is exposed for C28; private legacy notes are not copied onto expanded applications (0.3105ms)
+✔ Account A and B status snapshots stay independent; invalid response shape is unavailable (0.4225ms)
+✔ public references are shown only from backend reference fields and remain opaque (0.38ms)
+✔ nextAction destination is used only for a known role/action destination pair (0.4775ms)
+✔ application approval or Rider approval does not create an active workspace grant (0.3255ms)
 ℹ tests 12
 ℹ suites 0
 ℹ pass 12
@@ -323,16 +323,16 @@ STDERR:
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 317.1579
+ℹ duration_ms 168.1614
 
 === SUITE: apps/customer/tests/founder-auth-flow-source.test.mjs ===
-✔ all 8 screens are defined; no developer stepper reaches production route (4.6106ms)
-✔ HMR reuses the mounted React root instead of creating a duplicate root (1.0407ms)
-✔ exact eight utility items, in order, and only six global dock pillars (0.9395ms)
-✔ cash wallet, verified badge, drug sales and cryptocurrency stay unavailable; pillar descriptions match HOWDI (0.858ms)
-✔ account preferences use the authenticated server and fail closed while storage is unavailable (1.1351ms)
-✔ logout clears the local account boundary before waiting on the server (0.4313ms)
-✔ new route is behind explicit activation flag and native App still reachable (0.4716ms)
+✔ all 8 screens are defined; no developer stepper reaches production route (1.6829ms)
+✔ HMR reuses the mounted React root instead of creating a duplicate root (0.7785ms)
+✔ exact eight utility items, in order, and only six global dock pillars (1.4247ms)
+✔ cash wallet, verified badge, drug sales and cryptocurrency stay unavailable; pillar descriptions match HOWDI (0.7444ms)
+✔ account preferences use the authenticated server and fail closed while storage is unavailable (0.9383ms)
+✔ logout clears the local account boundary before waiting on the server (0.4242ms)
+✔ new route is behind explicit activation flag and native App still reachable (0.3387ms)
 ℹ tests 7
 ℹ suites 0
 ℹ pass 7
@@ -340,13 +340,13 @@ STDERR:
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 43.6224
+ℹ duration_ms 21.7588
 
 === SUITE: apps/admin/tests/role-review-contract.test.mjs ===
-✔ queue path uses only the documented status and role query parameters (10.9364ms)
-✔ queue accepts backend-issued RAP references and rejects missing or malformed references (5.5484ms)
-✔ search, sorting and page controls operate on the returned queue snapshot (8.5929ms)
-✔ decision is accepted only when response matches public reference, state, and server audit history (1.404ms)
+✔ queue path uses only the documented status and role query parameters (2.3983ms)
+✔ queue accepts backend-issued RAP references and rejects missing or malformed references (3.4496ms)
+✔ search, sorting and page controls operate on the returned queue snapshot (6.4026ms)
+✔ decision is accepted only when response matches public reference, state, and server audit history (0.9799ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -354,7 +354,7 @@ STDERR:
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 52.3997
+ℹ duration_ms 30.4609
 
 
 ================================================================

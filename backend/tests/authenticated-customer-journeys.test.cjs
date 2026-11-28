@@ -7,8 +7,16 @@ const { Pool } = require('pg');
 const http = require('node:http');
 const sr04 = require('../security-sr04.cjs');
 
-// Fail-closed environment guard: explicit disposable database configuration required
+// Fail-closed environment guard: explicit disposable database configuration and owner approval required
 const PG_URL = process.env.HOWDI_DISPOSABLE_TEST_DB_URL || process.env.DATABASE_URL;
+const DB_OWNER_APPROVED = process.env.HOWDI_DISPOSABLE_DB_APPROVED === '1' || process.env.HOWDI_DISPOSABLE_DB_APPROVED === 'true';
+
+if (!DB_OWNER_APPROVED) {
+  console.error('\n[FATAL] Missing explicit database-owner approval:');
+  console.error('  HOWDI_DISPOSABLE_DB_APPROVED=1 must be explicitly set by authorized database owner.');
+  console.error('FAIL-CLOSED: Database-name pattern matching alone is prohibited. Explicit owner approval is required.');
+  process.exit(1);
+}
 
 if (!PG_URL) {
   console.error('\n[FATAL] Missing required environment variable: HOWDI_DISPOSABLE_TEST_DB_URL or DATABASE_URL');
@@ -67,54 +75,63 @@ test('Authenticated Customer journeys: signup, roles, applications, review state
   let convertedWorkerId;
   let teacherAppId;
 
-  await t.test('Setup: seed authorized test accounts A and B with active sessions', async () => {
-    // Clean up any stale test accounts
-    await pool.query(`DELETE FROM users WHERE email IN ('customer.a@test.howdi.in', 'customer.b@test.howdi.in')`);
+  const runId = `acj_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const emailA = `${runId}_a@test.howdi.in`;
+  const emailB = `${runId}_b@test.howdi.in`;
+  const phoneA = `+9199${Math.floor(10000000 + Math.random() * 90000000)}`;
+  const phoneB = `+9199${Math.floor(10000000 + Math.random() * 90000000)}`;
+  const handleA = `u_${runId}_a`;
+  const handleB = `u_${runId}_b`;
+  const runHex = Math.random().toString(16).slice(2, 10).toUpperCase();
+  const workerAppCode = `WAP-${runHex}`;
+  const teacherAppCode = `RAP-${runHex}`;
 
-    // Insert Account A
-    const resA = await pool.query(`
-      INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
-      VALUES ('Test Customer A', 'customer.a@test.howdi.in', '+919999900001', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
-      RETURNING id
-    `);
-    userAId = resA.rows[0].id;
+  try {
+    await t.test('Setup: seed authorized test accounts A and B with active sessions', async () => {
+      // Insert Account A
+      const resA = await pool.query(`
+        INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
+        VALUES ('Test Customer A', $1, $2, 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
+        RETURNING id
+      `, [emailA, phoneA]);
+      userAId = resA.rows[0].id;
 
-    await pool.query(`
-      INSERT INTO howdi_connect_profiles (user_id, public_username)
-      VALUES ($1, 'cust_a_test')
-      ON CONFLICT (user_id) DO UPDATE SET public_username = 'cust_a_test'
-    `, [userAId]);
+      await pool.query(`
+        INSERT INTO howdi_connect_profiles (user_id, public_username)
+        VALUES ($1, $2)
+        ON CONFLICT (user_id) DO UPDATE SET public_username = $2
+      `, [userAId, handleA]);
 
-    tokenA = sr04.newSessionToken();
-    const tokenHashA = sr04.hashSessionToken(tokenA);
-    await pool.query(`
-      INSERT INTO user_sessions (user_id, session_token, session_token_hash, is_active, expires_at)
-      VALUES ($1, $2, $3, TRUE, NOW() + INTERVAL '1 day')
-    `, [userAId, tokenA, tokenHashA]);
+      tokenA = sr04.newSessionToken();
+      const tokenHashA = sr04.hashSessionToken(tokenA);
+      await pool.query(`
+        INSERT INTO user_sessions (user_id, session_token, session_token_hash, is_active, expires_at)
+        VALUES ($1, $2, $3, TRUE, NOW() + INTERVAL '1 day')
+      `, [userAId, tokenA, tokenHashA]);
 
-    // Insert Account B
-    const resB = await pool.query(`
-      INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
-      VALUES ('Test Customer B', 'customer.b@test.howdi.in', '+919999900002', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
-      RETURNING id
-    `);
-    userBId = resB.rows[0].id;
+      // Insert Account B
+      const resB = await pool.query(`
+        INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
+        VALUES ('Test Customer B', $1, $2, 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
+        RETURNING id
+      `, [emailB, phoneB]);
+      userBId = resB.rows[0].id;
 
-    await pool.query(`
-      INSERT INTO howdi_connect_profiles (user_id, public_username)
-      VALUES ($1, 'cust_b_test')
-      ON CONFLICT (user_id) DO UPDATE SET public_username = 'cust_b_test'
-    `, [userBId]);
+      await pool.query(`
+        INSERT INTO howdi_connect_profiles (user_id, public_username)
+        VALUES ($1, $2)
+        ON CONFLICT (user_id) DO UPDATE SET public_username = $2
+      `, [userBId, handleB]);
 
-    tokenB = sr04.newSessionToken();
-    const tokenHashB = sr04.hashSessionToken(tokenB);
-    await pool.query(`
-      INSERT INTO user_sessions (user_id, session_token, session_token_hash, is_active, expires_at)
-      VALUES ($1, $2, $3, TRUE, NOW() + INTERVAL '1 day')
-    `, [userBId, tokenB, tokenHashB]);
+      tokenB = sr04.newSessionToken();
+      const tokenHashB = sr04.hashSessionToken(tokenB);
+      await pool.query(`
+        INSERT INTO user_sessions (user_id, session_token, session_token_hash, is_active, expires_at)
+        VALUES ($1, $2, $3, TRUE, NOW() + INTERVAL '1 day')
+      `, [userBId, tokenB, tokenHashB]);
 
-    assert.ok(userAId && userBId, 'Both test users created');
-  });
+      assert.ok(userAId && userBId, 'Both test users created');
+    });
 
   await t.test('Journey 1: Initial My HOWDI role query returns Customer ACTIVE and others AVAILABLE', async () => {
     const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
@@ -247,9 +264,9 @@ test('Authenticated Customer journeys: signup, roles, applications, review state
 
     await pool.query(`
       INSERT INTO howdi_v8_refs2 (entity_type, entity_key, public_code)
-      VALUES ('RAPP', $1, 'RAP-TEACH-TEST01')
-      ON CONFLICT (entity_type, entity_key) DO UPDATE SET public_code = 'RAP-TEACH-TEST01'
-    `, [String(teacherAppId)]);
+      VALUES ('RAPP', $1, $2)
+      ON CONFLICT (entity_type, entity_key) DO UPDATE SET public_code = $2
+    `, [String(teacherAppId), teacherAppCode]);
 
     const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
     assert.equal(res.status, 200);
@@ -346,21 +363,30 @@ test('Authenticated Customer journeys: signup, roles, applications, review state
     assert.equal(res.body.status, 'error');
   });
 
-  await t.test('Teardown: remove test records cleanly', async () => {
-    if (workerAppId) {
-      await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'WAPP' AND entity_key = $1`, [String(workerAppId)]);
-      await pool.query(`DELETE FROM works_worker_applications WHERE id = $1`, [workerAppId]);
+  } finally {
+    // Guaranteed bounded cleanup even on failure
+    try {
+      if (workerAppId) {
+        await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'WAPP' AND entity_key = $1`, [String(workerAppId)]);
+        await pool.query(`DELETE FROM works_worker_applications WHERE id = $1`, [workerAppId]);
+      }
+      if (convertedWorkerId) {
+        await pool.query(`DELETE FROM works_workers WHERE id = $1`, [convertedWorkerId]);
+      }
+      if (teacherAppId) {
+        await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'RAPP' AND entity_key = $1`, [String(teacherAppId)]);
+        await pool.query(`DELETE FROM howdi_v8_role_apps WHERE id = $1`, [teacherAppId]);
+      }
+      if (userAId || userBId) {
+        await pool.query(`DELETE FROM howdi_customer_home_preferences WHERE user_id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+        await pool.query(`DELETE FROM howdi_connect_profiles WHERE user_id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+        await pool.query(`DELETE FROM user_sessions WHERE user_id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+        await pool.query(`DELETE FROM user_roles WHERE user_id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+        await pool.query(`DELETE FROM users WHERE id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+      }
+    } catch (cleanupErr) {
+      console.error('[CLEANUP WARNING]', cleanupErr.message);
     }
-    if (convertedWorkerId) {
-      await pool.query(`DELETE FROM works_workers WHERE id = $1`, [convertedWorkerId]);
-    }
-    if (teacherAppId) {
-      await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'RAPP' AND entity_key = $1`, [String(teacherAppId)]);
-      await pool.query(`DELETE FROM howdi_v8_role_apps WHERE id = $1`, [teacherAppId]);
-    }
-    await pool.query(`DELETE FROM howdi_customer_home_preferences WHERE user_id IN ($1, $2)`, [userAId, userBId]);
-    await pool.query(`DELETE FROM howdi_connect_profiles WHERE user_id IN ($1, $2)`, [userAId, userBId]);
-    await pool.query(`DELETE FROM users WHERE id IN ($1, $2)`, [userAId, userBId]);
     await pool.end();
-  });
+  }
 });

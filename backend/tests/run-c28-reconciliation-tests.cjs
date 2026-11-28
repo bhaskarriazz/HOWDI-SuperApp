@@ -61,8 +61,7 @@ for (const suite of testSuites) {
     cwd: repoRoot,
     encoding: 'utf8',
     env: {
-      ...process.env,
-      DATABASE_URL: process.env.DATABASE_URL || 'postgresql://howdi_local_owner@127.0.0.1:55439/howdi_customer_preview'
+      ...process.env
     }
   });
   const duration = Date.now() - start;

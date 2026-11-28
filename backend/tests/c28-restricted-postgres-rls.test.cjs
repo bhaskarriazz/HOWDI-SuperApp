@@ -5,9 +5,17 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Pool } = require('pg');
 
-// Fail-closed environment guard: explicit restricted runtime URL and disposable owner URL required
+// Fail-closed environment guard: explicit restricted runtime URL, disposable owner URL, and database-owner approval required
 const RESTRICTED_PG_URL = process.env.HOWDI_RESTRICTED_TEST_DB_URL || process.env.RESTRICTED_DATABASE_URL;
 const OWNER_PG_URL = process.env.HOWDI_DISPOSABLE_TEST_DB_URL || process.env.DATABASE_URL;
+const DB_OWNER_APPROVED = process.env.HOWDI_DISPOSABLE_DB_APPROVED === '1' || process.env.HOWDI_DISPOSABLE_DB_APPROVED === 'true';
+
+if (!DB_OWNER_APPROVED) {
+  console.error('\n[FATAL] Missing explicit database-owner approval:');
+  console.error('  HOWDI_DISPOSABLE_DB_APPROVED=1 must be explicitly set by the authorized database owner.');
+  console.error('FAIL-CLOSED: Database-name pattern matching alone is prohibited. Explicit owner approval is required.');
+  process.exit(1);
+}
 
 if (!RESTRICTED_PG_URL || !OWNER_PG_URL) {
   console.error('\n[FATAL] Missing required environment variables:');
@@ -39,26 +47,28 @@ const ownerPool = new Pool({ connectionString: OWNER_PG_URL });
 test('Issue #142: Restricted PostgreSQL RLS enforcement, transaction rollback and Account A/B isolation', async (t) => {
   let userAId;
   let userBId;
+  const runId = `rls_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const emailA = `${runId}_a@test.howdi.in`;
+  const emailB = `${runId}_b@test.howdi.in`;
 
-  await t.test('Setup: create valid test customer records in users table', async () => {
-    await ownerPool.query(`DELETE FROM users WHERE email IN ('rls.test.a@howdi.in', 'rls.test.b@howdi.in')`);
+  try {
+    await t.test('Setup: create valid test customer records in users table', async () => {
+      const resA = await ownerPool.query(`
+        INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
+        VALUES ('RLS Test A', $1, '+919999800001', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
+        RETURNING id
+      `, [emailA]);
+      userAId = String(resA.rows[0].id);
 
-    const resA = await ownerPool.query(`
-      INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
-      VALUES ('RLS Test A', 'rls.test.a@howdi.in', '+919999800001', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
-      RETURNING id
-    `);
-    userAId = String(resA.rows[0].id);
+      const resB = await ownerPool.query(`
+        INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
+        VALUES ('RLS Test B', $1, '+919999800002', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
+        RETURNING id
+      `, [emailB]);
+      userBId = String(resB.rows[0].id);
 
-    const resB = await ownerPool.query(`
-      INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
-      VALUES ('RLS Test B', 'rls.test.b@howdi.in', '+919999800002', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
-      RETURNING id
-    `);
-    userBId = String(resB.rows[0].id);
-
-    assert.ok(userAId && userBId, 'Test users A and B created');
-  });
+      assert.ok(userAId && userBId, 'Test users A and B created');
+    });
 
   await t.test('Attestation 1: Connected role is restricted runtime role with zero elevated privileges', async () => {
     const res = await restrictedPool.query(`
@@ -234,10 +244,17 @@ test('Issue #142: Restricted PostgreSQL RLS enforcement, transaction rollback an
     }
   });
 
-  await t.test('Teardown: remove test records from preferences table and users', async () => {
-    await ownerPool.query(`DELETE FROM howdi_customer_home_preferences WHERE user_id IN ($1, $2)`, [userAId, userBId]);
-    await ownerPool.query(`DELETE FROM users WHERE id IN ($1, $2)`, [userAId, userBId]);
+  } finally {
+    // Guaranteed bounded cleanup even on failure
+    try {
+      if (userAId || userBId) {
+        await ownerPool.query(`DELETE FROM howdi_customer_home_preferences WHERE user_id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+        await ownerPool.query(`DELETE FROM users WHERE id = ANY($1::bigint[])`, [[userAId, userBId].filter(Boolean)]);
+      }
+    } catch (cleanupErr) {
+      console.error('[CLEANUP WARNING]', cleanupErr.message);
+    }
     await restrictedPool.end();
     await ownerPool.end();
-  });
+  }
 });

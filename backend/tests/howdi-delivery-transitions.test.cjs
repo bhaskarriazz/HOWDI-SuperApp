@@ -3,7 +3,7 @@
 //   node backend/tests/howdi-delivery-transitions.test.cjs            → asserts
 //   node backend/tests/howdi-delivery-transitions.test.cjs --matrix   → prints the markdown transition matrix
 const H=require('../howdi-delivery-transitions.cjs');
-const CURRENT=["PENDING_ACCEPTANCE","AWAITING_HOWDI_WAREHOUSE","READY_TO_PACK","READY_TO_SHIP","SHIPROCKET_CREATED","AWB_ASSIGNED","PICKUP_SCHEDULED","ACCEPTED","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED","WEIRD_STATE"];
+const CURRENT=["PENDING_ACCEPTANCE","DELIVERY_SELECTION_REQUIRED","HOWDI_DELIVERY_SELECTED","VENDOR_OWN_DELIVERY","AWAITING_HOWDI_WAREHOUSE","READY_TO_PACK","READY_TO_SHIP","SHIPROCKET_CREATED","AWB_ASSIGNED","PICKUP_SCHEDULED","ACCEPTED","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED","WEIRD_STATE"];
 const TARGETS=["ACCEPTED","PACKED","SHIPPED","OUT_FOR_DELIVERY","DELIVERED","CANCELLED","RETURNED"];
 let pass=0,fail=0;const t=(n,c,x)=>{if(c)pass++;else{fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x));}};
 const cell=(c,g)=>{const p=H.planTransition(c,g);return p.action==='noop'?'NOOP':p.action==='apply'?('APPLY'+(p.intermediates.length?'['+p.intermediates.join('>')+']':'')):`REJECT:${p.code}`;};
@@ -18,6 +18,10 @@ t('every mapped target is a known delivery target',Object.values(H.ORDER_TO_DELI
 t('ACCEPTED → PACKED applies with no intermediates',cell('ACCEPTED','PACKED')==='APPLY');
 t('ACCEPTED → DELIVERED records PACKED, SHIPPED, OUT_FOR_DELIVERY',cell('ACCEPTED','DELIVERED')==='APPLY[PACKED>SHIPPED>OUT_FOR_DELIVERY]');
 t('PENDING_ACCEPTANCE → PACKED records ACCEPTED',cell('PENDING_ACCEPTANCE','PACKED')==='APPLY[ACCEPTED]');
+t('DELIVERY_SELECTION_REQUIRED → ACCEPTED is a safe initial acceptance',cell('DELIVERY_SELECTION_REQUIRED','ACCEPTED')==='APPLY');
+t('DELIVERY_SELECTION_REQUIRED → PACKED records ACCEPTED',cell('DELIVERY_SELECTION_REQUIRED','PACKED')==='APPLY[ACCEPTED]');
+t('HOWDI_DELIVERY_SELECTED → ACCEPTED applies after explicit method choice',cell('HOWDI_DELIVERY_SELECTED','ACCEPTED')==='APPLY');
+t('VENDOR_OWN_DELIVERY → ACCEPTED applies after explicit method choice',cell('VENDOR_OWN_DELIVERY','ACCEPTED')==='APPLY');
 t('identical state is NOOP',cell('PACKED','PACKED')==='NOOP');
 t('OUT_FOR_DELIVERY → SHIPPED rejected as backward',cell('OUT_FOR_DELIVERY','SHIPPED')==='REJECT:INVALID_STATUS_TRANSITION');
 t('SHIPPED → PACKED rejected as backward',cell('SHIPPED','PACKED')==='REJECT:INVALID_STATUS_TRANSITION');

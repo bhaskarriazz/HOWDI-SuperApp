@@ -54,12 +54,12 @@ function createVendorOrderReport({ pool, getSessionUserFromRequest, getVendorFor
     }
     try {
       const metrics = (await pool.query(`
-        WITH window AS (SELECT NOW() - $2::interval AS starts_at), owned AS (
+        WITH report_window AS (SELECT NOW() - $2::interval AS starts_at), owned AS (
           SELECT o.id AS order_id,o.status AS order_status,o.payment_status,o.created_at,
                  i.quantity,i.line_total,i.commercial_commission_amount,i.commercial_snapshot,i.fulfillment_status
           FROM orders o
           JOIN order_items i ON i.order_id=o.id AND i.vendor_profile_id=$1
-          CROSS JOIN window w
+          CROSS JOIN report_window w
           WHERE o.created_at >= w.starts_at
         ), order_totals AS (
           SELECT COUNT(DISTINCT order_id)::int AS orders,
@@ -78,7 +78,7 @@ function createVendorOrderReport({ pool, getSessionUserFromRequest, getVendorFor
           FROM order_shipments s
           JOIN order_shipment_items osi ON osi.shipment_id=s.id
           JOIN order_items i ON i.id=osi.order_item_id AND i.vendor_profile_id=$1
-          CROSS JOIN window w
+          CROSS JOIN report_window w
           WHERE s.created_at >= w.starts_at
             AND UPPER(COALESCE(s.status,'')) IN ('DELIVERY_EXCEPTION','NDR','RTO_INITIATED','RTO_IN_TRANSIT')
         ), fulfillment AS (

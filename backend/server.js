@@ -9607,6 +9607,7 @@
     // SHOP-SEC-02-R3: explicit order→delivery mapping and forward-only transition planning (pure; no I/O).
     const howdiTransitions=require("./howdi-delivery-transitions.cjs");
 const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL-SEC-01-R1: provider-record evidence for SHIPPED/DELIVERED
+    const shopTestFulfillment=require("./shop-test-fulfillment.cjs");
     function adminAuditActorSEC02(req){
       const s=(req&&req.adminSession)||null;
       return {staffId:s&&s.staff_id!=null?Number(s.staff_id):null,label:admServerActor(s),sessionId:(s&&s.id)||null};
@@ -9967,9 +9968,11 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     const vendorOrderReportInst=require("./vendor-order-report.cjs").createVendorOrderReport({
       pool,getSessionUserFromRequest,getVendorForUser,sendJSON:(...a)=>sendJSON(...a),
     });
+    const shopOrderNotifications=require("./shop-order-notifications.cjs");
     shopTestPaymentInst=require("./shop-test-payment.cjs").createShopTestPayment({
       pool,getSessionUserFromRequest,getBody,sendJSON:(...a)=>sendJSON(...a),
       enabled:()=>shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName),
+      notifyOrderVendors:(client,context)=>shopOrderNotifications.notifyVendorsOfConfirmedOrder(client,context),
     });
     shopCustomerReceiptInst=require("./shop-customer-receipt.cjs").createShopCustomerReceipt({
       pool,requireCustomerSession:requireCustomerSessionV152X,sendJSON:(...a)=>sendJSON(...a),
@@ -22064,6 +22067,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // answer 503 until that database is migrated, and a school can only be activated where HOWDI_ORG_ACTIVE_KINDS names "school".
     const schoolV8 = require("./school/school-routes-v8.cjs").createSchoolV8({
       pool: orgPool, viewer: orgViewer, myContacts: orgMyContacts, contact: orgContact, resolveHandleToUserId: require("./school/school-routes-v8.cjs").createHandleResolver(pool),
+      resolveHandles: require("./org/org-routes-v8.cjs").createProfileHandleResolver(pool),
     });
     const orgSafeHandle = async (mod, req, res, url) => {
       // The organisation and school modules write their own JSON (org/org-http.cjs) and know nothing about CORS; the same
@@ -31616,21 +31620,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
     async function pushHowdiOrderNotification(client,userId,title,message,orderId,icon="📦"){
       if(!userId)return;
-      // Avoid duplicate notifications caused by repeated Shiprocket tracking refresh.
-      const duplicate=(await client.query(`
-        SELECT id FROM user_notifications
-        WHERE user_id=$1 AND title=$2 AND message=$3
-          AND created_at > NOW()-INTERVAL '24 hours'
-        ORDER BY created_at DESC LIMIT 1
-      `,[userId,title,message])).rows[0];
-      if(duplicate)return;
-      await client.query(`
-        INSERT INTO user_notifications(user_id,notification_type,icon,title,message)
-        VALUES($1,'orders',$2,$3,$4)
-      `,[userId,icon,title,message]);
+      // The live authenticated notification centre reads customer_notifications. Historical
+      // user_notifications DDL differs across bootstrap generations; use one compatible record.
+      await require("./shop-order-notifications.cjs").createOrderNotification(client,{
+        userId,orderId,title,message,actionLabel:"View order"
+      });
     }
 
-    async function syncHowdiDeliveryStatus(shipmentId,rawStatus,{actorType="system",note="",force=false,client:outerClient=null,canonicalTarget=null,intermediates=[]}={}){
+    async function syncHowdiDeliveryStatus(shipmentId,rawStatus,{actorType="system",note="",force=false,client:outerClient=null,canonicalTarget=null,intermediates=[],testSimulation=false}={}){
       // SHOP-SEC-02-R2: an optional outer client joins the caller's transaction (no BEGIN/COMMIT/ROLLBACK/release here), so a
       // multi-shipment admin override can be atomic. Without it, behaviour is exactly the original (own transaction).
       const ownsTx=!outerClient;
@@ -31726,7 +31723,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           `,[shipment.id,canonical,note||`HOWDI Delivery updated to ${readable}`,actorType]);
 
           const orderLabel=shipment.order_number||shipment.order_id;
-          const customerMessages={
+          const customerMessages=testSimulation?{
+            SHIPPED:["Test delivery update",`TEST ONLY: a synthetic carrier marked order ${orderLabel} shipped. No carrier was contacted.`],
+            OUT_FOR_DELIVERY:["Test delivery update",`TEST ONLY: a synthetic carrier marked order ${orderLabel} out for delivery. No carrier was contacted.`],
+            DELIVERED:["Test delivery update",`TEST ONLY: a synthetic carrier marked order ${orderLabel} delivered. No carrier was contacted.`]
+          }:{
             ACCEPTED:["Order accepted",`Your order ${orderLabel} has been accepted by the vendor.`],
             PACKED:["Order packed",`Your order ${orderLabel} is packed and preparing for HOWDI pickup.`],
             SHIPPED:["Order shipped",`Your order ${orderLabel} has been picked up and is on the way with HOWDI Delivery.`],
@@ -31735,7 +31736,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             CANCELLED:["Delivery cancelled",`Delivery for order ${orderLabel} has been cancelled.`],
             RETURNED:["Order returned",`Order ${orderLabel} has been returned.`]
           };
-          const vendorMessages={
+          const vendorMessages=testSimulation?{
+            SHIPPED:["Test delivery update",`TEST ONLY: the synthetic carrier marked order ${orderLabel} shipped. No carrier was contacted.`],
+            OUT_FOR_DELIVERY:["Test delivery update",`TEST ONLY: the synthetic carrier marked order ${orderLabel} out for delivery. No carrier was contacted.`],
+            DELIVERED:["Test delivery update",`TEST ONLY: the synthetic carrier marked order ${orderLabel} delivered. No carrier was contacted.`]
+          }:{
             ACCEPTED:["Order accepted",`Order ${orderLabel} is accepted and awaiting preparation.`],
             PACKED:["Ready for HOWDI pickup",`Order ${orderLabel} is packed and ready for HOWDI/Shiprocket pickup.`],
             SHIPPED:["Parcel collected",`HOWDI Delivery has collected order ${orderLabel} from your dispatch location.`],
@@ -33834,6 +33839,69 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         console.error("❌ Vendor orders load error:",error);
         return sendJSON(res,500,{status:"error",message:"Unable to load vendor orders"});
       }
+    }
+
+    const vendorTestCarrierEventMatch=pathname.match(/^\/api\/vendor\/shipments\/([0-9a-f-]{36})\/simulate-test-carrier-event\/?$/i);
+    if(req.method==="POST"&&vendorTestCarrierEventMatch){
+      // This deterministic carrier simulator is available only under the exact isolated Shop TEST MODE gate.
+      // It never calls Shiprocket or creates provider-evidence rows; production delivery still requires provider evidence.
+      const testMode=shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName);
+      if(!testMode)return sendJSON(res,404,{status:"error",code:"TEST_MODE_DISABLED",message:"Test carrier simulation is unavailable"});
+      const user=await getSessionUserFromRequest(req);
+      if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});
+      const vendor=await getVendorForUser(user.id);
+      if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
+      const body=await getBody(req),target=shopTestFulfillment.parseTestCarrierTarget(body.status);
+      if(!target)return sendJSON(res,400,{status:"error",code:"INVALID_TEST_CARRIER_STATUS",message:"Choose SHIPPED, OUT_FOR_DELIVERY or DELIVERED"});
+      let client=null;
+      try{
+        client=await pool.connect();
+        await client.query("BEGIN");
+        const shipment=(await client.query(`
+          SELECT s.id,s.order_id,s.vendor_profile_id,s.status,s.delivery_method,
+                 o.payment_status,o.confirmation_state
+          FROM order_shipments s JOIN orders o ON o.id=s.order_id
+          WHERE s.id=$1 AND EXISTS(
+            SELECT 1 FROM order_shipment_items osi JOIN order_items oi ON oi.id=osi.order_item_id
+            WHERE osi.shipment_id=s.id AND oi.vendor_profile_id=$2
+          )
+          FOR UPDATE OF s,o
+        `,[vendorTestCarrierEventMatch[1],vendor.id])).rows[0];
+        if(!shipment){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Shipment not found"});}
+        if(!["howdi_delivery","own_delivery"].includes(String(shipment.delivery_method||"").toLowerCase())){
+          await client.query("ROLLBACK");
+          return sendJSON(res,409,{status:"error",code:"DELIVERY_METHOD_REQUIRED",message:"Select an eligible delivery method before test simulation"});
+        }
+        const decision=shopTestFulfillment.planTestCarrierTransition({enabled:testMode,order:shipment,fromStatus:shipment.status,target});
+        if(!decision.ok){await client.query("ROLLBACK");return sendJSON(res,decision.status,{status:"error",code:decision.code,message:decision.message||"Test carrier transition refused"});}
+        if(decision.plan.action==="noop"){
+          await client.query("COMMIT");
+          return sendJSON(res,200,{status:"success",simulated:true,provider:"HOWDI_TEST_SIMULATOR",idempotent:true,shipmentStatus:target});
+        }
+        const note=`TEST ONLY: synthetic carrier transition to ${target}; no carrier or payment provider was contacted.`;
+        const synced=await syncHowdiDeliveryStatus(shipment.id,`TEST_SIMULATED_${target}`,{
+          actorType:"test_carrier_simulator",actorReference:String(user.id),note,force:true,client,
+          canonicalTarget:target,intermediates:decision.plan.intermediates,testSimulation:true
+        });
+        if(!synced||synced.changed!==true)throw new Error("Synthetic carrier transition did not apply");
+        let from=String(shipment.status||"").toUpperCase();
+        for(const next of [...decision.plan.intermediates,target]){
+          await client.query(`INSERT INTO commerce_fulfillment_events(
+            shipment_id,order_id,event_type,from_status,to_status,actor_type,actor_reference,customer_visible,note,metadata
+          ) VALUES($1,$2,'TEST_CARRIER_STATUS',$3,$4,'TEST_CARRIER_SIMULATOR',$5,TRUE,$6,$7::jsonb)`,[
+            shipment.id,shipment.order_id,from,next,String(user.id),note,
+            JSON.stringify({simulated:true,provider:"HOWDI_TEST_SIMULATOR",provider_contacted:false})
+          ]);
+          from=next;
+        }
+        await client.query("COMMIT");
+        return sendJSON(res,200,{status:"success",simulated:true,provider:"HOWDI_TEST_SIMULATOR",idempotent:false,
+          shipmentStatus:target,orderStatus:synced.orderStatus});
+      }catch(error){
+        if(client){try{await client.query("ROLLBACK");}catch{}}
+        console.error("Shop test carrier simulation failed",error);
+        return sendJSON(res,500,{status:"error",code:"TEST_CARRIER_TRANSITION_FAILED",message:"Unable to apply test carrier transition"});
+      }finally{if(client)client.release();}
     }
 
     const vendorOrderStatusMatch=pathname.match(/^\/api\/vendor\/orders\/([^/]+)\/status\/?$/);
@@ -36219,12 +36287,16 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==='POST'&&itemReturnMatch){
               const customer=await requireCustomerSessionV152X(req);
               if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
+              const testOnly=shopOrderTestModeOn&&require('./shop-test-mode.cjs').enabled(process.env,v8CustomerPreviewDbName);
               const body=await getBody(req),items=Array.isArray(body.items)?body.items:[],idem=clean(req.headers['idempotency-key']||body.idempotency_key||'');
               if(!items.length)return sendJSON(res,400,{status:'error',message:'At least one return item is required'});
               if(!idem||idem.length<16)return sendJSON(res,400,{status:'error',message:'Return idempotency key is required'});
               const client=await pool.connect();try{await client.query('BEGIN');
                 const order=(await client.query(`SELECT * FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`,[itemReturnMatch[1],customer.id])).rows[0];
                 if(!order){await client.query('ROLLBACK');return sendJSON(res,404,{status:'error',message:'Order not found'})}
+                if(testOnly&&!require('./shop-test-mode.cjs').isNonPaidShopTestOrder(order)){
+                  await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'TEST_ORDER_REQUIRED',message:'Only a non-paid test order can enter a return demonstration.'});
+                }
                 const normalized=items.map(x=>({order_item_id:String(x.order_item_id??x.orderItemId??''),quantity:Math.floor(Number(x.quantity||0))})).sort((a,b)=>a.order_item_id.localeCompare(b.order_item_id));
                 const fp=checkoutFingerprintV153E({orderId:order.id,userId:Number(customer.id),items:normalized,reason_code:String(body.reason_code||'OTHER')});
                 const prior=(await client.query(`SELECT * FROM customer_return_idempotency WHERE user_id=$1 AND order_id=$2 AND idempotency_key=$3 FOR UPDATE`,
@@ -36242,7 +36314,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                 const created=[];for(const x of normalized)created.push(await processReturnItemV152T(client,{returnRow:ret,orderItemId:x.order_item_id,quantity:x.quantity}));
                 await client.query(`INSERT INTO customer_return_idempotency(user_id,order_id,idempotency_key,request_fingerprint,return_id) VALUES($1,$2,$3,$4,$5)`,
                   [customer.id,order.id,idem,fp,ret.id]);
-                await client.query('COMMIT');return sendJSON(res,201,{status:'success',version:'V15.3I',return:{status:ret.status,created_at:ret.created_at},items:created.map(x=>({quantity:Number(x.returnItem.quantity),refund_amount:Number(x.returnItem.refund_amount)}))});
+                await client.query('COMMIT');return sendJSON(res,201,{status:'success',version:'V15.3I',return:{status:ret.status,refund_status:ret.refund_status,created_at:ret.created_at},
+                  items:created.map(x=>({quantity:Number(x.returnItem.quantity),refund_amount:Number(x.returnItem.refund_amount)})),
+                  ...(testOnly?{sandbox:{mode:'TEST_ONLY',realMoneyMoved:false,providerContacted:false,refundState:'NOT_REQUESTED'}}:{})});
               }catch(e){try{await client.query('ROLLBACK')}catch{};return sendJSON(res,e.statusCode||500,{status:'error',message:e.message})}finally{client.release()}
             }
             const returnReceiveMatch=pathname.match(/^\/api\/v1\/vibes\/admin\/returns\/([0-9a-f-]{36})\/receive\/?$/i);
@@ -36359,15 +36433,25 @@ async function ensureVibeReleaseReadinessV140LSchema(){
             if(req.method==='POST'&&postgresOrderCancelMatch){
               const customer=await requireCustomerSessionV152X(req);
               if(!customer)return sendJSON(res,401,{status:'error',message:'Customer session required'});
+              const testOnly=shopOrderTestModeOn&&require('./shop-test-mode.cjs').enabled(process.env,v8CustomerPreviewDbName);
               const body=await getBody(req),client=await pool.connect();
               try{
                 await client.query('BEGIN');
+                if(testOnly){
+                  const testOrder=(await client.query(`SELECT payment_status,confirmation_state FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE`,
+                    [postgresOrderCancelMatch[1],customer.id])).rows[0];
+                  if(!testOrder){await client.query('ROLLBACK');return sendJSON(res,404,{status:'error',message:'Order not found'})}
+                  if(!require('./shop-test-mode.cjs').isNonPaidShopTestOrder(testOrder)){
+                    await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'TEST_ORDER_REQUIRED',message:'Only a non-paid test order can be changed in Shop TEST MODE.'});
+                  }
+                }
                 const result=await secureCancelOrderV152Y(client,{orderId:postgresOrderCancelMatch[1],userId:customer.id,reason:body.reason??body.cancel_reason});
                 if(!result.ok){await client.query('ROLLBACK');return sendJSON(res,result.statusCode||409,{status:'error',message:result.message,policy:result.policy})}
                 await client.query('COMMIT');
                 return sendJSON(res,result.mode==='REFUND_BACKED'?(result.existing?200:202):200,{status:'success',version:'V15.2Y',
                   message:result.mode==='REFUND_BACKED'?'Cancellation pending refund processing':'Order cancelled',mode:result.mode,refundId:result.refundId||null,
-                  policy:result.policy,recovery:result.mode==='DIRECT'?{inventory_restored_items:result.inventoryRestored,campaign_reservations_released:result.campaignReleased}:undefined});
+                  policy:result.policy,recovery:result.mode==='DIRECT'?{inventory_restored_items:result.inventoryRestored,campaign_reservations_released:result.campaignReleased}:undefined,
+                  ...(testOnly?{sandbox:{mode:'TEST_ONLY',realMoneyMoved:false,providerContacted:false}}:{})});
               }catch(error){try{await client.query('ROLLBACK')}catch{};console.error('V15.2Y cancel error',error);return sendJSON(res,error.statusCode||500,{status:'error',message:error.message||'Unable to cancel order'})}
               finally{client.release()}
             }
@@ -36723,6 +36807,9 @@ async function ensureVibeReleaseReadinessV140LSchema(){
               if(!eventId||!transactionCode||!Number.isFinite(amount))return sendJSON(res,400,{status:'error',message:'Verified payment event is incomplete'});
               const client=await pool.connect();try{await client.query('BEGIN');
                 const result=await verifyCommercePaymentEventV153F(client,{provider,eventId,transactionCode,providerPaymentId,status,amount,currency,payload:body});
+                if(status==='PAID'&&result.transaction?.order_id){
+                  await shopOrderNotifications.notifyVendorsOfConfirmedOrder(client,{orderId:result.transaction.order_id,confirmationKind:'PROVIDER_VERIFIED'});
+                }
                 await client.query('COMMIT');return sendJSON(res,200,{status:'success',duplicate:result.duplicate,payment_status:result.transaction.status,attempt_status:result.attempt.status});
               }catch(error){try{await client.query('ROLLBACK')}catch{};return sendJSON(res,error.statusCode||500,{status:'error',message:error.statusCode?error.message:'Unable to verify payment event'})}finally{client.release()}
             }
@@ -36814,6 +36901,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                     message:'Campaign, coupon, tax, shipping or availability changed. Please review the refreshed checkout total.',refreshed_pricing:pricing});
                 }
                 const paymentMethod=assertPaymentMethodV153N(body.payment_method??body.paymentMethod??'');
+                const shopTestModeActive=shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName);
+                if(paymentMethod==='COD'&&!shopTestModeActive){
+                  await client.query('ROLLBACK');
+                  return sendJSON(res,409,{status:'error',code:'COD_TEST_MODE_ONLY',message:'Cash-on-delivery is available only in the isolated non-financial test demonstration.'});
+                }
                 const subtotal=pricing.subtotal,discountTotal=pricing.discountTotal,shippingTotal=pricing.shippingTotal,taxTotal=pricing.taxTotal,grandTotal=pricing.grandTotal;
                 const orderNumber = `HOWDI-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
                 const orderResult = await client.query(
@@ -36924,9 +37016,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
                    JSON.stringify({checkoutVersion:'V15.3F',quoteTokenBound:true,idempotencyBound:true}),quoteToken,idempotencyKey])).rows[0];
                 const paymentAttempt=await createPaymentAttemptV153F(client,{order,transaction:paymentTx});
                 order.confirmation_state=paymentAttempt.payment_kind==='COD'?'CONFIRMED_COD':'AWAITING_PAYMENT';
-                // Invoice eligibility is checked only after the authoritative payment-attempt
-                // transition has confirmed COD. This is a tax invoice, never evidence that COD was paid.
-                if(paymentAttempt.payment_kind==='COD'&&paymentAttempt.status==='COD_CONFIRMED')await issueSellerInvoicesV153Q(client,order.id);
+                // A simulated COD selection is not evidence of cash received or a paid order; do not issue a tax invoice.
+                if(paymentAttempt.payment_kind==='COD'&&paymentAttempt.status==='COD_CONFIRMED'){
+                  await shopOrderNotifications.notifyVendorsOfConfirmedOrder(client,{orderId:order.id,confirmationKind:'TEST_COD'});
+                }
                 await client.query(`UPDATE checkout_idempotency_keys SET status='COMPLETED',order_id=$3,response_snapshot=$4::jsonb,updated_at=NOW()
                   WHERE user_id=$1 AND idempotency_key=$2`,[userId,idempotencyKey,order.id,JSON.stringify({order_id:order.id,order_number:order.order_number,grand_total:order.grand_total})]);
                 await client.query("COMMIT");

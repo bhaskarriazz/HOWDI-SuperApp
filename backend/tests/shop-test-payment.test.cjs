@@ -14,7 +14,7 @@ function fixture({ enabled = true, user = { id: 42 }, order = null, attempt = nu
       expected_amount: '123.45', expected_currency: 'INR', transaction_id: 9001, provider: 'HOWDI', failure_reason: null,
       transaction_status: 'PENDING', transaction_amount: '123.45', transaction_currency: 'INR', transaction_source: 'CHECKOUT' },
   };
-  const calls = []; const output = []; let releasedWith = null;
+  const calls = []; const output = []; const notifications = []; let releasedWith = null;
   const client = { async query(sql, values = []) {
     calls.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), values });
     if (throwOn && String(sql).includes(throwOn)) throw new Error('synthetic database failure');
@@ -48,9 +48,10 @@ function fixture({ enabled = true, user = { id: 42 }, order = null, attempt = nu
   const api = createShopTestPayment({
     pool: { connect: async () => client }, getSessionUserFromRequest: async () => user,
     getBody: async req => req.body || {}, sendJSON: (_res, status, body) => { output.push({ status, body }); }, enabled: () => enabled,
+    notifyOrderVendors: async (_client, input) => { notifications.push(input); },
   });
   const res = { headers: {}, setHeader(name, value) { this.headers[name] = value; } };
-  return { api, state, calls, output, res, get releasedWith() { return releasedWith; } };
+  return { api, state, calls, output, notifications, res, get releasedWith() { return releasedWith; } };
 }
 
 test('disabled route never reads session or opens a database connection', async () => {
@@ -82,9 +83,11 @@ test('owner success simulation is amount-bound, idempotent, and never marks a pa
   assert.equal(f.state.attempt.status, 'SIMULATED'); assert.equal(f.state.attempt.provider, 'HOWDI_TEST_SIMULATOR');
   assert.equal(f.calls.some(x => /UPDATE\s+payment_transactions/i.test(x.sql)), false);
   assert.equal(f.calls.some(x => x.sql.startsWith('INSERT INTO commerce_payment_lifecycle_events')), true);
+  assert.deepEqual(f.notifications, [{ orderId: f.state.order.id, confirmationKind: 'TEST_SIMULATED' }]);
   await f.api.handle(req, f.res, PATH);
   assert.equal(f.output[1].status, 200); assert.equal(f.output[1].body.idempotent, true);
   assert.equal(f.calls.filter(x => x.sql.startsWith('UPDATE')).length, 2);
+  assert.equal(f.notifications.length, 1);
 });
 
 test('failure simulation is idempotent and does not open retries or report a charge', async () => {
@@ -93,6 +96,7 @@ test('failure simulation is idempotent and does not open retries or report a cha
   assert.equal(f.output[0].status, 200); assert.equal(f.output[0].body.simulation.status, 'FAILED');
   assert.equal(f.state.order.payment_status, 'FAILED'); assert.equal(f.state.order.confirmation_state, 'PAYMENT_FAILED');
   assert.equal(f.state.attempt.status, 'FAILED'); assert.equal(f.state.attempt.provider, 'HOWDI_TEST_SIMULATOR');
+  assert.equal(f.notifications.length, 0);
   await f.api.handle(req, f.res, PATH);
   assert.equal(f.output[1].body.idempotent, true); assert.equal(f.output[1].body.simulation.outcome, 'failure');
 });

@@ -27,6 +27,9 @@ test('report is session and vendor scoped and only queries the session-selected 
   const f = fixture(); const req = request(); const res = { setHeader(k, v) { (this.headers ||= {})[k] = v; } };
   assert.equal(await f.api.handle(req, res, new URL(req.url, 'http://local')), true);
   assert.equal(f.sent[0].status, 200); assert.equal(f.queries[0].values[0], 70); assert.equal(f.queries[1].values[0], 70); assert.equal(f.queries[2].values[0], 70);
+  assert.match(f.queries[1].sql, /WITH report_window AS/);
+  assert.equal((f.queries[1].sql.match(/CROSS JOIN report_window w/g) || []).length, 2);
+  assert.doesNotMatch(f.queries[1].sql, /WITH window AS/);
   assert.equal(res.headers['Cache-Control'], 'private, no-store');
   assert.equal(f.sent[0].body.orders.total, 2); assert.equal(f.sent[0].body.inventory.lowStockProducts, 1);
   assert.equal(f.sent[0].body.sales.expectedVendorNetBeforeProviderFeesTaxRefunds, 40.5);

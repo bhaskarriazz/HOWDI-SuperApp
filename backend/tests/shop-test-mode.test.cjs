@@ -26,22 +26,27 @@ test('TEST MODE requires money hold, explicit test flag, non-production sandbox,
   ]) assert.equal(policy.enabled(env, db), false);
 });
 
-test('only exact quote, order, test-result and vendor-status paths are allowed in test mode', () => {
+test('only exact quote, order, test-result, vendor-status, delivery-selection and synthetic carrier paths are allowed in test mode', () => {
   const allowed = [
     ['POST', '/api/orders/pricing-quote'],
     ['POST', '/api/orders'],
     ['POST', `${order}/simulate-test-payment`],
     ['POST', `${order}/confirm-receipt`],
+    ['POST', `${order}/cancel`],
+    ['POST', `${order}/returns/items`],
     ['PUT', '/api/vendor/orders/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/status'],
     ['PATCH', '/api/vendor/orders/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/status'],
+    ['PUT', '/api/vendor/shipments/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/delivery-method'],
+    ['POST', '/api/vendor/shipments/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/simulate-test-carrier-event'],
   ];
   for (const [method, path] of allowed) assert.equal(policy.allowsMutation(method, path, {}, true), true, `${method} ${path}`);
   for (const [method, path] of [
     ['POST', '/api/orders/payment-provider-event'],
     ['POST', `${order}/payment-retry`],
-    ['POST', `${order}/cancel`],
     ['POST', '/api/vendor/returns'],
     ['POST', '/api/vendor/shipments/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/shiprocket'],
+    ['POST', '/api/vendor/shipments/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/simulate-test-carrier-event/extra'],
+    ['PUT', '/api/vendor/shipments/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/delivery-method/extra'],
     ['DELETE', '/api/orders'],
     ['GET', '/api/orders'],
     ['POST', '/api/orders/%2fpricing-quote'],
@@ -56,6 +61,21 @@ test('method override headers cannot lift the test-mode route allowlist', () => 
   }
 });
 
+test('TEST MODE cancellation and returns accept only recognized unpaid or explicitly simulated order states', () => {
+  for (const order of [
+    { payment_status: 'PENDING', confirmation_state: 'AWAITING_PAYMENT' },
+    { payment_status: 'PENDING', confirmation_state: 'CONFIRMED_COD' },
+    { payment_status: 'FAILED', confirmation_state: 'PAYMENT_FAILED' },
+    { payment_status: 'SIMULATED', confirmation_state: 'CONFIRMED_SIMULATED' },
+  ]) assert.equal(policy.isNonPaidShopTestOrder(order), true);
+  for (const order of [
+    { payment_status: 'PAID', confirmation_state: 'CONFIRMED_PAID' },
+    { payment_status: 'REFUND_PENDING', confirmation_state: 'CONFIRMED_PAID' },
+    { payment_status: 'SIMULATED', confirmation_state: 'CONFIRMED_PAID' },
+    { payment_status: 'PENDING', confirmation_state: 'UNKNOWN' },
+  ]) assert.equal(policy.isNonPaidShopTestOrder(order), false);
+});
+
 test('server enables the Shop exception only after reading the connected DB identity and checks both path forms', () => {
   const fs = require('node:fs'); const path = require('node:path');
   const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -68,4 +88,18 @@ test('server enables the Shop exception only after reading the connected DB iden
   assert.match(source, /allowsMutation\(req\.method, parsedPath, req\.headers, true\)/);
   assert.match(source, /allowsMutation\(req\.method, rawPath, req\.headers, true\)/);
   assert.match(source, /enabled:\(\)=>shopOrderTestModeOn&&require\("\.\/shop-test-mode\.cjs"\)\.enabled\(process\.env,v8CustomerPreviewDbName\)/);
+});
+
+test('COD and vendor order notifications remain isolated, test-labelled, and use the notification API storage contract', () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(source, /if\(paymentMethod==='COD'&&!shopTestModeActive\)[\s\S]{0,300}COD_TEST_MODE_ONLY/);
+  assert.match(source, /confirmationKind:'TEST_COD'/);
+  assert.match(source, /notifyVendorsOfConfirmedOrder\(client,\{orderId:result\.transaction\.order_id,confirmationKind:'PROVIDER_VERIFIED'\}\)/);
+  assert.match(source, /TEST_ORDER_REQUIRED/);
+  assert.match(source, /refundState:'NOT_REQUESTED'/);
+  assert.match(source, /sandbox:\{mode:'TEST_ONLY',realMoneyMoved:false,providerContacted:false\}/);
+  assert.match(source, /INSERT INTO customer_notifications\(/);
+  assert.doesNotMatch(source.match(/async function pushHowdiOrderNotification[\s\S]{0,700}/)?.[0] || '', /INSERT INTO user_notifications/);
+  assert.match(source, /shop-order-notifications\.cjs/);
 });

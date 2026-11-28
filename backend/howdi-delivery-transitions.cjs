@@ -27,6 +27,12 @@ const TERMINAL_STATES = Object.freeze(["DELIVERED", "CANCELLED", "RETURNED"]);
 //    Equal rank means "same stage": a lateral move is refused (fail closed), never silently accepted.
 const PRE_CHAIN_RANK = Object.freeze({
   PENDING_ACCEPTANCE: 0,
+  // Initial split-shipment rows may await a delivery choice before the vendor
+  // accepts the order. This is still an unfulfilled, pre-chain state.
+  DELIVERY_SELECTION_REQUIRED: 0,
+  // Vendor delivery-choice writes use these explicit states before acceptance.
+  HOWDI_DELIVERY_SELECTED: 0,
+  VENDOR_OWN_DELIVERY: 0,
   AWAITING_HOWDI_WAREHOUSE: 0,
   READY_TO_PACK: 1,
   READY_TO_SHIP: 1,

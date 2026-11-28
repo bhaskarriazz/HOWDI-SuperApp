@@ -2,7 +2,7 @@
 
 const ORDER_ROUTE = /^\/api\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/simulate-test-payment$/i;
 
-function createShopTestPayment({ pool, getSessionUserFromRequest, getBody, sendJSON, enabled }) {
+function createShopTestPayment({ pool, getSessionUserFromRequest, getBody, sendJSON, enabled, notifyOrderVendors = null }) {
   if (!pool || typeof getSessionUserFromRequest !== 'function' || typeof getBody !== 'function' || typeof sendJSON !== 'function' || typeof enabled !== 'function') {
     throw new TypeError('Shop test payment dependencies are required');
   }
@@ -103,6 +103,9 @@ function createShopTestPayment({ pool, getSessionUserFromRequest, getBody, sendJ
         VALUES($1,$2,$3,'TEST_PAYMENT_SIMULATED',$4,$5,$6,$7,$8::jsonb)`, [order.id, attempt.id, attempt.transaction_id, attempt.status,
         result === 'success' ? 'SIMULATED' : 'FAILED', String(userId), result === 'failure' ? 'HOWDI_TEST_SIMULATED_FAILURE' : null,
         JSON.stringify({ testMode: true, simulated: true, realMoney: false, financialLedgerChanged: false })]);
+      if (result === 'success' && typeof notifyOrderVendors === 'function') {
+        await notifyOrderVendors(client, { orderId: order.id, confirmationKind: 'TEST_SIMULATED' });
+      }
       commitAttempted = true; await client.query('COMMIT'); open = false;
       sendJSON(res, 200, { status: 'success', orderReference: order.order_number,
         simulation: { status: result === 'success' ? 'SIMULATED' : 'FAILED', outcome: result,

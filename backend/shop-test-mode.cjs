@@ -8,8 +8,12 @@ const ALLOWED = Object.freeze([
   { method: 'POST', path: /^\/api\/orders$/ },
   { method: 'POST', path: new RegExp(`^/api/orders/${ORDER_REF}/simulate-test-payment$`, 'i') },
   { method: 'POST', path: new RegExp(`^/api/orders/${ORDER_REF}/confirm-receipt$`, 'i') },
+  { method: 'POST', path: new RegExp(`^/api/orders/${ORDER_REF}/cancel$`, 'i') },
+  { method: 'POST', path: new RegExp(`^/api/orders/${ORDER_REF}/returns/items$`, 'i') },
   { method: 'PUT', path: new RegExp(`^/api/vendor/orders/${ORDER_REF}/status$`, 'i') },
   { method: 'PATCH', path: new RegExp(`^/api/vendor/orders/${ORDER_REF}/status$`, 'i') },
+  { method: 'PUT', path: new RegExp(`^/api/vendor/shipments/${ORDER_REF}/delivery-method$`, 'i') },
+  { method: 'POST', path: new RegExp(`^/api/vendor/shipments/${ORDER_REF}/simulate-test-carrier-event$`, 'i') },
 ]);
 
 function enabled(env, databaseName) {
@@ -35,4 +39,12 @@ function allowsMutation(method, pathname, headers, testModeOn) {
   return ALLOWED.some(rule => rule.method === verb && rule.path.test(path));
 }
 
-module.exports = { enabled, allowsMutation };
+function isNonPaidShopTestOrder(order) {
+  const payment = String(order?.payment_status || '').toUpperCase();
+  const confirmation = String(order?.confirmation_state || '').toUpperCase();
+  return (payment === 'PENDING' && ['AWAITING_PAYMENT', 'CONFIRMED_COD'].includes(confirmation))
+    || (payment === 'FAILED' && confirmation === 'PAYMENT_FAILED')
+    || (payment === 'SIMULATED' && confirmation === 'CONFIRMED_SIMULATED');
+}
+
+module.exports = { enabled, allowsMutation, isNonPaidShopTestOrder };

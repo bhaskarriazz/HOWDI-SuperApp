@@ -7,7 +7,29 @@ const { Pool } = require('pg');
 const http = require('node:http');
 const sr04 = require('../security-sr04.cjs');
 
-const PG_URL = process.env.DATABASE_URL || 'postgresql://howdi_local_owner@127.0.0.1:55439/howdi_customer_preview';
+// Fail-closed environment guard: explicit disposable database configuration required
+const PG_URL = process.env.HOWDI_DISPOSABLE_TEST_DB_URL || process.env.DATABASE_URL;
+
+if (!PG_URL) {
+  console.error('\n[FATAL] Missing required environment variable: HOWDI_DISPOSABLE_TEST_DB_URL or DATABASE_URL');
+  console.error('FAIL-CLOSED: Automatic privileged database fallbacks are removed. Explicit disposable database configuration is required.');
+  process.exit(1);
+}
+
+try {
+  const parsed = new URL(PG_URL);
+  const dbName = parsed.pathname.replace(/^\//, '');
+  const isIsolated = /(_preview|_sandbox|_disposable|_test)/i.test(dbName);
+  if (!isIsolated) {
+    console.error(`\n[FATAL] Target database "${dbName}" is not an authorized isolated test database.`);
+    console.error('FAIL-CLOSED: Target database name must match isolated patterns (_preview, _sandbox, _disposable, or _test).');
+    process.exit(1);
+  }
+} catch (err) {
+  console.error(`\n[FATAL] Failed to parse DATABASE_URL: ${err.message}`);
+  process.exit(1);
+}
+
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:5050';
 
 const pool = new Pool({ connectionString: PG_URL });
@@ -279,7 +301,44 @@ test('Authenticated Customer journeys: signup, roles, applications, review state
     assert.equal(resB.body.applications.length, 0);
   });
 
-  await t.test('Journey 9: Session revocation invalidates token and returns HTTP 401', async () => {
+  await t.test('Journey 9: Customer home preferences HTTP route exercises transaction rollback on invalid write and clean connection reuse', async () => {
+    // 1. Invalid payload: empty selectedPillars
+    const resInvalid = await apiRequest('PUT', '/api/customer/home-preferences', {
+      token: tokenA,
+      body: { selectedPillars: [], aura: 'blue', nickname: 'Test' }
+    });
+    assert.equal(resInvalid.status, 400);
+    assert.equal(resInvalid.body.code, 'INVALID_HOME_PREFERENCES');
+
+    // Confirm transaction rollback: 0 rows in table
+    const checkRow = await pool.query('SELECT * FROM howdi_customer_home_preferences WHERE user_id = $1', [userAId]);
+    assert.equal(checkRow.rows.length, 0, 'No preferences row created after invalid payload rollback');
+
+    // 2. Valid payload on reused connection
+    const resValid = await apiRequest('PUT', '/api/customer/home-preferences', {
+      token: tokenA,
+      body: { selectedPillars: ['Connect', 'Shop', 'Spark'], aura: 'mint', nickname: 'CustANick' }
+    });
+    assert.equal(resValid.status, 200);
+    assert.equal(resValid.body.status, 'success');
+    assert.deepEqual(resValid.body.preferences.selected_pillars, ['Connect', 'Shop', 'Spark']);
+    assert.equal(resValid.body.preferences.aura, 'mint');
+    assert.equal(resValid.body.preferences.nickname, 'CustANick');
+
+    // 3. GET preferences retrieves committed preferences
+    const resGetA = await apiRequest('GET', '/api/customer/home-preferences', { token: tokenA });
+    assert.equal(resGetA.status, 200);
+    assert.equal(resGetA.body.configured, true);
+    assert.equal(resGetA.body.preferences.nickname, 'CustANick');
+
+    // 4. Account B isolation: Account B query returns unconfigured defaults
+    const resGetB = await apiRequest('GET', '/api/customer/home-preferences', { token: tokenB });
+    assert.equal(resGetB.status, 200);
+    assert.equal(resGetB.body.configured, false);
+    assert.equal(resGetB.body.preferences.nickname, 'Ask HOWDI');
+  });
+
+  await t.test('Journey 10: Session revocation invalidates token and returns HTTP 401', async () => {
     await pool.query(`UPDATE user_sessions SET is_active = FALSE WHERE user_id = $1`, [userAId]);
 
     const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
@@ -299,6 +358,7 @@ test('Authenticated Customer journeys: signup, roles, applications, review state
       await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'RAPP' AND entity_key = $1`, [String(teacherAppId)]);
       await pool.query(`DELETE FROM howdi_v8_role_apps WHERE id = $1`, [teacherAppId]);
     }
+    await pool.query(`DELETE FROM howdi_customer_home_preferences WHERE user_id IN ($1, $2)`, [userAId, userBId]);
     await pool.query(`DELETE FROM howdi_connect_profiles WHERE user_id IN ($1, $2)`, [userAId, userBId]);
     await pool.query(`DELETE FROM users WHERE id IN ($1, $2)`, [userAId, userBId]);
     await pool.end();

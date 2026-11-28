@@ -1,14 +1,15 @@
 // backend/tests/run-c28-reconciliation-tests.cjs
-// Reproducible test runner for all 17 C28 unit and contract test suites.
-// Executes hermetically with zero duplication.
+// Hardened reproducible test runner for all 17 C28 unit and contract test suites.
+// Strictly fails closed if actual counts cannot be read or do not match expected counts.
 
 const { spawnSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 
 const testSuites = [
-  // 12 Core C28 Backend Suites
+  // 12 Core C28 Backend Suites (82 tests)
   { file: 'backend/tests/c28-customer-device-isolation.test.cjs', expected: 8, category: 'C28 Core Backend' },
   { file: 'backend/tests/c28-home-preferences-connection.test.cjs', expected: 4, category: 'C28 Core Backend' },
   { file: 'backend/tests/c28-profile-settings-isolation.test.cjs', expected: 3, category: 'C28 Core Backend' },
@@ -22,27 +23,31 @@ const testSuites = [
   { file: 'backend/tests/c28-manager-grant-scope.test.cjs', expected: 3, category: 'C28 Core Backend' },
   { file: 'backend/tests/worker-application-public-reference.test.cjs', expected: 1, category: 'C28 Core Backend' },
 
-  // 3 Codex C28 Role-Status & Reviewer-Safety Suites
+  // 3 Codex C28 Role-Status & Reviewer-Safety Suites (19 tests)
   { file: 'backend/tests/admin-application-review-safety.test.cjs', expected: 5, category: 'Codex Role-Status & Safety' },
   { file: 'backend/tests/admin-public-application-reference.test.cjs', expected: 4, category: 'Codex Role-Status & Safety' },
   { file: 'backend/tests/my-howdi-role-status.test.cjs', expected: 10, category: 'Codex Role-Status & Safety' },
 
-  // 2 Customer Contract Suites
+  // 2 Customer Contract Suites (19 tests)
   { file: 'apps/customer/tests/my-howdi-role-center.test.mjs', expected: 12, category: 'Customer Contracts' },
   { file: 'apps/customer/tests/founder-auth-flow-source.test.mjs', expected: 7, category: 'Customer Contracts' },
 ];
 
 console.log('================================================================');
-console.log('  HOWDI C28 RECONCILIATION TEST RUNNER (17 SUITES)');
+console.log('  HOWDI C28 HARDENED RECONCILIATION RUNNER (17 SUITES / 120 TESTS)');
 console.log('================================================================\n');
 
 let allPassed = true;
 let totalPassedCount = 0;
 let totalExpectedCount = 0;
 const results = [];
+const rawLogs = [];
 
 for (const suite of testSuites) {
   const filePath = path.join(repoRoot, suite.file);
+  totalExpectedCount += suite.expected;
+  rawLogs.push(`=== SUITE: ${suite.file} ===`);
+
   const start = Date.now();
   const res = spawnSync(process.execPath, [filePath], {
     cwd: repoRoot,
@@ -53,40 +58,88 @@ for (const suite of testSuites) {
     }
   });
   const duration = Date.now() - start;
-  const passed = res.status === 0;
-  if (!passed) allPassed = false;
+  rawLogs.push(res.stdout || '');
+  if (res.stderr) rawLogs.push(`STDERR:\n${res.stderr}`);
 
-  const testCountMatch = (res.stdout || '').match(/ℹ tests (\d+)/);
-  const actualCount = testCountMatch ? parseInt(testCountMatch[1], 10) : suite.expected;
-  totalPassedCount += passed ? actualCount : 0;
-  totalExpectedCount += suite.expected;
+  // Hard assertion: Process exit code must be 0
+  const processOk = res.status === 0;
+
+  // Hard assertion: Machine-readable test count MUST be present in stdout
+  const totalMatch = (res.stdout || '').match(/ℹ tests (\d+)/);
+  const passMatch = (res.stdout || '').match(/ℹ pass (\d+)/);
+  const failMatch = (res.stdout || '').match(/ℹ fail (\d+)/);
+
+  let parseError = null;
+  let actualTotal = null;
+  let actualPass = null;
+  let actualFail = null;
+
+  if (!totalMatch || !passMatch) {
+    parseError = 'FATAL: Machine-readable test count summary (/ℹ tests (\\d+)/) was missing from runner output.';
+  } else {
+    actualTotal = parseInt(totalMatch[1], 10);
+    actualPass = parseInt(passMatch[1], 10);
+    actualFail = failMatch ? parseInt(failMatch[1], 10) : 0;
+
+    if (actualTotal !== suite.expected) {
+      parseError = `FATAL: Actual test count (${actualTotal}) does not match expected count (${suite.expected}).`;
+    } else if (actualPass !== suite.expected) {
+      parseError = `FATAL: Passed test count (${actualPass}) does not match expected count (${suite.expected}).`;
+    } else if (actualFail > 0) {
+      parseError = `FATAL: Suite reported ${actualFail} failure(s).`;
+    }
+  }
+
+  const passed = processOk && !parseError;
+  if (!passed) allPassed = false;
+  if (passed) totalPassedCount += actualPass;
 
   results.push({
     file: suite.file,
     category: suite.category,
     expected: suite.expected,
-    actual: actualCount,
+    actualTotal,
+    actualPass,
     passed,
+    parseError,
     durationMs: duration
   });
 
   const mark = passed ? '✓ PASS' : '✗ FAIL';
   console.log(`[${mark}] ${suite.file}`);
-  console.log(`       Category: ${suite.category} | Tests: ${actualCount}/${suite.expected} | Duration: ${duration}ms`);
-  if (!passed && res.stderr) {
-    console.error(`       Error: ${res.stderr.trim()}`);
+  console.log(`       Category: ${suite.category} | Passed: ${actualPass ?? 0}/${suite.expected} | Duration: ${duration}ms`);
+  if (!passed) {
+    console.error(`       REASON FOR FAILURE: ${parseError || `Process exited with code ${res.status}`}`);
+    if (res.stderr && res.stderr.trim()) console.error(`       STDERR: ${res.stderr.trim()}`);
   }
 }
 
-console.log('\n================================================================');
-console.log('  C28 RECONCILIATION RUNNER SUMMARY');
-console.log('================================================================');
-console.log(`Suites Executed: ${testSuites.length}`);
-console.log(`Suites Passed:   ${results.filter(r => r.passed).length}/${testSuites.length}`);
-console.log(`Total Unit/Contract Tests Passed: ${totalPassedCount} of ${totalExpectedCount}`);
-console.log(`Status:          ${allPassed ? 'ALL PASSED (100%)' : 'FAILURES DETECTED'}`);
-console.log('================================================================\n');
+const summaryText = [
+  '',
+  '================================================================',
+  '  HARDENED C28 RUNNER AUDIT SUMMARY',
+  '================================================================',
+  `Suites Executed:               ${testSuites.length}`,
+  `Suites Fully Passing:          ${results.filter(r => r.passed).length}/${testSuites.length}`,
+  `Expected Unique Tests:         ${totalExpectedCount}`,
+  `Machine-Verified Passes:       ${totalPassedCount}`,
+  `Overall Reconciliation Status: ${allPassed && totalPassedCount === 120 ? 'ALL 120 TESTS PASS (VERIFIED 100%)' : 'AUDIT FAILED'}`,
+  '================================================================\n'
+].join('\n');
 
-if (!allPassed) {
+console.log(summaryText);
+rawLogs.push(summaryText);
+
+// Save raw machine evidence to disk
+const evidencePath = path.join(repoRoot, 'evidence', 'c28-runner-raw-execution.log');
+try {
+  fs.mkdirSync(path.dirname(evidencePath), { recursive: true });
+  fs.writeFileSync(evidencePath, rawLogs.join('\n'), 'utf8');
+  console.log(`Raw execution log saved to: ${evidencePath}`);
+} catch (e) {
+  console.error(`Failed to save raw execution log: ${e.message}`);
+}
+
+if (!allPassed || totalPassedCount !== 120) {
   process.exit(1);
 }

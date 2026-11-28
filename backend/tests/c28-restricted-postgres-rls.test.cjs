@@ -5,8 +5,33 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Pool } = require('pg');
 
-const RESTRICTED_PG_URL = process.env.RESTRICTED_DATABASE_URL || 'postgresql://howdi_local_runtime@127.0.0.1:55439/howdi_customer_preview';
-const OWNER_PG_URL = process.env.DATABASE_URL || 'postgresql://howdi_local_owner@127.0.0.1:55439/howdi_customer_preview';
+// Fail-closed environment guard: explicit restricted runtime URL and disposable owner URL required
+const RESTRICTED_PG_URL = process.env.HOWDI_RESTRICTED_TEST_DB_URL || process.env.RESTRICTED_DATABASE_URL;
+const OWNER_PG_URL = process.env.HOWDI_DISPOSABLE_TEST_DB_URL || process.env.DATABASE_URL;
+
+if (!RESTRICTED_PG_URL || !OWNER_PG_URL) {
+  console.error('\n[FATAL] Missing required environment variables:');
+  console.error('  - HOWDI_RESTRICTED_TEST_DB_URL (or RESTRICTED_DATABASE_URL)');
+  console.error('  - HOWDI_DISPOSABLE_TEST_DB_URL (or DATABASE_URL)');
+  console.error('FAIL-CLOSED: Automatic privileged database fallbacks are removed. Both URLs must be explicitly provided.');
+  process.exit(1);
+}
+
+for (const [name, urlStr] of [['RESTRICTED_DATABASE_URL', RESTRICTED_PG_URL], ['DATABASE_URL', OWNER_PG_URL]]) {
+  try {
+    const parsed = new URL(urlStr);
+    const dbName = parsed.pathname.replace(/^\//, '');
+    const isIsolated = /(_preview|_sandbox|_disposable|_test)/i.test(dbName);
+    if (!isIsolated) {
+      console.error(`\n[FATAL] ${name} database "${dbName}" is not an authorized isolated test database.`);
+      console.error('FAIL-CLOSED: Database name must match isolated patterns (_preview, _sandbox, _disposable, or _test).');
+      process.exit(1);
+    }
+  } catch (err) {
+    console.error(`\n[FATAL] Failed to parse ${name}: ${err.message}`);
+    process.exit(1);
+  }
+}
 
 const restrictedPool = new Pool({ connectionString: RESTRICTED_PG_URL });
 const ownerPool = new Pool({ connectionString: OWNER_PG_URL });

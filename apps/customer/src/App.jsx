@@ -76,6 +76,7 @@ import ConnectDateSearch from "./v8/connect/ConnectDateSearch.jsx";
 import ReportSheetV2 from "./v8/connect/ReportSheetV2.jsx";
 import ZenHost, { ZenHashHost } from "./v8/zen/ZenHost.jsx";
 import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
+import { schoolPostLoginScreen } from "./v8/zen/learn/schoolPostLogin.mjs";
 import { bag as zenBag, useBag as useZenBag, bagCount as zenBagCount } from "./v8/zen/shop/bag.js"; // ZEN-Z1: old cart lines are handed to the Zen bag (SH04)
 import { zenActiveArea, zenPushInActive, zenGuardLeave, zenAppBack } from "./v8/zen/ZenKit.jsx"; // Zen v2 C18 Report
 import { buildContinueItems } from "./components/howdiContinue";
@@ -2777,6 +2778,7 @@ function App() {
     } catch { return false; }
   });
   const authReturnRef = useRef(null); // FB-1: destination a guest tried to open before signing in ({area, subview})
+  const schoolPostLoginSkipBoundaryRef = useRef(null);
   // Header search → Learn: course title to prefill the V8 course catalogue (see navigateGlobalSearchResult).
   const [learnCatalogQuery, setLearnCatalogQuery] = useState("");
   const [shopCatalogueQuery, setShopCatalogueQuery] = useState(""); // header search → Shop catalogue search (title)
@@ -3018,6 +3020,8 @@ function App() {
   useEffect(() => {
     if (!currentUser || showLogin || howdiOnboardingPending || !authReturnRef.current) return;
     const target = authReturnRef.current; authReturnRef.current = null;
+    // A requested destination takes precedence over the optional School landing.
+    schoolPostLoginSkipBoundaryRef.current = connectSessionBoundary;
     openNavigationOSArea(target.area, target.subview);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, showLogin, howdiOnboardingPending]);
@@ -10543,6 +10547,54 @@ return () => window.clearInterval(timer);
       openNavigationOSArea(appTarget,"home",{keepZen:true,keepNav:true});
     });
   };
+  // A returning School member can open their own dashboard after sign-in. The only
+  // routing hint is the authenticated active-membership DTO; each destination still
+  // loads through its existing permission-checked School APIs. Ambiguous membership,
+  // unavailable API, pending onboarding, or an auth return destination leaves Home intact.
+  const schoolPostLoginHandledBoundaryRef = useRef(null);
+  const schoolPostLoginCurrentRef = useRef(null);
+  schoolPostLoginCurrentRef.current = {
+    boundary: connectSessionBoundary,
+    phase: connectAuth.phase,
+    area: navigationOSArea,
+    showLogin,
+    onboardingPending: howdiOnboardingPending,
+  };
+  useEffect(() => {
+    const boundary = connectSessionBoundary;
+    if (connectAuth.phase !== "signed_in" || !currentUser || !boundary || showLogin || howdiOnboardingPending ||
+        navigationOSArea !== "howdihome" || authReturnRef.current || schoolPostLoginSkipBoundaryRef.current === boundary ||
+        schoolPostLoginHandledBoundaryRef.current === boundary) return undefined;
+
+    schoolPostLoginHandledBoundaryRef.current = boundary;
+    const controller = new AbortController();
+    let live = true;
+    const pending = setTimeout(async () => {
+      const state = schoolPostLoginCurrentRef.current;
+      if (!live || state?.boundary !== boundary || state.phase !== "signed_in" || state.area !== "howdihome" ||
+          state.showLogin || state.onboardingPending || authReturnRef.current || schoolPostLoginSkipBoundaryRef.current === boundary) return;
+      try {
+        const response = await fetch(`${SHOP_API_BASE}/api/v8/org/spaces`, {
+          method: "GET",
+          headers: customerSessionHeaders(),
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        const current = schoolPostLoginCurrentRef.current;
+        if (!live || current?.boundary !== boundary || current.phase !== "signed_in" || current.area !== "howdihome" ||
+            current.showLogin || current.onboardingPending || authReturnRef.current || schoolPostLoginSkipBoundaryRef.current === boundary) return;
+        const screen = schoolPostLoginScreen(payload?.spaces);
+        if (screen) openZen("learn", screen);
+      } catch {
+        // Returning to the canonical personalized Home is the safe fallback.
+      }
+    }, 0);
+    return () => { live = false; clearTimeout(pending); controller.abort(); };
+    // This is deliberately scoped to a signed-in boundary and Home landing. It must not
+    // reroute a user who has already chosen another destination in the same session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectAuth.phase, connectSessionBoundary, currentUser, showLogin, howdiOnboardingPending, navigationOSArea]);
   navBackRef.current=navBack;
   const exitZen=()=>{navBack();};
   // Mount props for one Zen module: entry / resume only when zenNav targets this module; exit only while the return stack has somewhere to go.

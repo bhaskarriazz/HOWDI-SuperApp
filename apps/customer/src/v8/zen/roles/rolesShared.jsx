@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ZPage, ZNote, ZBtn, ZCard, ZI, ZPreviewBanner } from "../ZenKit.jsx";
 import "./roles-zen.css";
+import { parseVendorOrderReport, VENDOR_REPORT_PERIODS } from "../shop/shopC29Contracts.mjs";
 
 export const PREVIEW_MSG = "Preview — not connected yet";
 
@@ -37,14 +38,24 @@ export { ZPreviewBanner };
 export const useVendor = (ctx) => useLoad(ctx, ctx.user ? "/api/vendor/me" : "", (d) => d.vendor || null, Boolean(ctx.user));
 export const useVendorOrders = (ctx, enabled = true) => useLoad(ctx, enabled ? "/api/vendor/orders" : "", (d) => d.orders || [], enabled);
 export const useVendorProducts = (ctx, enabled = true) => useLoad(ctx, enabled ? "/api/vendor/products" : "", (d) => d.products || [], enabled);
+export const useVendorOrderReport = (ctx, period = "day", enabled = true) => {
+  const valid = VENDOR_REPORT_PERIODS.includes(period);
+  return useLoad(ctx, valid && enabled ? `/api/vendor/reports/orders?period=${period}` : "",
+    d => parseVendorOrderReport(d, period), Boolean(enabled && valid));
+};
 
-// Gate: shows sign-in / not-a-seller / error / loading, otherwise renders children(vendor).
+// The vendor profile endpoint alone does not prove activation. The C29 owner-scoped
+// report succeeds only after the server has verified every active vendor gate.
 export function VendorGate({ ctx, go, children }) {
   const v = useVendor(ctx);
+  const activation = useVendorOrderReport(ctx, "day", Boolean(ctx.user && v.data));
   if (!ctx.user) return <Empty title="Sign in to open Business OS" sub="Your store tools are tied to your HOWDI account." action="Sign in" onAction={() => ctx.requireLogin?.()} />;
   if (v.loading) return <Loading />;
   if (v.status === 403 || (!v.err && !v.data)) return <Empty title="You're not a HOWDI seller yet" sub="Apply to sell on HOWDI Shop — it takes about two minutes." action="Apply to sell" onAction={() => go("BZ01")} />;
   if (v.err) return <ErrorBox msg={v.err} onRetry={v.reload} />;
+  if (activation.loading) return <Loading label="Verifying active Vendor capability…" />;
+  if (activation.status === 403) return <Empty title="Vendor access is not active" sub="The server has not confirmed an active, verified Vendor capability. Your application may still be under review." />;
+  if (activation.err) return <ErrorBox msg={`Vendor access could not be verified. ${activation.err}`} onRetry={activation.reload} />;
   return children(v.data);
 }
 

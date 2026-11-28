@@ -1,13 +1,11 @@
-// SH04 Bag · SH05 Checkout (preview — HPay HOLD: no payment, no order is created).
+// SH04 Bag · SH05 authenticated checkout.
 import { useEffect, useMemo, useState } from "react";
-import { ZI, ZPhoto, ZBtn, ZToggle, ZInput, ZChips, ZRow, ZCard, ZRadio, ZPill, ZPreview, ZSheet, ZNote, money } from "../ZenKit.jsx";
-import { Screen, useLoad, Loading, ErrorBox, Empty } from "./shared.jsx";
+import { ZPhoto, ZBtn, ZToggle, ZInput, ZCard, ZNote } from "../ZenKit.jsx";
+import { Screen, Loading, ErrorBox, Empty } from "./shared.jsx";
 import { useBag, bagCount, bagSubtotal } from "./bag.js";
 import { sessionBag } from "./sessionBag.mjs";
-import ShopSandboxCheckout, { SANDBOX_BASE } from './ShopSandboxCheckout.jsx';
-
-// Preview delivery fee per the approved SH04 proof (flat sample; real delivery pricing is set at checkout, which stays preview/HOLD).
-const DELIVERY = 40;
+import ShopSandboxCheckout from './ShopSandboxCheckout.jsx';
+import ShopOrderCheckout from './ShopOrderCheckout.jsx';
 export function SH04({ go, back, ctx, say }) {
   const bag = useMemo(() => sessionBag(ctx), [ctx]);
   const b = useBag(); const n = bagCount(b); const sub = bagSubtotal(b);
@@ -84,36 +82,5 @@ export function SH04({ go, back, ctx, say }) {
 }
 
 export function SH05(props) {
-  return props.params?.sandbox === '1' ? <ShopSandboxCheckout {...props} /> : <HeldCheckout {...props} />;
-}
-function HeldCheckout({ go, back, ctx, say }) {
-  const b = useBag(); const sub = bagSubtotal(b);
-  const addr = useLoad(() => ctx.api("/api/addresses/me"), [ctx]);
-  const [sel, setSel] = useState(""); const [sheet, setSheet] = useState(false);
-  const [slot, setSlot] = useState("m"); const [pay, setPay] = useState("hpay");
-  const [sandbox, setSandbox] = useState(false);
-  useEffect(() => { let live = true; ctx.api(SANDBOX_BASE + '/config').then(d => { if (live) setSandbox(d?.enabled === true && d.sandbox === true && d.real_money === false); }, () => { if (live) setSandbox(false); }); return () => { live = false; }; }, [ctx]);
-  const list = addr.data?.addresses || [];
-  const a = list.find((x) => String(x.id) === sel) || list.find((x) => x.is_default) || list[0];
-  const first = (s) => String(s || "").trim().split(/\s+/)[0];
-  return (
-    <Screen id="SH05" title="Checkout" onBack={back}>
-      <ZNote kind="info" className="prev">Review your catalogue bag. The current test service uses separate synthetic items; it cannot yet quote or place an order for this catalogue bag.</ZNote>
-      {sandbox && <button type="button" className="zk-link" onClick={() => go('SH05', { sandbox: '1' })}>Open synthetic checkout</button>}
-      {addr.status === "loading" ? <Loading label="Loading your address…" /> : addr.status === "error" ? <ErrorBox msg={addr.error} onRetry={addr.reload} />
-        : !a ? <ZCard><ZRow icon={ZI.pin} title="No saved address" sub="Add a delivery address in your account." right={<button className="zk-link" onClick={() => ctx.openAccount?.("addresses")}>Add</button>} /></ZCard>
-        : <ZCard><ZRow icon={ZI.pin} title={`Saved address for ${first(a.full_name) || "you"}`} sub={[a.address_line1, a.city, a.state].filter(Boolean).join(", ")} right={list.length > 1 ? <button className="zk-link" onClick={() => setSheet(true)}>Change</button> : <button className="zk-link" onClick={() => ctx.openAccount?.("addresses")}>Change</button>} /></ZCard>}
-      <div className="rowf" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 17 }}>Sample delivery slot</b><ZPreview /></div>
-      <ZChips scroll items={[["m", "Morning 10 am–1 pm"], ["a", "Afternoon 4–7 pm"], ["w", "Weekend"]]} value={slot} onChange={setSlot} />
-      <b style={{ fontSize: 17 }}>Pay with</b>
-      <ZRadio value="hpay" onChange={()=>{}} items={[["hpay", "HPay test wallet", "Separate synthetic items only"]]} />
-      <ZCard>{[["COD — test order","Not available for this catalogue bag"],["Razorpay — Test","Not available for this catalogue bag"],["Cashfree — Sandbox","Not available for this catalogue bag"]].map(([title,sub])=><ZRow key={title} tile={false} title={title} sub={sub} right="Unavailable"/>)}</ZCard>
-      <div className="zs-total"><ZPill kind="">Catalogue quote not available</ZPill><span>Sample total <b>{money(sub + DELIVERY + (b.gift ? 100 : 0))}</b></span></div>
-      <ZNote kind="info">The selected saved address, sample slot and gift draft are not sent to synthetic checkout. No real delivery or stock reservation occurs.</ZNote>
-      <ZBtn disabled={!sandbox} onClick={()=>go("SH05",{sandbox:"1"})}>Continue with synthetic test items</ZBtn>
-      {!sandbox&&<ZNote kind="info">The isolated synthetic checkout service is not enabled on this host.</ZNote>}
-      <p className="zk-fh" style={{ display: "flex", gap: 6, alignItems: "center", color: "var(--z-muted)", fontSize: 12.5 }}>{ZI.shield}You confirm before you pay</p>
-      {sheet && <ZSheet title="Deliver to" onClose={() => setSheet(false)}><ZRadio value={String(a?.id)} onChange={(k) => { setSel(k); setSheet(false); }} items={list.map((x) => [String(x.id), x.label || x.full_name || "Address", [x.address_line1, x.city, x.pincode].filter(Boolean).join(", ")])} /></ZSheet>}
-    </Screen>
-  );
+  return props.params?.sandbox === '1' ? <ShopSandboxCheckout {...props} /> : <ShopOrderCheckout {...props} />;
 }

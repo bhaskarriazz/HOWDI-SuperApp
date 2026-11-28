@@ -132,3 +132,26 @@ Until these decisions, DB ownership evidence, provider product confirmation, rev
 - No tests were run because this branch adds documentation only and does not change executable source.
 - No SQL, provider request, credential access, runtime configuration, database read/write, or payment action was performed.
 - `MONEY_DISABLED=true` remains unchanged.
+
+## Phase 1 proposed decision baseline — 28 November 2026
+
+This is accepted as a **planning specification only**. It does not select an institution, approve a provider, authorize code that activates payment, authorize a database change, or establish legal/provider eligibility.
+
+### Baseline usable for specification
+
+- Phase 1 scope is one verified School/Institute in Khammam, Telangana; INR; full payment against the server-authoritative existing `issued` fee and its outstanding payable amount. Partial payments, installments and EMI are out of scope.
+- The institution is the intended MoR and settlement beneficiary, subject to Legal/provider confirmation. Settlement is intended directly to its own verified, approved merchant account. HOWDI must not automatically collect institutional fees into its own Razorpay account. HPay is the orchestration/history/reconciliation layer; Q-011 consumer memberships remain separate.
+- Keep provider-neutral while evaluating official Razorpay and Cashfree products. No connected-account, direct-settlement, payment-method, webhook or refund capability is assumed until confirmed for the actual product, account, region and agreement.
+- Institution Owner/Admin may manage connection/revocation; authorized Finance may manage fees, view payment history/reconciliation, and request refunds. Refund execution requires separate approval and audit. Parents/guardians may pay only when the existing student-fee relationship or explicitly authorized payer relationship verifies that right.
+- The server derives user, tenant, fee, outstanding amount, currency and merchant binding from authenticated and persisted records. No client-supplied user, tenant, amount or merchant value establishes authority. Only verified provider confirmation matching fee, amount, currency, institution account and payment reference may mark a fee paid. Preserve existing offline and waived states; pending, failed, duplicate, late or disputed events do not mark paid.
+- Fee edits while a payment is unresolved must enter a controlled conflict/reconciliation path. Refunds/chargebacks require verified provider state, authorized approval, idempotency and audit.
+
+### Exact remaining approvals / evidence before implementation acceptance
+
+1. **Founder + institution owner:** Select the exact Khammam institution and verify its legal entity, tenant, authorized owner/finance operators, and student/payer relationship records. The proposed “one verified institution” is not yet an identified account or acceptance fixture.
+2. **Legal + provider account owner:** Confirm the institution’s MoR status and that the selected provider agreement/account supports direct settlement to that institution for the chosen flow and region. Confirm allowed payment methods, webhook verification, refund/chargeback behavior and reconciliation evidence. No product capability is assumed by the baseline.
+3. **Founder/Finance:** Name/approve the exact role grants and who gives the separate refund approval. Decide the operational resolution when a fee changes during a pending or uncertain payment (for example, which obligation version remains payable and who reconciles any provider-side result); the baseline requires control but does not choose that procedure.
+4. **Database owner:** Provide authorized read-only schema evidence that current School fee rows contain the authoritative fee reference, amount/currency, tenant, student and payer relationship needed for the flow. Review the required compatibility, tenant isolation/RLS, least-privilege grants, idempotency and audit design. Any DDL/grant execution remains a separate approval gate.
+5. **Provider owner + infrastructure owner:** After provider selection, approve protected sandbox credential provisioning, provider-specific callback/signing configuration and isolated HTTPS callback endpoint for later sandbox acceptance. No credentials or gateway requests are authorized by this baseline.
+
+Until those gates are satisfied, this baseline can guide contract design only; implementation acceptance and provider-backed payment acceptance remain blocked. `MONEY_DISABLED=true` remains mandatory, with no migration, charge, activation, merge or deployment authorized by this addendum.

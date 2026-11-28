@@ -6,6 +6,7 @@
 
 - Isolated branch: `cw2/khammam-school-144-20261128`
 - Starting integration checkpoint: `8cdd3461c481deaeb99004783c608bfb4f094b77`
+- Implementation commit: `192e87dc7edc7713b1ea339e44c5b8cbfcb390f8`
 - School PR #137 source retained as draft/unmerged at `1928e25b7122743e7d755014d190652527f078c5`; focused EDU004/005/006, INS003, STU007 and INS008 changes are forward-ported in this branch.
 - This branch also fixes a reproduced Guardian-route crash: `SchoolScreens.jsx` now imports `useEffect`, already used by that module.
 - No backend, SQL, schema, migration, shared shell, navigation, payment, DNS, hosting or production files were changed. `MONEY_DISABLED=true` remains in force.
@@ -23,6 +24,16 @@
 ## Visual authority
 
 The approval ledger is `docs/consolidation/04-visual-acceptance-ledger.csv`. “Approved frame” means the screen frame only; it is not current functional acceptance. CAHUB and the new operations screens remain pending visual approval. SC04 notice-composer styling is specifically not approved (PR #88); only its CA04 entry point has approval. EDU020 school certificates are unavailable. Learn L08 course certificates are a separate, partial feature.
+
+## Khammam pilot verdicts
+
+- **Source/build readiness:** PASS for this isolated local review commit.
+- **Visual review:** PARTIAL; approved CA/Learn frames are reference-only and not re-reviewed. Proposal-only screens need Founder visual approval.
+- **Authenticated school roles and operations:** BLOCKED on current candidate because the approved disposable schema gate is held.
+- **Student/guardian privacy:** Source contracts and focused privacy checks PASS; current role-separated PostgreSQL/browser acceptance is BLOCKED.
+- **School-issued certificate:** NOT IMPLEMENTED.
+- **School-owned custom domain:** NOT IMPLEMENTED; only a proposal is documented.
+- **Khammam partner demonstration / pilot readiness:** NO-GO until the role journeys run on an approved disposable environment and Founder reviews the proposed screens.
 
 ## Review package
 

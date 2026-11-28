@@ -39,6 +39,10 @@ test('Boost moderation and duration gates reject self-review, forged/replayed ev
   assert.throws(() => sandbox.moderate(event, '00'), { code: 'INVALID_TEST_SIGNATURE' });
   assert.equal(sandbox.moderate(event, signature).accepted, true);
   assert.equal(sandbox.moderate(event, signature).duplicate, true);
+  const otherCampaign = sandbox.submitCreative({ ...boostInput, creatorRef: 'sandbox:creator:B', creativeRef: 'sandbox:creative:B1', idempotencyKey: 'sandbox:boost:test:B1' });
+  const reusedEventId = { ...event, campaignRef: otherCampaign.campaignRef };
+  assert.throws(() => sandbox.moderate(reusedEventId, sandbox.signModerationEvent(reusedEventId)), { code: 'EVENT_ID_CONFLICT' });
+  assert.equal(otherCampaign.campaign.state, 'TEST_PENDING_MODERATION');
   const ready = sandbox.preparePlacement(created.campaignRef);
   assert.equal(ready.campaign.state, 'TEST_READY_ONLY');
   assert.equal(ready.campaign.sponsored_disclosure_required, true);
@@ -65,6 +69,10 @@ test('tip rehearsal verifies synthetic recipient eligibility, replay, dispute an
   const signature = sandbox.signEvent(event);
   assert.equal(sandbox.acceptTestEvent(event, signature).accepted, true);
   assert.equal(sandbox.acceptTestEvent(event, signature).duplicate, true);
+  const otherTip = sandbox.createIntent({ ...input, senderRef: 'sandbox:customer:C', idempotencyKey: 'sandbox:tip:test:C1' });
+  const reusedEventId = { ...event, tipRef: otherTip.tipRef };
+  assert.throws(() => sandbox.acceptTestEvent(reusedEventId, sandbox.signEvent(reusedEventId)), { code: 'EVENT_ID_CONFLICT' });
+  assert.equal(otherTip.tip.state, 'TEST_INTENT_PENDING');
   assert.equal(sandbox.dispute(first.tipRef, 'sandbox:staff:FIN1').tip.dispute_state, 'REVIEW_REQUIRED');
   assert.throws(() => sandbox.resolveDispute({ tipRef: first.tipRef, reviewerRef: 'sandbox:staff:FIN1', decision: 'RECORD_TEST_REVERSAL' }), { code: 'SELF_REVIEW_FORBIDDEN' });
   const reversed = sandbox.resolveDispute({ tipRef: first.tipRef, reviewerRef: 'sandbox:staff:FIN2', decision: 'RECORD_TEST_REVERSAL' });

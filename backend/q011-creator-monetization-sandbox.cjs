@@ -28,7 +28,7 @@ function createQ011BoostSandbox({ secret = crypto.randomBytes(32) } = {}) {
   if (!Buffer.isBuffer(secret) || secret.length < 32) throw new TypeError('Sandbox signing key must contain at least 32 bytes.');
   const byId = new Map();
   const byKey = new Map();
-  const eventIds = new Set();
+  const eventIds = new Map();
 
   const view = (record) => ({
     test_only: true,
@@ -78,9 +78,13 @@ function createQ011BoostSandbox({ secret = crypto.randomBytes(32) } = {}) {
     const record = byId.get(event.campaignRef);
     if (!record) throw fault('Synthetic Boost campaign was not found.', 'NOT_FOUND');
     if (event.moderatorRef === record.submittedBy) throw fault('Creator cannot moderate their own creative.', 'SELF_REVIEW_FORBIDDEN');
-    if (eventIds.has(event.eventId)) return { accepted: false, duplicate: true, campaign: view(record) };
+    const payload = moderationPayload(event), priorPayload = eventIds.get(event.eventId);
+    if (priorPayload !== undefined) {
+      if (priorPayload !== payload) throw fault('Synthetic moderation event ID was reused with different content.', 'EVENT_ID_CONFLICT');
+      return { accepted: false, duplicate: true, campaign: view(record) };
+    }
     if (record.state !== 'TEST_PENDING_MODERATION') return { accepted: false, duplicate: false, stale: true, campaign: view(record) };
-    eventIds.add(event.eventId);
+    eventIds.set(event.eventId, payload);
     record.state = event.decision === 'APPROVE' ? 'TEST_APPROVED' : 'TEST_REJECTED';
     record.history.push(event.decision === 'APPROVE' ? 'TEST_APPROVED' : 'TEST_REJECTED');
     return { accepted: true, duplicate: false, campaign: view(record) };
@@ -109,7 +113,7 @@ function createQ011TipSandbox({ secret = crypto.randomBytes(32) } = {}) {
   if (!Buffer.isBuffer(secret) || secret.length < 32) throw new TypeError('Sandbox signing key must contain at least 32 bytes.');
   const byKey = new Map();
   const byId = new Map();
-  const eventIds = new Set();
+  const eventIds = new Map();
   const view = (record) => ({ test_only: true, state: record.state, test_amount_minor: record.amountMinor,
     test_event_accepted: record.eventAccepted, dispute_state: record.disputeState, real_settlement: false, balance_effect_minor: 0 });
 
@@ -141,9 +145,13 @@ function createQ011TipSandbox({ secret = crypto.randomBytes(32) } = {}) {
     if (!safeEqualHex(signEvent(event), signature)) throw fault('Synthetic tip event signature is invalid.', 'INVALID_TEST_SIGNATURE');
     const record = byId.get(event.tipRef);
     if (!record || record.amountMinor !== event.amountMinor) throw fault('Synthetic tip event does not match its intent.', 'TEST_EVENT_MISMATCH');
-    if (eventIds.has(event.eventId)) return { accepted: false, duplicate: true, tip: view(record) };
+    const payload = eventPayload(event), priorPayload = eventIds.get(event.eventId);
+    if (priorPayload !== undefined) {
+      if (priorPayload !== payload) throw fault('Synthetic tip event ID was reused with different content.', 'EVENT_ID_CONFLICT');
+      return { accepted: false, duplicate: true, tip: view(record) };
+    }
     if (record.state !== 'TEST_INTENT_PENDING') return { accepted: false, duplicate: false, stale: true, tip: view(record) };
-    eventIds.add(event.eventId);
+    eventIds.set(event.eventId, payload);
     record.state = 'TEST_EVENT_ACCEPTED';
     record.eventAccepted = true;
     return { accepted: true, duplicate: false, tip: view(record) };

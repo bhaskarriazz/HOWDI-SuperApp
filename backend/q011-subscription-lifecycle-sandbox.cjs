@@ -26,7 +26,7 @@ function createQ011SubscriptionSandbox({ secret = crypto.randomBytes(32) } = {})
   if (!Buffer.isBuffer(secret) || secret.length < 32) throw new TypeError('Sandbox signing key must contain at least 32 bytes.');
   const intents = new Map();
   const byId = new Map();
-  const eventIds = new Set();
+  const eventIds = new Map();
 
   function publicIntent(record) {
     return {
@@ -87,19 +87,25 @@ function createQ011SubscriptionSandbox({ secret = crypto.randomBytes(32) } = {})
     if (!record || record.plan_code !== event.planCode || record.catalog_version !== event.catalogVersion) {
       throw Object.assign(new Error('Synthetic subscription event does not match its intent.'), { code: 'TEST_EVENT_MISMATCH' });
     }
-    if (eventIds.has(event.eventId)) return { accepted: false, duplicate: true, intent: publicIntent(record) };
+    const eventPayload = canonicalEvent(event);
+    const priorPayload = eventIds.get(event.eventId);
+    if (priorPayload !== undefined) {
+      if (priorPayload !== eventPayload) throw Object.assign(new Error('Synthetic subscription event ID was reused with different content.'), { code: 'EVENT_ID_CONFLICT' });
+      return { accepted: false, duplicate: true, intent: publicIntent(record) };
+    }
     const at = Date.parse(event.occurredAt);
     if (record.state !== 'TEST_INTENT_PENDING' || at < Date.parse(record.effective_from) || at >= Date.parse(record.expires_at)) {
       return { accepted: false, duplicate: false, stale: true, intent: publicIntent(record) };
     }
-    eventIds.add(event.eventId);
+    eventIds.set(event.eventId, eventPayload);
     record.state = 'TEST_ACTIVE';
     record.history.push({ action: 'TEST_EVENT_ACCEPTED', at: event.occurredAt });
     return { accepted: true, duplicate: false, intent: publicIntent(record) };
   }
-  function cancelAtPeriodEnd(intentId, at) {
+  function cancelAtPeriodEnd(intentId, customerRef, at) {
     const record = byId.get(intentId);
-    if (!record) throw Object.assign(new Error('Synthetic subscription intent not found.'), { code: 'NOT_FOUND' });
+    if (!record || record.customerRef !== customerRef) throw Object.assign(new Error('Synthetic subscription intent not found.'), { code: 'NOT_FOUND' });
+    if (!/^sandbox:customer:[A-Z0-9_-]{1,32}$/.test(String(customerRef || ''))) throw Object.assign(new Error('Synthetic subscription intent not found.'), { code: 'NOT_FOUND' });
     if (!validTime(at)) throw Object.assign(new Error('Synthetic cancellation time is invalid.'), { code: 'INVALID_TEST_TIME' });
     if (record.state !== 'TEST_ACTIVE' || Date.parse(at) < Date.parse(record.effective_from) || Date.parse(at) >= Date.parse(record.expires_at)) return { accepted: false, intent: publicIntent(record) };
     record.state = 'TEST_CANCEL_AT_PERIOD_END';
@@ -136,7 +142,7 @@ function runQ011SubscriptionLifecycleSandbox() {
   const signature = sandbox.signTestEvent(event);
   const accepted = sandbox.acceptTestEvent(event, signature);
   const replay = sandbox.acceptTestEvent(event, signature);
-  const cancellation = sandbox.cancelAtPeriodEnd(first.intentId, '2026-11-22T00:00:00.000Z');
+  const cancellation = sandbox.cancelAtPeriodEnd(first.intentId, 'sandbox:customer:A', '2026-11-22T00:00:00.000Z');
   const expiry = sandbox.expire(first.intentId, '2026-12-16T00:00:00.000Z');
   const forgedRejected = (() => { try { sandbox.acceptTestEvent(event, '00'); return false; } catch (error) { return error.code === 'INVALID_TEST_SIGNATURE'; } })();
   const checks = [

@@ -3,6 +3,7 @@ import { PageHead } from "../core.jsx";
 import { holds } from "../live.js";
 import { PREVIEW_FIXTURES } from "./financeStudioFixtures.js";
 import "./finance-control-studio.css";
+import { FinanceCouponManager, FinanceChargeManager } from "./FinanceManagement.jsx";
 
 const PAGES = [
   ["F01", "Finance dashboard"], ["F02", "Rate cards"], ["F03", "Learn & Move"],
@@ -62,6 +63,8 @@ const permissionLabel = (allowed) => allowed ? "Granted for this session" : "Not
 
 export default function FinanceControlStudio({ grants = [] }) {
   const [page, setPage] = useState("F01");
+  const [couponDrafts, setCouponDrafts] = useState([]);
+  const [chargeDrafts, setChargeDrafts] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [cardSearch, setCardSearch] = useState("");
   const [productFilter, setProductFilter] = useState("All");
@@ -90,12 +93,17 @@ export default function FinanceControlStudio({ grants = [] }) {
       <nav className="fin-screen-nav" aria-label="Finance control screens">
         {PAGES.map(([id, label]) => <button type="button" key={id} className={page === id ? "active" : ""} aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}><span>{id}</span>{label}</button>)}
       </nav>
+      <nav className="fin-extra-nav" aria-label="Finance management screens">
+        {[["F07", "Coupon & promotion manager"], ["F08", "Charges & fee configuration"]].map(([id, label]) => <button type="button" key={id} className={page === id ? "active" : ""} aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}><span>{id}</span>{label}</button>)}
+      </nav>
       {page === "F01" && <DashboardPage onOpen={setPage} />}
       {page === "F02" && <RateCardsPage filter={categoryFilter} setFilter={setCategoryFilter} query={cardSearch} setQuery={setCardSearch} items={rateCards} />}
       {page === "F03" && <LearnMovePage filter={productFilter} setFilter={setProductFilter} items={productCards} />}
       {page === "F04" && <DynamicControlsPage canDraft={canDraft} domain={selectedRuleDomain} setDomain={setSelectedRuleDomain} scope={selectedRuleScope} setScope={setSelectedRuleScope} weather={weather} setWeather={setWeather} peak={peak} setPeak={setPeak} signal={syntheticSignal} setSignal={setSyntheticSignal} effectiveDate={effectiveDate} setEffectiveDate={setEffectiveDate} />}
       {page === "F05" && <SimulatorPage scenario={scenario} scenarioId={scenarioId} setScenarioId={setScenarioId} />}
       {page === "F06" && <ApprovalsPage canDraft={canDraft} />}
+      {page === "F07" && <FinanceCouponManager grants={grants} records={couponDrafts} setRecords={setCouponDrafts} />}
+      {page === "F08" && <FinanceChargeManager grants={grants} records={chargeDrafts} setRecords={setChargeDrafts} />}
     </div>
   );
 }

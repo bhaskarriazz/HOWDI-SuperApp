@@ -1,0 +1,306 @@
+// backend/tests/authenticated-customer-journeys.test.cjs
+// End-to-end authenticated Customer journeys test suite running against real backend daemon and PostgreSQL.
+
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { Pool } = require('pg');
+const http = require('node:http');
+const sr04 = require('../security-sr04.cjs');
+
+const PG_URL = process.env.DATABASE_URL || 'postgresql://howdi_local_owner@127.0.0.1:55439/howdi_customer_preview';
+const API_BASE = process.env.API_BASE || 'http://127.0.0.1:5050';
+
+const pool = new Pool({ connectionString: PG_URL });
+
+function apiRequest(method, pathname, { token, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(pathname, API_BASE);
+    const reqData = body ? JSON.stringify(body) : null;
+    const headers = {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json'
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (reqData) headers['Content-Length'] = Buffer.byteLength(reqData);
+
+    const req = http.request(url, { method, headers }, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        let parsed = null;
+        try { parsed = JSON.parse(data); } catch { parsed = data; }
+        resolve({ status: res.statusCode, headers: res.headers, body: parsed });
+      });
+    });
+    req.on('error', reject);
+    if (reqData) req.write(reqData);
+    req.end();
+  });
+}
+
+test('Authenticated Customer journeys: signup, roles, applications, review states, activation and A/B isolation', async (t) => {
+  let userAId, userBId;
+  let tokenA, tokenB;
+  let workerAppId;
+  let convertedWorkerId;
+  let teacherAppId;
+
+  await t.test('Setup: seed authorized test accounts A and B with active sessions', async () => {
+    // Clean up any stale test accounts
+    await pool.query(`DELETE FROM users WHERE email IN ('customer.a@test.howdi.in', 'customer.b@test.howdi.in')`);
+
+    // Insert Account A
+    const resA = await pool.query(`
+      INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
+      VALUES ('Test Customer A', 'customer.a@test.howdi.in', '+919999900001', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
+      RETURNING id
+    `);
+    userAId = resA.rows[0].id;
+
+    await pool.query(`
+      INSERT INTO howdi_connect_profiles (user_id, public_username)
+      VALUES ($1, 'cust_a_test')
+      ON CONFLICT (user_id) DO UPDATE SET public_username = 'cust_a_test'
+    `, [userAId]);
+
+    tokenA = sr04.newSessionToken();
+    const tokenHashA = sr04.hashSessionToken(tokenA);
+    await pool.query(`
+      INSERT INTO user_sessions (user_id, session_token, session_token_hash, is_active, expires_at)
+      VALUES ($1, $2, $3, TRUE, NOW() + INTERVAL '1 day')
+    `, [userAId, tokenA, tokenHashA]);
+
+    // Insert Account B
+    const resB = await pool.query(`
+      INSERT INTO users (full_name, email, phone, role, is_active, account_status, password_hash, password_enabled)
+      VALUES ('Test Customer B', 'customer.b@test.howdi.in', '+919999900002', 'customer', TRUE, 'ACTIVE', '$2a$10$abcdefghijklmnopqrstuvwxyz0123456789', TRUE)
+      RETURNING id
+    `);
+    userBId = resB.rows[0].id;
+
+    await pool.query(`
+      INSERT INTO howdi_connect_profiles (user_id, public_username)
+      VALUES ($1, 'cust_b_test')
+      ON CONFLICT (user_id) DO UPDATE SET public_username = 'cust_b_test'
+    `, [userBId]);
+
+    tokenB = sr04.newSessionToken();
+    const tokenHashB = sr04.hashSessionToken(tokenB);
+    await pool.query(`
+      INSERT INTO user_sessions (user_id, session_token, session_token_hash, is_active, expires_at)
+      VALUES ($1, $2, $3, TRUE, NOW() + INTERVAL '1 day')
+    `, [userBId, tokenB, tokenHashB]);
+
+    assert.ok(userAId && userBId, 'Both test users created');
+  });
+
+  await t.test('Journey 1: Initial My HOWDI role query returns Customer ACTIVE and others AVAILABLE', async () => {
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, 'success');
+    assert.equal(res.body.internalIdentityExposed, false);
+
+    const customerRole = res.body.roles.find(r => r.code === 'CUSTOMER');
+    assert.ok(customerRole, 'Customer role exists');
+    assert.equal(customerRole.status, 'ACTIVE');
+    assert.equal(customerRole.isPrimary, true);
+
+    const workerRole = res.body.roles.find(r => r.code === 'WORKER');
+    assert.ok(workerRole, 'Worker role exists');
+    assert.equal(workerRole.status, 'AVAILABLE');
+    assert.equal(workerRole.application, null);
+  });
+
+  await t.test('Journey 2: Worker application submission surfaces in role status as UNDER_REVIEW with public reference', async () => {
+    const appRes = await pool.query(`
+      INSERT INTO works_worker_applications (user_id, application_code, full_name, phone, city, claimed_skill, status, review_note, created_at, updated_at)
+      VALUES ($1, 'WAP-AUTHTEST-001', 'Test Customer A', '+919999900001', 'Mumbai', 'Electrician', 'submitted', '', NOW(), NOW())
+      RETURNING id
+    `, [userAId]);
+    workerAppId = appRes.rows[0].id;
+
+    // Insert reference in howdi_v8_refs2
+    await pool.query(`
+      INSERT INTO howdi_v8_refs2 (entity_type, entity_key, public_code)
+      VALUES ('WAPP', $1, 'WAP-AUTHTEST-001')
+      ON CONFLICT (entity_type, entity_key) DO UPDATE SET public_code = 'WAP-AUTHTEST-001'
+    `, [String(workerAppId)]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+
+    const workerRole = res.body.roles.find(r => r.code === 'WORKER');
+    assert.ok(workerRole && workerRole.application, 'Worker application is attached');
+    assert.equal(workerRole.status, 'PENDING');
+    assert.equal(workerRole.application.status, 'pending_review');
+    assert.equal(workerRole.application.publicReference, 'WAP-AUTHTEST-001');
+    assert.equal(workerRole.application.approved, false);
+    assert.equal(workerRole.application.activated, false);
+    assert.equal(workerRole.application.nextAction.code, 'await_review');
+  });
+
+  await t.test('Journey 3: Review transition to correction-required exposes reviewerReason and provide_corrections action', async () => {
+    await pool.query(`
+      UPDATE works_worker_applications
+      SET status = 'info_requested', review_note = 'Please provide clearer address proof document.', updated_at = NOW()
+      WHERE id = $1
+    `, [workerAppId]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+
+    const workerRole = res.body.roles.find(r => r.code === 'WORKER');
+    assert.equal(workerRole.status, 'NEEDS_INFORMATION');
+    assert.equal(workerRole.application.correctionRequired, true);
+    assert.equal(workerRole.application.reviewerReason, 'Please provide clearer address proof document.');
+    assert.equal(workerRole.application.nextAction.code, 'provide_corrections');
+  });
+
+  await t.test('Journey 4: Approved application is NOT activated; workspace access is denied', async () => {
+    // Create converted worker record with pending account status
+    const wRes = await pool.query(`
+      INSERT INTO works_workers (worker_code, full_name, phone, user_id, kyc_status, skill_status, account_status, created_at, updated_at)
+      VALUES ('WRK-AUTHTEST-001', 'Test Customer A', '+919999900001', $1, 'verified', 'verified', 'pending', NOW(), NOW())
+      RETURNING id
+    `, [userAId]);
+    convertedWorkerId = wRes.rows[0].id;
+
+    await pool.query(`
+      UPDATE works_worker_applications
+      SET status = 'approved', converted_worker_id = $2, review_note = '', updated_at = NOW()
+      WHERE id = $1
+    `, [workerAppId, convertedWorkerId]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+
+    const workerRole = res.body.roles.find(r => r.code === 'WORKER');
+    assert.equal(workerRole.status, 'APPROVED');
+    assert.equal(workerRole.application.approved, true);
+    assert.equal(workerRole.application.activated, false);
+    assert.equal(workerRole.application.nextAction.code, 'complete_verification');
+
+    // Attempting to activate prematurely via POST /activate returns onboarding_required
+    const actRes = await apiRequest('POST', '/api/my-howdi/roles/WORKER/activate', { token: tokenA });
+    assert.equal(actRes.status, 409);
+    assert.equal(actRes.body.status, 'onboarding_required');
+  });
+
+  await t.test('Journey 5: Verified activation grant activates role and unlocks workspace action', async () => {
+    await pool.query(`
+      UPDATE works_workers
+      SET account_status = 'active', updated_at = NOW()
+      WHERE id = $1
+    `, [convertedWorkerId]);
+
+    // Ensure WORKER role row exists in roles
+    const roleRow = (await pool.query(`SELECT id FROM roles WHERE code = 'WORKER'`)).rows[0];
+    const workerRoleId = roleRow ? roleRow.id : (await pool.query(`INSERT INTO roles (code, name, is_active) VALUES ('WORKER', 'Worker', TRUE) RETURNING id`)).rows[0].id;
+
+    // Grant active role in user_roles
+    await pool.query(`
+      INSERT INTO user_roles (user_id, role_id, is_primary, role_status, requested_at, decided_at, onboarding_state)
+      VALUES ($1, $2, FALSE, 'ACTIVE', NOW(), NOW(), 'COMPLETE')
+      ON CONFLICT (user_id, role_id) DO UPDATE SET role_status = 'ACTIVE', onboarding_state = 'COMPLETE'
+    `, [userAId, workerRoleId]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+
+    const workerRole = res.body.roles.find(r => r.code === 'WORKER');
+    assert.equal(workerRole.status, 'ACTIVE');
+    assert.equal(workerRole.application.approved, true);
+    assert.equal(workerRole.application.activated, true);
+    assert.equal(workerRole.application.nextAction.code, 'open_workspace');
+  });
+
+  await t.test('Journey 6: Rejection surfaces decision reason and resubmit_application nextAction', async () => {
+    // Test rejection using Teacher application flow in howdi_v8_role_apps
+    const teachApp = await pool.query(`
+      INSERT INTO howdi_v8_role_apps (user_id, role, status, review_note, submitted_at, decided_at, created_at, updated_at)
+      VALUES ($1, 'teacher', 'rejected', 'Teaching credentials could not be verified.', NOW(), NOW(), NOW(), NOW())
+      RETURNING id
+    `, [userAId]);
+    teacherAppId = teachApp.rows[0].id;
+
+    await pool.query(`
+      INSERT INTO howdi_v8_refs2 (entity_type, entity_key, public_code)
+      VALUES ('RAPP', $1, 'RAP-TEACH-TEST01')
+      ON CONFLICT (entity_type, entity_key) DO UPDATE SET public_code = 'RAP-TEACH-TEST01'
+    `, [String(teacherAppId)]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+
+    const teacherRole = res.body.roles.find(r => r.code === 'TEACHER');
+    assert.equal(teacherRole.status, 'REJECTED');
+    assert.ok(teacherRole.application, 'Teacher application present');
+    assert.equal(teacherRole.application.reviewerReason, 'Teaching credentials could not be verified.');
+    assert.equal(teacherRole.application.resubmissionEligible, true);
+    assert.equal(teacherRole.application.nextAction.code, 'resubmit_application');
+  });
+
+  await t.test('Journey 7: Role suspension locks out capability and denies workspace access', async () => {
+    const roleRow = (await pool.query(`SELECT id FROM roles WHERE code = 'WORKER'`)).rows[0];
+    await pool.query(`
+      UPDATE user_roles
+      SET role_status = 'SUSPENDED', updated_at = NOW()
+      WHERE user_id = $1 AND role_id = $2
+    `, [userAId, roleRow.id]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 200);
+
+    const workerRole = res.body.roles.find(r => r.code === 'WORKER');
+    assert.equal(workerRole.status, 'SUSPENDED');
+    assert.equal(workerRole.application.activated, false);
+    // Suspended role does NOT have open_workspace
+    assert.notEqual(workerRole.application?.nextAction?.code, 'open_workspace');
+  });
+
+  await t.test('Journey 8: Strict Account A/B Isolation — Account B has zero visibility into Account A', async () => {
+    const resB = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenB });
+    assert.equal(resB.status, 200);
+
+    // Account B should only have default Customer ACTIVE
+    const custB = resB.body.roles.find(r => r.code === 'CUSTOMER');
+    assert.equal(custB.status, 'ACTIVE');
+
+    // Account B must NOT see any of Account A's applications or roles
+    const workerB = resB.body.roles.find(r => r.code === 'WORKER');
+    assert.equal(workerB.status, 'AVAILABLE');
+    assert.equal(workerB.application, null);
+
+    const teacherB = resB.body.roles.find(r => r.code === 'TEACHER');
+    assert.equal(teacherB.status, 'AVAILABLE');
+    assert.equal(teacherB.application, null);
+
+    // Supplemental applications list must be empty for Account B
+    assert.equal(resB.body.applications.length, 0);
+  });
+
+  await t.test('Journey 9: Session revocation invalidates token and returns HTTP 401', async () => {
+    await pool.query(`UPDATE user_sessions SET is_active = FALSE WHERE user_id = $1`, [userAId]);
+
+    const res = await apiRequest('GET', '/api/my-howdi/roles', { token: tokenA });
+    assert.equal(res.status, 401);
+    assert.equal(res.body.status, 'error');
+  });
+
+  await t.test('Teardown: remove test records cleanly', async () => {
+    if (workerAppId) {
+      await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'WAPP' AND entity_key = $1`, [String(workerAppId)]);
+      await pool.query(`DELETE FROM works_worker_applications WHERE id = $1`, [workerAppId]);
+    }
+    if (convertedWorkerId) {
+      await pool.query(`DELETE FROM works_workers WHERE id = $1`, [convertedWorkerId]);
+    }
+    if (teacherAppId) {
+      await pool.query(`DELETE FROM howdi_v8_refs2 WHERE entity_type = 'RAPP' AND entity_key = $1`, [String(teacherAppId)]);
+      await pool.query(`DELETE FROM howdi_v8_role_apps WHERE id = $1`, [teacherAppId]);
+    }
+    await pool.query(`DELETE FROM howdi_connect_profiles WHERE user_id IN ($1, $2)`, [userAId, userBId]);
+    await pool.query(`DELETE FROM users WHERE id IN ($1, $2)`, [userAId, userBId]);
+    await pool.end();
+  });
+});

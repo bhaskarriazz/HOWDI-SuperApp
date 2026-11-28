@@ -1,0 +1,57 @@
+{
+  "synthetic": true,
+  "pass": 10,
+  "fail": 0,
+  "receipts": [
+    {
+      "width": 390,
+      "check": "mounted queue, accessible controls, no horizontal overflow",
+      "pass": true
+    },
+    {
+      "width": 768,
+      "check": "mounted queue, accessible controls, no horizontal overflow",
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "check": "mounted queue, accessible controls, no horizontal overflow",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "mounted queue, accessible controls, no horizontal overflow",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "search, empty state, role filter, newest/oldest sort",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "public-reference detail, local pagination, confirmation, validated request-info, audit readback and no activation claim",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "rejection and approval confirmations, server status and audit readback",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "service-unavailable state and successful retry",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "permission-denied response hides queue contents",
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "check": "expired API session returns to staff sign-in and clears protected screen",
+      "pass": true
+    }
+  ]
+}

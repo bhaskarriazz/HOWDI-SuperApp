@@ -9,7 +9,7 @@ const fs = require('fs');
 const repoRoot = path.resolve(__dirname, '..', '..');
 
 const testSuites = [
-  // 12 Core C28 Backend Suites (82 tests)
+  // 12 Core C28 Backend Suites (84 tests)
   { file: 'backend/tests/c28-customer-device-isolation.test.cjs', expected: 8, category: 'C28 Core Backend' },
   { file: 'backend/tests/c28-home-preferences-connection.test.cjs', expected: 4, category: 'C28 Core Backend' },
   { file: 'backend/tests/c28-profile-settings-isolation.test.cjs', expected: 3, category: 'C28 Core Backend' },
@@ -19,22 +19,30 @@ const testSuites = [
   { file: 'backend/tests/school-import-contact-privacy.test.cjs', expected: 6, category: 'C28 Core Backend' },
   { file: 'backend/tests/admin-approval-integrity.test.cjs', expected: 6, category: 'C28 Core Backend' },
   { file: 'backend/tests/admin-cases.test.cjs', expected: 12, category: 'C28 Core Backend' },
-  { file: 'backend/tests/admin-platform-scope.test.cjs', expected: 17, category: 'C28 Core Backend' },
+  { file: 'backend/tests/admin-platform-scope.test.cjs', expected: 19, category: 'C28 Core Backend' },
   { file: 'backend/tests/c28-manager-grant-scope.test.cjs', expected: 3, category: 'C28 Core Backend' },
   { file: 'backend/tests/worker-application-public-reference.test.cjs', expected: 1, category: 'C28 Core Backend' },
 
-  // 3 Codex C28 Role-Status & Reviewer-Safety Suites (19 tests)
+  // 3 Codex C28 Role-Status & Reviewer-Safety Suites (21 tests)
   { file: 'backend/tests/admin-application-review-safety.test.cjs', expected: 5, category: 'Codex Role-Status & Safety' },
-  { file: 'backend/tests/admin-public-application-reference.test.cjs', expected: 4, category: 'Codex Role-Status & Safety' },
+  { file: 'backend/tests/admin-public-application-reference.test.cjs', expected: 6, category: 'Codex Role-Status & Safety' },
   { file: 'backend/tests/my-howdi-role-status.test.cjs', expected: 10, category: 'Codex Role-Status & Safety' },
+
+  // 3 Codex C28 Admin Review Queue Suites (9 tests)
+  { file: 'backend/tests/admin-application-queue-query.test.cjs', expected: 2, category: 'Codex Admin Review Queues' },
+  { file: 'backend/tests/admin-application-review-queue-contract.test.cjs', expected: 5, category: 'Codex Admin Review Queues' },
+  { file: 'backend/tests/admin-application-review-queues.mock.test.cjs', expected: 2, category: 'Codex Admin Review Queues' },
 
   // 2 Customer Contract Suites (19 tests)
   { file: 'apps/customer/tests/my-howdi-role-center.test.mjs', expected: 12, category: 'Customer Contracts' },
   { file: 'apps/customer/tests/founder-auth-flow-source.test.mjs', expected: 7, category: 'Customer Contracts' },
+
+  // 1 CW2 Admin Role Review Contract Suite (4 tests)
+  { file: 'apps/admin/tests/role-review-contract.test.mjs', expected: 4, category: 'CW2 Admin Role Review Contract' },
 ];
 
 console.log('================================================================');
-console.log('  HOWDI C28 HARDENED RECONCILIATION RUNNER (17 SUITES / 120 TESTS)');
+console.log('  HOWDI C28 HARDENED RECONCILIATION RUNNER (21 SUITES / 137 TESTS)');
 console.log('================================================================\n');
 
 let allPassed = true;
@@ -123,7 +131,7 @@ const summaryText = [
   `Suites Fully Passing:          ${results.filter(r => r.passed).length}/${testSuites.length}`,
   `Expected Unique Tests:         ${totalExpectedCount}`,
   `Machine-Verified Passes:       ${totalPassedCount}`,
-  `Overall Reconciliation Status: ${allPassed && totalPassedCount === 120 ? 'ALL 120 TESTS PASS (VERIFIED 100%)' : 'AUDIT FAILED'}`,
+  `Overall Reconciliation Status: ${allPassed && totalPassedCount === totalExpectedCount ? `ALL ${totalExpectedCount} TESTS PASS (VERIFIED 100%)` : 'AUDIT FAILED'}`,
   '================================================================\n'
 ].join('\n');
 
@@ -140,6 +148,6 @@ try {
   console.error(`Failed to save raw execution log: ${e.message}`);
 }
 
-if (!allPassed || totalPassedCount !== 120) {
+if (!allPassed || totalPassedCount !== totalExpectedCount) {
   process.exit(1);
 }

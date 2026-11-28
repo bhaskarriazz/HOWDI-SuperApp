@@ -1,0 +1,130 @@
+{
+  "note": "Actual Customer React app and routes; profile/session/school/learn API responses are synthetic fixtures. No backend was called and no writes were made. Screenshots are visual evidence only, not authenticated role acceptance.",
+  "app": "http://127.0.0.1:5173/",
+  "fixtures": "Synthetic Khammam school label, empty or unavailable state DTOs, and admin session token are used only to render read-only screenshots.",
+  "views": [
+    {
+      "id": "CAHUB",
+      "label": "Learn \u2192 Campus & school",
+      "file": "cahub-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School console",
+      "file": "ca04-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA09",
+      "label": "Set up your school",
+      "file": "ca09-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA07",
+      "label": "Guardian school today (no child linked)",
+      "file": "ca07-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "My school (student; admin fixture denial)",
+      "file": "ca08-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "EDU004",
+      "label": "Academic year setup",
+      "file": "edu004-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "EDU006",
+      "label": "Class and section setup",
+      "file": "edu006-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "SC03",
+      "label": "Results workflow (proposal; empty fixture)",
+      "file": "sc03-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "EDU020",
+      "label": "School certificate unavailable",
+      "file": "edu020-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": "Not collected; screenshot fixture may log unrelated app-shell API errors when those endpoints are outside the school/learn fixture."
+}

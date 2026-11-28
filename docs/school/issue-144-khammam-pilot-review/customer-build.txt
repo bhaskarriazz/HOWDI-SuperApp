@@ -1,0 +1,59 @@
+
+> howdi-customer@16.6.0 build
+> vite build --outDir /tmp/howdi-144-customer-build --emptyOutDir
+
+vite v8.2.2 building client environment for production...
+transforming...
+✓ 463 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../tmp/howdi-144-customer-build/learn-earn.html                                 0.65 kB │ gzip:   0.35 kB
+../../../../../tmp/howdi-144-customer-build/index.html                                      1.17 kB │ gzip:   0.53 kB
+../../../../../tmp/howdi-144-customer-build/assets/onb-v2-icon-DtaBhM3W.png                10.08 kB
+../../../../../tmp/howdi-144-customer-build/assets/onb-v2-3-CldMH-fA.jpg                   58.65 kB
+../../../../../tmp/howdi-144-customer-build/assets/onb-v2-2-CVesA53Q.jpg                   78.81 kB
+../../../../../tmp/howdi-144-customer-build/assets/onb-v2-1-BGZUiSRn.jpg                   88.36 kB
+../../../../../tmp/howdi-144-customer-build/assets/howdi-ribbon-C9HRjml5.png               94.52 kB
+../../../../../tmp/howdi-144-customer-build/assets/howdi-welcome-approved-Dc0iImUK.png  1,726.80 kB
+../../../../../tmp/howdi-144-customer-build/assets/learn-B-vISddF.css                       8.87 kB │ gzip:   2.35 kB
+../../../../../tmp/howdi-144-customer-build/assets/zrKit-CFaAPOix.css                       9.76 kB │ gzip:   2.31 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenLearn-DiK30PVA.css                   13.35 kB │ gzip:   2.83 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenWork-DWducihT.css                    13.96 kB │ gzip:   2.90 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenHome-boPrD342.css                    13.98 kB │ gzip:   3.18 kB
+../../../../../tmp/howdi-144-customer-build/assets/homeShared-CwHbl80s.css                 15.44 kB │ gzip:   3.24 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenMove-Da-UMhXE.css                    15.56 kB │ gzip:   3.25 kB
+../../../../../tmp/howdi-144-customer-build/assets/rolesShared-BYHx-66x.css                18.73 kB │ gzip:   3.47 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenSpark-Dw2Ee3IO.css                   72.18 kB │ gzip:  14.14 kB
+../../../../../tmp/howdi-144-customer-build/assets/main-DIjkYdOl.css                    1,684.02 kB │ gzip: 277.83 kB
+../../../../../tmp/howdi-144-customer-build/assets/rolldown-runtime-CbXtAM7H.js             0.58 kB │ gzip:   0.36 kB
+../../../../../tmp/howdi-144-customer-build/assets/ContentReport-DZbfthsP.js                2.71 kB │ gzip:   1.38 kB
+../../../../../tmp/howdi-144-customer-build/assets/homeShared-CweedM7o.js                   2.74 kB │ gzip:   1.30 kB
+../../../../../tmp/howdi-144-customer-build/assets/accountStorageScope-Cu3bif_P.js          4.34 kB │ gzip:   1.84 kB
+../../../../../tmp/howdi-144-customer-build/assets/zrKit-GqYl9JTX.js                        6.70 kB │ gzip:   2.66 kB
+../../../../../tmp/howdi-144-customer-build/assets/rolesShared-R_UYE7PB.js                  7.48 kB │ gzip:   2.87 kB
+../../../../../tmp/howdi-144-customer-build/assets/connection-BGP31HjC.js                   7.51 kB │ gzip:   2.64 kB
+../../../../../tmp/howdi-144-customer-build/assets/sparkChat-BpK7mx9T.js                    7.83 kB │ gzip:   3.67 kB
+../../../../../tmp/howdi-144-customer-build/assets/V8System-MATohxnk.js                    13.54 kB │ gzip:   5.72 kB
+../../../../../tmp/howdi-144-customer-build/assets/BecomeWorker-CbCZZ9Ob.js                14.35 kB │ gzip:   4.47 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenKisan-ZHG1Ml3g.js                    17.33 kB │ gzip:   6.04 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenRoles-faHduHIE.js                    18.31 kB │ gzip:   5.39 kB
+../../../../../tmp/howdi-144-customer-build/assets/learn-CeLDOkft.js                       18.93 kB │ gzip:   5.60 kB
+../../../../../tmp/howdi-144-customer-build/assets/WorkerDesk-D8-Ybpsi.js                  22.01 kB │ gzip:   6.10 kB
+../../../../../tmp/howdi-144-customer-build/assets/browser-jQh1_glh.js                     23.47 kB │ gzip:   8.86 kB
+../../../../../tmp/howdi-144-customer-build/assets/learnTeach-BDtw3EEv.js                  24.14 kB │ gzip:   6.72 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenBizB-CVjYiywJ.js                     60.80 kB │ gzip:  17.99 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenShop-2BGQiyZ1.js                    102.24 kB │ gzip:  30.49 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenWork-BgrFgDSe.js                    105.67 kB │ gzip:  30.97 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenMove-D7s8uXjY.js                    124.83 kB │ gzip:  37.01 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenSpark-DL-Q3PY7.js                   172.45 kB │ gzip:  48.14 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenLearn-a-ChrHiK.js                   183.81 kB │ gzip:  50.65 kB
+../../../../../tmp/howdi-144-customer-build/assets/jsx-runtime-B8MzQU0r.js                190.57 kB │ gzip:  60.03 kB
+../../../../../tmp/howdi-144-customer-build/assets/ZenHome-CMqMJNrY.js                    582.80 kB │ gzip: 148.37 kB
+../../../../../tmp/howdi-144-customer-build/assets/main-H7LMHG9_.js                     2,395.57 kB │ gzip: 587.10 kB
+
+✓ built in 2.29s
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

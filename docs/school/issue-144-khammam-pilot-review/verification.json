@@ -1,0 +1,39 @@
+{
+  "branch": "cw2/khammam-school-144-20261128",
+  "base": "8cdd3461c481deaeb99004783c608bfb4f094b77",
+  "sourceTests": {
+    "command": "node --test apps/customer/tests/howdi-school-journeys.test.mjs apps/customer/tests/howdi-school-education-complete.test.mjs apps/customer/tests/howdi-learn-edu006.test.mjs apps/customer/tests/school-auth-session-mounted.test.mjs",
+    "passed": 25,
+    "failed": 0,
+    "receipt": "focused-tests.txt"
+  },
+  "customerBuild": {
+    "command": "npm run build -- --outDir /tmp/howdi-144-customer-build --emptyOutDir",
+    "result": "passed",
+    "transformedModules": 463,
+    "warning": "Existing bundle chunk exceeds 500 kB after minification; no build failure.",
+    "receipt": "customer-build.txt"
+  },
+  "mountedReactScreenshots": {
+    "finalBoundedRun": 11,
+    "pageErrors": 0,
+    "consoleErrors": "Not collected; screenshot fixture does not cover unrelated app-shell endpoints.",
+    "apiMode": "Synthetic intercepted responses, read-only; no backend call or write.",
+    "receipt": "screenshots-manifest.json"
+  },
+  "currentCandidateAuthenticatedPostgresJourneys": {
+    "status": "BLOCKED",
+    "reason": "Approved disposable schema readiness is held. No readiness flag or held migration was bypassed.",
+    "roleAccountsCreated": 0,
+    "writes": 0
+  },
+  "externalAcceptance": {
+    "hostedRuntime": "NOT TESTED",
+    "realSchoolOrStudentData": false,
+    "dnsChanges": false,
+    "productionDatabaseChanges": false,
+    "migrations": "none",
+    "moneyDisabled": true,
+    "protectedMergeOrDeployment": false
+  }
+}

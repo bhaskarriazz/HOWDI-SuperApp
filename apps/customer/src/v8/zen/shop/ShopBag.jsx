@@ -1,11 +1,15 @@
 // SH04 Bag · SH05 authenticated checkout.
 import { useEffect, useMemo, useState } from "react";
-import { ZPhoto, ZBtn, ZToggle, ZInput, ZCard, ZNote } from "../ZenKit.jsx";
+import { ZI, ZPhoto, ZBtn, ZToggle, ZInput, ZCard, ZNote, money } from "../ZenKit.jsx";
 import { Screen, Loading, ErrorBox, Empty } from "./shared.jsx";
 import { useBag, bagCount, bagSubtotal } from "./bag.js";
 import { sessionBag } from "./sessionBag.mjs";
 import ShopSandboxCheckout from './ShopSandboxCheckout.jsx';
 import ShopOrderCheckout from './ShopOrderCheckout.jsx';
+
+// Approved Bag proof includes a clearly labelled sample delivery row. Checkout
+// uses only the server quote; this display-only value never enters an order.
+const DELIVERY = 40;
 export function SH04({ go, back, ctx, say }) {
   const bag = useMemo(() => sessionBag(ctx), [ctx]);
   const b = useBag(); const n = bagCount(b); const sub = bagSubtotal(b);

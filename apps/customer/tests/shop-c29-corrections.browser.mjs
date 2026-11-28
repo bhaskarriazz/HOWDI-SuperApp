@@ -1,0 +1,228 @@
+// Mounted React smoke for the C29 Bag render, vendor fail-closed action gates,
+// and stale/expired quote corrections. All API responses below are synthetic.
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const base = process.env.FIXTURE_BASE || "http://127.0.0.1:5213";
+const out = process.env.EVIDENCE_DIR || "/tmp/howdi-shop-c29-corrections";
+await fs.mkdir(out, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+const results = [];
+const widths = (process.env.WIDTHS || "390,1440").split(",").map(Number).filter(Number.isFinite);
+const quoteRequests = [];
+const orderWrites = [];
+const vendorWrites = [];
+const product = { id: "987654", name: "Synthetic mug", images: [], variants: [], price: { current: 100 }, availability: { state: "in_stock" }, creator: { public_username: "synthetic_maker" }, reviews: { count: 0, average: 0 } };
+const report = period => ({ status: "success", version: "C29-B1-REPORT-1", period,
+  orders: { total: 1, cancelled: 0, exceptions: 0, providerConfirmed: 0, fulfilmentCounts: { NEW: 1 } },
+  inventory: { publishedProducts: 1, lowStockProducts: 0, outOfStockProducts: 0 },
+  sales: { currency: "INR", units: 0, placedLineTotal: 0, recordedPlatformCommission: 0, expectedVendorNetBeforeProviderFeesTaxRefunds: null, settlementStatus: "NOT_A_SETTLEMENT_OR_PAYMENT_CONFIRMATION" },
+  sandbox: { moneyOperations: "disabled", realPayments: false } });
+const baseVendorOrder = ({ grant = false, status = "PLACED", confirmation = "CONFIRMED_COD", payment = "PENDING", items = [{ status: "NEW" }], vendorProfileId = "vendor-a" } = {}) => ({
+  id: "synthetic-order", vendorProfileId, orderNumber: "SYNTHETIC-ORDER", customerName: "Synthetic buyer", status,
+  paymentStatus: payment, paymentMethod: "COD", confirmationState: confirmation, vendorTotal: 100,
+  createdAt: "2026-11-28T10:00:00.000Z", capabilities: grant ? { can_accept: true, can_pack: false } : {}, items: items.map((item, i) => ({ id: `line-${i}`, name: "Synthetic mug", qty: 1, ...item })), shipments: [],
+});
+
+async function open(width = 390) {
+  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
+  const page = await context.newPage();
+  const pageErrors = [];
+  const consoleErrors = [];
+  let cart = [];
+  let vendorOrder = baseVendorOrder();
+  let expiresInMs = 60_000;
+  let deferredQuote = null;
+  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const json = body => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) {
+      const row = { path, method: request.method(), body: request.postDataJSON?.() || null };
+      if (path === "/api/orders") orderWrites.push(row);
+      if (path.startsWith("/api/vendor/orders/") && path.endsWith("/status")) vendorWrites.push(row);
+    }
+    if (path === "/api/shop/catalogue/products/987654") return json({ status: "success", product });
+    if (path === "/api/shop/cart/validate") {
+      const body = request.postDataJSON(); return json({ status: "success", lines: (body.items || []).map(() => ({ status: "ok", unitPrice: 100 })) });
+    }
+    if (path === "/api/shop/cart") return json({ status: "success", lines: cart, checkout_enabled: false });
+    if (path === "/api/shop/cart/items" && ["POST", "PUT"].includes(request.method())) {
+      const body = request.postDataJSON();
+      const old = cart.find(line => String(line.productId) === String(body.productId) && String(line.variantId || "") === String(body.variantId || ""));
+      const quantity = request.method() === "POST" ? Number(old?.quantity || 0) + Number(body.quantity) : Number(body.quantity);
+      cart = [{ productId: String(body.productId), variantId: body.variantId == null ? null : String(body.variantId), quantity, name: "Synthetic mug", image: "", maker: "synthetic_maker", option: "", unitPrice: 100 }];
+      return json({ status: "success", item: cart[0] });
+    }
+    if (path === "/api/addresses/me") return json({ status: "success", addresses: [
+      { id: "address-home", full_name: "Synthetic buyer", label: "Home", address_line1: "Synthetic road 1", city: "Khammam", state: "Telangana", pincode: "507001", is_default: true },
+      { id: "address-office", full_name: "Synthetic buyer", label: "Office", address_line1: "Synthetic road 2", city: "Khammam", state: "Telangana", pincode: "507002", is_default: false },
+    ] });
+    if (path === "/api/orders/pricing-quote") {
+      const body = request.postDataJSON();
+      quoteRequests.push(body);
+      const gate = deferredQuote; deferredQuote = null;
+      if (gate) { gate.start(); await gate.wait; }
+      const subtotal = (body.items || []).reduce((sum, item) => sum + 100 * Number(item.quantity || 0), 0);
+      return json({ status: "success", quote_token: `synthetic-quote-token-${String(quoteRequests.length).padStart(3, "0")}-abcdefghijklmnop`, expires_at: new Date(Date.now() + expiresInMs).toISOString(), pricing: { subtotal, discountTotal: 0, shippingTotal: 20, taxTotal: 0, grandTotal: subtotal + 20 } });
+    }
+    if (path === "/api/orders") return json({ status: "success", order: { id: "synthetic-order-customer", order_number: "SYNTHETIC-ORDER", status: "PLACED", payment_status: "PENDING", grand_total: 120 } });
+    if (path === "/api/vendor/me") return json({ status: "success", vendor: { id: "vendor-a", businessName: "Synthetic seller", status: "active" } });
+    if (path === "/api/vendor/reports/orders") return json(report(url.searchParams.get("period")));
+    if (path === "/api/vendor/orders") return json({ status: "success", orders: [vendorOrder] });
+    if (path === "/api/vendor/returns") return json({ status: "success", returns: [] });
+    if (path.startsWith("/api/vendor/orders/") && path.endsWith("/status")) {
+      const body = request.postDataJSON(); return json({ status: body.status, orderStatus: body.status === "ACCEPTED" ? "CONFIRMED" : "PACKED" });
+    }
+    if (path === "/api/shop/wishlist") return json({ status: "success", ids: [], items: [], unavailableCount: 0 });
+    return json({ status: "success", posts: [], items: [], addresses: [], orders: [], products: [], returns: [] });
+  });
+  await page.goto(`${base}/tests/browser/shop-learn/`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.fixture));
+  return { context, page, pageErrors, consoleErrors,
+    setVendorOrder(value) { vendorOrder = value; },
+    setExpiry(value) { expiresInMs = value; },
+    deferNextQuote() {
+      let start; let release;
+      const started = new Promise(resolve => { start = resolve; });
+      const wait = new Promise(resolve => { release = resolve; });
+      deferredQuote = { start, wait };
+      return { started, release };
+    },
+    errors: () => ({ pageErrors, consoleErrors }),
+  };
+}
+
+async function show(page, area, screen, params = {}) {
+  await page.evaluate(value => fixture.show(value.area, value.screen, value.params), { area, screen, params });
+  await page.locator(`[data-testid="${screen}"]`).waitFor({ state: "attached" });
+}
+
+try {
+  for (const width of widths) {
+    const f = await open(width); const { page } = f;
+    try {
+      await show(page, "shop", "SH03", { id: "987654" });
+      const addButton = page.getByRole("button", { name: "Add to bag", exact: true });
+      try { await addButton.waitFor({ timeout: 8000 }); }
+      catch (error) {
+        if (process.env.DEBUG_C29) console.log(`SH03 ${width}px:`, (await page.locator('[data-testid="SH03"]').innerText()).slice(0, 1200));
+        throw error;
+      }
+      await addButton.click();
+      await page.getByRole("button", { name: "Bag, 1 items", exact: true }).click();
+      const bag = page.locator('[data-testid="SH04"]');
+      await bag.getByText("Synthetic mug", { exact: true }).waitFor();
+      await bag.getByText("₹100", { exact: true }).first().waitFor();
+      assert.equal((await f.errors().pageErrors).length, 0);
+      assert.deepEqual(f.errors().consoleErrors, []);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.waitForTimeout(3100); // let the add-to-bag toast clear before capturing evidence
+      await page.screenshot({ path: `${out}/bag-nonempty-${width}.png`, fullPage: true });
+      await bag.getByRole("button", { name: "Checkout", exact: true }).click();
+      await page.getByText("Deliver to", { exact: true }).waitFor();
+      results.push({ width, case: "mounted non-empty Bag renders price/controls and opens checkout", pass: true });
+
+      const firstGate = f.deferNextQuote();
+      await page.getByRole("button", { name: "Get server checkout quote", exact: true }).click();
+      await firstGate.started;
+      await page.getByRole("radio", { name: /Office/ }).click();
+      firstGate.release();
+      await page.getByText("No quote has been requested.", { exact: false }).waitFor();
+      results.push({ width, case: "late quote is discarded after delivery address changes", pass: true });
+
+      const secondGate = f.deferNextQuote();
+      await page.getByRole("button", { name: "Get server checkout quote", exact: true }).click();
+      await secondGate.started;
+      await page.evaluate(() => {
+        const key = "howdi.zen.shop.bag.v2:h:a";
+        const value = JSON.parse(localStorage.getItem(key));
+        value.lines = value.lines.map(line => ({ ...line, quantity: 2 }));
+        localStorage.setItem(key, JSON.stringify(value));
+        window.dispatchEvent(new StorageEvent("storage", { key, newValue: JSON.stringify(value) }));
+      });
+      secondGate.release();
+      await page.getByText("No quote has been requested.", { exact: false }).waitFor();
+      results.push({ width, case: "late quote is discarded after account bag quantity changes", pass: true });
+
+      await page.getByRole("button", { name: "Get server checkout quote", exact: true }).click();
+      await page.getByText("Quote expires", { exact: false }).waitFor();
+      assert.equal(quoteRequests.at(-1).address_id, "address-office");
+      assert.equal(quoteRequests.at(-1).items[0].quantity, 2);
+      const quotePanel = page.locator('[data-testid="SH05"] .zk-card').filter({ hasText: "Server quote" });
+      const quotePanelText = await quotePanel.innerText();
+      assert.match(quotePanelText, /₹200/);
+      assert.match(quotePanelText, /₹220/);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.waitForTimeout(3100);
+      await page.screenshot({ path: `${out}/checkout-fresh-${width}.png`, fullPage: true });
+      results.push({ width, case: "fresh quote is bound to current address and changed cart items", pass: true });
+
+      await show(page, "shop", "BZ05");
+      const priorVendorWrites = vendorWrites.length;
+      await page.getByRole("button", { name: "Accept order", exact: true }).waitFor();
+      const blocked = page.getByRole("button", { name: "Accept order", exact: true });
+      assert.equal(await blocked.isDisabled(), true, "missing action grant must be disabled despite confirmed COD");
+      assert.equal(vendorWrites.length, priorVendorWrites);
+      await page.screenshot({ path: `${out}/vendor-fulfilment-fail-closed-${width}.png`, fullPage: true });
+      f.setVendorOrder(baseVendorOrder({ grant: true }));
+      await show(page, "shop", "BZ02");
+      await show(page, "shop", "BZ05");
+      const permitted = page.getByRole("button", { name: "Accept order", exact: true });
+      await permitted.waitFor();
+      assert.equal(await permitted.isEnabled(), true, "explicit grant + current status + confirmed COD should enable acceptance");
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.screenshot({ path: `${out}/vendor-fulfilment-permitted-${width}.png`, fullPage: true });
+      await permitted.click();
+      assert.equal(vendorWrites.length, priorVendorWrites + 1);
+      assert.deepEqual(vendorWrites.at(-1).body, { status: "ACCEPTED" });
+      results.push({ width, case: "vendor action stays blocked without grant and calls API only for explicit permitted DTO", pass: true });
+
+      await show(page, "shop", "SH05");
+      await page.getByText("Deliver to", { exact: true }).waitFor();
+      const accountGate = f.deferNextQuote();
+      await page.getByRole("button", { name: "Get server checkout quote", exact: true }).click();
+      await accountGate.started;
+      await page.evaluate(() => fixture.switch("b"));
+      accountGate.release();
+      await page.locator('[data-testid="SH01"]').waitFor({ state: "attached" });
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('[data-testid="SH05"]').count(), 0);
+      assert(!await page.locator("body").innerText().then(text => text.includes("synthetic-quote-token")));
+      assert.equal(orderWrites.length, 0, "Account A's delayed quote must not create an order for Account B");
+      results.push({ width, case: "pending quote is discarded on Account A to B switch", pass: true });
+      assert.deepEqual(f.errors().pageErrors, []);
+      assert.deepEqual(f.errors().consoleErrors, []);
+    } finally { await f.context.close(); }
+  }
+
+  const expiry = await open(390);
+  try {
+    const { page } = expiry;
+    await show(page, "shop", "SH03", { id: "987654" });
+    await page.getByRole("button", { name: "Add to bag", exact: true }).click();
+    await page.getByRole("button", { name: "Bag, 1 items", exact: true }).click();
+    await page.getByRole("button", { name: "Checkout", exact: true }).click();
+    await page.getByText("Deliver to", { exact: true }).waitFor();
+    expiry.setExpiry(1500);
+    await page.getByRole("button", { name: "Get server checkout quote", exact: true }).click();
+    await page.getByText("Quote expires", { exact: false }).waitFor();
+    await page.getByText("This quote expired. Request a fresh price before continuing.", { exact: true }).waitFor({ timeout: 5000 });
+    await page.screenshot({ path: `${out}/checkout-expired-390.png`, fullPage: true });
+    await page.evaluate(() => fixture.handler("Place COD test order")());
+    await page.getByText("Request a fresh server quote before placing this test order.", { exact: true }).waitFor();
+    assert.equal(orderWrites.length, 0, "expired quote must not dispatch an order write");
+    results.push({ width: 390, case: "expired quote is rejected at order mutation time", pass: true });
+    assert.deepEqual(expiry.errors().pageErrors, []);
+    assert.deepEqual(expiry.errors().consoleErrors, []);
+  } finally { await expiry.context.close(); }
+} finally {
+  await browser.close();
+  await fs.writeFile(`${out}/results.json`, JSON.stringify({ results, pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, quoteRequestCount: quoteRequests.length, orderWrites, vendorWrites }, null, 2));
+}
+console.log(JSON.stringify({ pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, results }, null, 2));
+if (results.some(x => !x.pass)) process.exitCode = 1;

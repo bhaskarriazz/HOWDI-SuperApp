@@ -5,6 +5,7 @@ import { useBag, bagSubtotal } from "./bag.js";
 import { sessionBag } from "./sessionBag.mjs";
 import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
 import { orderItemsFromBag, parseCreatedOrder, parseOrderQuote } from "./shopC29Contracts.mjs";
+import { checkoutFingerprint, isQuoteUnexpired, quoteForFingerprint } from "./shopC29Safety.mjs";
 
 // This non-secret build flag enables only the test-order UI. The backend still
 // requires MONEY_DISABLED=true, HOWDI_SHOP_TEST_MODE=1, and an allowlisted DB.
@@ -23,18 +24,24 @@ function CheckoutSession({ go, back, ctx, scope }) {
   const items = useMemo(() => {
     try { return orderItemsFromBag(bag.lines); } catch { return []; }
   }, [bag.lines]);
-  const bagSignature = JSON.stringify(items);
   const [addresses, setAddresses] = useState([]);
   const [addressState, setAddressState] = useState({ loading: true, error: "" });
   const [addressId, setAddressId] = useState("");
-  const [quote, setQuote] = useState(null);
+  const [quoteRecord, setQuoteRecord] = useState(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const idem = useRef(null);
+  const quoteRequest = useRef(0);
+  const quoteAbort = useRef(null);
   const scopeIsCurrent = () => moduleSessionReady(ctx) && moduleSessionKey(ctx) === scope;
   const address = addresses.find(a => String(a.id) === String(addressId)) || addresses.find(a => a.is_default) || addresses[0];
-  const quoteExpired = Boolean(quote && Date.parse(quote.expires_at) <= Date.now());
+  const fingerprint = checkoutFingerprint(scope, items, address?.id ?? addressId, bag.gift);
+  const currentFingerprint = useRef(fingerprint);
+  currentFingerprint.current = fingerprint;
+  const quote = quoteForFingerprint(quoteRecord, fingerprint);
+  const quoteExpired = Boolean(quote && !isQuoteUnexpired(quote, clockNow));
 
   useEffect(() => {
     if (!ctx.user) {
@@ -58,40 +65,72 @@ function CheckoutSession({ go, back, ctx, scope }) {
   }, [ctx, scope]);
 
   useEffect(() => {
-    setQuote(null);
+    // A response for a previous cart/address/session must never resurrect its quote.
+    quoteRequest.current += 1;
+    quoteAbort.current?.abort();
+    quoteAbort.current = null;
+    setQuoteRecord(null);
     idem.current = null;
     setError("");
-  }, [bagSignature, addressId]);
+    setBusy(current => current === "quote" ? "" : current);
+  }, [fingerprint]);
+
+  useEffect(() => {
+    if (!quote) return undefined;
+    const expiresAt = Date.parse(quote.expires_at);
+    const timer = setTimeout(() => setClockNow(Date.now()), Math.max(0, expiresAt - Date.now() + 1));
+    return () => clearTimeout(timer);
+  }, [quote?.quote_token, quote?.expires_at]);
+
+  useEffect(() => () => {
+    quoteRequest.current += 1;
+    quoteAbort.current?.abort();
+  }, []);
 
   const getQuote = async () => {
     if (busy || !scopeIsCurrent() || !ctx.user) return;
     if (!items.length) return setError("Your bag is empty or has an invalid item. Refresh the bag before checkout.");
     if (!address) return setError("Add or select a saved delivery address before requesting a quote.");
     if (bag.gift) return setError("Gift notes are not part of the current order API. Turn off the gift note before continuing so it is not silently dropped.");
-    setBusy("quote"); setError(""); setNotice(""); setQuote(null); idem.current = null;
+    const requestedFingerprint = currentFingerprint.current;
+    const requestId = ++quoteRequest.current;
+    quoteAbort.current?.abort();
+    const controller = new AbortController();
+    quoteAbort.current = controller;
+    setBusy("quote"); setError(""); setNotice(""); setQuoteRecord(null); idem.current = null;
     try {
       const result = await ctx.api("/api/orders/pricing-quote", {
-        method: "POST", body: { items, address_id: String(address.id) },
+        method: "POST", body: { items, address_id: String(address.id) }, signal: controller.signal,
       });
-      if (!scopeIsCurrent()) return;
-      setQuote(parseOrderQuote(result));
+      if (!scopeIsCurrent() || quoteRequest.current !== requestId || currentFingerprint.current !== requestedFingerprint) return;
+      const fresh = parseOrderQuote(result);
+      if (!isQuoteUnexpired(fresh, Date.now())) throw new Error("The server quote expired before it could be used. Request a new quote.");
+      setQuoteRecord({ fingerprint: requestedFingerprint, quote: fresh });
+      setClockNow(Date.now());
     } catch (e) {
-      if (scopeIsCurrent()) setError(e?.message || "The server could not prepare an authoritative checkout quote.");
-    } finally { if (scopeIsCurrent()) setBusy(""); }
+      if (scopeIsCurrent() && quoteRequest.current === requestId && currentFingerprint.current === requestedFingerprint && e?.name !== "AbortError")
+        setError(e?.message || "The server could not prepare an authoritative checkout quote.");
+    } finally {
+      if (scopeIsCurrent() && quoteRequest.current === requestId) {
+        if (quoteAbort.current === controller) quoteAbort.current = null;
+        setBusy("");
+      }
+    }
   };
 
   const placeTestOrder = async () => {
     if (busy || !scopeIsCurrent() || !ctx.user || !SHOP_TEST_UI) return;
-    if (!quote || quoteExpired) return setError("Request a fresh server quote before placing this test order.");
+    const orderQuote = quoteForFingerprint(quoteRecord, currentFingerprint.current);
+    if (!orderQuote || !isQuoteUnexpired(orderQuote, Date.now())) return setError("Request a fresh server quote before placing this test order.");
     if (!address) return setError("Select a saved delivery address before continuing.");
     if (bag.gift) return setError("Gift notes are not supported by this order request. Remove the gift note and request a new quote.");
-    if (!idem.current || idem.current.quote !== quote.quote_token) idem.current = { quote: quote.quote_token, key: requestKey() };
+    if (!idem.current || idem.current.quote !== orderQuote.quote_token) idem.current = { quote: orderQuote.quote_token, key: requestKey() };
     setBusy("order"); setError(""); setNotice("");
     try {
       const result = await ctx.api("/api/orders", {
         method: "POST",
         headers: { "Idempotency-Key": idem.current.key },
-        body: { items, quote_token: quote.quote_token, address_id: String(address.id), payment_method: "COD" },
+        body: { items, quote_token: orderQuote.quote_token, address_id: String(address.id), payment_method: "COD" },
       });
       if (!scopeIsCurrent()) return;
       const order = parseCreatedOrder(result);
@@ -127,7 +166,7 @@ function CheckoutSession({ go, back, ctx, scope }) {
         setAddressState({ loading: false, error: "" });
       }).catch(e => scopeIsCurrent() && setAddressState({ loading: false, error: e?.message || "Saved addresses could not be loaded." }));
     }} /> : !addresses.length ? <ZCard><ZRow title="No saved delivery address" sub="Add an address in My HOWDI before requesting a checkout quote." right={<ZBtn full={false} onClick={() => ctx.openAccount?.("addresses")}>Add address</ZBtn>} /></ZCard> : <>
-      <ZCard><b>Deliver to</b><ZRadio value={String(address?.id || "")} onChange={id => { setAddressId(id); setQuote(null); }} items={addresses.map(a => [String(a.id), a.label || a.full_name || "Saved address", [a.address_line1, a.city, a.state, a.pincode].filter(Boolean).join(", "), a.is_default ? <ZPill key="default">Default</ZPill> : null])} /></ZCard>
+      <ZCard><b>Deliver to</b><ZRadio value={String(address?.id || "")} onChange={id => setAddressId(id)} items={addresses.map(a => [String(a.id), a.label || a.full_name || "Saved address", [a.address_line1, a.city, a.state, a.pincode].filter(Boolean).join(", "), a.is_default ? <ZPill key="default">Default</ZPill> : null])} /></ZCard>
       <ZCard><b>Items from your account bag</b>{bag.lines.map(line => <ZRow key={`${line.productId}:${line.variantId || ""}`} title={`${line.name} × ${line.quantity}`} sub={line.maker || "HOWDI Shop catalogue"} right={moneyINR(Number(line.price) * Number(line.quantity))} />)}
         {bag.gift && <ZNote kind="warn">A gift note is present in this bag, but the current order contract does not accept it. Disable it before checkout to avoid losing it.</ZNote>}
       </ZCard>
@@ -139,7 +178,7 @@ function CheckoutSession({ go, back, ctx, scope }) {
       </ZCard>
       {error && <ZNote kind="err">{error}</ZNote>}
       {notice && <ZNote kind="warn">{notice}</ZNote>}
-      <ZBtn kind="sec" disabled={busy === "quote" || addressState.loading || !address} onClick={getQuote}>{busy === "quote" ? "Requesting server quote…" : quote && !quoteExpired ? "Refresh server quote" : "Get server checkout quote"}</ZBtn>
+      <ZBtn kind="sec" disabled={busy !== "" || addressState.loading || !address} onClick={getQuote}>{busy === "quote" ? "Requesting server quote…" : quote && !quoteExpired ? "Refresh server quote" : "Get server checkout quote"}</ZBtn>
       <ZNote>Payment simulation is not available in this frontend contract yet. The current PR #151 simulator requires an online test attempt, while the order-creation path creates a standard HOWDI attempt. No online payment is started here.</ZNote>
       <ZBtn disabled={!SHOP_TEST_UI || busy !== "" || !quote || quoteExpired || bag.gift || !address || addressState.loading} onClick={placeTestOrder}>
         {busy === "order" ? "Submitting test order…" : SHOP_TEST_UI ? "Place COD test order" : "Test order submission disabled in this build"}

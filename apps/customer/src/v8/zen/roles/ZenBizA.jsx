@@ -6,6 +6,7 @@ import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZCh
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 import {commerceHandle} from "../shop/commerceHandoffs.mjs";
+import { canFulfilVendorOrder, pendingVendorAction } from "../shop/shopC29Safety.mjs";
 
 const CATS = ["Crochet & Handmade", "Food & snacks", "Fashion", "Home & decor", "Other"];
 
@@ -263,31 +264,17 @@ function Studio({ back, say, ctx, edit }) {
 
 // ---- BZ05 Orders ----------------------------------------------------------------------------------------------------------
 export function BZ05({ go, back, say, ctx }) {
-  return <S id="BZ05" title="Orders" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Orders back={back} say={say} ctx={ctx} />}</VendorGate></S>;
+  return <S id="BZ05" title="Orders" onBack={back}><VendorGate ctx={ctx} go={go}>{vendor => <Orders back={back} say={say} ctx={ctx} vendor={vendor} activationVerified />}</VendorGate></S>;
 }
-function Orders({ back, say, ctx }) {
+function Orders({ back, say, ctx, vendor, activationVerified }) {
   const o = useVendorOrders(ctx); const returns = useLoad(ctx, "/api/vendor/returns", d => d.returns || []); const [tab, setTab] = useState("new"); const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [note, setNote] = useState({}); const [detail, setDetail] = useState(null);
   const list = o.data || [];
   const by = (s) => list.filter((x) => orderStage(x) === s);
   const tabs = [["new", `New (${by("new").length})`], ["packing", "Packing"], ["shipped", "Shipped"], ["returns", "Returns"]];
   const shown = tab === "returns" ? [] : by(tab);
   const updateStatus = async (ord, target) => { setErr(""); setBusy(String(ord.id)); try { const result = await ctx.api(`/api/vendor/orders/${encodeURIComponent(ord.id)}/status`, { method: "PUT", body: { status: target } }); if (result?.status !== target || typeof result.orderStatus !== "string") throw new Error("The server did not confirm the fulfilment change."); setDetail(null); o.reload(); } catch (e) { setErr(e.message || "Couldn't update the order."); } finally { setBusy(""); } };
-  const paymentConfirmedForFulfilment = (ord, target) => {
-    const payment = String(ord.paymentStatus || "").toUpperCase();
-    const confirmation = String(ord.confirmationState || "").toUpperCase();
-    const confirmed = ["PAID", "COD_CONFIRMED", "SIMULATED"].includes(payment) ||
-      ["CONFIRMED_PAID", "CONFIRMED_COD", "CONFIRMED_SIMULATED"].includes(confirmation);
-    // A server-provided denial can disable a specific action. A capability flag
-    // never overrides the separate payment/COD confirmation gate.
-    const permitted = (target === "ACCEPTED" ? ord.capabilities?.can_accept : ord.capabilities?.can_pack) !== false;
-    return confirmed && permitted;
-  };
-  const pendingTarget = ord => {
-    const states = (ord.items || []).map(i => String(i.status || "NEW").toUpperCase());
-    if (states.length && states.every(s => s === "NEW" || s === "PENDING")) return "ACCEPTED";
-    if (states.some(s => s === "ACCEPTED")) return "PACKED";
-    return null;
-  };
+  const canFulfil = (ord, target) => canFulfilVendorOrder(ord, target, { vendor, activationVerified });
+  const pendingTarget = pendingVendorAction;
   const trackingHref = value => { try { const u = new URL(String(value || "")); return u.protocol === "https:" ? u.href : ""; } catch { return ""; } };
   return <>
     <ZChips scroll items={tabs} value={tab} onChange={setTab} />
@@ -296,7 +283,7 @@ function Orders({ back, say, ctx }) {
       : shown.length === 0 ? <Empty title={`No ${tab} orders`} sub="New orders appear here as buyers check out." />
       : <ZCard pad={false}>{shown.map((ord) => <div className="ob" key={ord.id}>
         <div className="oc-top"><ZAvatar name={ord.customerName} size={44} /><span className="zk-rt"><b>{firstName(ord.customerName)} · {itemCount(ord)} item{itemCount(ord) === 1 ? "" : "s"}</b><small>{itemNames(ord)} · {dTime(ord.createdAt)}</small></span><span className="oc-amt"><b>{rupee(ord.vendorTotal || ord.grandTotal)}</b><small>{tab === "new" ? "New" : tab === "packing" ? "Packing" : "Shipped"}</small></span></div>
-        <div className="btnpair"><ZBtn kind="sec" icon={RI.file} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => setDetail(ord)}>Order details</ZBtn>{pendingTarget(ord) && <ZBtn disabled={busy === String(ord.id) || !paymentConfirmedForFulfilment(ord, pendingTarget(ord))} onClick={() => updateStatus(ord, pendingTarget(ord))}>{busy === String(ord.id) ? "Saving…" : pendingTarget(ord) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}{pendingTarget(ord) && !paymentConfirmedForFulfilment(ord, pendingTarget(ord)) && <ZNote kind="info">Fulfilment is disabled until the order API returns server-confirmed payment or an allowed action capability.</ZNote>}</div>
+        <div className="btnpair"><ZBtn kind="sec" icon={RI.file} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => setDetail(ord)}>Order details</ZBtn>{pendingTarget(ord) && <ZBtn disabled={busy === String(ord.id) || !canFulfil(ord, pendingTarget(ord))} onClick={() => updateStatus(ord, pendingTarget(ord))}>{busy === String(ord.id) ? "Saving…" : pendingTarget(ord) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}{pendingTarget(ord) && !canFulfil(ord, pendingTarget(ord)) && <ZNote kind="info">Fulfilment is unavailable until the vendor service returns an explicit action permission and confirmed payment/COD state for this order.</ZNote>}</div>
         {tab === "new" && <div style={{ marginTop: 12 }}><ZCheck checked={note[ord.id]} onChange={(v) => setNote((n) => ({ ...n, [ord.id]: v }))}>Add a handwritten note</ZCheck><p className="muted">The handwritten note is only a local draft; it is not sent with the order.</p></div>}
       </div>)}</ZCard>}
     {detail && <ZSheet title={`Order ${detail.orderNumber || "details"}`} sub="Authenticated vendor order projection" onClose={() => setDetail(null)}>
@@ -309,8 +296,8 @@ function Orders({ back, say, ctx }) {
         {trackingHref(shipment.trackingUrl) && <a href={trackingHref(shipment.trackingUrl)} target="_blank" rel="noopener noreferrer">Open carrier tracking</a>}
       </ZCard>) : <Empty title="No shipment timeline yet" sub="Shipment details appear after the server creates a shipment." />}</ZSection>
       <ZNote>HOWDI must receive provider evidence before a vendor can mark an order shipped or delivered. This dashboard cannot create carrier scans or delivery confirmations.</ZNote>
-      {pendingTarget(detail) && <ZBtn disabled={busy === String(detail.id) || !paymentConfirmedForFulfilment(detail, pendingTarget(detail))} onClick={() => updateStatus(detail, pendingTarget(detail))}>{busy === String(detail.id) ? "Saving…" : pendingTarget(detail) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}
-      {pendingTarget(detail) && !paymentConfirmedForFulfilment(detail, pendingTarget(detail)) && <ZNote kind="info">The vendor order API has not returned an active fulfilment permission for this order.</ZNote>}
+      {pendingTarget(detail) && <ZBtn disabled={busy === String(detail.id) || !canFulfil(detail, pendingTarget(detail))} onClick={() => updateStatus(detail, pendingTarget(detail))}>{busy === String(detail.id) ? "Saving…" : pendingTarget(detail) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}
+      {pendingTarget(detail) && !canFulfil(detail, pendingTarget(detail)) && <ZNote kind="info">This order cannot be advanced until the API confirms active vendor access, the exact item/order status, payment or COD confirmation, and the action grant.</ZNote>}
     </ZSheet>}
     <ZNote icon={RI.truck}><span><b style={{ display: "block", color: "var(--z-ink)", fontSize: 14 }}>Pickup by Shiprocket — planned</b>Courier pickup isn't live yet. For now, drop off or deliver locally.</span></ZNote>
     <ZBtn kind="sec" style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={back}>Back to Business OS</ZBtn>

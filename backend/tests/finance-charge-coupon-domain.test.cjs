@@ -242,3 +242,13 @@ test('coupon pause is a recorded inactive intent only and cannot be forged from 
   const pauserAgain = await auth.authorize('pauser', 'finance.coupon.pause');
   code('WORKFLOW_SOURCE_REQUIRED', () => d.pauseCouponDraft({ ...approved }, pauserAgain));
 });
+
+test('coupon vertical taxonomy accepts F07 canonical mappings and rejects unknown transaction verticals', async () => {
+  assert.deepEqual(d.COUPON_VERTICALS, ['SHOP', 'WORK', 'MOVE', 'LEARN', 'ORGANISATION', 'CONNECT', 'SPARK', 'STUDIO', 'BOOST']);
+  const invalid = coupon({ eligibility: { ...coupon().eligibility, verticals: ['UNMAPPED_VERTICAL'] } });
+  code('INVALID_VERTICAL', () => d.validateCouponDraft(invalid, { now: NOW }));
+  const valid = d.validateCouponDraft(coupon(), { now: NOW }).coupon;
+  const base = verifiedContext();
+  const unsupported = await previewCoupon(valid, { ...base, transaction: { ...base.transaction, vertical: 'UNMAPPED_VERTICAL' } });
+  assert.equal(unsupported.reasonCode, 'VERTICAL_INELIGIBLE');
+});

@@ -4,9 +4,9 @@ export const COUPON_DOMAINS = Object.freeze([
   "LEARN_COURSE", "LEARN_CLASS", "LEARN_BATCH", "LEARN_SUBSCRIPTION", "SCHOOL", "ORGANISATION",
   "CONNECT_CREATOR", "SPARK_AI", "STUDIO", "BOOST",
 ]);
-// Local preview-only normalization. Codex accepts vertical reference strings,
-// but its source does not define this finer domain-to-vertical taxonomy.
-// Confirm these mappings before any route persists or evaluates them.
+// F07 domain choices normalize to the canonical transaction vertical allowlist
+// enforced by backend/finance-charge-coupon-domain.cjs. Product/service refs
+// remain separate eligibility filters; contract tests keep both sides aligned.
 export const COUPON_DOMAIN_VERTICAL = Object.freeze({
   SHOP_PRODUCT: "SHOP", SHOP_CATEGORY: "SHOP", SHOP_VENDOR: "SHOP",
   WORK: "WORK", RIDE: "MOVE", DELIVERY: "MOVE", MOVE_FREIGHT: "MOVE", MOVE_RENTAL: "MOVE",

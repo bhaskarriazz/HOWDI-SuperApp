@@ -21,6 +21,10 @@ const TAX_STATUSES = Object.freeze(['NOT_CONFIGURED', 'PROFILE_REQUIRED', 'REFER
 const COUPON_TYPES = Object.freeze(['FIXED', 'PERCENTAGE', 'FEE_WAIVER']);
 const FUNDING_KINDS = Object.freeze(['HOWDI', 'VENDOR', 'ORGANISATION', 'CAMPAIGN_SPONSOR']);
 const MEMBERSHIP_PLANS = Object.freeze(['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM']);
+// Canonical transaction verticals used by coupon eligibility. F07's more
+// specific domain choices map to these values; product/service/partner refs
+// remain separate filters for narrowing eligibility.
+const COUPON_VERTICALS = Object.freeze(['SHOP', 'WORK', 'MOVE', 'LEARN', 'ORGANISATION', 'CONNECT', 'SPARK', 'STUDIO', 'BOOST']);
 const WAIVABLE_FEE_CODES = new Set(['HOWDI_PLATFORM_SERVICE_FEE', 'BOOKING_FEE', 'CONVENIENCE_FEE']);
 const FORBIDDEN_DISCOUNT_COMPONENTS = new Set([
   'STATUTORY_TAX', 'GATEWAY_PROCESSING', 'PROVIDER_TAX', 'PARTNER_EARNING', 'PARTNER_PAYOUT',
@@ -281,6 +285,8 @@ function normalizeCouponEligibility(eligibility) {
   check(['ANY', 'NEW', 'EXISTING'].includes(eligibility.customerType || 'ANY'), 'INVALID_CUSTOMER_TYPE');
   const plans = eligibility.membershipPlans || [];
   check(Array.isArray(plans) && plans.every(p => MEMBERSHIP_PLANS.includes(p)) && new Set(plans).size === plans.length, 'INVALID_MEMBERSHIP_PLAN');
+  const verticals = stringList(eligibility.verticals || [], 'VERTICAL');
+  check(verticals.every(vertical => COUPON_VERTICALS.includes(vertical)), 'INVALID_VERTICAL');
   const location = eligibility.location || {};
   exactKeys(location, new Set(['countryCode', 'stateRefs', 'cityRefs']));
   if (location.countryCode != null) check(/^[A-Z]{2}$/.test(location.countryCode), 'INVALID_COUNTRY');
@@ -290,7 +296,7 @@ function normalizeCouponEligibility(eligibility) {
     firstQualifyingOrder: eligibility.firstQualifyingOrder === true,
     membershipPlans: Object.freeze([...plans]),
     segmentRefs: Object.freeze(stringList(eligibility.segmentRefs || [], 'SEGMENT_REFERENCE')),
-    verticals: Object.freeze(stringList(eligibility.verticals || [], 'VERTICAL')),
+    verticals: Object.freeze(verticals),
     serviceRefs: Object.freeze(stringList(eligibility.serviceRefs || [], 'SERVICE_REFERENCE')),
     productRefs: Object.freeze(stringList(eligibility.productRefs || [], 'PRODUCT_REFERENCE')),
     categoryRefs: Object.freeze(stringList(eligibility.categoryRefs || [], 'CATEGORY_REFERENCE')),
@@ -391,7 +397,7 @@ function evaluateCouponPreview({ coupon, context } = {}) {
   if (!Array.isArray(context.appliedCoupons)) return mismatch('STACK_SNAPSHOT_INVALID');
   if (!coupon.stacking.allowed && context.appliedCoupons.length) return mismatch('COUPON_STACK_NOT_ALLOWED');
   if (coupon.stacking.allowed && context.appliedCoupons.some(x => x.groupRef === coupon.stacking.groupRef || coupon.stacking.mutuallyExclusiveWith.includes(x.couponRef))) return mismatch('COUPON_STACK_CONFLICT');
-  if (txn.vertical == null || (e.verticals.length && !e.verticals.includes(txn.vertical))) return mismatch('VERTICAL_INELIGIBLE');
+  if (!COUPON_VERTICALS.includes(txn.vertical) || (e.verticals.length && !e.verticals.includes(txn.vertical))) return mismatch('VERTICAL_INELIGIBLE');
   if (e.paymentMethods.length && !e.paymentMethods.includes(txn.paymentMethod)) return mismatch('PAYMENT_METHOD_INELIGIBLE');
   if (e.location.countryCode && e.location.countryCode !== txn.location?.countryCode) return mismatch('LOCATION_INELIGIBLE');
   if (e.location.stateRefs.length && !e.location.stateRefs.includes(txn.location?.stateRef)) return mismatch('LOCATION_INELIGIBLE');
@@ -611,7 +617,7 @@ function pauseCouponDraft(workflow, actor) {
 
 module.exports = {
   FINANCE_ACTIONS, CHARGE_CATEGORIES, CALCULATION_METHODS, BEARERS, COUPON_TYPES, FUNDING_KINDS,
-  MEMBERSHIP_PLANS, WAIVABLE_FEE_CODES, FinanceDomainError,
+  MEMBERSHIP_PLANS, COUPON_VERTICALS, WAIVABLE_FEE_CODES, FinanceDomainError,
   validateChargePolicyDraft, previewChargePolicy, validateCouponDraft, evaluateCouponPreview,
   generateCouponCodes, nextChargePolicyVersion, nextCouponVersion,
   buildIdempotencyFingerprints, compareIdempotencyReplay,

@@ -169,7 +169,7 @@ export function FinanceCouponManager({ grants = [], records = [], setRecords = (
               <Field label="Additional segment references" hint="Merged into the API's segmentRefs collection; not a separate permission list." error={fieldError(errors, "userGroups")}><Input id="fm-userGroups" value={draft.userGroups} onChange={(v) => patch("userGroups", v)} /></Field>
             </div>
             <ToggleList id="fm-domains" label="Business/product eligibility · proposal only" values={COUPON_DOMAINS} selected={draft.domains} onChange={setArray("domains")} />
-            <p className="fm-hint">Domain choices are locally mapped to broader transaction vertical codes for this preview. Codex must confirm that mapping before any API evaluates it.</p>
+            <p className="fm-hint">Domain choices map to the backend's canonical coupon verticals: SHOP, WORK, MOVE, LEARN, ORGANISATION, CONNECT, SPARK, STUDIO, and BOOST. Product, service, category, and partner references narrow eligibility further. No Finance API is mounted.</p>
             <div className="fm-form-grid fm-two">
               <Field label="Product references" hint="Comma-separated server-owned product references."><Input id="fm-productReferences" value={draft.productReferences} onChange={(v) => patch("productReferences", v)} /></Field>
               <Field label="Category references" hint="Comma-separated category references."><Input id="fm-categoryReferences" value={draft.categoryReferences} onChange={(v) => patch("categoryReferences", v)} /></Field>

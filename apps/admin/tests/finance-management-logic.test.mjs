@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  COUPON_DOMAINS, COUPON_MEMBERSHIPS, COUPON_FEE_CODES, CHARGE_CATEGORIES, CHARGE_METHODS, CHARGE_BASES,
+  COUPON_DOMAINS, COUPON_DOMAIN_VERTICAL, COUPON_MEMBERSHIPS, COUPON_FEE_CODES, CHARGE_CATEGORIES, CHARGE_METHODS, CHARGE_BASES,
   CHARGE_BEARERS, globalFinancePermissions, localDateTimeToUtcIso, toCouponDraftDto, toChargePolicyDraftDto,
   validateCouponDraft, validateChargeDraft, generateUniqueCouponCodes, localDraftRecord,
 } from "../src/screens/finance-management-logic.mjs";
@@ -52,6 +52,7 @@ test("coupon DTO matches Codex fields and converts eligibility, discount, limits
   assert.equal(dto.eligibility.customerType, "NEW");
   assert.equal(dto.eligibility.firstQualifyingOrder, true);
   assert.deepEqual(dto.eligibility.verticals, ["SHOP"]);
+  assert.ok(dto.eligibility.verticals.every((vertical) => Object.values(COUPON_DOMAIN_VERTICAL).includes(vertical)));
   assert.deepEqual(dto.eligibility.segmentRefs, ["SEGMENT-NEW"]);
   assert.deepEqual(dto.eligibility.location, { countryCode: "IN", stateRefs: ["STATE-TS"], cityRefs: ["CITY-KHM"] });
   assert.equal(dto.limits.budgetPaise, 100000);

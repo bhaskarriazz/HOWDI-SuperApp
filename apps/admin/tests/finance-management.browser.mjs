@@ -54,7 +54,7 @@ try {
       await page.getByTestId(screen === "F07" ? "finance-coupon-manager" : "finance-charge-manager").waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `horizontal overflow at ${width}px ${theme} ${screen}`);
       assert.equal(await page.getByText("SESSION-ONLY WORKBENCH · NOT PERSISTED", { exact: true }).count(), 1);
-      if (screen === "F07") assert.equal(await page.getByText("Domain choices are locally mapped to broader transaction vertical codes for this preview. Codex must confirm that mapping before any API evaluates it.", { exact: true }).count(), 1);
+      if (screen === "F07") assert.equal(await page.getByText("Domain choices map to the backend's canonical coupon verticals: SHOP, WORK, MOVE, LEARN, ORGANISATION, CONNECT, SPARK, STUDIO, and BOOST. Product, service, category, and partner references narrow eligibility further. No Finance API is mounted.", { exact: true }).count(), 1);
       if (screen === "F07" && width === 390 && theme === "light") {
         await page.getByRole("button", { name: "Add session draft", exact: true }).click();
         await page.getByRole("alert").getByText("Check these fields before adding the local draft", { exact: true }).waitFor();

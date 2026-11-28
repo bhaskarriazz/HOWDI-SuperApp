@@ -1,0 +1,238 @@
+{
+  "kind": "synthetic visual/component verification; not authenticated Finance acceptance",
+  "receipts": [
+    {
+      "check": "coupon edit/review state screenshot",
+      "screenshot": "finance-f07-edit-review-390-light.png",
+      "pass": true
+    },
+    {
+      "check": "coupon validation, local create/edit/version, compare, batch generation, search/filter and blocked protected actions",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 390px light",
+      "screenshot": "finance-f07-390-light.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 390px light",
+      "screenshot": "finance-f08-390-light.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 390px dark",
+      "screenshot": "finance-f07-390-dark.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 390px dark",
+      "screenshot": "finance-f08-390-dark.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 768px light",
+      "screenshot": "finance-f07-768-light.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 768px light",
+      "screenshot": "finance-f08-768-light.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 768px dark",
+      "screenshot": "finance-f07-768-dark.png",
+      "pass": true
+    },
+    {
+      "check": "charge edit/review state screenshot",
+      "screenshot": "finance-f08-edit-review-768-dark.png",
+      "pass": true
+    },
+    {
+      "check": "charge validation, local create/edit/version, compare and blocked protected actions",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 768px dark",
+      "screenshot": "finance-f08-768-dark.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 1280px light",
+      "screenshot": "finance-f07-1280-light.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 1280px light",
+      "screenshot": "finance-f08-1280-light.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 1280px dark",
+      "screenshot": "finance-f07-1280-dark.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 1280px dark",
+      "screenshot": "finance-f08-1280-dark.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 1440px light",
+      "screenshot": "finance-f07-1440-light.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 1440px light",
+      "screenshot": "finance-f08-1440-light.png",
+      "pass": true
+    },
+    {
+      "check": "F07 React render 1440px dark",
+      "screenshot": "finance-f07-1440-dark.png",
+      "pass": true
+    },
+    {
+      "check": "F08 React render 1440px dark",
+      "screenshot": "finance-f08-1440-dark.png",
+      "pass": true
+    },
+    {
+      "check": "missing coupon.read grant denies coupon editor in mounted app",
+      "pass": true
+    }
+  ],
+  "apiCalls": [
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/staff/me"
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/authz/whoami"
+    }
+  ],
+  "pageErrors": []
+}

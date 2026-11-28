@@ -1,25 +1,26 @@
 import React, { useMemo, useState } from "react";
 import { PageHead } from "../core.jsx";
-import { COUPON_DOMAINS, COUPON_MEMBERSHIPS, CHARGE_CATEGORIES, globalFinancePermissions, validateCouponDraft, validateChargeDraft, generateUniqueCouponCodes, localDraftRecord } from "./finance-management-logic.mjs";
+import { COUPON_DOMAINS, COUPON_MEMBERSHIPS, COUPON_FEE_CODES, CHARGE_CATEGORIES, CHARGE_METHODS, CHARGE_BASES, CHARGE_BEARERS, TAX_STATUSES, globalFinancePermissions, validateCouponDraft, validateChargeDraft, toCouponDraftDto, toChargePolicyDraftDto, generateUniqueCouponCodes, localDraftRecord } from "./finance-management-logic.mjs";
 import "./finance-management.css";
 
-const CUSTOMER_GROUPS = ["ALL_CUSTOMERS", "NEW_CUSTOMERS", "EXISTING_CUSTOMERS"];
+const CUSTOMER_GROUPS = [["ANY", "Any customer"], ["NEW", "New customer"], ["EXISTING", "Existing customer"]];
 const FUNDERS = ["HOWDI", "VENDOR", "ORGANISATION", "CAMPAIGN_SPONSOR"];
-const RESPONSIBLE_PARTIES = ["CUSTOMER", "PARTNER", "MERCHANT", "HOWDI", "CONTRACT_DEFINED"];
 const CHARGE_DOMAINS = ["SHOP_VENDOR", "WORK", "RIDE", "DELIVERY", "MOVE_FREIGHT", "MOVE_RENTAL", "LEARN_COURSE", "LEARN_CLASS", "LEARN_BATCH", "LEARN_SUBSCRIPTION", "SCHOOL", "ORGANISATION", "CONNECT_CREATOR", "HOWDI_ACCOUNT", "SPARK_AI", "STUDIO", "BOOST"];
 
 const emptyCoupon = () => ({
-  code: "", discountType: "FIXED", discountValue: "", maxDiscountMinor: "", currency: "", minimumOrderMinor: "",
+  code: "", name: "", discountType: "FIXED", discountValue: "", maxDiscountMinor: "", currency: "", minimumOrderMinor: "",
   startAt: "", endAt: "", timeZone: "Asia/Kolkata", maxRedemptions: "", maxPerUser: "", maxPerOrder: "1",
   campaignBudgetMinor: "", allowStacking: false, stackingPolicyReference: "", fundingOwner: "HOWDI", fundingReference: "",
-  customerEligibility: "ALL_CUSTOMERS", firstQualifyingTransaction: false, memberships: [], customerSegments: "", userGroups: "",
+  customerEligibility: "ANY", firstQualifyingTransaction: false, memberships: [], customerSegments: "", userGroups: "",
   domains: [], productReferences: "", categoryReferences: "", partnerReferences: "", campaignReferences: "",
-  country: "", state: "", city: "", serviceAreaReferences: "", paymentMethods: "", excludedProductsOrFees: "", discountAuthorityReference: "",
+  country: "", state: "", city: "", serviceAreaReferences: "", paymentMethods: "", excludedProductReferences: "", excludedServiceReferences: "",
+  waivableChargeCodes: [], mutuallyExclusiveWith: "", institutionFeeOnly: false, scopeReference: "", notes: "",
 });
 const emptyCharge = () => ({
-  name: "", code: "", category: "SERVICE_FEE", method: "FIXED", fixedAmountMinor: "", percentage: "", minimumMinor: "", maximumMinor: "",
-  currency: "", calculationBasis: "", businessDomain: "", serviceCategory: "", country: "", state: "", city: "", partnerScope: "",
-  legalEntity: "", responsibleParty: "", taxApplicable: false, legalReference: "", providerReference: "", effectiveStart: "", effectiveEnd: "",
+  name: "", code: "", category: "PLATFORM_SERVICE_FEE", method: "FIXED", fixedAmountMinor: "", percentage: "", minimumMinor: "", maximumMinor: "",
+  currency: "", calculationBasis: "", businessDomain: "", serviceCategory: "", productReferences: "", country: "", state: "", city: "", partnerScope: "",
+  merchantReference: "", settlementOwnerReference: "", responsibleParty: "", taxStatus: "NOT_CONFIGURED", legalReference: "", providerReference: "", effectiveStart: "", effectiveEnd: "",
+  tiers: [{ fromPaise: "0", toPaiseExclusive: "", method: "FIXED", fixedPaise: "", percentage: "" }], notes: "",
 });
 
 function ToggleList({ id, label, values, selected, onChange, disabled = false }) {
@@ -139,33 +140,36 @@ export function FinanceCouponManager({ grants = [], records = [], setRecords = (
           <fieldset disabled={!activeForm} className="fm-fieldset">
             <div className="fm-form-grid fm-two">
               <Field label="Coupon code" error={fieldError(errors, "code")}><Input id="fm-code" autoComplete="off" maxLength={40} value={draft.code} onChange={(v) => patch("code", v.toUpperCase())} placeholder="e.g. LOCAL-SUMMER (draft only)" /></Field>
+              <Field label="Coupon name" error={fieldError(errors, "name")}><Input id="fm-name" maxLength={120} value={draft.name} onChange={(v) => patch("name", v)} /></Field>
               <Field label="Discount type" error={fieldError(errors, "discountType")}><Select id="fm-discountType" value={draft.discountType} onChange={(v) => patch("discountType", v)} options={[["FIXED", "Fixed value"], ["PERCENT", "Percentage"], ["FEE_WAIVER", "Fee waiver · subject to policy"]]} /></Field>
-              {draft.discountType !== "FEE_WAIVER" ? <Field label={draft.discountType === "PERCENT" ? "Discount percent" : "Discount amount · minor units"} hint={draft.discountType === "PERCENT" ? "Maximum discount is required; no customer calculation is performed here." : "No currency conversion or order calculation is performed."} error={fieldError(errors, "discountValue")}><Input id="fm-discountValue" type="number" min="0" step={draft.discountType === "PERCENT" ? "0.01" : "1"} value={draft.discountValue} onChange={(v) => patch("discountValue", v)} /></Field> : null}
-              {draft.discountType === "PERCENT" ? <Field label="Maximum discount · minor units" error={fieldError(errors, "maxDiscountMinor")}><Input id="fm-maxDiscountMinor" type="number" min="1" step="1" value={draft.maxDiscountMinor} onChange={(v) => patch("maxDiscountMinor", v)} /></Field> : null}
-              <Field label="Currency code" hint="Three-letter code. No default currency is assumed." error={fieldError(errors, "currency")}><Input id="fm-currency" maxLength={3} autoCapitalize="characters" value={draft.currency} onChange={(v) => patch("currency", v.toUpperCase())} placeholder="e.g. INR" /></Field>
-              <Field label="Minimum order · minor units" error={fieldError(errors, "minimumOrderMinor")}><Input id="fm-minimumOrderMinor" type="number" min="0" step="1" value={draft.minimumOrderMinor} onChange={(v) => patch("minimumOrderMinor", v)} placeholder="Optional" /></Field>
+              {draft.discountType !== "FEE_WAIVER" ? <Field label={draft.discountType === "PERCENT" ? "Discount percent" : "Discount amount · paise"} hint={draft.discountType === "PERCENT" ? "Maximum discount is required; percentage is converted to basis points for the API proposal." : "INR minor units are paise. No order calculation is performed here."} error={fieldError(errors, "discountValue")}><Input id="fm-discountValue" type="number" min="0" step={draft.discountType === "PERCENT" ? "0.01" : "1"} value={draft.discountValue} onChange={(v) => patch("discountValue", v)} /></Field> : null}
+              {draft.discountType === "PERCENT" ? <Field label="Maximum discount · paise" error={fieldError(errors, "maxDiscountMinor")}><Input id="fm-maxDiscountMinor" type="number" min="1" step="1" value={draft.maxDiscountMinor} onChange={(v) => patch("maxDiscountMinor", v)} /></Field> : null}
+              <Field label="Currency" hint="Codex contract currently accepts INR only; proposal amounts use paise." error={fieldError(errors, "currency")}><Select id="fm-currency" value={draft.currency} onChange={(v) => patch("currency", v)} options={[["", "Select currency"], ["INR", "INR · paise"]]} /></Field>
+              <Field label="Minimum order · paise" error={fieldError(errors, "minimumOrderMinor")}><Input id="fm-minimumOrderMinor" type="number" min="0" step="1" value={draft.minimumOrderMinor} onChange={(v) => patch("minimumOrderMinor", v)} placeholder="Optional" /></Field>
+              {draft.discountType === "FEE_WAIVER" ? <ToggleList id="fm-waivableChargeCodes" label="Allowed fee-waiver codes · proposal only" values={COUPON_FEE_CODES} selected={draft.waivableChargeCodes} onChange={setArray("waivableChargeCodes")} /> : null}
               <Field label="Starts at · local time" error={fieldError(errors, "startAt")}><Input id="fm-startAt" type="datetime-local" value={draft.startAt} onChange={(v) => patch("startAt", v)} /></Field>
               <Field label="Ends at · local time" error={fieldError(errors, "endAt")}><Input id="fm-endAt" type="datetime-local" value={draft.endAt} onChange={(v) => patch("endAt", v)} /></Field>
               <Field label="IANA time zone" hint="The server must interpret this zone before any activation." error={fieldError(errors, "timeZone")}><Input id="fm-timeZone" value={draft.timeZone} onChange={(v) => patch("timeZone", v)} placeholder="Asia/Kolkata" /></Field>
-              <Field label="Campaign budget · minor units" hint="Proposal limit only; no budget is reserved." error={fieldError(errors, "campaignBudgetMinor")}><Input id="fm-campaignBudgetMinor" type="number" min="1" step="1" value={draft.campaignBudgetMinor} onChange={(v) => patch("campaignBudgetMinor", v)} placeholder="Optional" /></Field>
+              <Field label="Campaign budget · paise" hint="Required by the Codex DTO. Proposal limit only; no budget is reserved." error={fieldError(errors, "campaignBudgetMinor")}><Input id="fm-campaignBudgetMinor" type="number" min="1" step="1" value={draft.campaignBudgetMinor} onChange={(v) => patch("campaignBudgetMinor", v)} /></Field>
             </div>
             <div className="fm-form-grid fm-three">
               <Field label="Overall redemption limit" error={fieldError(errors, "maxRedemptions")}><Input id="fm-maxRedemptions" type="number" min="1" value={draft.maxRedemptions} onChange={(v) => patch("maxRedemptions", v)} placeholder="Optional" /></Field>
               <Field label="Limit per user" error={fieldError(errors, "maxPerUser")}><Input id="fm-maxPerUser" type="number" min="1" value={draft.maxPerUser} onChange={(v) => patch("maxPerUser", v)} placeholder="Optional" /></Field>
-              <Field label="Limit per order" error={fieldError(errors, "maxPerOrder")}><Input id="fm-maxPerOrder" type="number" min="1" value={draft.maxPerOrder} onChange={(v) => patch("maxPerOrder", v)} placeholder="Optional" /></Field>
+              <Field label="Required limit per order · 1–100" error={fieldError(errors, "maxPerOrder")}><Input id="fm-maxPerOrder" type="number" min="1" max="100" step="1" value={draft.maxPerOrder} onChange={(v) => patch("maxPerOrder", v)} /></Field>
             </div>
             <div className="fm-form-grid fm-two">
               <Field label="Discount funding responsibility" error={fieldError(errors, "fundingOwner")}><Select id="fm-fundingOwner" value={draft.fundingOwner} onChange={(v) => patch("fundingOwner", v)} options={FUNDERS.map((funder) => [funder, funder.replaceAll("_", " ")])} /></Field>
               {draft.fundingOwner !== "HOWDI" ? <Field label="Funding party / campaign reference" error={fieldError(errors, "fundingReference")}><Input id="fm-fundingReference" value={draft.fundingReference} onChange={(v) => patch("fundingReference", v)} /></Field> : null}
-              <Field label="Customer eligibility" error={fieldError(errors, "customerEligibility")}><Select id="fm-customerEligibility" value={draft.customerEligibility} onChange={(v) => patch("customerEligibility", v)} options={CUSTOMER_GROUPS.map((v) => [v, v.replaceAll("_", " ")])} /></Field>
+              <Field label="Customer eligibility" error={fieldError(errors, "customerEligibility")}><Select id="fm-customerEligibility" value={draft.customerEligibility} onChange={(v) => patch("customerEligibility", v)} options={CUSTOMER_GROUPS} /></Field>
             </div>
-            <label className="fm-inline-check"><input type="checkbox" checked={draft.firstQualifyingTransaction} onChange={(event) => patch("firstQualifyingTransaction", event.target.checked)} /><span>Propose first qualifying transaction rule <small>Server must establish first-order eligibility from authoritative records.</small></span></label>
+            <label className="fm-inline-check"><input type="checkbox" checked={draft.firstQualifyingTransaction} onChange={(event) => patch("firstQualifyingTransaction", event.target.checked)} /><span>Propose first qualifying order rule <small>Server must establish first-order eligibility from authoritative records.</small></span></label>
             <ToggleList id="fm-memberships" label="Approved account plan criteria · proposal only" values={COUPON_MEMBERSHIPS} selected={draft.memberships} onChange={setArray("memberships")} />
             <div className="fm-form-grid fm-two">
-              <Field label="Verified customer segment references" hint="Comma-separated references; server must resolve each segment." error={fieldError(errors, "customerSegments")}><Input id="fm-customerSegments" value={draft.customerSegments} onChange={(v) => setMultiFromInput("customerSegments", v)} placeholder="No segment catalog connected" /></Field>
-              <Field label="Approved user-group references" hint="Comma-separated group IDs; not client-verified."><Input id="fm-userGroups" value={draft.userGroups} onChange={(v) => patch("userGroups", v)} /></Field>
+              <Field label="Customer segment references" hint="Comma-separated public refs; server resolves them. These and the optional extra refs map to segmentRefs." error={fieldError(errors, "customerSegments")}><Input id="fm-customerSegments" value={draft.customerSegments} onChange={(v) => setMultiFromInput("customerSegments", v)} placeholder="No segment catalog connected" /></Field>
+              <Field label="Additional segment references" hint="Merged into the API's segmentRefs collection; not a separate permission list." error={fieldError(errors, "userGroups")}><Input id="fm-userGroups" value={draft.userGroups} onChange={(v) => patch("userGroups", v)} /></Field>
             </div>
             <ToggleList id="fm-domains" label="Business/product eligibility · proposal only" values={COUPON_DOMAINS} selected={draft.domains} onChange={setArray("domains")} />
+            <p className="fm-hint">Domain choices are locally mapped to broader transaction vertical codes for this preview. Codex must confirm that mapping before any API evaluates it.</p>
             <div className="fm-form-grid fm-two">
               <Field label="Product references" hint="Comma-separated server-owned product references."><Input id="fm-productReferences" value={draft.productReferences} onChange={(v) => patch("productReferences", v)} /></Field>
               <Field label="Category references" hint="Comma-separated category references."><Input id="fm-categoryReferences" value={draft.categoryReferences} onChange={(v) => patch("categoryReferences", v)} /></Field>
@@ -174,16 +178,22 @@ export function FinanceCouponManager({ grants = [], records = [], setRecords = (
             </div>
             <div className="fm-form-grid fm-three">
               <Field label="Country code"><Input id="fm-country" maxLength={2} value={draft.country} onChange={(v) => patch("country", v.toUpperCase())} placeholder="Optional" /></Field>
-              <Field label="State code"><Input id="fm-state" value={draft.state} onChange={(v) => patch("state", v.toUpperCase())} placeholder="Optional" /></Field>
-              <Field label="City / service-area code"><Input id="fm-city" value={draft.city} onChange={(v) => patch("city", v.toUpperCase())} placeholder="Optional" /></Field>
+              <Field label="State public reference"><Input id="fm-state" value={draft.state} onChange={(v) => patch("state", v.trim())} placeholder="Optional" /></Field>
+              <Field label="City public reference"><Input id="fm-city" value={draft.city} onChange={(v) => patch("city", v.trim())} placeholder="Optional" /></Field>
             </div>
             <div className="fm-form-grid fm-two">
-              <Field label="Supported service-area references"><Input id="fm-serviceAreaReferences" value={draft.serviceAreaReferences} onChange={(v) => patch("serviceAreaReferences", v)} /></Field>
+              <Field label="Eligible service references"><Input id="fm-serviceAreaReferences" value={draft.serviceAreaReferences} onChange={(v) => patch("serviceAreaReferences", v)} /></Field>
               <Field label="Eligible payment-method references" hint="Only provider-approved methods may be enforced."><Input id="fm-paymentMethods" value={draft.paymentMethods} onChange={(v) => patch("paymentMethods", v)} /></Field>
             </div>
-            <Field label="Excluded products, services or fees" hint="Comma-separated server-owned references."><Input id="fm-excludedProductsOrFees" value={draft.excludedProductsOrFees} onChange={(v) => patch("excludedProductsOrFees", v)} /></Field>
+            <div className="fm-form-grid fm-two">
+              <Field label="Excluded product references"><Input id="fm-excludedProductReferences" value={draft.excludedProductReferences} onChange={(v) => patch("excludedProductReferences", v)} /></Field>
+              <Field label="Excluded service references"><Input id="fm-excludedServiceReferences" value={draft.excludedServiceReferences} onChange={(v) => patch("excludedServiceReferences", v)} /></Field>
+              <Field label="Optional scope reference"><Input id="fm-scopeReference" value={draft.scopeReference} onChange={(v) => patch("scopeReference", v)} /></Field>
+              <Field label="Proposal notes"><Input id="fm-notes" maxLength={1000} value={draft.notes} onChange={(v) => patch("notes", v)} /></Field>
+            </div>
             {draft.allowStacking ? <Field label="Approved stacking policy reference" error={fieldError(errors, "stackingPolicyReference")}><Input id="fm-stackingPolicyReference" value={draft.stackingPolicyReference} onChange={(v) => patch("stackingPolicyReference", v)} /></Field> : null}
-            {draft.domains.some((domain) => domain === "SCHOOL" || domain === "ORGANISATION") ? <Field label="Institution discount-authority reference" hint="Still blocked until server verification confirms ownership and authority." error={fieldError(errors, "discountAuthorityReference")}><Input id="fm-discountAuthorityReference" value={draft.discountAuthorityReference} onChange={(v) => patch("discountAuthorityReference", v)} /></Field> : null}
+            {draft.allowStacking ? <Field label="Mutually exclusive coupon public references"><Input id="fm-mutuallyExclusiveWith" value={draft.mutuallyExclusiveWith} onChange={(v) => patch("mutuallyExclusiveWith", v)} /></Field> : null}
+            <label className="fm-inline-check"><input type="checkbox" checked={draft.institutionFeeOnly} onChange={(event) => patch("institutionFeeOnly", event.target.checked)} /><span>Restrict to institution fee obligations <small>Server still must verify institution authority, issued obligation and settlement ownership.</small></span></label>
             <label className="fm-inline-check"><input type="checkbox" checked={draft.allowStacking} onChange={(event) => patch("allowStacking", event.target.checked)} /><span>Propose stacking with other discounts <small>Default off. Backend must enforce non-stacking and approved exceptions.</small></span></label>
           </fieldset>
           <ErrorList errors={errors} />
@@ -217,7 +227,7 @@ function ReviewCoupon({ record }) {
     ["Local version / author", `LOCAL v${record.localVersion || 1} · current mounted staff session (not server-attributed)`],
     ["Local timestamps", `${record.createdAt || "Unavailable"} · last edited ${record.changedAt || "Unavailable"}`],
   ];
-  return <><dl className="fm-review-facts">{fields.map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl><div className="fm-validation fm-review-validation" role="status"><b>{errors.length ? `${errors.length} local validation issue${errors.length === 1 ? "" : "s"}` : "Local field validation passed"}</b><span>This is form validation only; it does not establish eligibility, enforce a discount cap, authorize funding, or approve a coupon.</span></div></>;
+  return <><dl className="fm-review-facts">{fields.map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl><div className="fm-validation fm-review-validation" role="status"><b>{errors.length ? `${errors.length} local validation issue${errors.length === 1 ? "" : "s"}` : "Local field validation passed"}</b><span>This is form validation only; it does not establish eligibility, enforce a discount cap, authorize funding, or approve a coupon.</span></div>{!errors.length ? <details className="fm-dto-preview"><summary>Codex contract-shaped coupon proposal · not sent</summary><pre>{JSON.stringify(toCouponDraftDto(value), null, 2)}</pre><small>The Codex source has no mounted HTTP draft route. No request, save, review, or approval occurred.</small></details> : null}</>;
 }
 function CouponPageHead({ children }) {
   return <div className="fm-screen" data-testid="finance-coupon-manager">{children}</div>;
@@ -247,6 +257,22 @@ export function FinanceChargeManager({ grants = [], records = [], setRecords = (
   const patch = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
   const startEdit = (record) => { if (!canEdit) return; setDraft({ ...emptyCharge(), ...record.values }); setEditingId(record.id); setErrors([]); setMessage(`Editing ${record.values.code} in this session only.`); setViewId(null); setViewMode("builder"); };
   const reset = () => { setDraft(emptyCharge()); setEditingId(null); setErrors([]); setMessage(""); };
+  const patchTier = (index, field, value) => patch("tiers", draft.tiers.map((tier, row) => row === index ? { ...tier, [field]: value } : tier));
+  const addTier = () => {
+    const last = draft.tiers[draft.tiers.length - 1];
+    const nextStart = Number(last?.toPaiseExclusive);
+    if (!Number.isSafeInteger(nextStart) || nextStart <= Number(last?.fromPaise)) {
+      setErrors([{ field: "tiers", message: "Set the current tier's exclusive end before adding another tier." }]);
+      return;
+    }
+    patch("tiers", [...draft.tiers, { fromPaise: String(nextStart), toPaiseExclusive: "", method: "FIXED", fixedPaise: "", percentage: "" }]);
+    setErrors([]);
+  };
+  const removeFinalTier = () => {
+    if (draft.tiers.length <= 1) return;
+    const tiers = draft.tiers.slice(0, -1).map((tier, index) => index === draft.tiers.length - 2 ? { ...tier, toPaiseExclusive: "" } : tier);
+    patch("tiers", tiers); setErrors([]);
+  };
   const save = (event) => {
     event.preventDefault(); setMessage("");
     if (!canDraft) { setMessage("An explicit global finance.pricing.draft grant is required."); return; }
@@ -281,33 +307,40 @@ export function FinanceChargeManager({ grants = [], records = [], setRecords = (
           <fieldset disabled={!canDraft} className="fm-fieldset">
             <div className="fm-form-grid fm-two">
               <Field label="Charge name" error={fieldError(errors, "name")}><Input id="fm-name" value={draft.name} onChange={(v) => patch("name", v)} maxLength={120} /></Field>
-              <Field label="Unique charge code" error={fieldError(errors, "code")}><Input id="fm-code" value={draft.code} onChange={(v) => patch("code", v.toUpperCase())} maxLength={60} autoComplete="off" /></Field>
+              <Field label="Unique charge code" error={fieldError(errors, "code")}><Input id="fm-code" value={draft.code} onChange={(v) => patch("code", v.toUpperCase())} maxLength={40} autoComplete="off" /></Field>
               <Field label="Charge category" error={fieldError(errors, "category")}><Select id="fm-category" value={draft.category} onChange={(v) => patch("category", v)} options={CHARGE_CATEGORIES.map((v) => [v, v.replaceAll("_", " ")])} /></Field>
-              <Field label="Calculation method" error={fieldError(errors, "method")}><Select id="fm-method" value={draft.method} onChange={(v) => patch("method", v)} options={[["FIXED", "Fixed amount"], ["PERCENT", "Percentage"], ["FIXED_PLUS_PERCENT", "Fixed + percentage"], ["PER_UNIT", "Per unit"]]} /></Field>
-              {!["PERCENT"].includes(draft.method) ? <Field label="Fixed amount / unit · minor units" hint="Proposal input only. Does not imply a configured fee." error={fieldError(errors, "fixedAmountMinor")}><Input id="fm-fixedAmountMinor" type="number" min="0" step="1" value={draft.fixedAmountMinor} onChange={(v) => patch("fixedAmountMinor", v)} /></Field> : null}
-              {draft.method !== "FIXED" && draft.method !== "PER_UNIT" ? <Field label="Percentage" error={fieldError(errors, "percentage")}><Input id="fm-percentage" type="number" min="0" max="100" step="0.01" value={draft.percentage} onChange={(v) => patch("percentage", v)} /></Field> : null}
-              <Field label="Minimum · minor units" error={fieldError(errors, "minimumMinor")}><Input id="fm-minimumMinor" type="number" min="0" value={draft.minimumMinor} onChange={(v) => patch("minimumMinor", v)} placeholder="Optional" /></Field>
-              <Field label="Maximum · minor units" error={fieldError(errors, "maximumMinor")}><Input id="fm-maximumMinor" type="number" min="0" value={draft.maximumMinor} onChange={(v) => patch("maximumMinor", v)} placeholder="Optional" /></Field>
-              <Field label="Currency code" hint="Three-letter code; no default assumed." error={fieldError(errors, "currency")}><Input id="fm-currency" value={draft.currency} onChange={(v) => patch("currency", v.toUpperCase())} maxLength={3} placeholder="e.g. INR" /></Field>
-              <Field label="Calculation basis" hint="Describe the basis; it must be reviewed against the applicable contract or legal source." error={fieldError(errors, "calculationBasis")}><Input id="fm-calculationBasis" value={draft.calculationBasis} onChange={(v) => patch("calculationBasis", v)} placeholder="e.g. per confirmed booking unit" /></Field>
-              <Field label="Business / service domain" error={fieldError(errors, "businessDomain")}><Select id="fm-businessDomain" value={draft.businessDomain} onChange={(v) => patch("businessDomain", v)} options={[["", "Select a domain"], ...CHARGE_DOMAINS.map((v) => [v, v.replaceAll("_", " ")])]} /></Field>
-              <Field label="Service category"><Input id="fm-serviceCategory" value={draft.serviceCategory} onChange={(v) => patch("serviceCategory", v)} placeholder="Optional service-specific scope" /></Field>
+              <Field label="Calculation method" error={fieldError(errors, "method")}><Select id="fm-method" value={draft.method} onChange={(v) => patch("method", v)} options={CHARGE_METHODS.map((v) => [v, v === "PERCENTAGE" ? "Percentage" : v === "TIERED" ? "Tiered" : "Fixed amount"])} /></Field>
+              {draft.method === "FIXED" ? <Field label="Fixed amount · paise" hint="Proposal input only; does not imply a configured fee." error={fieldError(errors, "fixedAmountMinor")}><Input id="fm-fixedAmountMinor" type="number" min="0" step="1" value={draft.fixedAmountMinor} onChange={(v) => patch("fixedAmountMinor", v)} /></Field> : null}
+              {draft.method === "PERCENTAGE" ? <Field label="Percentage" hint="Converted to integer basis points for the Codex DTO." error={fieldError(errors, "percentage")}><Input id="fm-percentage" type="number" min="0" max="100" step="0.01" value={draft.percentage} onChange={(v) => patch("percentage", v)} /></Field> : null}
+              <Field label="Minimum · paise" error={fieldError(errors, "minimumMinor")}><Input id="fm-minimumMinor" type="number" min="0" value={draft.minimumMinor} onChange={(v) => patch("minimumMinor", v)} placeholder="Optional" /></Field>
+              <Field label="Maximum · paise" error={fieldError(errors, "maximumMinor")}><Input id="fm-maximumMinor" type="number" min="0" value={draft.maximumMinor} onChange={(v) => patch("maximumMinor", v)} placeholder="Optional" /></Field>
+              <Field label="Currency" hint="Codex contract currently accepts INR only; amounts use paise." error={fieldError(errors, "currency")}><Select id="fm-currency" value={draft.currency} onChange={(v) => patch("currency", v)} options={[["", "Select currency"], ["INR", "INR · paise"]]} /></Field>
+              <Field label="Calculation basis" error={fieldError(errors, "calculationBasis")}><Select id="fm-calculationBasis" value={draft.calculationBasis} onChange={(v) => patch("calculationBasis", v)} options={[["", "Select contract basis"], ...CHARGE_BASES.map((v) => [v, v.replaceAll("_", " ")])]} /></Field>
+              <Field label="Vertical scope" hint="Mapped to Codex scope.verticals." error={fieldError(errors, "businessDomain")}><Select id="fm-businessDomain" value={draft.businessDomain} onChange={(v) => patch("businessDomain", v)} options={[["", "Select a vertical"], ...CHARGE_DOMAINS.map((v) => [v, v.replaceAll("_", " ")])]} /></Field>
+              <Field label="Service public references" hint="Comma-separated server-owned public refs." error={fieldError(errors, "serviceCategory")}><Input id="fm-serviceCategory" value={draft.serviceCategory} onChange={(v) => patch("serviceCategory", v)} placeholder="Optional service references" /></Field>
             </div>
+            {draft.method === "TIERED" ? <fieldset className="fm-tier-editor"><legend>Contiguous amount tiers · paise</legend>{draft.tiers.map((tier, index) => <div className="fm-tier-row" key={index}>
+              <Field label="From paise"><Input id={"fm-tier-from-" + index} type="number" min="0" value={tier.fromPaise} disabled={index > 0} onChange={(v) => patchTier(index, "fromPaise", v)} /></Field>
+              <Field label={index === draft.tiers.length - 1 ? "To paise · leave blank for final tier" : "To paise · exclusive"}><Input id={"fm-tier-to-" + index} type="number" min="1" value={tier.toPaiseExclusive} onChange={(v) => patchTier(index, "toPaiseExclusive", v)} /></Field>
+              <Field label="Tier calculation"><Select id={"fm-tier-method-" + index} value={tier.method} onChange={(v) => patchTier(index, "method", v)} options={[["FIXED", "Fixed paise"], ["PERCENTAGE", "Percentage"]]} /></Field>
+              {tier.method === "FIXED" ? <Field label="Fixed paise"><Input id={"fm-tier-fixed-" + index} type="number" min="0" value={tier.fixedPaise} onChange={(v) => patchTier(index, "fixedPaise", v)} /></Field> : <Field label="Percentage"><Input id={"fm-tier-percent-" + index} type="number" min="0" max="100" step="0.01" value={tier.percentage} onChange={(v) => patchTier(index, "percentage", v)} /></Field>}
+            </div>)}<div className="fm-actions"><button className="btn" type="button" onClick={addTier}>Add next tier</button>{draft.tiers.length > 1 ? <button className="btn" type="button" onClick={removeFinalTier}>Remove final tier</button> : null}</div><small className="fm-hint">Ranges must be contiguous, start at 0, and leave only the last upper bound open.</small></fieldset> : null}
             <div className="fm-section-subhead">Scope and responsibility</div>
             <div className="fm-form-grid fm-three">
-              <Field label="Country"><Input id="fm-country" value={draft.country} onChange={(v) => patch("country", v.toUpperCase())} maxLength={2} /></Field>
-              <Field label="State"><Input id="fm-state" value={draft.state} onChange={(v) => patch("state", v.toUpperCase())} /></Field>
-              <Field label="City / service area"><Input id="fm-city" value={draft.city} onChange={(v) => patch("city", v.toUpperCase())} /></Field>
-              <Field label="Eligible partner scope" hint="Server-owned partner references only."><Input id="fm-partnerScope" value={draft.partnerScope} onChange={(v) => patch("partnerScope", v)} /></Field>
-              <Field label="Legal entity / merchant owner" error={fieldError(errors, "legalEntity")}><Input id="fm-legalEntity" value={draft.legalEntity} onChange={(v) => patch("legalEntity", v)} /></Field>
-              <Field label="Proposed responsible party" error={fieldError(errors, "responsibleParty")}><Select id="fm-responsibleParty" value={draft.responsibleParty} onChange={(v) => patch("responsibleParty", v)} options={[["", "Select responsible party"], ...RESPONSIBLE_PARTIES.map((v) => [v, v.replaceAll("_", " ")])]} /></Field>
+              <Field label="Country code · required" error={fieldError(errors, "country")}><Input id="fm-country" value={draft.country} onChange={(v) => patch("country", v.toUpperCase())} maxLength={2} /></Field>
+              <Field label="State public reference" error={fieldError(errors, "state")}><Input id="fm-state" value={draft.state} onChange={(v) => patch("state", v.trim())} /></Field>
+              <Field label="City public reference" error={fieldError(errors, "city")}><Input id="fm-city" value={draft.city} onChange={(v) => patch("city", v.trim())} /></Field>
+              <Field label="Eligible partner public references" hint="Comma-separated public refs."><Input id="fm-partnerScope" value={draft.partnerScope} onChange={(v) => patch("partnerScope", v)} /></Field>
+              <Field label="Eligible product public references" hint="Comma-separated public refs."><Input id="fm-productReferences" value={draft.productReferences} onChange={(v) => patch("productReferences", v)} /></Field>
+              <Field label="Charge bearer" error={fieldError(errors, "responsibleParty")}><Select id="fm-responsibleParty" value={draft.responsibleParty} onChange={(v) => patch("responsibleParty", v)} options={[["", "Select charge bearer"], ...CHARGE_BEARERS.map((v) => [v, v.replaceAll("_", " ")])]} /></Field>
+              {["PARTNER", "MERCHANT"].includes(draft.responsibleParty) ? <><Field label="Merchant public reference" error={fieldError(errors, "merchantReference")}><Input id="fm-merchantReference" value={draft.merchantReference} onChange={(v) => patch("merchantReference", v)} /></Field><Field label="Settlement owner public reference" error={fieldError(errors, "settlementOwnerReference")}><Input id="fm-settlementOwnerReference" value={draft.settlementOwnerReference} onChange={(v) => patch("settlementOwnerReference", v)} /></Field></> : null}
             </div>
-            <label className="fm-inline-check"><input type="checkbox" checked={draft.taxApplicable} onChange={(event) => patch("taxApplicable", event.target.checked)} /><span>Propose that this charge is taxable <small>Tax treatment must be backed by the approved legal/tax profile.</small></span></label>
+            <div className="fm-form-grid fm-two"><Field label="Tax configuration state" error={fieldError(errors, "taxStatus")}><Select id="fm-taxStatus" value={draft.taxStatus} onChange={(v) => patch("taxStatus", v)} options={TAX_STATUSES.map((v) => [v, v.replaceAll("_", " ")])} /></Field><Field label="Proposal notes"><Input id="fm-charge-notes" maxLength={1000} value={draft.notes} onChange={(v) => patch("notes", v)} /></Field></div>
             <div className="fm-form-grid fm-two">
-              <Field label="Legal / tax profile reference" hint="Required for statutory taxes and tax-applicable proposals." error={fieldError(errors, "legalReference")}><Input id="fm-legalReference" value={draft.legalReference} onChange={(v) => patch("legalReference", v)} /></Field>
+              <Field label="Legal / tax public reference" hint="The UI cannot mark a legal reference verified." error={fieldError(errors, "legalReference")}><Input id="fm-legalReference" value={draft.legalReference} onChange={(v) => patch("legalReference", v)} /></Field>
               <Field label="Provider contract / rate reference" hint="Required for gateway and third-party provider costs; never infer ₹0." error={fieldError(errors, "providerReference")}><Input id="fm-providerReference" value={draft.providerReference} onChange={(v) => patch("providerReference", v)} /></Field>
-              <Field label="Effective start · local time" error={fieldError(errors, "effectiveStart")}><Input id="fm-effectiveStart" type="datetime-local" value={draft.effectiveStart} onChange={(v) => patch("effectiveStart", v)} /></Field>
-              <Field label="Effective end · local time" error={fieldError(errors, "effectiveEnd")}><Input id="fm-effectiveEnd" type="datetime-local" value={draft.effectiveEnd} onChange={(v) => patch("effectiveEnd", v)} /></Field>
+              <Field label="Effective start · browser local time" error={fieldError(errors, "effectiveStart")}><Input id="fm-effectiveStart" type="datetime-local" value={draft.effectiveStart} onChange={(v) => patch("effectiveStart", v)} /></Field>
+              <Field label="Effective end · optional browser local time" error={fieldError(errors, "effectiveEnd")}><Input id="fm-effectiveEnd" type="datetime-local" value={draft.effectiveEnd} onChange={(v) => patch("effectiveEnd", v)} /></Field>
             </div>
           </fieldset>
           <ErrorList errors={errors} />
@@ -329,6 +362,8 @@ function ChargeRecord({ record, onView, onEdit, onDiscard, canEdit }) {
 function ReviewCharge({ record }) {
   const value = record.values || {};
   const errors = validateChargeDraft(value);
-  const items = [["Code / category", `${value.code} · ${value.category}`], ["Calculation", `${value.method} · fixed ${value.fixedAmountMinor || "—"} minor units · ${value.percentage || "—"}%`], ["Business scope", `${value.businessDomain} · ${value.serviceCategory || "no service category"}`], ["Location", [value.country, value.state, value.city].filter(Boolean).join(" · ") || "No location scope"], ["Entity / liable party", `${value.legalEntity} · ${value.responsibleParty}`], ["Evidence", `Legal ${value.legalReference || "unavailable"} · Provider ${value.providerReference || "unavailable"}`], ["Effective window", `${value.effectiveStart || "start missing"} to ${value.effectiveEnd || "end missing"}`], ["Local version / author", `LOCAL v${record.localVersion || 1} · current mounted staff session (not server-attributed)`], ["Local timestamps", `${record.createdAt || "Unavailable"} · last edited ${record.changedAt || "Unavailable"}`]];
-  return <><dl className="fm-review-facts">{items.map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl><div className="fm-validation fm-review-validation" role="status"><b>{errors.length ? `${errors.length} validation issue${errors.length === 1 ? "" : "s"}` : "Local proposal fields validated"}</b><span>Policy version, creator/reviewer/approver identities, audit history and effective configuration are unavailable from the current APIs.</span></div></>;
+  const vertical = Array.isArray(value.businessDomain) ? value.businessDomain.join(", ") : value.businessDomain;
+  const calculation = value.method === "FIXED" ? "fixed " + (value.fixedAmountMinor || "—") + " paise" : value.method === "PERCENTAGE" ? (value.percentage || "—") + "% (" + Math.round(Number(value.percentage || 0) * 100) + " bps)" : value.method + " · " + (value.tiers?.length || 0) + " tiers";
+  const items = [["Code / category", `${value.code} · ${value.category}`], ["Calculation", calculation], ["Basis / vertical", `${value.calculationBasis} · ${vertical || "none"}`], ["Scope", [value.country, value.state, value.city].filter(Boolean).join(" · ") || "No location scope"], ["Bearer / ownership", `${value.responsibleParty || "unset"} · merchant ${value.merchantReference || "n/a"} · settlement ${value.settlementOwnerReference || "n/a"}`], ["Tax and evidence", `${value.taxStatus} · legal ${value.legalReference || "unavailable"} · provider ${value.providerReference || "unavailable"}`], ["Effective window", `${value.effectiveStart || "start missing"} to ${value.effectiveEnd || "open"} · browser local time`], ["Local version / author", `LOCAL v${record.localVersion || 1} · current mounted staff session (not server-attributed)`], ["Local timestamps", `${record.createdAt || "Unavailable"} · last edited ${record.changedAt || "Unavailable"}`]];
+  return <><dl className="fm-review-facts">{items.map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}</dl><div className="fm-validation fm-review-validation" role="status"><b>{errors.length ? `${errors.length} validation issue${errors.length === 1 ? "" : "s"}` : "Local proposal fields validated"}</b><span>Policy version, creator/reviewer/approver identities, audit history and effective configuration are unavailable from the current APIs.</span></div>{!errors.length ? <details className="fm-dto-preview"><summary>Codex contract-shaped charge proposal · not sent</summary><pre>{JSON.stringify(toChargePolicyDraftDto(value), null, 2)}</pre><small>The Codex source has no mounted HTTP draft route. No request, save, review, or approval occurred.</small></details> : null}</>;
 }

@@ -2,42 +2,49 @@
 
 **Branch:** `cw2/fin-ctrl-02-admin-20261128`
 
-**Base:** `1201a620c1e5976a6600147e3bb458a70ea73806`
+**Frontend base:** `1201a620c1e5976a6600147e3bb458a70ea73806`
 
-**Scope:** Admin-only Finance coupon and charge screens. No API, schema, shared shell, or payment changes.
+**Prior CW2 implementation commit:** `6c15cc6eedd0fc51599d396cfa21f5c6c600fdf6`
 
-## Implementation
+**Codex contract source:** `codex/fin-ctrl-02-charges-coupons-20261128` at `b0d028f211b635233edbf3245037413c09a44337`
 
-- `FinanceControlStudio.jsx` keeps F01–F06 and adds separate F07/F08 screen navigation. Coupon and charge draft arrays live only in the mounted Finance Studio React state.
-- `FinanceManagement.jsx` implements the F07/F08 form, validation display, local create/edit/discard, code batches, search/filter, local review and comparison states. It has no API client or network calls.
-- `finance-management-logic.mjs` defines exact global permission evaluation, form validation, local code generation, and explicitly non-persistent draft records.
-- `finance-management.css` uses the existing Admin CSS variables and is imported only by the new Finance management component.
+## Scope and result
 
-The existing Admin route remains `/finance-pricing`, gated by `finance.pricing.read`. The host passes its verified `grants` array into `FinanceControlStudio`; F07 additionally requires a global `finance.coupon.read` grant. Draft controls require the exact global create/edit or pricing draft grant. No staff role title creates permissions. Reviewer and approval permissions are displayed independently, but protected review/approval actions remain disabled because no corresponding workflow API is available.
+This is an Admin-only F07/F08 reconciliation against Codex's source-level Finance charge and coupon DTOs. The work keeps F01–F06 intact and only changes CW2-owned Finance screen, logic, local styling, and focused test files. It does not change the shared Admin shell, backend, schema, provider adapter, route, or any production setting.
 
-## Local behavior and boundaries
+F07 and F08 now show a contract-shaped proposal preview labelled **not sent**. The serializer is local code for review and is not connected to fetch, XHR, or any API client. Local proposals remain in mounted React state and disappear on refresh/unmount. No saved record, issued coupon, policy version, server audit entry, or successful approval is represented.
 
-F07 supports fixed, percentage and fee-waiver proposal fields, caps, minimums, validity/time zone, usage limits, stacking proposal, funding owner, customer and membership criteria, business/product/partner/location/payment scopes, exclusions, batch draft codes, local editing, filtering, comparison, and validation. `LOCAL-…` batch codes are not issued or redeemable. Usage, eligibility, redemption, budget and audit figures remain unavailable.
+## Codex source reconciliation
 
-F08 supports charge category/method and amount inputs, bounds, currency, calculation basis, business/service/location/partner scope, legal entity, responsible party, tax/legal and provider references, and effective dates. Local version and timestamps are explicitly marked local; server author, reviewer, approver, policy version, history and effective configuration remain unavailable.
+Codex's current branch contains `backend/finance-charge-coupon-domain.cjs`, an in-memory validation/preview and maker-checker domain module. It does not contain HTTP CRUD routes, database persistence, coupon redemption, charge activation, provider calls, or ledger posting.
 
-All session proposals disappear when the component is unmounted or refreshed. No localStorage, sessionStorage, HTTP write, or fabricated server confirmation is used. Review, approve, schedule, pause, expire, revoke, and retire controls remain unavailable. No existing transaction can be changed retroactively.
+The UI permission gate recognizes only the explicit `finance.pricing.*` and `finance.coupon.*` action strings when returned with global scope. The Codex authz catalog marks these Finance actions global-only. Role names alone do not grant access. The source authorization service requires an active named staff session, fresh MFA step-up (five-minute window), a fresh global grant lookup, and another session/grant check. The draft/review/approval workflow requires distinct staff identities; the approval result is `APPROVED_INACTIVE`, never active.
 
-## API inventory and blockers
+- **Coupon proposal:** uses Codex's top-level `discount`, `funding`, `eligibility`, `limits`, `stacking`, `startsAt`, `endsAt`, `timezone`, `version`, `status`, `approvalState`, `scopeRef`, and `notes` shape. It uses integer paise and basis points, exact fee-waiver codes, mandatory budget and per-order limits, public opaque references, INR, canonical membership plans, and valid timezone-aware UTC instants.
+- **Charge proposal:** uses exact Codex categories, `FIXED`/`PERCENTAGE`/`TIERED`, integer paise/basis points, contiguous tiers, calculation bases, scope, charge bearer, merchant/settlement-owner references, tax/provider/legal references, effective instants, version, and notes.
+- **Validation cross-check:** representative frontend-generated coupon and charge drafts were passed to the exact Codex source validator at the SHA above. Both were accepted as `DRAFT` with `activationEligible: false`. This is DTO compatibility evidence, not authenticated API or database acceptance.
 
-- `backend/finance-admin-preview-service.cjs` is a server-side preview service requiring a verified MFA staff session and global `finance.pricing.read`; it is not a coupon/charge CRUD or approval API, and this frontend does not call it.
-- Existing creator membership coupon routes under `/api/connect/membership-coupons` manage creator-owned membership coupons, not global HOWDI Finance policy. They are not reused here.
-- The `commerce_coupons` lookup is part of commerce pricing/redemption flow; the inspected branch has no global Finance Admin coupon-policy CRUD, review/approval, usage report, atomic budget/redemption management, or charge-policy version API to consume.
-- `/api/admin/v165c/finance` is a generic finance queue endpoint, not a versioned pricing/coupon policy API. It is not used.
+### Semantic contract confirmation still needed
 
-Before live Finance management, Codex must provide protected, default-deny, correctly scoped DTOs and routes for policy/coupon read, create, edit, compare/version, review, independent checker approval, schedule, pause/expire/revoke/retire, audit history, coupon usage/budget reporting, eligibility evaluation and atomic idempotent redemption. Server validation must enforce active staff session/MFA, exact grant scopes, maker/checker separation, authoritative account/order/location/product/membership/partner/merchant records, discount funding, limits, tax/legal profiles, provider contract rates, and settlement boundaries. No client-supplied grant, membership, price, redemption count or authority is trusted.
+The Codex source accepts `eligibility.verticals` as opaque public references and compares a value with the transaction's `vertical`; it does not define a canonical catalog or mapping from the F07's more specific choices (for example `SHOP_VENDOR`, `RIDE`, or `LEARN_CLASS`) to transaction verticals. CW2 currently normalizes those choices for a local preview (`SHOP`, `MOVE`, `LEARN`, etc.). Codex must confirm this taxonomy and any domain eligibility semantics before an API consumes the DTO. The editor keeps the draft unsent, so this mapping cannot affect pricing or eligibility today.
+
+## Feature behavior and unavailable operations
+
+- F07: local create/edit/discard, field validation, local code batches, search/filter, review and comparison placeholder. `LOCAL-…` codes are not reserved or redeemable. Fee waivers are restricted to Codex's allowlist. Server eligibility, funding authority, usage counts and atomic budget checks are unavailable.
+- F08: local fixed/percentage/tiered proposals, amount bounds, scope, ownership, legal/provider references, tax state, and effective window. Unknown provider cost remains unavailable; no zero cost is substituted. The UI does not allow a user to declare a reference verified.
+- Compare-to-server, submit-for-review, approve, schedule, pause, expire, revoke, retire, and financial mutations remain disabled/unavailable. No existing transaction can be changed retroactively.
+
+## Required Codex APIs before live integration
+
+The source branch supplies permission definitions and domain validation helpers but no mounted route or durable workflow. Codex must provide and document protected read/create/update/version/compare routes; independent review and approval with fresh MFA; audit history; scheduling and pause/expiry/revocation; coupon budget and usage reads; server-context eligibility evaluation; and atomic, idempotent redemption. Server authority must resolve the staff grant, funding/merchant/legal/provider references, customer/order/catalog/partner data, coupon limits, and settlement ownership. Frontend fields and local validation cannot authorize any of these actions.
 
 ## Verification
 
-- Focused Node tests: 16 passed, 0 failed (`finance-management-logic.test.mjs`, `finance-control-studio.test.mjs`).
-- Mounted React/Vite Chromium verification: 21 checks passed, 0 page errors; 32 synthetic requests were limited to staff identity/authz loading, with zero coupon/pricing API calls.
-- Screenshots: F07/F08 at 390, 768, 1280 and 1440px in Light and Dark, plus local edit/review screenshots. Synthetic evidence only; no authenticated Finance acceptance.
-- Admin production build: passed with Vite 8.2.2.
+- Focused Node tests: **19 passed, 0 failed** (`finance-management-logic.test.mjs`, `finance-control-studio.test.mjs`).
+- Direct Codex validator cross-check: coupon and charge DTO examples accepted as non-activating drafts.
+- Mounted Vite/Chromium run: **21 checks passed, 0 page errors**; 18 React screenshots cover F07/F08 at 390, 768, 1280, and 1440 pixels in Light and Dark, plus local edit/review states. All intercepted API calls were synthetic staff identity/authz reads; no coupon or pricing API call occurred. This is synthetic component evidence, not authenticated Finance acceptance.
+- Admin Vite production build: **passed**.
+- Source safety scan and `git diff --check`: passed. No finance API write, storage persistence, payment, or activation code was added.
 
 Evidence gallery: `/workspace/shared/HOWDI-FIN-CTRL-02-evidence-20261128/index.html`
 
@@ -45,4 +52,4 @@ Browser receipt: `/workspace/shared/HOWDI-FIN-CTRL-02-evidence-20261128/verifica
 
 SHA-256 manifest: `/workspace/shared/HOWDI-FIN-CTRL-02-evidence-20261128/SHA256SUMS.txt`
 
-Financial operations remain disabled. Keep `MONEY_DISABLED=true`; migrations `0036` and `0045` remain on HOLD. No protected merge, database mutation, payment, settlement, or deployment was performed.
+`MONEY_DISABLED=true` remains required; migrations `0036` and `0045` remain on HOLD. No merge, deployment, database mutation, payment, settlement, or production configuration change was performed.

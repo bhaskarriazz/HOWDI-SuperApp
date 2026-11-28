@@ -92,6 +92,14 @@
 .fm-empty, .fm-blocked { display: grid; gap: 5px; padding: 16px; color: var(--ink-2); font-size: 11px; }
 .fm-empty b, .fm-blocked b { color: var(--ink); }
 .fm-section-subhead { margin: 3px 0 -3px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink); font-size: 11.5px; font-weight: 800; }
+.fm-tier-editor { display: grid; gap: 10px; min-width: 0; margin: 8px 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.fm-tier-editor legend { padding: 0 5px; color: var(--ink); font-size: 11px; font-weight: 800; }
+.fm-tier-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; padding: 10px; border-radius: 10px; background: var(--panel-2); }
+.fm-dto-preview { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); color: var(--ink-2); font-size: 11px; }
+.fm-dto-preview summary { color: var(--ink); font-weight: 750; cursor: pointer; }
+.fm-dto-preview pre { max-height: 420px; overflow: auto; margin: 10px 0; padding: 10px; border-radius: 8px; background: var(--panel); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.fm-dto-preview small { display: block; line-height: 1.45; }
+@media (max-width: 760px) { .fm-tier-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 @media (max-width: 1050px) {
   .fm-coupon-layout, .fm-charge-layout { grid-template-columns: minmax(0, 1fr); }

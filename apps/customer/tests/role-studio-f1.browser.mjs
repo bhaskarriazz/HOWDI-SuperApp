@@ -51,6 +51,10 @@ try {
   }
 
   await page.setViewportSize({ width: 1440, height: 1000 }); await setTheme("light");
+  await page.getByRole("tab", { name: "Vendor" }).click();
+  assert.equal(await page.locator(".f1-period-grid .f1-metric").count(), 3, "vendor period dashboard renders today, week, and month totals");
+  await capture("f1-vendor-dashboard-1440-light.png");
+  await page.getByRole("tab", { name: "Customer" }).click();
   await page.getByRole("searchbox", { name: "Search fictional products" }).fill("craft kit");
   assert.equal(await page.locator(".f1-product").count(), 1, "fictional catalog search filters results");
   await page.getByRole("button", { name: "View details" }).click();

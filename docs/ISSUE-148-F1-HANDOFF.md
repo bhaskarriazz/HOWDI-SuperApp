@@ -35,6 +35,7 @@ Evidence is under `apps/customer/evidence/role-studio/`:
 
 - `f1-browser-verification.json`
 - Responsive Light/Dark captures at 390, 768, 1024, 1280 and 1440 px.
+- Vendor dashboard summary capture at 1440 px Light.
 - Customer quote and local test-order captures.
 - Vendor fulfilment and local inventory captures.
 - Mounted BZ02 source-screen capture.

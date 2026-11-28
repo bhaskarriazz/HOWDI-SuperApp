@@ -27,11 +27,13 @@ import MoveOversight from "./screens/MoveOversight.jsx";
 import WorksOversight from "./screens/WorksOversight.jsx";
 import Cases from "./screens/Cases.jsx";
 import HpayFinanceReadOnly from "./screens/HpayFinanceReadOnly.jsx";
+import FinanceControlStudio from "./screens/FinanceControlStudio.jsx";
 
 // Sidebar exactly as the approved boards. `need` = the server permission the screen's data call requires (platform scope).
 const SCREENS = {
   "x/users": { label: "Users & Identity", need: "users.read.masked", C: UsersAccounts, search: "Search users" },
   "x/hpay": { label: "HPay/Finance", need: "finance.read", C: HpayFinanceReadOnly, search: "Search finance record" },
+  "finance-pricing": { label: "Finance & Commercial", need: "finance.pricing.read", C: FinanceControlStudio },
   "x/shop": {label:"Shop",need:"shop.moderate",C:ShopReviews,search:"Search reviews"},
   "": { label: "Overview", C: Dashboard, search: "Search case, order or trip ID" },
   boost: { label: "Boost approvals", need: "boost.read", C: BoostApprovals, search: "Search boost requests", searchable: true },
@@ -66,6 +68,7 @@ const NAV_MAIN = [
   nav("x/support", "Support"), nav("x/content", "Content Control"), nav("x/audit", "Audit & Security"), nav("x/settings", "Settings")
 ];
 const NAV_NEW = [
+  nav("finance-pricing", "Finance & Commercial"),
   nav("x/support-cases", "Support cases"),
   nav("boost", "Boost approvals"), nav("campaigns", "Campaigns"), nav("subscriptions", "Subscriptions"),
   nav("disputes", "Disputes"), nav("roles", "Role verification"), nav("orgs", "Organisation review"), nav("reviewers", "Reviewer identities"), nav("safety", "SmartView safety"),

@@ -110,8 +110,18 @@ function createVendorOrderReport({ pool, getSessionUserFromRequest, getVendorFor
         sales: { currency: 'INR', units: Number(metrics.units || 0), placedLineTotal: Number(metrics.placed_line_total || 0),
           recordedPlatformCommission: Number(metrics.recorded_platform_commission || 0),
           expectedVendorNetBeforeProviderFeesTaxRefunds: netBeforeUnconfiguredCosts,
+          expectedVendorNetDefinition: 'vendor order-item line totals less recorded item commission; excludes order-level tax/discounts, shipping, packaging, provider fees, refunds, and settlement',
           estimatedNetUnavailableReason: netBeforeUnconfiguredCosts === null ? 'COMMERCIAL_SNAPSHOT_INCOMPLETE' : null,
           providerFeeStatus: 'NOT_DEDUCTED_UNLESS_CONFIGURED', settlementStatus: 'NOT_A_SETTLEMENT_OR_PAYMENT_CONFIRMATION' },
+        financialInputStatus: {
+          vendorLineTotals: 'ORDER_ITEM_LINE_TOTALS',
+          platformCommission: 'RECORDED_ORDER_ITEM_COMMISSION',
+          discounts: 'ORDER_LEVEL_DISCOUNTS_NOT_ALLOCATED_TO_VENDOR',
+          tax: 'ORDER_LEVEL_TAX_NOT_ALLOCATED_TO_VENDOR',
+          shipping: 'SHIPMENT_CHARGES_NOT_ALLOCATED_TO_VENDOR_REPORT',
+          packaging: 'NOT_CONFIGURED', providerFees: 'NOT_CONFIGURED',
+          settlement: 'NOT_A_SETTLEMENT_OR_PAYMENT_CONFIRMATION',
+        },
         sandbox: { moneyOperations: 'disabled', realPayments: false },
       });
       return true;

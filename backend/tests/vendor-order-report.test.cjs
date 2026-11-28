@@ -34,6 +34,10 @@ test('report is session and vendor scoped and only queries the session-selected 
   assert.equal(f.sent[0].body.orders.total, 2); assert.equal(f.sent[0].body.inventory.lowStockProducts, 1);
   assert.equal(f.sent[0].body.sales.expectedVendorNetBeforeProviderFeesTaxRefunds, 40.5);
   assert.equal(f.sent[0].body.sales.providerFeeStatus, 'NOT_DEDUCTED_UNLESS_CONFIGURED');
+  assert.equal(f.sent[0].body.sales.expectedVendorNetDefinition, 'vendor order-item line totals less recorded item commission; excludes order-level tax/discounts, shipping, packaging, provider fees, refunds, and settlement');
+  assert.equal(f.sent[0].body.financialInputStatus.tax, 'ORDER_LEVEL_TAX_NOT_ALLOCATED_TO_VENDOR');
+  assert.equal(f.sent[0].body.financialInputStatus.shipping, 'SHIPMENT_CHARGES_NOT_ALLOCATED_TO_VENDOR_REPORT');
+  assert.equal(f.sent[0].body.financialInputStatus.packaging, 'NOT_CONFIGURED');
 });
 
 test('report refuses signed-out, unlinked and invalid-period requests before database access', async () => {

@@ -39,6 +39,9 @@ t('unknown current state rejected UNMAPPED_SHIPMENT_STATE',cell('WEIRD_STATE','P
 t('empty current state rejected',cell('','PACKED')==='REJECT:UNMAPPED_SHIPMENT_STATE');
 t('unknown target rejected UNMAPPED_DELIVERY_TARGET',H.planTransition('ACCEPTED','PLACED').code==='UNMAPPED_DELIVERY_TARGET');
 t('PROCESSING target rejected UNMAPPED_DELIVERY_TARGET',H.planTransition('ACCEPTED','PROCESSING').code==='UNMAPPED_DELIVERY_TARGET');
+t('vendor order actions exclude NEW so progressed items cannot be reset',!H.isVendorOrderTarget('NEW'));
+t('vendor order actions retain evidence-gated delivery statuses',H.isVendorOrderTarget('SHIPPED')&&H.isVendorOrderTarget('DELIVERED'));
+t('vendor order action comparison normalizes case',H.isVendorOrderTarget('accepted'));
 
 // Order status derivation (same rule the helper and verification use)
 t('all ACCEPTED items → CONFIRMED',H.orderStatusFromItemStates(['ACCEPTED','ACCEPTED'])==='CONFIRMED');

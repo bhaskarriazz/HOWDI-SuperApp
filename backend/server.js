@@ -33918,8 +33918,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const orderId=decodeURIComponent(vendorOrderStatusMatch[1]);
         const body=await getBody(req);
         const requested=clean(body.status).toUpperCase();
-        const allowed=["NEW","ACCEPTED","PACKED","SHIPPED","DELIVERED","CANCELLED"];
-        if(!allowed.includes(requested))return sendJSON(res,400,{status:"error",message:"Invalid fulfilment status"});
+        if(!howdiTransitions.isVendorOrderTarget(requested))return sendJSON(res,400,{status:"error",message:"Invalid fulfilment status"});
         if(requested==="DELIVERED")return sendJSON(res,409,{status:"error",code:"EVIDENCE_REQUIRED",message:"A vendor cannot mark an order DELIVERED: delivery is confirmed only by verifiable provider evidence. Nothing was changed."});
         const shipTarget={ACCEPTED:"ACCEPTED",PACKED:"PACKED",SHIPPED:"SHIPPED",CANCELLED:"CANCELLED"}[requested]||null;
 

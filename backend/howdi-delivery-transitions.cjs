@@ -42,6 +42,9 @@ const PRE_CHAIN_RANK = Object.freeze({
 });
 
 const DELIVERY_TARGETS = new Set([...FORWARD_CHAIN, ...BRANCH_STATES]);
+// Vendor order mutations are actions, not arbitrary assignments to an item status.
+// NEW is an initial/read state and must never be accepted as a write target.
+const VENDOR_ORDER_TARGETS = Object.freeze(["ACCEPTED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"]);
 
 function norm(s) {
   return String(s || "").trim().toUpperCase();
@@ -58,6 +61,10 @@ function rankOf(state) {
 function isKnownShipmentState(state) {
   const s = norm(state);
   return rankOf(s) !== null || BRANCH_STATES.includes(s);
+}
+
+function isVendorOrderTarget(state) {
+  return VENDOR_ORDER_TARGETS.includes(norm(state));
 }
 
 // planTransition(current, target) → { action: "noop" } | { action: "apply", intermediates: [...] } | { action: "reject", status, code, message }
@@ -136,6 +143,8 @@ function classifyProviderTransition(current, target) {
 module.exports = {
   ORDER_TO_DELIVERY,
   FORWARD_CHAIN,
+  VENDOR_ORDER_TARGETS,
+  isVendorOrderTarget,
   BRANCH_STATES,
   TERMINAL_STATES,
   PRE_CHAIN_RANK,

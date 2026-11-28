@@ -124,7 +124,9 @@ export function applyThemeToDom(element, themeConfig, options = {}) {
   if (!element || typeof element.setAttribute !== "function") return;
 
   const { mode = "system", forceReducedMotion = false, isHighContrast = false } = options;
-  const effectiveMode = isHighContrast ? "highContrast" : resolveEffectiveMode(mode);
+  const baseMode = resolveEffectiveMode(mode);
+  const highContrastActive = Boolean(isHighContrast || mode === "highContrast");
+  const effectiveMode = highContrastActive ? "highContrast" : baseMode;
   const tokens = resolveThemeTokens(themeConfig, effectiveMode);
   const vars = generateCssVariables(tokens, {
     motionPreset: tokens.motionPreset,
@@ -137,8 +139,10 @@ export function applyThemeToDom(element, themeConfig, options = {}) {
   }
 
   // Set DOM data attributes
-  element.setAttribute("data-theme", effectiveMode === "dark" ? "dark" : "light");
-  element.setAttribute("data-contrast", effectiveMode === "highContrast" ? "high" : "normal");
+  // Preserve base light/dark mode on data-theme attribute so high contrast does NOT reset light/dark theme!
+  const themeMode = baseMode === "dark" ? "dark" : "light";
+  element.setAttribute("data-theme", themeMode);
+  element.setAttribute("data-contrast", highContrastActive ? "high" : "normal");
   element.setAttribute(
     "data-motion",
     forceReducedMotion || detectSystemReducedMotion() || tokens.motionPreset === "MOT-07"

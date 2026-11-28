@@ -38,16 +38,29 @@ export function getNextRevisionId() {
 // Device-scoped preferences (textScale, reducedMotion, lowPower stay on device, never leak to account)
 export function loadDeviceThemePrefs() {
   const s = safeLocalStorage();
-  if (!s) return { textScale: 100, reducedMotion: false, lowPower: false };
+  const fallback = { textScale: 100, reducedMotion: false, highContrast: false, lowPower: false };
+  if (!s) return fallback;
   try {
     const raw = JSON.parse(s.getItem(DEVICE_PREFS_KEY) || "{}");
+    let v8 = {};
+    try {
+      v8 = JSON.parse(s.getItem("howdi.v8.prefs") || "{}");
+    } catch {}
+    const highContrast = typeof raw.highContrast === "boolean"
+      ? raw.highContrast
+      : Boolean(v8.highContrast);
     return {
-      textScale: [90, 100, 115].includes(Number(raw.textScale)) ? Number(raw.textScale) : 100,
-      reducedMotion: Boolean(raw.reducedMotion),
+      textScale: [90, 100, 115].includes(Number(raw.textScale))
+        ? Number(raw.textScale)
+        : [90, 100, 115].includes(Number(v8.textScale))
+        ? Number(v8.textScale)
+        : 100,
+      reducedMotion: typeof raw.reducedMotion === "boolean" ? raw.reducedMotion : Boolean(v8.reducedMotion),
+      highContrast,
       lowPower: Boolean(raw.lowPower),
     };
   } catch {
-    return { textScale: 100, reducedMotion: false, lowPower: false };
+    return fallback;
   }
 }
 
@@ -58,6 +71,7 @@ export function saveDeviceThemePrefs(prefs) {
     const clean = {
       textScale: [90, 100, 115].includes(Number(prefs?.textScale)) ? Number(prefs.textScale) : 100,
       reducedMotion: Boolean(prefs?.reducedMotion),
+      highContrast: Boolean(prefs?.highContrast),
       lowPower: Boolean(prefs?.lowPower),
     };
     s.setItem(DEVICE_PREFS_KEY, JSON.stringify(clean));

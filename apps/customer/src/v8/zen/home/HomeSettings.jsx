@@ -83,7 +83,16 @@ const SWATCH = [
 export function G12({ back, say, ctx, go }) {
   const themeStudio = useThemeStudio();
   const [p, setP] = useState(loadV8Prefs);
-  const upd = (patch) => setP((x) => { const n = { ...x, ...patch }; saveV8Prefs(n); applyV8Prefs(n); return n; });
+  const upd = (patch) => {
+    setP((x) => { const n = { ...x, ...patch }; saveV8Prefs(n); applyV8Prefs(n); return n; });
+    // The shared provider restores reduced motion and high contrast from its device-scoped store;
+    // keep the existing G12 controls in sync with that store as well as V8 prefs.
+    const devicePatch = {};
+    if (Number.isFinite(Number(patch?.textScale))) devicePatch.textScale = Number(patch.textScale);
+    if (typeof patch?.reducedMotion === "boolean") devicePatch.reducedMotion = patch.reducedMotion;
+    if (typeof patch?.highContrast === "boolean") devicePatch.highContrast = patch.highContrast;
+    if (Object.keys(devicePatch).length) themeStudio.updateDevicePrefs?.(devicePatch);
+  };
   const size = p.textScale <= 95 ? 90 : p.textScale >= 110 ? 115 : 100;
 
   const onSelectColor = (n, c, tKey) => {

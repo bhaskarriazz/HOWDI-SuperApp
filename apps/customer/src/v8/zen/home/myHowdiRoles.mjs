@@ -71,8 +71,8 @@ export function formatHowdiRoleDate(value) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
 }
 
-/** The current GET /api/my-howdi/roles contract does not include an application reference. */
+/** The current GET /api/my-howdi/roles contract returns application references via application.publicReference or applicationCode. */
 export function howdiRoleApplicationReference(role) {
-  const value = role?.applicationCode ?? role?.application_code;
+  const value = role?.applicationCode ?? role?.application_code ?? role?.application?.publicReference ?? role?.application?.reference;
   return typeof value === "string" && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/i.test(value.trim()) && value.trim().length <= 80 ? value.trim() : null;
 }

@@ -46,8 +46,9 @@ export function CrossPillarThemeProvider({
     applyThemeToDom(document.documentElement, roleAdapted, {
       mode: activeTheme.modePreference || "system",
       forceReducedMotion: devicePrefs.reducedMotion,
+      isHighContrast: Boolean(devicePrefs.highContrast),
     });
-  }, [activeTheme, activeRole, devicePrefs.reducedMotion]);
+  }, [activeTheme, activeRole, devicePrefs.reducedMotion, devicePrefs.highContrast]);
 
   // Apply theme change
   const applyTheme = useCallback(
@@ -124,7 +125,7 @@ export function useThemeStudio() {
       activeTheme: getThemeById("zen-classic"),
       activeRole: "CUSTOMER",
       accountRef: "guest",
-      devicePrefs: { textScale: 100, reducedMotion: false, lowPower: false },
+      devicePrefs: { textScale: 100, reducedMotion: false, highContrast: false, lowPower: false },
       applyTheme: () => {},
       resetTheme: () => {},
       setModePreference: () => {},

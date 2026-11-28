@@ -4842,6 +4842,9 @@ function App() {
   const [connectProfileEditError, setConnectProfileEditError] = useState("");
   const openConnectProfileEditor=()=>{
     setConnectProfileEditError("");
+    if(!connectBootstrap?.profile && currentUser) {
+      loadConnectBootstrap?.();
+    }
     const p=connectBootstrap.profile||{};
     setConnectProfilePublicUsername(p.public_username||currentUser?.public_username||"");
     setConnectProfileHeadline(p.headline||"");setConnectProfileAbout(p.about||"");
@@ -21476,81 +21479,7 @@ const removeNotification = async (notificationId) => {
 
           {connectProfileStudioOpen&&connectProfileStudio&&connectProfileStudioBoundary===connectSessionBoundary&&<div className="hc111-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setConnectProfileStudioOpen(false)}}><div className="hc111-studio"><header><div><small>PROFILE STUDIO</small><h3>Trust, portfolio & network</h3></div><button onClick={()=>setConnectProfileStudioOpen(false)}>×</button></header><div className="hc111-studio-body"><div className="hc111-analytics">{[["Profile visits",connectProfileStudio.analytics?.visits],["Unique visitors",connectProfileStudio.analytics?.unique_visitors],["Followers",connectProfileStudio.analytics?.followers],["Post views",connectProfileStudio.analytics?.post_views],["Project views",connectProfileStudio.analytics?.project_views],["Endorsements",connectProfileStudio.analytics?.endorsements]].map(([k,v])=><div key={k}><small>{k}</small><b>{v||0}</b></div>)}</div><section className="hc112-completion-card"><div><small>PROFILE STRENGTH</small><h3>{connectProfileStudio.strength||"STARTER"} · {connectProfileStudio.completion||0}%</h3></div><div className="hc110-completion-bar"><span style={{width:`${connectProfileStudio.completion||0}%`}}></span></div><div className="hc112-checklist">{Object.entries(connectProfileStudio.checklist||{}).map(([k,v])=><span className={v?"done":""} key={k}>{v?"✓":"○"} {connectProfileCategoryLabel(k)}</span>)}</div></section><section><div className="hc111-section-title"><b>Professional verification</b><span>{connectProfileStudio.verification?.status||"Not submitted"}</span></div><div className="hc111-inline-form"><select value={connectVerifyType} onChange={e=>setConnectVerifyType(e.target.value)}><option value="PROFESSIONAL">Professional</option><option value="CREATOR">Creator</option><option value="INSTITUTION">Institution</option><option value="EDUCATION">Education</option></select><input value={connectVerifyEvidence} onChange={e=>setConnectVerifyEvidence(e.target.value)} placeholder="Evidence / qualification"/><input value={connectVerifyUrl} onChange={e=>setConnectVerifyUrl(e.target.value)} placeholder="Evidence URL"/><button onClick={requestConnectProfessionalVerification}>Submit</button></div></section><section><div className="hc111-section-title"><b>Follow requests</b><span>{connectProfileStudio.followRequests?.length||0}</span></div><div className="hc111-rows">{(connectProfileStudio.followRequests||[]).map(r=><div key={r.public_username||String(r.created_at)}><span><b>{r.full_name}</b><small>{r.profession_title||(r.public_username?`@${r.public_username}`:"HOWDI member")}</small></span><button disabled={!r.public_username} onClick={()=>respondConnectProfileFollowRequest(r,true)}>Accept</button><button disabled={!r.public_username} onClick={()=>respondConnectProfileFollowRequest(r,false)}>Decline</button></div>)}{!(connectProfileStudio.followRequests||[]).length&&<p>No pending follow requests.</p>}</div></section><section><div className="hc111-section-title"><b>Visitors</b><span>Recent profile viewers</span></div><div className="hc111-visitor-grid">{(connectProfileStudio.visits||[]).slice(0,12).map(v=><button key={v.public_username||String(v.last_visited_at)} disabled={!v.public_username} onClick={()=>v.public_username&&openConnectPublicProfile({public_username:v.public_username})}><b>{v.full_name}</b><small>{v.profession_title||(v.public_username?`@${v.public_username}`:"HOWDI member")} · {v.visit_count} visits</small></button>)}</div></section><section><div className="hc111-section-title"><b>Pinned / featured</b><span>{connectProfileStudio.featured?.length||0}</span></div><div className="hc111-inline-form compact"><input value={connectFeaturedPostId} onChange={e=>setConnectFeaturedPostId(e.target.value)} placeholder="Post ID"/><button onClick={pinConnectProfilePost}>Pin post</button></div><div className="hc111-featured-list">{(connectProfileStudio.featured||[]).map(f=><span key={f.id}><b>{f.content_type} · {f.title||f.content_id}</b><button onClick={()=>removeConnectFeatured(f)}>Remove</button></span>)}</div></section><section><div className="hc111-section-title"><b>Portfolio projects</b><span>{connectProfileStudio.projects?.length||0}</span></div><div className="hc111-project-form"><input value={connectProjectForm.title} onChange={e=>setConnectProjectForm(v=>({...v,title:e.target.value}))} placeholder="Project title"/><input value={connectProjectForm.projectUrl} onChange={e=>setConnectProjectForm(v=>({...v,projectUrl:e.target.value}))} placeholder="Project URL"/><textarea value={connectProjectForm.description} onChange={e=>setConnectProjectForm(v=>({...v,description:e.target.value}))} placeholder="What did you build?"/><label>Project image<input type="file" accept="image/*" onChange={e=>readConnectImageFile(e.target.files?.[0],x=>setConnectProjectForm(v=>({...v,mediaData:x})),4)}/></label><button onClick={addConnectProfileProject}>Add project</button></div><div className="hc111-project-grid">{(connectProfileStudio.projects||[]).slice(0,8).map(p=><article key={p.id}>{p.media_data&&<img src={p.media_data} alt={p.title}/>}<b>{p.title}</b><small>{p.description}</small></article>)}</div></section><section><div className="hc111-section-title"><b>Experience</b><span>{connectProfileStudio.experience?.length||0}</span></div><div className="hc111-exp-form"><input value={connectExperienceForm.roleTitle} onChange={e=>setConnectExperienceForm(v=>({...v,roleTitle:e.target.value}))} placeholder="Role"/><input value={connectExperienceForm.organization} onChange={e=>setConnectExperienceForm(v=>({...v,organization:e.target.value}))} placeholder="Organization"/><input type="date" value={connectExperienceForm.startDate} onChange={e=>setConnectExperienceForm(v=>({...v,startDate:e.target.value}))}/><button onClick={addConnectExperience}>Add experience</button></div><div className="hc111-timeline">{(connectProfileStudio.experience||[]).map(x=><div key={x.id}><i></i><span><b>{x.role_title}</b><small>{x.organization}</small></span></div>)}</div></section><section><div className="hc111-section-title"><b>Education</b><span>{connectProfileStudio.education?.length||0}</span></div><div className="hc111-exp-form"><input value={connectEducationForm.institution} onChange={e=>setConnectEducationForm(v=>({...v,institution:e.target.value}))} placeholder="Institution"/><input value={connectEducationForm.program} onChange={e=>setConnectEducationForm(v=>({...v,program:e.target.value}))} placeholder="Program"/><input value={connectEducationForm.fieldOfStudy} onChange={e=>setConnectEducationForm(v=>({...v,fieldOfStudy:e.target.value}))} placeholder="Field of study"/><button onClick={addConnectEducation}>Add education</button></div><div className="hc111-timeline">{(connectProfileStudio.education||[]).map(x=><div key={x.id}><i></i><span><b>{x.institution}</b><small>{x.program} {x.field_of_study?`· ${x.field_of_study}`:""}</small></span></div>)}</div></section><section><div className="hc111-section-title"><b>Skills</b><span>{connectProfileStudio.skills?.length||0}</span></div><div className="hc111-inline-form compact"><input value={connectSkillName} onChange={e=>setConnectSkillName(e.target.value)} placeholder="Add a skill"/><button onClick={addConnectSkill}>Add</button></div><div className="hc111-skill-chips">{(connectProfileStudio.skills||[]).map(s=><span key={s.id}>{s.skill_name} · {s.endorsement_count||0}</span>)}</div></section><section><div className="hc111-section-title"><b>Safety center</b><span>Privacy · Close Friends · Blocks</span></div><div className="hc112-safety-grid"><span><small>Visitors</small><b>{connectProfileStudio.privacy?.visitor_visibility||"EVERYONE"}</b></span><span><small>Followers list</small><b>{connectProfileStudio.privacy?.follower_list_visibility||"EVERYONE"}</b></span><span><small>Mentions</small><b>{connectProfileStudio.privacy?.mention_permission||"EVERYONE"}</b></span><span><small>Tags</small><b>{connectProfileStudio.privacy?.tag_permission||"FOLLOWERS"}</b></span></div><div className="hc111-network-columns"><div><b>Close Friends</b>{(connectProfileStudio.closeFriends||[]).map(x=><span key={x.public_username||x.full_name}>{x.full_name}</span>)}</div><div><b>Blocked</b>{(connectProfileStudio.blocks||[]).map(x=><span key={x.public_username||x.full_name}>{x.full_name}</span>)}</div></div></section><section><div className="hc111-section-title"><b>People recommendations</b><span>Category-aware</span></div><div className="hc111-reco-filter"><select value={connectRecommendationCategory} onChange={e=>setConnectRecommendationCategory(e.target.value)}><option value="">Smart category</option>{["EDUCATION","STUDENT","INSTITUTE","SERVICE_JOB","BUSINESS","CREATOR","TECHNOLOGY","AI","QUANTUM_COMPUTING","PUBLIC_AFFAIRS","POLITICS","MUSIC","COMEDY","TRAVEL","SCIENCE"].map(x=><option key={x} value={x}>{connectProfileCategoryLabel(x)}</option>)}</select><select value={connectRecommendationType} onChange={e=>setConnectRecommendationType(e.target.value)}><option value="">Any profile type</option>{["PERSONAL","PROFESSIONAL","CREATOR","INSTITUTION","STUDENT","ORGANIZATION"].map(x=><option key={x} value={x}>{connectProfileCategoryLabel(x)}</option>)}</select><button onClick={loadConnectProfileRecommendations}>Find people</button></div><div className="hc111-reco-list">{connectProfileRecommendations.map(p=><button key={p.id} onClick={()=>openConnectPublicProfile(p)}><span className={p.is_live_now?"live":p.presence_status==="ONLINE"?"online":""}></span><div><b>{p.full_name}</b><small>{p.profession_title||connectProfileCategoryLabel(p.professional_category)}</small></div><em>{Math.round(Number(p.recommendation_score||0))}</em></button>)}</div></section></div></div></div>}
 
-          {connectProfileEditOpen && (
-            <ProfileEditorV2
-              open={connectProfileEditOpen}
-              onClose={() => { setConnectProfileEditOpen(false); setConnectProfileEditError(""); }}
-              onSave={saveConnectProfileIdentity}
-              saving={connectProfileSaving}
-              error={connectProfileEditError}
-              values={{
-                publicUsername: connectProfilePublicUsername,
-                headline: connectProfileHeadline,
-                about: connectProfileAbout,
-                profileType: connectProfileType,
-                professionalCategory: connectProfessionalCategory,
-                professionTitle: connectProfessionTitle,
-                organizationName: connectOrganizationName,
-                educationFocus: connectEducationFocus,
-                expertise: connectExpertise,
-                interests: connectInterests,
-                statusMessage: connectStatusMessage,
-                availability: connectAvailability,
-                discoverable: connectDiscoverable,
-                contactPermission: connectContactPermission,
-                creatorMode: connectCreatorMode,
-                professionalMode: connectProfessionalMode,
-                portfolioUrl: connectPortfolioUrl,
-                socialLinks: connectSocialLinks,
-                avatarData: connectProfileAvatarData,
-                coverData: connectProfileCoverData,
-                studentLevel: connectStudentLevel,
-                institutionType: connectInstitutionType,
-                serviceArea: connectServiceArea,
-                serviceRateText: connectServiceRateText,
-                visitorVisibility: connectVisitorVisibility,
-                followerListVisibility: connectFollowerListVisibility,
-                mentionPermission: connectMentionPermission,
-                tagPermission: connectTagPermission,
-                privateProfile: connectProfilePrivate,
-                activityVisible: connectActivityVisible,
-              }}
-              setters={{
-                setPublicUsername: setConnectProfilePublicUsername,
-                setHeadline: setConnectProfileHeadline,
-                setAbout: setConnectProfileAbout,
-                setProfileType: setConnectProfileType,
-                setProfessionalCategory: setConnectProfessionalCategory,
-                setProfessionTitle: setConnectProfessionTitle,
-                setOrganizationName: setConnectOrganizationName,
-                setEducationFocus: setConnectEducationFocus,
-                setExpertise: setConnectExpertise,
-                setInterests: setConnectInterests,
-                setStatusMessage: setConnectStatusMessage,
-                setAvailability: setConnectAvailability,
-                setDiscoverable: setConnectDiscoverable,
-                setContactPermission: setConnectContactPermission,
-                setCreatorMode: setConnectCreatorMode,
-                setProfessionalMode: setConnectProfessionalMode,
-                setPortfolioUrl: setConnectPortfolioUrl,
-                setSocialLinks: setConnectSocialLinks,
-                setAvatarData: setConnectProfileAvatarData,
-                setCoverData: setConnectProfileCoverData,
-                setStudentLevel: setConnectStudentLevel,
-                setInstitutionType: setConnectInstitutionType,
-                setServiceArea: setConnectServiceArea,
-                setServiceRateText: setConnectServiceRateText,
-                setVisitorVisibility: setConnectVisitorVisibility,
-                setFollowerListVisibility: setConnectFollowerListVisibility,
-                setMentionPermission: setConnectMentionPermission,
-                setTagPermission: setConnectTagPermission,
-                setPrivateProfile: setConnectProfilePrivate,
-                setActivityVisible: setConnectActivityVisible,
-              }}
-              readImageFile={readConnectImageFile}
-              categoryLabel={connectProfileCategoryLabel}
-            />
-          )}
+
 
           {connectPublicProfile&&<ProfileV2 sessionBoundary={connectSessionBoundary} sessionScope={cw2CustomerScope()} username={connectPublicProfile.profile?.public_username} initial={connectPublicProfile} apiBase={SHOP_API_BASE} getAuthHeaders={customerSessionHeaders} user={currentUser}
             isSelf={Boolean(currentUser&&connectPublicProfile.profile?.public_username&&connectPublicProfile.profile.public_username===currentUser?.public_username)}
@@ -23490,6 +23419,82 @@ const removeNotification = async (notificationId) => {
         </footer></section></div>}
 
       {cameraOpen&&<div className="worker-camera-overlay"><div className="worker-camera-card"><div><b>Live selfie verification</b><button type="button" onClick={closeWorkerCamera}>×</button></div><video ref={cameraVideoRef} playsInline muted></video><p>Face the camera clearly in good light. This image is for HOWDI verification.</p><button type="button" onClick={captureWorkerSelfie}>Capture photo</button></div></div>}
+
+      {connectProfileEditOpen && (
+        <ProfileEditorV2
+          open={connectProfileEditOpen}
+          onClose={() => { setConnectProfileEditOpen(false); setConnectProfileEditError(""); }}
+          onSave={saveConnectProfileIdentity}
+          saving={connectProfileSaving}
+          error={connectProfileEditError}
+          values={{
+            publicUsername: connectProfilePublicUsername,
+            headline: connectProfileHeadline,
+            about: connectProfileAbout,
+            profileType: connectProfileType,
+            professionalCategory: connectProfessionalCategory,
+            professionTitle: connectProfessionTitle,
+            organizationName: connectOrganizationName,
+            educationFocus: connectEducationFocus,
+            expertise: connectExpertise,
+            interests: connectInterests,
+            statusMessage: connectStatusMessage,
+            availability: connectAvailability,
+            discoverable: connectDiscoverable,
+            contactPermission: connectContactPermission,
+            creatorMode: connectCreatorMode,
+            professionalMode: connectProfessionalMode,
+            portfolioUrl: connectPortfolioUrl,
+            socialLinks: connectSocialLinks,
+            avatarData: connectProfileAvatarData,
+            coverData: connectProfileCoverData,
+            studentLevel: connectStudentLevel,
+            institutionType: connectInstitutionType,
+            serviceArea: connectServiceArea,
+            serviceRateText: connectServiceRateText,
+            visitorVisibility: connectVisitorVisibility,
+            followerListVisibility: connectFollowerListVisibility,
+            mentionPermission: connectMentionPermission,
+            tagPermission: connectTagPermission,
+            privateProfile: connectProfilePrivate,
+            activityVisible: connectActivityVisible,
+          }}
+          setters={{
+            setPublicUsername: setConnectProfilePublicUsername,
+            setHeadline: setConnectProfileHeadline,
+            setAbout: setConnectProfileAbout,
+            setProfileType: setConnectProfileType,
+            setProfessionalCategory: setConnectProfessionalCategory,
+            setProfessionTitle: setConnectProfessionTitle,
+            setOrganizationName: setConnectOrganizationName,
+            setEducationFocus: setConnectEducationFocus,
+            setExpertise: setConnectExpertise,
+            setInterests: setConnectInterests,
+            setStatusMessage: setConnectStatusMessage,
+            setAvailability: setConnectAvailability,
+            setDiscoverable: setConnectDiscoverable,
+            setContactPermission: setConnectContactPermission,
+            setCreatorMode: setConnectCreatorMode,
+            setProfessionalMode: setConnectProfessionalMode,
+            setPortfolioUrl: setConnectPortfolioUrl,
+            setSocialLinks: setConnectSocialLinks,
+            setAvatarData: setConnectProfileAvatarData,
+            setCoverData: setConnectProfileCoverData,
+            setStudentLevel: setConnectStudentLevel,
+            setInstitutionType: setConnectInstitutionType,
+            setServiceArea: setConnectServiceArea,
+            setServiceRateText: setConnectServiceRateText,
+            setVisitorVisibility: setConnectVisitorVisibility,
+            setFollowerListVisibility: setConnectFollowerListVisibility,
+            setMentionPermission: setConnectMentionPermission,
+            setTagPermission: setConnectTagPermission,
+            setPrivateProfile: setConnectProfilePrivate,
+            setActivityVisible: setConnectActivityVisible,
+          }}
+          readImageFile={readConnectImageFile}
+          categoryLabel={connectProfileCategoryLabel}
+        />
+      )}
 
     </div>
     </ThemeStudioMountAdapter>

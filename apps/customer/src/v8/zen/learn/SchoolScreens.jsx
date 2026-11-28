@@ -3,7 +3,7 @@
 // Approved frames: CA04 console, CA05 admissions, CA06 fees, CA07 guardian, CA08 student, CA09 set-up, CAD1 desktop console.
 // What each screen shows is what the server returns for the signed-in person's role; what it cannot do yet says so in plain words
 // rather than showing a sample. Money is records only everywhere — the payment gateway is not connected.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgress, ZSheet, ZCheck, ZNote, ZField, ZInput, ZSeg, ZChips } from "../ZenKit.jsx";
 import { S, NOT_LIVE, BackLink, Empty, Loading, ErrBox } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, Proposal } from "./SchoolShared.jsx";

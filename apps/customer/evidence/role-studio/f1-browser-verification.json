@@ -1,0 +1,127 @@
+{
+  "route": "/founder-role-studio.html",
+  "scope": "Issue #145 continuation / Issue #148 F1 only",
+  "evidenceClass": "Source-rendered Chromium UI with synthetic deterministic fixtures; not authenticated backend or hosted acceptance",
+  "sourceBase": "5919017c358358fe5d5b4d75299c09b2b89c1d53",
+  "dock": [
+    "Connect",
+    "Shop",
+    "Spark",
+    "Move",
+    "Work",
+    "Learn"
+  ],
+  "responsive": [
+    {
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "pass": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "pass": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "pass": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "pass": true
+    },
+    {
+      "width": 1024,
+      "theme": "light",
+      "viewport": 1024,
+      "document": 1024,
+      "body": 1024,
+      "pass": true
+    },
+    {
+      "width": 1024,
+      "theme": "dark",
+      "viewport": 1024,
+      "document": 1024,
+      "body": 1024,
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "viewport": 1280,
+      "document": 1280,
+      "body": 1280,
+      "pass": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "viewport": 1280,
+      "document": 1280,
+      "body": 1280,
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "pass": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "pass": true
+    }
+  ],
+  "interactions": {
+    "customerCatalogSearch": "PASS — local fictional fixtures",
+    "detailsCartAddressQuote": "PASS — React component state only",
+    "simulatedWalletDeclineAndSuccess": "PASS — local-only status; no API or ledger",
+    "vendorAcceptPreparePack": "PASS — local-only lifecycle state",
+    "carrierTrackingAndCustomerConfirmation": "PASS — local scans only; no carrier dispatch",
+    "cancelReturnReorderControls": "PASS — local-only UI state; no backend order/refund",
+    "inventoryDraftStockAndPublish": "PASS — in-memory only; no API write",
+    "mountedNativeBusinessOS": "PASS — existing BZ02 mounted against fictional read fixtures"
+  },
+  "apiRequests": [],
+  "failures": [],
+  "reusedSchoolEvidence": "No School screenshots were recaptured in this focused run.",
+  "screenshots": [
+    "f1-commerce-390-light.png",
+    "f1-commerce-390-dark.png",
+    "f1-commerce-768-light.png",
+    "f1-commerce-768-dark.png",
+    "f1-commerce-1024-light.png",
+    "f1-commerce-1024-dark.png",
+    "f1-commerce-1280-light.png",
+    "f1-commerce-1280-dark.png",
+    "f1-commerce-1440-light.png",
+    "f1-commerce-1440-dark.png",
+    "f1-customer-quote-1440-light.png",
+    "f1-customer-test-order-1440-light.png",
+    "f1-vendor-fulfillment-1440-light.png",
+    "f1-vendor-local-inventory-1440-light.png",
+    "f1-native-business-os-bz02-1440-light.png"
+  ],
+  "outcome": "PASS — synthetic frontend scope only"
+}

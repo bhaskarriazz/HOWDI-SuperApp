@@ -1,0 +1,403 @@
+{
+  "route": "/founder-role-studio.html",
+  "browser": "Chromium via Playwright",
+  "evidenceClass": "synthetic source-rendered browser verification; not authenticated backend acceptance",
+  "base": "5919017c358358fe5d5b4d75299c09b2b89c1d53",
+  "dock": [
+    "Connect",
+    "Shop",
+    "Spark",
+    "Move",
+    "Work",
+    "Learn"
+  ],
+  "atlasResponsive": [
+    {
+      "kind": "atlas-overflow",
+      "width": 390,
+      "theme": "light",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 390,
+      "theme": "dark",
+      "viewport": 390,
+      "document": 390,
+      "body": 390,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 768,
+      "theme": "light",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 768,
+      "theme": "dark",
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1024,
+      "theme": "light",
+      "viewport": 1024,
+      "document": 1024,
+      "body": 1024,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1024,
+      "theme": "dark",
+      "viewport": 1024,
+      "document": 1024,
+      "body": 1024,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1280,
+      "theme": "light",
+      "viewport": 1280,
+      "document": 1280,
+      "body": 1280,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1280,
+      "theme": "dark",
+      "viewport": 1280,
+      "document": 1280,
+      "body": 1280,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1440,
+      "theme": "light",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1440,
+      "theme": "dark",
+      "viewport": 1440,
+      "document": 1440,
+      "body": 1440,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1920,
+      "theme": "light",
+      "viewport": 1920,
+      "document": 1920,
+      "body": 1920,
+      "pass": true
+    },
+    {
+      "kind": "atlas-overflow",
+      "width": 1920,
+      "theme": "dark",
+      "viewport": 1920,
+      "document": 1920,
+      "body": 1920,
+      "pass": true
+    }
+  ],
+  "roleViews": 24,
+  "roleResults": [
+    {
+      "id": "personal",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "G01",
+      "heading": "Good afternoon, Founder",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "seller",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "BZ02",
+      "heading": "Business OS",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "grocery",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "GRO002",
+      "heading": "Local store selection",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "pharmacy",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "MED001",
+      "heading": "Pharmacy discovery",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "showroom",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "CRM001",
+      "heading": "Sales workspace",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "hospitality",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "HOT014",
+      "heading": "Hospitality operator dashboard",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "rider",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "M10",
+      "heading": "Hi Founder",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "driver",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "M10",
+      "heading": "Hi Founder",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "worker",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "W10",
+      "heading": "Worker desk",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "freelancer",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "W10",
+      "heading": "Worker desk",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "teacher",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "LNT01",
+      "heading": "Teacher workspace",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "student",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "CA08",
+      "heading": "Today",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true,
+      "screenshot": "reused:role-student-1440-light.png"
+    },
+    {
+      "id": "guardian",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "CA07",
+      "heading": "School today",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true,
+      "screenshot": "reused:role-guardian-1440-light.png"
+    },
+    {
+      "id": "school-admin",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "CA04",
+      "heading": "Fictional school workspace",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true,
+      "screenshot": "reused:role-school-admin-1440-light.png"
+    },
+    {
+      "id": "school-teacher",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "LNT01",
+      "heading": "Teacher workspace",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true,
+      "screenshot": "reused:role-school-teacher-1440-light.png"
+    },
+    {
+      "id": "creator",
+      "mounted": false,
+      "sourceOnly": true,
+      "zenScreen": null,
+      "heading": "Creator / channel owner",
+      "status": "SOURCE-ONLY",
+      "pass": true
+    },
+    {
+      "id": "community-admin",
+      "mounted": false,
+      "sourceOnly": true,
+      "zenScreen": null,
+      "heading": "Community / channel administrator",
+      "status": "SOURCE-ONLY",
+      "pass": true
+    },
+    {
+      "id": "startup",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "OAD001",
+      "heading": "Org dashboard",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "org-owner",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "OAD001",
+      "heading": "Org dashboard",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "employee",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "EMP001",
+      "heading": "Employee workspace",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "institute",
+      "mounted": true,
+      "sourceOnly": false,
+      "zenScreen": "OAD001",
+      "heading": "Org dashboard",
+      "status": "SYNTHETIC-MOUNTED",
+      "pass": true
+    },
+    {
+      "id": "platform-support",
+      "mounted": false,
+      "sourceOnly": true,
+      "zenScreen": null,
+      "heading": "Platform Support",
+      "status": "PROTECTED-BLOCKED",
+      "pass": true
+    },
+    {
+      "id": "platform-reviewer",
+      "mounted": false,
+      "sourceOnly": true,
+      "zenScreen": null,
+      "heading": "Application Reviewer / Auditor",
+      "status": "PROTECTED-BLOCKED",
+      "pass": true
+    },
+    {
+      "id": "platform-finance",
+      "mounted": false,
+      "sourceOnly": true,
+      "zenScreen": null,
+      "heading": "Finance staff / limited Admin / Founder",
+      "status": "PROTECTED-BLOCKED",
+      "pass": true
+    }
+  ],
+  "reusedSchoolCaptures": [
+    "role-guardian-1440-light.png",
+    "role-school-admin-1440-light.png",
+    "role-school-teacher-1440-light.png",
+    "role-student-1440-light.png",
+    "role-student-390-light.png",
+    "role-student-390-dark.png"
+  ],
+  "journeysAdvanced": 8,
+  "shopCodLocalDemoResetVerified": true,
+  "searchFilterKeyboard": "PASS",
+  "apiRequests": [],
+  "failures": [],
+  "screenshotCount": 39,
+  "screenshots": [
+    "atlas-390-light.png",
+    "atlas-390-dark.png",
+    "atlas-768-light.png",
+    "atlas-768-dark.png",
+    "atlas-1024-light.png",
+    "atlas-1024-dark.png",
+    "atlas-1280-light.png",
+    "atlas-1280-dark.png",
+    "atlas-1440-light.png",
+    "atlas-1440-dark.png",
+    "atlas-1920-light.png",
+    "atlas-1920-dark.png",
+    "role-personal-1440-light.png",
+    "role-seller-1440-light.png",
+    "role-grocery-1440-light.png",
+    "role-pharmacy-1440-light.png",
+    "role-showroom-1440-light.png",
+    "role-hospitality-1440-light.png",
+    "role-rider-1440-light.png",
+    "role-driver-1440-light.png",
+    "role-worker-1440-light.png",
+    "role-freelancer-1440-light.png",
+    "role-teacher-1440-light.png",
+    "role-creator-1440-light.png",
+    "role-community-admin-1440-light.png",
+    "role-startup-1440-light.png",
+    "role-org-owner-1440-light.png",
+    "role-employee-1440-light.png",
+    "role-institute-1440-light.png",
+    "role-platform-support-1440-light.png",
+    "role-platform-reviewer-1440-light.png",
+    "role-platform-finance-1440-light.png",
+    "role-seller-390-light.png",
+    "role-seller-390-dark.png",
+    "role-student-390-light.png",
+    "role-student-390-dark.png",
+    "journey-shop-complete-1440-light.png",
+    "journey-390-light.png",
+    "status-matrix-1440-light.png"
+  ],
+  "outcome": "PASS — local synthetic/browser scope only"
+}

@@ -468,12 +468,12 @@ export function CA08({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA08" kicker="MY SCHOOL" title="Today" sub="Only your teachers and classmates can message you." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} back={back} depth={depth} go={go} />}
     </SchoolGate>
   );
 }
 
-function StudentDay({ api, back, depth }) {
+function StudentDay({ api, back, depth, go }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   const [done, setDone] = useState({});
   if (r.loading) return <Loading rows={3} />;
@@ -512,7 +512,7 @@ function StudentDay({ api, back, depth }) {
         {d.homework?.length ? <ZCard pad={false}>
           {d.homework.map((hw, i) => (
             <div key={`${hw.subject}-${i}`} className="zl-hw">
-              {/* ticking is a private reminder on this device; the school does not collect it */}
+              {/* This reminder is component-local only; the school does not collect it. */}
               <ZCheck checked={!!done[i]} onChange={(v) => setDone((x) => ({ ...x, [i]: v }))}>{hw.subject} · {hw.title}</ZCheck>
               <div className="rowf" style={{ gap: 8 }}>
                 <span className="zl-muted">{hw.due_on}</span>
@@ -537,7 +537,7 @@ function StudentDay({ api, back, depth }) {
       </div>
       </div>
 
-      <p className="zl-sub">Ticking homework is just for you — it stays on this device.</p>
+      <p className="zl-sub">Ticking homework is a temporary reminder on this screen. It is not saved to your school account.</p>
       <BackLink back={back} depth={depth} />
     </>
   );
@@ -548,7 +548,7 @@ export function CA01({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA01" kicker="CAMPUS" title="Today" sub="Your timetable, homework and notes from your school." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} back={back} depth={depth} go={go} />}
     </SchoolGate>
   );
 }

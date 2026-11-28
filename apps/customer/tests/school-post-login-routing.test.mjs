@@ -50,3 +50,11 @@ test("App routes only after a signed-in session reads the server membership DTO"
   assert.match(source, /schoolPostLoginSkipBoundaryRef\.current === boundary/);
   assert.match(source, /if \(screen\) openZen\("learn", screen\)/);
 });
+
+test("CA08 and CA01 pass the navigation callback used by homework actions", async () => {
+  const screensPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/v8/zen/learn/SchoolScreens.jsx");
+  const source = await readFile(screensPath, "utf8");
+  assert.match(source, /function StudentDay\(\{ api, back, depth, go \}\)/);
+  assert.equal((source.match(/<StudentDay api=\{api\} back=\{back\} depth=\{depth\} go=\{go\} \/>/g) || []).length, 2);
+  assert.match(source, /Ticking homework is a temporary reminder on this screen\. It is not saved to your school account\./);
+});

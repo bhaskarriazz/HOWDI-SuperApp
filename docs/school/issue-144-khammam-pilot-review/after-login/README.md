@@ -20,7 +20,7 @@ After a successful sign-in, the Customer app reads the signed-in account's `GET 
 |---|---|---|---|
 | Principal / School Admin after login | CA04; `GET /api/v8/school/overview` | School overview, attendance summary, records-only fee summary, student count, quick links to students, attendance, results and notices, setup/admissions/fees | Synthetic fixture screenshots. `SC04` Notice Composer visual approval remains withheld; its presence as a navigation target is not approval of that screen. |
 | Student after login | CA08; `GET /api/v8/school/me/today` | Today, timetable, subjects, attendance, homework, results, notes/exam prep and notices when returned by the API | Synthetic fixture screenshots. The test notice and assessment are explicitly identified as synthetic. |
-| Homework | Same CA08 response; `STU002` destination; backend submit route exists | Checkbox is a device-only reminder. Submit opens the existing assignment flow. | No school write was accepted in this evidence run. The checkbox is not a submission, and assignment submission is not live-verified. |
+| Homework | Same CA08 response; `STU002` destination; backend submit route exists | Per-item Submit opens the existing assignment flow with the assignment prefilled. Its form sends the existing submit request. The checkbox is only a temporary on-screen reminder and does not save. | A synthetic 403 was rendered honestly after `POST /api/v8/school/homework/HW-SYN-001/submit`; no success was shown. The navigation callback defect is fixed. Authenticated submission remains unverified. |
 | Published results | CA08 response | Renders results included by the existing student-day contract | Screenshots use a synthetic published-result fixture; no real student result was read. |
 | Error, access and membership changes | Existing SchoolGate and API authorization | Existing loading, unavailable, retry, signed-out and role-denied branches remain in place; role routing is gated on current session membership | Source and focused synthetic tests only. No real account/session acceptance was run. |
 
@@ -42,7 +42,7 @@ The galleries contain 44 captures: both roles, Light and Dark, widths 390, 768, 
 
 ## Verification and current blockers
 
-- Focused Customer tests: 27 passed, 0 failed, across post-login routing and existing School journey/session suites.
+- Focused Customer tests after the targeted homework navigation/copy correction: 28 passed, 0 failed, across post-login routing and existing School journey/session suites.
 - Customer production build: passed (464 modules transformed). Existing large main-chunk advisory remains.
 - Real authenticated runtime: **BLOCKED**. The local School API health check was unavailable and no authorized disposable database/test accounts were supplied for this execution. Do not treat the intercepted screenshots as backend acceptance.
 - Approved pilot account journeys for principal, guardian, teacher and student; tenant isolation; saved writes; and published results remain to be verified against an approved disposable PostgreSQL environment.

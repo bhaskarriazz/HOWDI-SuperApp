@@ -12,7 +12,7 @@ import ZenMove from "../v8/zen/move/ZenMove.jsx";
 import ZenWork from "../v8/zen/work/ZenWork.jsx";
 import ZenLearn from "../v8/zen/learn/ZenLearn.jsx";
 import { ROLE_ATLAS, ROLE_BY_ID, filterRoleAtlas } from "./roleAtlas.mjs";
-import { createFounderFixtureApi, founderDemoPolicy } from "./fixtureApi.mjs";
+import { createFounderFixtureApi, createFounderDemoStore, founderDemoPolicy } from "./fixtureApi.mjs";
 import { JOURNEYS, advanceJourney, journeyStatus } from "./journeys.mjs";
 import F1CommerceLab from "./F1CommerceLab.jsx";
 import "../App.css";
@@ -63,11 +63,11 @@ function SourceOnly({ role, onBack }) {
   </section>;
 }
 
-function NativeDashboard({ role, sessionBoundary, apiForRole, onOpenArea, onExit }) {
+function NativeDashboard({ role, sessionBoundary, apiForRole, demoStore, onOpenArea, onExit }) {
   const ctx = useMemo(() => {
     const user = { name: role?.studioId === "student" || role?.studioId === "guardian" ? "Demo learner" : "Founder demo account", public_username: "demo-role" };
     const boundary = sessionBoundary;
-    const api = createFounderFixtureApi({ demoRole: role?.studioId, onCall: apiForRole });
+    const api = createFounderFixtureApi({ demoRole: role?.studioId, onCall: apiForRole, store: demoStore });
     const openDestination = (area, params = {}) => onOpenArea(area, params);
     return {
       user, authPhase: "authenticated-demo-only", authEpoch: 1, sessionBoundary: boundary,
@@ -80,14 +80,14 @@ function NativeDashboard({ role, sessionBoundary, apiForRole, onOpenArea, onExit
       openRoute: () => onOpenArea("connect", {}), requireLogin: () => {},
       signOut: () => {}, openAccount: () => {}, openProfileEditor: () => {}, openThemeStudio: () => {},
     };
-  }, [role, sessionBoundary, apiForRole, onOpenArea, onExit]);
+  }, [role, sessionBoundary, apiForRole, demoStore, onOpenArea, onExit]);
 
   if (!role?.area || ["connect", "spark", "admin"].includes(role.area)) return <SourceOnly role={role} onBack={onExit} />;
   if (role.area === "home") return <ZenModule key={`${role.studioId}:${role.entry}`} area="home" initial="G01" ctx={ctx} screens={HOME_SCREENS} />;
   if (role.area === "shop") return <ZenModule key={`${role.studioId}:${role.entry}`} area="shop" initial="SH01" ctx={ctx} screens={SELLER_SCREENS} />;
   if (role.area === "move") return <ZenMove key={`${role.studioId}:${role.entry}`} ctx={ctx} />;
   if (role.area === "work") return <ZenWork key={`${role.studioId}:${role.entry}`} ctx={ctx} />;
-  if (role.area === "learn") return <ZenLearn key={`${role.studioId}:${role.entry}`} ctx={ctx} />;
+  if (role.area === "learn") return <ZenLearn key={`${role.studioId}:${role.entry}`} ctx={ctx} initial={role.entry || "L01"} />;
   return <SourceOnly role={role} onBack={onExit} />;
 }
 
@@ -152,6 +152,8 @@ function App() {
   const [journeyIndex, setJourneyIndex] = useState(0);
   const [pillarView, setPillarView] = useState("");
   const [apiCalls, setApiCalls] = useState([]);
+  const demoStoreRef = useRef(null);
+  if (!demoStoreRef.current) demoStoreRef.current = createFounderDemoStore();
   const [headerHeight, setHeaderHeight] = useState(68);
   const headerRef = useRef(null);
   const role = ROLE_BY_ID[selectedId] || ROLE_BY_ID.personal;
@@ -219,8 +221,8 @@ function App() {
         <span className="ars-mounted-label">{demoSourceMode ? "SOURCE + SYNTHETIC-MOUNTED" : role.mount === "blocked" ? "PROTECTED · NOT IMPERSONATED" : "SOURCE ONLY"}</span>
       </div>
       <div className="howdi-founder-pillar-host ars-mounted" key={`${role.studioId}:${INITIAL_BOUNDARY}`} style={{ "--ars-header-height": `${headerHeight}px` }}>
-        <div className="ars-mounted-banner" role="note"><b>Fictional {role.name} view</b><span>Read-only synthetic fixtures. No real account, permission grant, server write or financial action.</span><button type="button" aria-label="Return to Role Atlas" onClick={returnToAtlas}>Close</button></div>
-        <ErrorBoundary><NativeDashboard role={role} sessionBoundary={INITIAL_BOUNDARY} apiForRole={onApiCall} onOpenArea={onOpenArea} onExit={returnToAtlas} /></ErrorBoundary>
+        <div className="ars-mounted-banner" role="note"><b>Fictional {role.name} view</b><span>TEST / SYNTHETIC · fixture edits stay in page memory and reset on refresh. No real account, permission grant or server write.</span><button type="button" aria-label="Return to Role Atlas" onClick={returnToAtlas}>Close</button></div>
+        <ErrorBoundary><NativeDashboard role={role} sessionBoundary={INITIAL_BOUNDARY} apiForRole={onApiCall} demoStore={demoStoreRef.current} onOpenArea={onOpenArea} onExit={returnToAtlas} /></ErrorBoundary>
       </div>
     </>}
     {mode === "pillar" && <div className="howdi-founder-pillar-host ars-main"><div className="ars-notice"><b>FOUNDER DEMO · NO ACCOUNT IMPERSONATION</b><span>Protected route entry is not simulated.</span></div><PillarOnly pillar={pillarView} onBack={returnToAtlas} /></div>}

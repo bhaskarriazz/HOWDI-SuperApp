@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ROLE_ATLAS, filterRoleAtlas, isCanonicalPersona } from "./roleAtlas.mjs";
-import { createFounderFixtureApi, founderDemoPolicy } from "./fixtureApi.mjs";
+import { createFounderDemoStore, createFounderFixtureApi, founderDemoPolicy } from "./fixtureApi.mjs";
 import { JOURNEYS, advanceJourney, journeyStatus } from "./journeys.mjs";
 import { F1_FINANCE_SCENARIO, F1_PRODUCTS, makeSyntheticVendorOrders, summarizeOrderStatuses, rupeesFromPaise } from "./commerceDemo.mjs";
 
@@ -26,12 +26,56 @@ test("fictional fixture API permits allowlisted reads only and never dispatches 
   const api = createFounderFixtureApi({ demoRole: "student", onCall: (call) => calls.push(call) });
   const spaces = await api("/api/v8/org/spaces");
   assert.equal(spaces.spaces[0].code, "SYNTH-SCHOOL");
-  assert.equal((await api("/api/v8/school/me/today")).student.admission_no, "SYNTHETIC");
+  assert.equal((await api("/api/v8/school/me/today")).student.admission_no, "SYNTH-STU-001");
   await assert.rejects(api("/api/vendor/orders", { method: "POST", body: "{}" }), (e) => e.code === "DEMO_READ_ONLY" && e.requestAttempted === false);
   await assert.rejects(api("/api/example/not-allowlisted"), (e) => e.code === "DEMO_API_UNAVAILABLE" && e.status === 503);
   assert.equal(calls.some((c) => c.method === "POST"), true); // rejected before dispatch inside the adapter
   assert.equal(founderDemoPolicy.networkFetch, false);
   assert.equal(founderDemoPolicy.money.includes("No checkout"), true);
+});
+
+test("School rehearsal actions are role-scoped, observable in memory and never backend-persisted", async () => {
+  const store = createFounderDemoStore();
+  const principal = createFounderFixtureApi({ demoRole: "school-admin", store });
+  const teacher = createFounderFixtureApi({ demoRole: "school-teacher", store });
+  const student = createFounderFixtureApi({ demoRole: "student", store });
+  const guardian = createFounderFixtureApi({ demoRole: "guardian", store });
+
+  assert.equal((await principal("/api/v8/school/overview")).students, 128);
+  assert.ok((await student("/api/v8/school/me/today")).homework.length);
+  assert.equal((await guardian("/api/v8/org/roles")).roles.length, 0);
+  assert.equal((await student("/api/v8/org/roles")).roles.length, 0);
+  await assert.rejects(student("/api/v8/school/overview"), e => e.code === "NOT_ALLOWED" && e.status === 403);
+  await assert.rejects(teacher("/api/v8/school/me/today"), e => e.code === "NOT_ALLOWED" && e.status === 403);
+  await assert.rejects(guardian("/api/v8/school/attendance"), e => e.code === "NOT_ALLOWED" && e.status === 403);
+
+  const attendance = await teacher("/api/v8/school/attendance", { method: "POST", body: {
+    class: "7", section: "B", marks: [{ student: "SYNTH-STU-001", status: "absent" }],
+  } });
+  assert.equal(attendance.saved, 1);
+  assert.equal(attendance.savedToBackend, false);
+  assert.equal((await student("/api/v8/school/me/today")).attendance.today, "absent");
+
+  const submitted = await student("/api/v8/school/homework/HW-DEMO01/submit", { method: "POST", body: { body: "My fictional answer" } });
+  assert.equal(submitted.status, "submitted");
+  assert.equal(submitted.saved, false);
+  assert.equal((await student("/api/v8/school/me/today")).homework[0].submission, "submitted");
+  await assert.rejects(guardian("/api/v8/school/homework/HW-DEMO01/submit", { method: "POST", body: { body: "Not allowed" } }), e => e.code === "DEMO_READ_ONLY" && e.sent === false);
+
+  await teacher("/api/v8/school/notices", { method: "POST", body: { title: "Draft notice", publish: false } });
+  await assert.rejects(teacher("/api/v8/school/notices", { method: "POST", body: { title: "Publish without grant" } }), e => e.code === "DEMO_READ_ONLY");
+  const published = await principal("/api/v8/school/notices", { method: "POST", body: { title: "Synthetic principal notice", publish: true } });
+  assert.equal(published.status, "published");
+  assert.equal(published.savedToBackend, false);
+  assert.ok((await student("/api/v8/school/me/today")).notices.some(n => n.title === "Synthetic principal notice"));
+  await assert.rejects(student("/api/v8/school/notices?status=published"), e => e.code === "NOT_ALLOWED" && e.status === 403);
+
+  await assert.rejects(teacher("/api/v8/school/timetable", { method: "POST", body: { slots: [] } }), e => e.code === "DEMO_READ_ONLY");
+  const timetable = await principal("/api/v8/school/timetable", { method: "POST", body: { slots: [{ weekday: 3, period: 1, starts_at: "11:00", ends_at: "11:45", subject: "SCI" }] } });
+  assert.equal(timetable.savedToBackend, false);
+  assert.equal((await principal("/api/v8/school/timetable")).slots[0].starts_at, "11:00");
+  await assert.rejects(student("/api/v8/school/timetable"), e => e.code === "NOT_ALLOWED" && e.status === 403);
+  assert.match(founderDemoPolicy.writes, /in-memory demo state/);
 });
 
 test("every journey is finite, local-only and advances no further than its final step", () => {

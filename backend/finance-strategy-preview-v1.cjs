@@ -1,13 +1,14 @@
 'use strict';
 
 // FIN-CTRL-01 — isolated, non-money simulation engine. No routes, SQL, taxes, charge, or settlement.
-// Caller must derive parties, product scope, regulatory profiles and trusted triggers from server sources.
+// Caller must derive parties, product scope, issued fee obligations, regulatory profiles and trusted triggers from server sources.
+// In particular, never accept request.issuedObligation or policy prices/parties directly from a client as authority.
 // Never use a preview as an invoice, price offer, entitlement, or payment authorization.
 
 const DOMAINS = Object.freeze([
   'RIDE', 'DELIVERY', 'WORK', 'SHOP_VENDOR', 'ORGANISATION', 'SCHOOL',
   'LEARN_COURSE', 'LEARN_SUBSCRIPTION', 'LEARN_CLASS', 'LEARN_TUTORING', 'LEARN_BATCH',
-  'MOVE_FREIGHT', 'MOVE_RENTAL',
+  'MOVE_FREIGHT', 'MOVE_RENTAL', 'CONNECT_CREATOR', 'HOWDI_ACCOUNT', 'SPARK_AI', 'STUDIO', 'BOOST',
 ]);
 
 const PRODUCT_MODELS = Object.freeze({
@@ -20,14 +21,28 @@ const PRODUCT_MODELS = Object.freeze({
   LEARN_BATCH: Object.freeze(['BATCH', 'WORKSHOP', 'DOUBT_SESSION']),
   MOVE_FREIGHT: Object.freeze(['GOODS_FREIGHT', 'AGRICULTURAL_TRANSPORT']),
   MOVE_RENTAL: Object.freeze(['VEHICLE_RENTAL']),
+  CONNECT_CREATOR: Object.freeze(['FAN_SUBSCRIPTION', 'CREATOR_MEMBERSHIP']),
+  HOWDI_ACCOUNT: Object.freeze(['ACCOUNT_PLAN']),
+  SHOP_VENDOR: Object.freeze(['PRODUCT_ORDER', 'VENDOR_CONTRACT', 'BUSINESS_ADD_ON']),
+  WORK: Object.freeze(['WORK_SERVICE', 'TRACTOR_HIRE', 'MACHINERY_HIRE', 'AGRICULTURAL_OPERATION']),
+  ORGANISATION: Object.freeze(['BUSINESS_OS_SUBSCRIPTION', 'INSTITUTION_FEE_OBLIGATION']),
+  SCHOOL: Object.freeze(['INSTITUTION_FEE_OBLIGATION']),
+  SPARK_AI: Object.freeze(['SPARK_SUBSCRIPTION', 'AI_CREDIT_PACKAGE', 'AI_USAGE_PACKAGE']),
+  STUDIO: Object.freeze(['WEBSITE_BUILD', 'LANDING_PAGE', 'SIGNUP_PAGE', 'PREMIUM_TEMPLATE', 'THEME_TEMPLATE', 'BUILDER_PLAN', 'DESIGNER_ROYALTY']),
+  BOOST: Object.freeze(['BOOST_PROMOTION']),
 });
 
 const LEARN_DOMAINS = new Set(Object.keys(PRODUCT_MODELS).filter(k => k.startsWith('LEARN_')));
 const MOVE_DOMAINS = new Set(['RIDE', 'DELIVERY', 'MOVE_FREIGHT', 'MOVE_RENTAL']);
+const COMMERCIAL_DOMAINS = new Set([
+  'CONNECT_CREATOR', 'HOWDI_ACCOUNT', 'SHOP_VENDOR', 'WORK', 'ORGANISATION', 'SCHOOL', 'SPARK_AI', 'STUDIO', 'BOOST',
+]);
 const PARTY_KINDS = new Set([
   'LEARNER', 'GUARDIAN', 'PASSENGER', 'SHIPPER', 'RENTER', 'CUSTOMER',
   'TEACHER', 'INSTITUTION', 'VENDOR', 'DRIVER', 'RIDER', 'CARRIER',
   'FREIGHT_OPERATOR', 'VEHICLE_OWNER', 'RENTAL_OPERATOR', 'BUSINESS', 'SERVICE_PROVIDER',
+  'USER', 'HOWDI', 'HOWDI_PLATFORM', 'PLATFORM', 'CREATOR', 'DESIGNER', 'SCHOOL',
+  'ORGANISATION', 'STARTUP', 'WORKER', 'AGRICULTURAL_OPERATOR', 'SPARK_PROVIDER',
 ]);
 
 class PricingPolicyError extends Error {
@@ -108,6 +123,257 @@ function normalizeParties(parties, required) {
     out[key] = Object.freeze({ kind: party.kind, publicRef: publicRef(party.publicRef, `${key} public reference`) });
   }
   return Object.freeze(out);
+}
+
+function resolveCommercialParties(policy, request, domain) {
+  const parties = normalizeParties(policy.parties, true);
+  if (domain === 'SHOP_VENDOR') {
+    enforce(parties.supplier.kind === 'VENDOR' && parties.settlementOwner.kind === 'VENDOR' &&
+      parties.supplier.publicRef === parties.settlementOwner.publicRef,
+    'VENDOR_SETTLEMENT_OWNER_MISMATCH', 'Vendor products must retain the same explicit vendor supplier and settlement owner');
+  }
+  if ((domain === 'SCHOOL' || request.issuedObligation != null) && request.issuedObligation != null) {
+    const obligation = request.issuedObligation;
+    enforce(domain === 'SCHOOL' || domain === 'ORGANISATION', 'INVALID_OBLIGATION_DOMAIN', 'Issued fee obligations are supported only for School or Organisation previews');
+    enforce(policy.product?.kind === 'INSTITUTION_FEE_OBLIGATION', 'OBLIGATION_PRODUCT_MISMATCH', 'Issued fee obligations may only price an institution fee product');
+    enforce(obligation && obligation.status === 'ISSUED' && obligation.source === 'SERVER_ISSUED_RECORD',
+      'ISSUED_OBLIGATION_REQUIRED', 'Fee preview requires a server-loaded issued obligation');
+    const obligationRef = publicRef(obligation.publicRef, 'issued obligation reference');
+    const institutionRef = publicRef(obligation.institutionPublicRef, 'institution reference');
+    enforce(obligation.currency === policy.currency, 'CURRENCY_MISMATCH', 'Issued obligation currency must match the preview policy');
+    nonnegativeInt(obligation.amountPaise, 'issued obligation amount');
+    enforce(['INSTITUTION', 'SCHOOL', 'ORGANISATION'].includes(parties.supplier.kind) &&
+      parties.supplier.publicRef === institutionRef &&
+      ['INSTITUTION', 'SCHOOL', 'ORGANISATION'].includes(parties.settlementOwner.kind) &&
+      parties.settlementOwner.publicRef === institutionRef,
+    'INSTITUTION_SETTLEMENT_OWNER_MISMATCH', 'An issued institution fee must retain its institution as supplier and settlement owner');
+    return { parties, obligation: { publicRef: obligationRef, institutionPublicRef: institutionRef,
+      amountPaise: obligation.amountPaise, currency: obligation.currency, status: 'SERVER_ASSERTED_ISSUED' } };
+  }
+  return { parties, obligation: null };
+}
+
+function monthlyOrYearlyPrice(product, request, label) {
+  const billingPeriod = request.billingPeriod;
+  enforce(billingPeriod === 'MONTHLY' || billingPeriod === 'YEARLY', 'INVALID_BILLING_PERIOD', 'Choose MONTHLY or YEARLY for preview');
+  enforce(request.units == null || request.units === 1, 'INVALID_QUANTITY', 'A recurring product preview covers one period only');
+  const pricePaise = nonnegativeInt(billingPeriod === 'MONTHLY' ? product.monthlyPricePaise : product.yearlyPricePaise,
+    billingPeriod === 'MONTHLY' ? 'monthlyPricePaise' : 'yearlyPricePaise');
+  return { pricePaise, billingPeriod, renewal: 'NOT_EXECUTED', productLabel: label };
+}
+
+function calculateCommercialModel(policy, request, resolved) {
+  const product = policy.product;
+  const domain = policy.domain;
+  enforce(policy.currency === 'INR', 'UNSUPPORTED_CURRENCY', 'This commercial preview slice is denominated in integer INR paise');
+  enforce(product && typeof product === 'object' && PRODUCT_MODELS[domain]?.includes(product.kind),
+    'INVALID_PRODUCT_MODEL', 'A supported commercial product model is required');
+  assertNoLegacyPriceInputs(policy, request);
+  const { parties, obligation } = resolved;
+  let amountPaise;
+  let productPreview = { kind: product.kind };
+  let revenueSplit = null;
+
+  if (domain === 'CONNECT_CREATOR') {
+    const recurring = monthlyOrYearlyPrice(product, request, 'CREATOR_SUBSCRIPTION');
+    enforce(product.kind === 'FAN_SUBSCRIPTION' || product.kind === 'CREATOR_MEMBERSHIP', 'INVALID_PRODUCT_MODEL', 'Creator subscriptions must use an approved Connect product kind');
+    enforce(parties.supplier.kind === 'CREATOR', 'SUPPLIER_KIND_MISMATCH', 'Creator subscription supplier must be the creator account');
+    amountPaise = recurring.pricePaise;
+    revenueSplit = policy.charges?.proposedRevenueSplit;
+    enforce(revenueSplit, 'REVENUE_SPLIT_REQUIRED', 'Creator subscriptions require an explicit proposed supplier/platform revenue split');
+    productPreview = { kind: product.kind, billingPeriod: recurring.billingPeriod, unitPricePaise: amountPaise,
+      recurrence: 'ONE_PERIOD_PREVIEW_ONLY', renewal: 'NOT_EXECUTED', revenueShareState: 'PROPOSED' };
+  } else if (domain === 'HOWDI_ACCOUNT') {
+    enforce(product.kind === 'ACCOUNT_PLAN' && ['HOWDI_MEMBER', 'HOWDI_PLUS', 'HOWDI_PREMIUM'].includes(product.planCode),
+      'INVALID_ACCOUNT_PLAN', 'Only HOWDI_MEMBER, HOWDI_PLUS, and HOWDI_PREMIUM plan identifiers are supported');
+    const recurring = monthlyOrYearlyPrice(product, request, 'HOWDI_ACCOUNT_PLAN');
+    amountPaise = recurring.pricePaise;
+    productPreview = { kind: product.kind, planCode: product.planCode, billingPeriod: recurring.billingPeriod,
+      unitPricePaise: amountPaise, renewal: 'NOT_EXECUTED', entitlement: 'NOT_ACTIVATED' };
+  } else if (domain === 'SHOP_VENDOR') {
+    enforce(['PRODUCT_ORDER', 'VENDOR_CONTRACT', 'BUSINESS_ADD_ON'].includes(product.kind), 'INVALID_PRODUCT_MODEL', 'Unsupported Shop/Vendor product model');
+    if (product.kind === 'PRODUCT_ORDER') {
+      enforce(Array.isArray(product.items) && product.items.length > 0 && Array.isArray(request.items) && request.items.length > 0,
+        'ORDER_LINES_REQUIRED', 'Product order requires server-priced catalog lines and requested quantities');
+      const catalog = new Map();
+      for (const item of product.items) {
+        const ref = publicRef(item?.publicRef, 'catalog item reference');
+        enforce(!catalog.has(ref), 'DUPLICATE_CATALOG_ITEM', 'Catalog item references must be unique');
+        catalog.set(ref, nonnegativeInt(item.unitPricePaise, 'unitPricePaise'));
+      }
+      const seen = new Set();
+      const lines = request.items.map(line => {
+        const ref = publicRef(line?.itemRef, 'order item reference');
+        enforce(catalog.has(ref), 'ORDER_ITEM_NOT_IN_CATALOG', 'Order item is not present in the selected server catalog');
+        enforce(!seen.has(ref), 'DUPLICATE_ORDER_ITEM', 'Each catalog item may appear once in the preview request');
+        seen.add(ref);
+        const quantity = positiveInt(line.quantity, 'quantity', 1000);
+        const unitPricePaise = catalog.get(ref);
+        return { itemRef: ref, quantity, unitPricePaise, lineSubtotalPaise: multiplySafe(unitPricePaise, quantity, 'Shop order line') };
+      });
+      amountPaise = addSafe(...lines.map(line => line.lineSubtotalPaise));
+      productPreview = { kind: product.kind, lines, commercialTermsState: 'PREVIEW_ONLY' };
+    } else {
+      enforce(product.kind !== 'VENDOR_CONTRACT' || product.contractRef != null, 'VENDOR_CONTRACT_REFERENCE_REQUIRED', 'Negotiated vendor contract requires its opaque reference');
+      if (product.billingUnit === 'MONTH' || product.billingUnit === 'YEAR') {
+        const expected = product.billingUnit === 'MONTH' ? 'MONTHLY' : 'YEARLY';
+        const recurring = monthlyOrYearlyPrice(product, request, product.kind);
+        enforce(recurring.billingPeriod === expected, 'INVALID_BILLING_PERIOD', 'Contract/add-on billing period does not match its policy unit');
+        amountPaise = recurring.pricePaise;
+        productPreview = { kind: product.kind, contractRef: product.contractRef ? publicRef(product.contractRef, 'contract reference') : null,
+          billingPeriod: recurring.billingPeriod, unitPricePaise: amountPaise, renewal: 'NOT_EXECUTED', contractState: 'PROPOSED' };
+      } else {
+        enforce(['ONE_TIME', 'JOB'].includes(product.billingUnit), 'INVALID_BILLING_UNIT', 'Vendor contract/add-on must be ONE_TIME, JOB, MONTH, or YEAR');
+        enforce(request.units == null || request.units === 1, 'INVALID_QUANTITY', 'This vendor product is one configured unit');
+        const unitPricePaise = nonnegativeInt(product.unitPricePaise, 'unitPricePaise');
+        amountPaise = unitPricePaise;
+        productPreview = { kind: product.kind, contractRef: product.contractRef ? publicRef(product.contractRef, 'contract reference') : null,
+          billingUnit: product.billingUnit, units: 1, unitPricePaise, contractState: 'PROPOSED' };
+      }
+    }
+  } else if (domain === 'WORK') {
+    enforce(['WORK_SERVICE', 'TRACTOR_HIRE', 'MACHINERY_HIRE', 'AGRICULTURAL_OPERATION'].includes(product.kind), 'INVALID_PRODUCT_MODEL', 'Unsupported Work or agricultural service model');
+    enforce(['HOUR', 'EIGHT_HOUR_BLOCK', 'DAY', 'WEEK', 'JOB'].includes(product.billingUnit), 'INVALID_BILLING_UNIT', 'Work pricing unit must be hour, 8-hour block, day, week, or job');
+    const units = positiveInt(request.units ?? (product.billingUnit === 'JOB' ? 1 : 0), 'units', 1000);
+    const unitPricePaise = nonnegativeInt(product.unitPricePaise, 'unitPricePaise');
+    amountPaise = multiplySafe(unitPricePaise, units, 'Work service');
+    productPreview = { kind: product.kind, billingUnit: product.billingUnit, units, unitPricePaise,
+      serviceExecution: 'NOT_STARTED' };
+  } else if (domain === 'ORGANISATION' || domain === 'SCHOOL') {
+    if (product.kind === 'INSTITUTION_FEE_OBLIGATION') {
+      enforce(obligation, 'ISSUED_OBLIGATION_REQUIRED', 'Fee pricing can only use a server-loaded issued obligation');
+      amountPaise = obligation.amountPaise;
+      productPreview = { kind: product.kind, obligationRef: obligation.publicRef, institutionPublicRef: obligation.institutionPublicRef,
+        amountPaise, currency: obligation.currency, sourceStatus: obligation.status, settlementState: 'NOT_EXECUTED' };
+    } else {
+      enforce(domain === 'ORGANISATION' && product.kind === 'BUSINESS_OS_SUBSCRIPTION', 'INVALID_PRODUCT_MODEL', 'Unsupported organisation product model');
+      const recurring = monthlyOrYearlyPrice(product, request, 'BUSINESS_OS_SUBSCRIPTION');
+      amountPaise = recurring.pricePaise;
+      productPreview = { kind: product.kind, billingPeriod: recurring.billingPeriod, unitPricePaise: amountPaise,
+        renewal: 'NOT_EXECUTED', organisationEntitlement: 'NOT_ACTIVATED' };
+    }
+  } else if (domain === 'SPARK_AI') {
+    if (product.kind === 'SPARK_SUBSCRIPTION') {
+      const recurring = monthlyOrYearlyPrice(product, request, 'SPARK_AI_SUBSCRIPTION');
+      amountPaise = recurring.pricePaise;
+      productPreview = { kind: product.kind, billingPeriod: recurring.billingPeriod, unitPricePaise: amountPaise,
+        renewal: 'NOT_EXECUTED', capability: 'NOT_ACTIVATED' };
+    } else if (product.kind === 'AI_CREDIT_PACKAGE') {
+      enforce(request.units == null || request.units === 1, 'INVALID_QUANTITY', 'An AI credit package is one package preview');
+      amountPaise = nonnegativeInt(product.pricePaise, 'pricePaise');
+      productPreview = { kind: product.kind, creditsIncluded: positiveInt(product.creditsIncluded, 'creditsIncluded', 1000000),
+        billingUnit: 'PACKAGE', packagePricePaise: amountPaise, creditsGranted: false };
+    } else {
+      enforce(product.kind === 'AI_USAGE_PACKAGE' && ['REQUEST', 'MINUTE', 'TOKEN_BLOCK'].includes(product.billingUnit),
+        'INVALID_BILLING_UNIT', 'Spark AI usage unit must be REQUEST, MINUTE, or TOKEN_BLOCK');
+      const units = positiveInt(request.units, 'units', 1000000);
+      const unitPricePaise = nonnegativeInt(product.unitPricePaise, 'unitPricePaise');
+      amountPaise = multiplySafe(unitPricePaise, units, 'Spark usage');
+      productPreview = { kind: product.kind, billingUnit: product.billingUnit, units, unitPricePaise,
+        capability: 'NOT_EXECUTED' };
+    }
+  } else if (domain === 'STUDIO') {
+    if (product.kind === 'BUILDER_PLAN') {
+      const recurring = monthlyOrYearlyPrice(product, request, 'STUDIO_BUILDER_PLAN');
+      amountPaise = recurring.pricePaise;
+      productPreview = { kind: product.kind, billingPeriod: recurring.billingPeriod, unitPricePaise: amountPaise,
+        renewal: 'NOT_EXECUTED', builderAccess: 'NOT_ACTIVATED' };
+    } else {
+      const validKinds = ['WEBSITE_BUILD', 'LANDING_PAGE', 'SIGNUP_PAGE', 'PREMIUM_TEMPLATE', 'THEME_TEMPLATE', 'DESIGNER_ROYALTY'];
+      enforce(validKinds.includes(product.kind), 'INVALID_PRODUCT_MODEL', 'Unsupported Studio product model');
+      enforce(request.units == null || request.units === 1, 'INVALID_QUANTITY', 'Studio deliverables are one configured unit');
+      amountPaise = nonnegativeInt(product.pricePaise, 'pricePaise');
+      if (product.kind === 'DESIGNER_ROYALTY') {
+        revenueSplit = policy.charges?.proposedRevenueSplit;
+        enforce(revenueSplit, 'REVENUE_SPLIT_REQUIRED', 'Designer royalty previews require an explicit proposed supplier/platform split');
+      }
+      productPreview = { kind: product.kind, billingUnit: 'ONE_TIME', unitPricePaise: amountPaise,
+        deliverable: 'NOT_CREATED', ...(product.kind === 'DESIGNER_ROYALTY' ? { royaltyState: 'PROPOSED' } : {}) };
+    }
+  } else {
+    enforce(product.kind === 'BOOST_PROMOTION', 'INVALID_PRODUCT_MODEL', 'Unsupported Boost product model');
+    const budget = nonnegativeInt(request.proposedBudgetPaise, 'proposedBudgetPaise');
+    const min = nonnegativeInt(product.minimumBudgetPaise, 'minimumBudgetPaise');
+    const max = nonnegativeInt(product.maximumBudgetPaise, 'maximumBudgetPaise');
+    enforce(max >= min && budget >= min && budget <= max, 'BOOST_BUDGET_OUT_OF_RANGE', 'Proposed Boost budget must fit the configured preview range');
+    enforce(request.serviceAmountPaise == null || request.serviceAmountPaise === 0, 'CLIENT_PRICE_NOT_ALLOWED', 'Use proposedBudgetPaise for a Boost preview');
+    amountPaise = budget;
+    productPreview = { kind: product.kind, proposedBudgetPaise: budget, paidDelivery: false, moderation: 'NOT_REQUESTED', campaign: 'NOT_CREATED' };
+  }
+
+  enforce(Number.isSafeInteger(amountPaise) && amountPaise >= 0, 'INVALID_AMOUNT', 'Commercial preview amount must be integer paise');
+  if (revenueSplit) {
+    const supplierShareBps = rateBps(revenueSplit.supplierShareBps, 'supplierShareBps');
+    const platformCommissionBps = rateBps(revenueSplit.platformCommissionBps, 'platformCommissionBps');
+    enforce(supplierShareBps + platformCommissionBps === 10000, 'INVALID_REVENUE_SPLIT', 'Proposed supplier share and platform commission must explicitly total 10000 basis points');
+    productPreview = { ...productPreview, proposedRevenueSplit: { supplierShareBps, platformCommissionBps, state: 'PROPOSED' } };
+  }
+  const commissionPolicy = policy.charges?.commissionPolicy;
+  enforce(commissionPolicy == null || ['FIXED', 'PERCENTAGE', 'TIERED'].includes(commissionPolicy.mode),
+    'INVALID_COMMISSION_POLICY', 'Commission policy mode must be FIXED, PERCENTAGE, or TIERED');
+  enforce(policy.charges?.proposedRevenueSplit == null || revenueSplit != null,
+    'UNSUPPORTED_REVENUE_SPLIT', 'Proposed revenue splits are supported only for creator subscriptions and designer royalties');
+  enforce(commissionPolicy == null || (policy.charges?.commissionBps ?? 0) === 0,
+    'DUPLICATE_COMMISSION_POLICY', 'Use either the legacy commissionBps field or the configured commission policy, not both');
+  enforce(!revenueSplit || commissionPolicy == null && (policy.charges?.commissionBps ?? 0) === 0,
+    'DUPLICATE_COMMISSION_POLICY', 'An explicit revenue split cannot be combined with a second commission policy');
+  return {
+    serviceBasePaise: amountPaise, fixedPaise: 0, perKmPaise: 0, perMinutePaise: 0,
+    distanceMeters: 0, durationMinutes: 0, waitingPerMinutePaise: 0, waitingMinutes: 0, weightPaise: 0,
+    productPreview: { ...productPreview, discountState: policy.charges?.discountPolicy ? 'PROPOSED' : 'UNCONFIGURED' },
+    parties, commissionPolicy, revenueSplit,
+    obligation,
+  };
+}
+
+function calculateCommission(supplierGross, charges, derived) {
+  if (derived.revenueSplit) {
+    const supplierSharePaise = percentRoundHalfUp(supplierGross, derived.revenueSplit.supplierShareBps);
+    return { commissionPaise: supplierGross - supplierSharePaise, supplierSharePaise,
+      commissionMode: 'PROPOSED_REVENUE_SPLIT', commissionRateBps: derived.revenueSplit.platformCommissionBps };
+  }
+  const policy = charges.commissionPolicy;
+  if (!policy) return { commissionPaise: percentRoundHalfUp(supplierGross, rateBps(charges.commissionBps ?? 0, 'commissionBps')),
+    supplierSharePaise: null, commissionMode: 'PERCENTAGE', commissionRateBps: charges.commissionBps ?? 0 };
+  if (policy.mode === 'FIXED') {
+    const commissionPaise = nonnegativeInt(policy.amountPaise, 'commissionPolicy.amountPaise');
+    enforce(commissionPaise <= supplierGross, 'COMMISSION_EXCEEDS_GROSS', 'Fixed commission cannot exceed supplier gross');
+    return { commissionPaise, supplierSharePaise: null, commissionMode: 'FIXED', commissionRateBps: null };
+  }
+  if (policy.mode === 'PERCENTAGE') {
+    const commissionRateBps = rateBps(policy.rateBps, 'commissionPolicy.rateBps');
+    return { commissionPaise: percentRoundHalfUp(supplierGross, commissionRateBps), supplierSharePaise: null,
+      commissionMode: 'PERCENTAGE', commissionRateBps };
+  }
+  enforce(policy.mode === 'TIERED' && policy.calculation === 'FLAT_BRACKET' && Array.isArray(policy.tiers) && policy.tiers.length > 0,
+    'INVALID_COMMISSION_POLICY', 'Tiered commission must explicitly declare FLAT_BRACKET tiers');
+  let previousMax = -1;
+  let selected = null;
+  for (let i = 0; i < policy.tiers.length; i += 1) {
+    const tier = policy.tiers[i];
+    const max = tier.maxSupplierGrossPaise == null ? null : nonnegativeInt(tier.maxSupplierGrossPaise, 'tier.maxSupplierGrossPaise');
+    enforce(max == null ? i === policy.tiers.length - 1 : max > previousMax, 'INVALID_COMMISSION_POLICY', 'Commission tiers must be increasing with only the final tier open-ended');
+    if (max != null) previousMax = max;
+    if (max == null || supplierGross <= max) { selected = tier; break; }
+  }
+  enforce(selected, 'INVALID_COMMISSION_POLICY', 'Commission tiers must cover every supplier gross amount');
+  const commissionRateBps = rateBps(selected.rateBps, 'tier.rateBps');
+  return { commissionPaise: percentRoundHalfUp(supplierGross, commissionRateBps), supplierSharePaise: null,
+    commissionMode: 'TIERED_FLAT_BRACKET', commissionRateBps };
+}
+
+function calculateDiscount(supplierGross, charges) {
+  const policy = charges.discountPolicy;
+  if (policy == null) return { amountPaise: 0, fundedBy: 'NONE' };
+  enforce(policy && typeof policy === 'object' && ['PLATFORM', 'SUPPLIER'].includes(policy.fundedBy),
+    'INVALID_DISCOUNT_POLICY', 'Discount must have an explicit PLATFORM or SUPPLIER funding owner');
+  const hasAmount = policy.amountPaise != null;
+  const hasRate = policy.rateBps != null;
+  enforce(hasAmount !== hasRate, 'INVALID_DISCOUNT_POLICY', 'Specify exactly one fixed or percentage discount');
+  const amountPaise = hasAmount ? nonnegativeInt(policy.amountPaise, 'discountPolicy.amountPaise')
+    : percentRoundHalfUp(supplierGross, rateBps(policy.rateBps, 'discountPolicy.rateBps'));
+  enforce(amountPaise <= supplierGross, 'DISCOUNT_EXCEEDS_GROSS', 'Discount cannot exceed supplier gross');
+  return { amountPaise, fundedBy: policy.fundedBy };
 }
 
 function normalizeLearnPayerPolicy(value, payerKind) {
@@ -293,6 +559,10 @@ function calculateMoveRentalModel(policy, request, parties) {
 }
 
 function deriveInputs(policy, request, charges) {
+  if (COMMERCIAL_DOMAINS.has(policy.domain) && policy.product != null) {
+    const resolved = resolveCommercialParties(policy, request, policy.domain);
+    return calculateCommercialModel(policy, request, resolved);
+  }
   const requiresParties = LEARN_DOMAINS.has(policy.domain) || policy.domain === 'MOVE_FREIGHT' || policy.domain === 'MOVE_RENTAL';
   const parties = normalizeParties(policy.parties, requiresParties);
   if (LEARN_DOMAINS.has(policy.domain)) return calculateLearnModel(policy, request, parties);
@@ -384,22 +654,52 @@ function calculatePricingPreview(policy, request) {
   const usedSurgeBps = Math.max(peak ? peakBps : 0, weather === 'ADVERSE' ? weatherBps : 0);
   const surcharge = percentRoundHalfUp(serviceSubtotal, usedSurgeBps, 20000);
   const supplierGross = addSafe(serviceSubtotal, surcharge);
-  const commission = percentRoundHalfUp(supplierGross, commissionBps);
+  const commissionResult = calculateCommission(supplierGross, c, derived);
+  const commission = commissionResult.commissionPaise;
   const platform = nonnegativeInt(c.platformFeePaise ?? 0, 'platformFeePaise');
-  const gatewayBps = rateBps(c.gatewayFeeBps ?? 0, 'gatewayFeeBps');
-  const gatewayFixed = nonnegativeInt(c.gatewayFixedPaise ?? 0, 'gatewayFixedPaise');
-  const gateway = addSafe(percentRoundHalfUp(supplierGross, gatewayBps), gatewayFixed);
-  const bearer = c.gatewayCostBearer ?? 'PLATFORM';
-  enforce(['PLATFORM', 'PARTNER', 'CUSTOMER'].includes(bearer), 'INVALID_GATEWAY_BEARER', 'Unsupported fee bearer');
+  const customerFee = nonnegativeInt(c.customerFeePaise ?? 0, 'customerFeePaise');
+  let customerFeeBeneficiary = null;
+  if (customerFee > 0) {
+    enforce(c.customerFeeBeneficiary && PARTY_KINDS.has(c.customerFeeBeneficiary.kind), 'CUSTOMER_FEE_BENEFICIARY_REQUIRED', 'Customer fee requires an explicit beneficiary');
+    customerFeeBeneficiary = Object.freeze({ kind: c.customerFeeBeneficiary.kind,
+      publicRef: publicRef(c.customerFeeBeneficiary.publicRef, 'customer fee beneficiary reference') });
+  }
+  const discount = calculateDiscount(supplierGross, c);
+  const isNewCommercialModel = COMMERCIAL_DOMAINS.has(policy.domain) && policy.product != null;
+  let gateway = 0;
+  let bearer = c.gatewayCostBearer ?? (isNewCommercialModel ? null : 'PLATFORM');
+  let providerCostStatus = 'CONFIGURED';
+  if (isNewCommercialModel && c.gatewayFeeBps == null && c.gatewayFixedPaise == null) {
+    gateway = null;
+    bearer = 'UNCONFIGURED';
+    providerCostStatus = 'UNCONFIGURED';
+  } else {
+    if (isNewCommercialModel) enforce(c.gatewayFeeBps != null && c.gatewayFixedPaise != null,
+      'PROVIDER_COST_POLICY_INCOMPLETE', 'New commercial previews require both gateway rate and fixed-cost fields when provider costs are configured');
+    const gatewayBps = rateBps(c.gatewayFeeBps ?? 0, 'gatewayFeeBps');
+    const gatewayFixed = nonnegativeInt(c.gatewayFixedPaise ?? 0, 'gatewayFixedPaise');
+    gateway = addSafe(percentRoundHalfUp(supplierGross, gatewayBps), gatewayFixed);
+    if (isNewCommercialModel && gateway === 0 && bearer == null) bearer = 'NONE';
+  }
+  enforce(['PLATFORM', 'PARTNER', 'CUSTOMER', 'NONE', 'UNCONFIGURED'].includes(bearer), 'INVALID_GATEWAY_BEARER', 'Unsupported fee bearer');
   enforce(bearer !== 'CUSTOMER' || policy.legalCustomerPassThroughApproved === true,
     'PASS_THROUGH_NOT_APPROVED', 'Gateway fees cannot be passed to customers without legal/contract authorization');
-  const gatewayOnCustomer = bearer === 'CUSTOMER' ? gateway : 0;
-  const gatewayOnPartner = bearer === 'PARTNER' ? gateway : 0;
-  const gatewayOnPlatform = bearer === 'PLATFORM' ? gateway : 0;
-  const partnerNet = supplierGross - commission - gatewayOnPartner;
+  enforce(bearer !== 'NONE' || gateway === 0, 'INVALID_GATEWAY_BEARER', 'NONE is valid only when provider cost is explicitly zero');
+  enforce(bearer !== 'UNCONFIGURED' || gateway === null, 'INVALID_GATEWAY_BEARER', 'Unconfigured provider cost must remain null');
+  const knownGateway = gateway ?? 0;
+  const gatewayOnCustomer = bearer === 'CUSTOMER' ? knownGateway : 0;
+  const gatewayOnPartner = bearer === 'PARTNER' ? knownGateway : 0;
+  const gatewayOnPlatform = bearer === 'PLATFORM' ? knownGateway : 0;
+  const partnerGross = commissionResult.supplierSharePaise ?? (supplierGross - commission);
+  const supplierDiscount = discount.fundedBy === 'SUPPLIER' ? discount.amountPaise : 0;
+  const platformDiscount = discount.fundedBy === 'PLATFORM' ? discount.amountPaise : 0;
+  const partnerNet = partnerGross - supplierDiscount - gatewayOnPartner;
   enforce(partnerNet >= 0 && partnerNet >= nonnegativeInt(c.minPartnerNetPaise ?? 0, 'minPartnerNetPaise'), 'PARTNER_FLOOR', 'Partner net would violate the approved floor');
-  const customerBeforeTax = addSafe(supplierGross, platform, gatewayOnCustomer);
-  const howdiBeforeTax = signedSumSafe(commission, platform, -gatewayOnPlatform);
+  const customerBeforeDiscount = addSafe(supplierGross, platform, customerFee, gatewayOnCustomer);
+  enforce(discount.amountPaise <= customerBeforeDiscount, 'DISCOUNT_EXCEEDS_CUSTOMER_CHARGES', 'Preview discount cannot exceed the pre-tax customer subtotal');
+  const customerBeforeTax = customerBeforeDiscount - discount.amountPaise;
+  const howdiBeforeTax = providerCostStatus === 'UNCONFIGURED' ? null
+    : signedSumSafe(commission, platform, -gatewayOnPlatform, -platformDiscount);
 
   if (policy.domain === 'RIDE' || policy.domain === 'DELIVERY' || policy.domain === 'MOVE_FREIGHT' || policy.domain === 'MOVE_RENTAL') {
     applyMoveRegulatoryChecks(policy, request, customerBeforeTax, partnerNet, supplierGross);
@@ -412,10 +712,16 @@ function calculatePricingPreview(policy, request) {
       teacherNetBeforeTaxPaise: derived.parties.supplier.kind === 'TEACHER' ? partnerNet : null,
       proposedHowdiMarginBeforeTaxPaise: howdiBeforeTax,
     } : {}),
+    ...(COMMERCIAL_DOMAINS.has(policy.domain) && policy.product != null ? {
+      partnerEarningsState: 'PROPOSED',
+      productCommercialState: 'PREVIEW_ONLY',
+      ...(derived.obligation ? { obligationSourceRequirement: 'SERVER_ISSUED_RECORD' } : {}),
+    } : {}),
   }) : null;
 
   return Object.freeze({
     state: 'PREVIEW_ONLY', payable: false, finalTotalPaise: null, taxStatus: 'LEGAL_TAX_PROFILE_REQUIRED',
+    paymentState: 'NOT_STARTED', settlementState: 'NOT_EXECUTED',
     policyId: policy.id, policyVersion: policy.version, domain: policy.domain, currency: policy.currency,
     parties: derived.parties,
     product: productPreview,
@@ -423,11 +729,16 @@ function calculatePricingPreview(policy, request) {
       serviceBasePaise: base, fixedPaise: fixed, distancePaise: distance, timePaise: time,
       waitingPaise: waiting, weightPaise: weight, serviceSubtotalPaise: serviceSubtotal,
       surchargePaise: surcharge, surgeBps: usedSurgeBps, supplierGrossPaise: supplierGross,
-      commissionPaise: commission, platformFeePaise: platform, gatewayCostPaise: gateway,
-      gatewayCostBearer: bearer, partnerNetBeforeTaxPaise: partnerNet,
+      commissionPaise: commission, platformCommissionPaise: commission, commissionMode: commissionResult.commissionMode,
+      commissionRateBps: commissionResult.commissionRateBps,
+      partnerGrossEarningsPaise: partnerGross, partnerNetBeforeTaxPaise: partnerNet,
+      customerFeePaise: customerFee, customerFeeBeneficiary,
+      discountPaise: discount.amountPaise, discountFundedBy: discount.fundedBy,
+      platformFeePaise: platform, gatewayCostPaise: gateway, providerCostStatus,
+      knownProviderCostPaise: gateway, gatewayCostBearer: bearer,
       howdiMarginBeforeTaxPaise: howdiBeforeTax, customerSubtotalBeforeTaxPaise: customerBeforeTax,
     }),
-    notes: 'Simulation only. No taxes, legal price confirmation, payment, settlement, refund, entitlement, or immutable booking quote is performed.',
+    notes: 'Simulation only. The caller must load policies, product prices, party identities, and issued fee obligations from authenticated server sources; this calculator does not prove their authority. No tax, legal price confirmation, payment, settlement, refund, entitlement, or immutable booking quote is performed.',
   });
 }
 

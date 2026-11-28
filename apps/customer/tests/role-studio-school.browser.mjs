@@ -82,6 +82,9 @@ try {
   await chooseRole("student");
   await currentScreen("CA08");
   await page.getByText("Asha Demo", { exact: true }).waitFor();
+  await page.getByText("Timetable · Sat", { exact: true }).waitFor();
+  await page.getByText("18 of 20", { exact: true }).waitFor();
+  await page.getByText("MATH · One-step equations", { exact: true }).waitFor();
   await page.getByText("Absent", { exact: true }).waitFor();
   await page.getByText("Synthetic assembly notice", { exact: true }).waitFor();
   await capture("school-ca08-student-390-light-before-submit.png");
@@ -139,6 +142,7 @@ try {
     assertions: [
       "Principal CA04 mounted from Role Atlas, read synthetic overview, and published a local notice fixture.",
       "Teacher CA03 mounted, marked synthetic attendance through SC02, and the student view reflected it.",
+      "Student CA08 displayed a synthetic same-day timetable entry and a published sample mark.",
       "Student CA08 submitted synthetic homework; the dashboard showed Submitted · awaiting review and removed Submit.",
       "Guardian CA07 showed a synthetic linked child and TEST-ONLY fee record with no staff write controls.",
       "Six-pillars dock remained Connect, Shop, Spark, Move, Work, Learn.",

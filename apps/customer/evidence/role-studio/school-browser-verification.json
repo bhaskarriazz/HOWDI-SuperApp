@@ -3,6 +3,7 @@
   "assertions": [
     "Principal CA04 mounted from Role Atlas, read synthetic overview, and published a local notice fixture.",
     "Teacher CA03 mounted, marked synthetic attendance through SC02, and the student view reflected it.",
+    "Student CA08 displayed a synthetic same-day timetable entry and a published sample mark.",
     "Student CA08 submitted synthetic homework; the dashboard showed Submitted · awaiting review and removed Submit.",
     "Guardian CA07 showed a synthetic linked child and TEST-ONLY fee record with no staff write controls.",
     "Six-pillars dock remained Connect, Shop, Spark, Move, Work, Learn.",

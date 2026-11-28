@@ -19,6 +19,26 @@ const RULES = [
   R(/^\/api\/admin\/payments\/transactions(?:\/|$)/, { kind: "money", platformOnly: true }),
   R(/^\/api\/admin\/(hpay|payments|payout-batches|settlements)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/commercial\/(platform-charges|billing|reconciliation)(\/|$)/, { kind: "money" }),
+  // FIN-CTRL-02 Finance Studio draft APIs are non-monetary, platform-only and
+  // require exact method/route grants. They remain unmounted until Admin MFA
+  // and disposable-database gates pass.
+  R(/^\/api\/admin\/finance\/pricing\/drafts$/, { methods: ["GET", "HEAD"], kind: "action", action: "finance.pricing.read", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts\/[^/]+$/, { methods: ["GET", "HEAD"], kind: "action", action: "finance.pricing.read", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts$/, { methods: ["POST"], kind: "action", action: "finance.pricing.draft", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts\/[^/]+$/, { methods: ["PUT"], kind: "action", action: "finance.pricing.draft", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts\/[^/]+\/submit$/, { methods: ["POST"], kind: "action", action: "finance.pricing.draft", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts\/[^/]+\/resubmit$/, { methods: ["POST"], kind: "action", action: "finance.pricing.draft", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts\/[^/]+\/review$/, { methods: ["POST"], kind: "action", action: "finance.pricing.review", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/pricing\/drafts\/[^/]+\/approve$/, { methods: ["POST"], kind: "action", action: "finance.pricing.approve", readAction: "finance.pricing.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts$/, { methods: ["GET", "HEAD"], kind: "action", action: "finance.coupon.read", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+$/, { methods: ["GET", "HEAD"], kind: "action", action: "finance.coupon.read", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts$/, { methods: ["POST"], kind: "action", action: "finance.coupon.create", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+$/, { methods: ["PUT"], kind: "action", action: "finance.coupon.edit", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+\/submit$/, { methods: ["POST"], kind: "action", action: "finance.coupon.create", anyOf: ["finance.coupon.create", "finance.coupon.edit"], readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+\/resubmit$/, { methods: ["POST"], kind: "action", action: "finance.coupon.edit", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+\/review$/, { methods: ["POST"], kind: "action", action: "finance.coupon.review", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+\/approve$/, { methods: ["POST"], kind: "action", action: "finance.coupon.approve", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/finance\/coupons\/drafts\/[^/]+\/pause$/, { methods: ["POST"], kind: "action", action: "finance.coupon.pause", readAction: "finance.coupon.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/learn-earn\/(teacher-compensation|teacher-payouts|teacher-settlements|teacher-payout-reconciliation|teacher-dispute-adjustments|settlement-exceptions|hpay-economy|commerce|access-plans|dual-control)(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/learn-earn\/teachers\/[^/]+\/payout(\/|$)/, { kind: "money" }),
   R(/^\/api\/admin\/v165c\/finance(\/|$)/, { kind: "money" }),
@@ -101,7 +121,7 @@ const RULES = [
 ];
 function classify(method, pathname) {
   const p = strip(pathname); const m = String(method || "GET").toUpperCase(); const read = m === "GET" || m === "HEAD";
-  for (const r of RULES) if (r.re.test(p)) {
+  for (const r of RULES) if ((!r.methods || r.methods.includes(m)) && r.re.test(p)) {
     if (r.kind === "action") return { kind: "action", action: read ? r.readAction : r.action, ...(r.anyOf ? { anyOf: r.anyOf } : read && r.readAnyOf ? { anyOf: r.readAnyOf } : {}), staffOnly: Boolean(r.staffOnly), platformOnly: Boolean(r.platformOnly), family: String(r.re) };
     return { kind: r.kind, read, ...(r.platformOnly ? { platformOnly: true } : {}) };
   }

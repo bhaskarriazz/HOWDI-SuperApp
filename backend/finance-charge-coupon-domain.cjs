@@ -615,6 +615,44 @@ function pauseCouponDraft(workflow, actor) {
   return next;
 }
 
+function restoreFinanceWorkflow(snapshot) {
+  check(plain(snapshot), 'INVALID_PERSISTED_WORKFLOW');
+  const { participants, ...workflow } = snapshot;
+  check(['pricing', 'coupon'].includes(workflow.kind), 'INVALID_REVIEW_KIND');
+  publicRef(workflow.publicRef, 'POLICY_REFERENCE');
+  safeInt(workflow.version, 'INVALID_VERSION', 1, 2147483647);
+  check(/^[a-f0-9]{64}$/.test(workflow.payloadHash), 'INVALID_WORKFLOW_HASH');
+  check(['DRAFT', 'SUBMITTED_FOR_REVIEW', 'REVIEWED', 'CHANGES_REQUESTED', 'APPROVED_INACTIVE', 'REJECTED', 'PAUSED_INACTIVE'].includes(workflow.status), 'INVALID_WORKFLOW_STATUS');
+  check(workflow.activationState === 'INACTIVE', 'FINANCE_ACTIVATION_FORBIDDEN');
+  check(plain(participants) && plain(participants.maker), 'WORKFLOW_SOURCE_REQUIRED');
+  const validIdentity = (value) => plain(value) && /^\d{1,18}$/.test(value.staffKey) && typeof value.sessionKey === 'string' && value.sessionKey.length > 0 && value.sessionKey.length <= 100;
+  check(validIdentity(participants.maker), 'INVALID_WORKFLOW_ACTOR');
+  for (const key of ['reviewer', 'approver']) check(participants[key] == null || validIdentity(participants[key]), 'INVALID_WORKFLOW_ACTOR');
+  if (['REVIEWED', 'CHANGES_REQUESTED', 'APPROVED_INACTIVE', 'REJECTED', 'PAUSED_INACTIVE'].includes(workflow.status)) check(validIdentity(participants.reviewer), 'WORKFLOW_REVIEWER_REQUIRED');
+  if (['APPROVED_INACTIVE', 'REJECTED', 'PAUSED_INACTIVE'].includes(workflow.status)) check(validIdentity(participants.approver), 'WORKFLOW_APPROVER_REQUIRED');
+  const restored = Object.freeze(workflow);
+  PRIVATE_WORKFLOW_ACTORS.set(restored, {
+    maker: { staffKey: participants.maker.staffKey, sessionKey: participants.maker.sessionKey },
+    reviewer: participants.reviewer ? { staffKey: participants.reviewer.staffKey, sessionKey: participants.reviewer.sessionKey } : null,
+    approver: participants.approver ? { staffKey: participants.approver.staffKey, sessionKey: participants.approver.sessionKey } : null,
+    priorReview: participants.priorReview || null,
+  });
+  return restored;
+}
+function snapshotFinanceWorkflow(workflow) {
+  check(plain(workflow), 'INVALID_PERSISTED_WORKFLOW');
+  const actors = PRIVATE_WORKFLOW_ACTORS.get(workflow);
+  check(actors?.maker, 'WORKFLOW_SOURCE_REQUIRED');
+  return Object.freeze({
+    ...workflow,
+    participants: Object.freeze({
+      maker: Object.freeze({ ...actors.maker }),
+      reviewer: actors.reviewer ? Object.freeze({ ...actors.reviewer }) : null,
+      approver: actors.approver ? Object.freeze({ ...actors.approver }) : null,
+      priorReview: actors.priorReview ? Object.freeze({ ...actors.priorReview }) : null,
+    }),
+  });
+}
 module.exports = {
   FINANCE_ACTIONS, CHARGE_CATEGORIES, CALCULATION_METHODS, BEARERS, COUPON_TYPES, FUNDING_KINDS,
   MEMBERSHIP_PLANS, COUPON_VERTICALS, WAIVABLE_FEE_CODES, FinanceDomainError,
@@ -623,4 +661,5 @@ module.exports = {
   buildIdempotencyFingerprints, compareIdempotencyReplay,
   createFinanceAuthorizationService, createCouponPreviewService,
   startFinanceReview, reviewFinanceDraft, approveFinanceDraft, resubmitFinanceDraft, pauseCouponDraft,
+  restoreFinanceWorkflow, snapshotFinanceWorkflow,
 };

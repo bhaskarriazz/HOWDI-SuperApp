@@ -1,0 +1,409 @@
+{
+  "phase": "after",
+  "base": "fa406e3287cdad9d6452dd5a6fd367d0ccc42c7b",
+  "currentBranch": "cw2/q011-visual-corrections-20261128",
+  "fixtureOnly": true,
+  "pageErrors": [],
+  "captures": [
+    {
+      "screen": "P02",
+      "width": 390,
+      "height": 844,
+      "mode": "light",
+      "filename": "P02-390-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 390,
+      "height": 844,
+      "mode": "light",
+      "filename": "P03-390-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 390,
+      "height": 844,
+      "mode": "light",
+      "filename": "P04-390-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 390,
+      "height": 844,
+      "mode": "light",
+      "filename": "B03-390-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 390,
+      "height": 844,
+      "mode": "light",
+      "filename": "B05-390-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 390,
+      "height": 844,
+      "mode": "dark",
+      "filename": "P02-390-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 390,
+      "height": 844,
+      "mode": "dark",
+      "filename": "P03-390-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 390,
+      "height": 844,
+      "mode": "dark",
+      "filename": "P04-390-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 390,
+      "height": 844,
+      "mode": "dark",
+      "filename": "B03-390-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 390,
+      "height": 844,
+      "mode": "dark",
+      "filename": "B05-390-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 768,
+      "height": 1024,
+      "mode": "light",
+      "filename": "P02-768-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 768,
+      "height": 1024,
+      "mode": "light",
+      "filename": "P03-768-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 768,
+      "height": 1024,
+      "mode": "light",
+      "filename": "P04-768-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 768,
+      "height": 1024,
+      "mode": "light",
+      "filename": "B03-768-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 768,
+      "height": 1024,
+      "mode": "light",
+      "filename": "B05-768-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 768,
+      "height": 1024,
+      "mode": "dark",
+      "filename": "P02-768-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 768,
+      "height": 1024,
+      "mode": "dark",
+      "filename": "P03-768-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 768,
+      "height": 1024,
+      "mode": "dark",
+      "filename": "P04-768-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 768,
+      "height": 1024,
+      "mode": "dark",
+      "filename": "B03-768-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 768,
+      "height": 1024,
+      "mode": "dark",
+      "filename": "B05-768-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 1280,
+      "height": 900,
+      "mode": "light",
+      "filename": "P02-1280-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 1280,
+      "height": 900,
+      "mode": "light",
+      "filename": "P03-1280-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 1280,
+      "height": 900,
+      "mode": "light",
+      "filename": "P04-1280-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 1280,
+      "height": 900,
+      "mode": "light",
+      "filename": "B03-1280-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 1280,
+      "height": 900,
+      "mode": "light",
+      "filename": "B05-1280-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 1280,
+      "height": 900,
+      "mode": "dark",
+      "filename": "P02-1280-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 1280,
+      "height": 900,
+      "mode": "dark",
+      "filename": "P03-1280-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 1280,
+      "height": 900,
+      "mode": "dark",
+      "filename": "P04-1280-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 1280,
+      "height": 900,
+      "mode": "dark",
+      "filename": "B03-1280-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 1280,
+      "height": 900,
+      "mode": "dark",
+      "filename": "B05-1280-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 1440,
+      "height": 900,
+      "mode": "light",
+      "filename": "P02-1440-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 1440,
+      "height": 900,
+      "mode": "light",
+      "filename": "P03-1440-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 1440,
+      "height": 900,
+      "mode": "light",
+      "filename": "P04-1440-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 1440,
+      "height": 900,
+      "mode": "light",
+      "filename": "B03-1440-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 1440,
+      "height": 900,
+      "mode": "light",
+      "filename": "B05-1440-light-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P02",
+      "width": 1440,
+      "height": 900,
+      "mode": "dark",
+      "filename": "P02-1440-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P03",
+      "width": 1440,
+      "height": 900,
+      "mode": "dark",
+      "filename": "P03-1440-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "P04",
+      "width": 1440,
+      "height": 900,
+      "mode": "dark",
+      "filename": "P04-1440-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B03",
+      "width": 1440,
+      "height": 900,
+      "mode": "dark",
+      "filename": "B03-1440-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    },
+    {
+      "screen": "B05",
+      "width": 1440,
+      "height": 900,
+      "mode": "dark",
+      "filename": "B05-1440-dark-after.png",
+      "viewportOverflow": false,
+      "pageOverflow": false,
+      "bodyOverflow": false
+    }
+  ]
+}

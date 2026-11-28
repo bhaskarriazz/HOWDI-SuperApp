@@ -109,7 +109,7 @@ test("scope guards: network only in the bridge client; no payment/entitlement/en
   assert.ok(!/fetch\(|XMLHttpRequest/.test(client));
   assert.ok(!/ctx\.api\(/.test(sv), "SmartView.jsx itself makes no calls; the report sheet does, on an explicit tap");
   for (const f of [parts, client, boost]) assert.ok(!/\/api\/hpay|\/api\/subscription\/(subscribe|checkout|upgrade)|payment_intent|checkout\(|razorpay|\/enforce/i.test(f), "no payment/billing/enforcement endpoints");
-  assert.ok(/Price to be announced/.test(boost) && !/₹\s?\d/.test(boost.replace(/₹0/g, "")), "no invented prices in Boost");
+  assert.ok(/Pricing unavailable/.test(boost) && !/₹\s?\d/.test(boost.replace(/₹0/g, "")), "no invented prices in Boost");
   assert.ok(!/Preview — boosts can't be submitted/.test(boost), "old fake-submit message removed");
 });
 
@@ -117,12 +117,12 @@ test("Q-011 membership screens are read-only and creator memberships remain sepa
   const plus = fs.readFileSync(path.join(spark, "PlusScreens.jsx"), "utf8");
   assert.match(plus, /Creator fan memberships are separate/);
   assert.match(plus, /Checkout is unavailable while MONEY_DISABLED=true/);
-  assert.match(plus, /Synthetic payment UI fixture — not a real transaction/);
-  assert.match(plus, /import\.meta\.env\.DEV \? <SyntheticPaymentState/);
+  assert.match(plus, /PaymentFlowStatusPreview/);
+  assert.doesNotMatch(plus, /SyntheticPaymentState|fixtureState|payment UI fixture/i);
   assert.match(plus, /membershipRecordView\(record\)/);
-  assert.match(plus, /not a paid-entitlement check/);
-  assert.match(plus, /Renewal unavailable/);
-  assert.match(plus, /Cancel unavailable/);
+  assert.match(plus, /not an entitlement check/);
+  assert.match(plus, /Renewal or cancellation/);
+  assert.match(plus, /unavailable while billing is disabled/);
   assert.doesNotMatch(plus, /Start HOWDI\+|₹\s?\d|Renews automatically/);
   assert.doesNotMatch(plus, /Download invoice|Save billing details/);
 });

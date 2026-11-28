@@ -38,8 +38,8 @@ test("Boost audience and duration review do not manufacture defaults or paid del
   assert.match(source, /mode: null, locs: \[\]/);
   assert.match(source, /interests: \[\]/);
   assert.match(source, /Places and interests are entered by you/);
-  assert.match(source, /Budget controls are disabled until an approved price and payment contract exist/);
-  assert.match(source, /A duration preference does not schedule or launch a promotion/);
+  assert.match(source, /No amount can be entered or charged. Budget controls and paid promotion are disabled/);
+  assert.match(source, /not an ad schedule or paid delivery period/);
   assert.match(source, /Creative preview only — this isn't a live sponsored placement/);
   assert.doesNotMatch(source, /Charged only after you approve/);
   assert.doesNotMatch(source, /Warangal|Hanamkonda|Kazipet|Home décor|Handmade/);

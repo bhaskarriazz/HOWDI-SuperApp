@@ -2,10 +2,11 @@
 // Prices are shown as "Price to be announced" (the proof's [PRICE TBD]); nothing pretends a purchase or an upgrade happened.
 // Real: current plan + history from GET /api/subscription/user/me (the existing account subscription endpoint).
 import { useState } from "react";
-import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPreviewBanner } from "../ZenKit.jsx";
+import { ZI, ZCard, ZRow, ZList, ZChips, ZBtn, ZLink, ZNote, ZPill, ZPreviewBanner } from "../ZenKit.jsx";
 import { Scr, Loading, Empty, SignIn } from "./common.jsx";
 import { BridgeState, PlanComparison, useBridgeRead } from "./bridge/BridgeParts.jsx";
 import { membershipRecordView, plansApi, planRows } from "./bridge/bridgeClient.mjs";
+import { FuturePaymentMethods, PaymentFlowStatusPreview } from "./bridge/FuturePaymentMethods.jsx";
 
 export function P01({ back, go }) {
   return (
@@ -20,7 +21,7 @@ export function P01({ back, go }) {
 
 export function P02({ back, go, ctx }) {
   return (
-    <Scr id="P02" title="Compare plans" onBack={back}>
+    <Scr id="P02" title="Compare plans" onBack={back} className="q011-membership-page">
       <p className="zsp-muted">Global HOWDI plans apply to the account. Role access, identity verification and Creator fan memberships are separate.</p>
       <PlanComparison ctx={ctx} onSelect={(plan) => go("P03", { planCode: plan.slug })} />
       <ZList><ZRow icon={ZI.card} title="Manage subscription record" sub="View server-returned status and billing activity" chev onClick={() => go("P04")} /></ZList>
@@ -28,35 +29,23 @@ export function P02({ back, go, ctx }) {
   );
 }
 
-const PAYMENT_FIXTURE_STATES = Object.freeze({
-  pending: ["Pending", "Synthetic fixture only. A real provider result has not been received; no payment was started."],
-  success: ["Success", "Synthetic fixture only. No payment was submitted and no membership or entitlement was created."],
-  failure: ["Failure", "Synthetic fixture only. No provider was contacted and no charge or plan change occurred."],
-  receipt: ["Receipt", "Synthetic receipt fixture only. It is not a financial receipt and cannot be used as proof of payment."],
-});
-
-function SyntheticPaymentState({ state }) {
-  const item = PAYMENT_FIXTURE_STATES[state];
-  if (!item) return null;
-  return <ZNote kind="info" data-testid={`synthetic-payment-${state}`}><b>Synthetic payment UI fixture — not a real transaction</b><br />{item[0]}: {item[1]}</ZNote>;
-}
-
 export function P03({ back, go, ctx, params = {} }) {
   const read = useBridgeRead(ctx, (api) => plansApi(api).get());
   const catalog = read.status === "ok" ? planRows(read.data) : null;
   const selected = catalog?.plans.find((plan) => plan.slug === params.planCode) || null;
   return (
-    <Scr id="P03" title="Checkout availability" onBack={back}>
+    <Scr id="P03" title="Checkout availability" onBack={back} className="q011-membership-page">
       {read.status !== "ok" ? <BridgeState read={read} ctx={ctx} what="the membership catalog" /> : <>
         <ZPreviewBanner>Checkout is unavailable while MONEY_DISABLED=true. Nothing is charged and no plan is started.</ZPreviewBanner>
-        {selected ? <ZCard data-testid="selected-membership-plan"><div className="zsp-head2"><b>{selected.name}</b><span className="zk-pill">{selected.price}</span></div>
+        {selected ? <section className="q011-checkout-plan" data-testid="selected-membership-plan">
+          <div><small>Selected catalog plan</small><h2>{selected.name}</h2></div>
+          <span className="q011-plan-price">{selected.price}</span>
           {selected.description ? <p>{selected.description}</p> : null}
-          {selected.benefits.length ? <ul>{selected.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul> : <p className="zsp-muted">No benefits are listed for this plan in the current catalog.</p>}
-        </ZCard> : <Empty icon="doc" title="Plan not selected" sub="Choose a canonical plan from the membership comparison." />}
-        <ZNote kind="lock">The current API is catalog-only. There is no checkout, provider status, cancellation, renewal or receipt contract. No payment method was selected.</ZNote>
-        {import.meta.env.DEV ? <SyntheticPaymentState state={params.fixtureState} /> : null}
-        <ZBtn disabled aria-disabled="true">Checkout unavailable</ZBtn>
-        <ZLink onClick={() => go("P04")}>View membership record</ZLink>
+          {selected.benefits.length ? <ul>{selected.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul> : <p className="zsp-muted">No benefit details were returned for this plan.</p>}
+        </section> : <Empty icon="doc" title="Plan not selected" sub="Choose a canonical plan from the membership comparison." />}
+        <PaymentFlowStatusPreview />
+        <FuturePaymentMethods purpose="membership" />
+        <div className="q011-checkout-footer"><span>Membership purchase, recurring consent, and paid access are not available.</span><ZLink onClick={() => go("P04")}>Membership record</ZLink></div>
       </>}
     </Scr>
   );
@@ -73,22 +62,29 @@ function useSub(ctx) {
 export function P04({ back, go, ctx }) {
   const s = useSub(ctx); const record = s.data?.subscription ?? s.data?.membership ?? null; const view = membershipRecordView(record);
   const history = Array.isArray(s.data?.history) ? s.data.history : [];
+  const endDate = record?.ends_at ? new Date(record.ends_at) : null;
+  const endDateLabel = endDate && Number.isFinite(endDate.getTime()) ? endDate.toLocaleDateString("en-IN") : null;
   return (
-    <Scr id="P04" title="Membership record" onBack={back}>
+    <Scr id="P04" title="Membership record" onBack={back} className="q011-membership-page q011-record-page">
       {!ctx.user ? <SignIn ctx={ctx} what="your membership record" /> : s.status === "loading" ? <Loading /> : s.status !== "ok" ? <BridgeState read={s} ctx={ctx} what="your membership record" /> : <>
-        {record ? <ZCard data-testid="membership-record"><small className="k" style={{ color: "#8FB0FF" }}>SERVER-RETURNED RECORD</small><h2>{view.planLabel}</h2>
-          <p>Status reported by the subscription API: <b>{view.statusLabel}</b></p>
-          {record.ends_at ? <p>End date reported by the server: {new Date(record.ends_at).toLocaleDateString("en-IN")}</p> : null}
-          {typeof record.auto_renew === "boolean" ? <p>Auto-renew field returned: {record.auto_renew ? "On" : "Off"}</p> : null}
-        </ZCard> : <Empty icon="doc" title="No membership record returned" sub="This response did not include a membership or subscription record." />}
-        <ZNote kind="lock">This read-only subscription record is not a paid-entitlement check. Paid access is not confirmed here, and no membership benefits are unlocked by this screen.</ZNote>
-        <ZList>
-          <ZRow icon={ZI.sort} title="Compare membership plans" sub="Member · Plus · Premium" chev onClick={() => go("P02")} />
-          <ZRow icon={ZI.doc} title="Billing activity" sub={`${history.length} server-returned record${history.length === 1 ? "" : "s"}`} chev onClick={() => go("P05")} />
-        </ZList>
-        <ZCard><b>Plan changes and renewal</b><p className="zsp-muted">Upgrade, downgrade, cancel and renewal controls are unavailable while billing is disabled.</p>
-          <div className="zsp-btnrow"><ZBtn disabled aria-disabled="true">Renewal unavailable</ZBtn><ZBtn kind="sec" disabled aria-disabled="true">Cancel unavailable</ZBtn></div>
-        </ZCard>
+        <section className="q011-record-summary" data-testid="membership-record" aria-labelledby="q011-record-heading">
+          <div className="q011-record-summary-top"><div><small>{record ? "SERVER-RETURNED SUBSCRIPTION RECORD" : "ACCOUNT MEMBERSHIP"}</small><h2 id="q011-record-heading">{record ? view.planLabel : "No membership record"}</h2></div>{record ? <ZPill className="q011-record-status">{view.statusLabel}</ZPill> : null}</div>
+          {endDateLabel || typeof record?.auto_renew === "boolean" ? <dl className="q011-record-fields">
+            {endDateLabel ? <div><dt>End date reported</dt><dd>{endDateLabel}</dd></div> : null}
+            {typeof record?.auto_renew === "boolean" ? <div><dt>Auto-renew field</dt><dd>{record.auto_renew ? "On" : "Off"}</dd></div> : null}
+          </dl> : null}
+          {!record ? <p>The server returned no membership or subscription row for this account.</p> : null}
+        </section>
+        <ZNote kind="lock">A subscription record is not an entitlement check. Paid access is not confirmed here, and no benefits are unlocked by this screen.</ZNote>
+        <section className="q011-record-section" aria-labelledby="q011-billing-heading">
+          <div className="q011-record-section-heading"><div><h2 id="q011-billing-heading">Billing activity</h2><p>{history.length} server-returned record{history.length === 1 ? "" : "s"}</p></div><ZLink onClick={() => go("P05")}>View history</ZLink></div>
+          <ZList><ZRow icon={ZI.doc} title="Billing activity" sub={history.length ? "Open server-returned account activity" : "No billing activity returned"} chev onClick={() => go("P05")} /></ZList>
+        </section>
+        <section className="q011-management-availability" aria-labelledby="q011-management-heading">
+          <div><h2 id="q011-management-heading">Plan changes and renewal</h2><p>These account actions are unavailable while billing is disabled.</p></div>
+          <ul aria-label="Unavailable membership actions"><li><b>Upgrade or downgrade</b><span>Unavailable</span></li><li><b>Renewal or cancellation</b><span>Unavailable</span></li></ul>
+        </section>
+        <ZLink onClick={() => go("P02")}>Compare Member, Plus and Premium</ZLink>
       </>}
     </Scr>
   );

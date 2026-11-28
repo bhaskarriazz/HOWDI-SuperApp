@@ -1,0 +1,56 @@
+{
+  "assignment": "HOWDI Q-011 visual correction",
+  "branch": "cw2/q011-visual-corrections-20261128",
+  "comparisonBase": "fa406e3287cdad9d6452dd5a6fd367d0ccc42c7b",
+  "founderVisualApproval": "pending",
+  "authenticatedPaymentAcceptance": false,
+  "moneyDisabled": true,
+  "screens": ["P02", "P03", "P04", "B03", "B05"],
+  "viewports": [
+    { "width": 390, "height": 844 },
+    { "width": 768, "height": 1024 },
+    { "width": 1280, "height": 900 },
+    { "width": 1440, "height": 900 }
+  ],
+  "themes": ["light", "dark"],
+  "captureCount": { "before": 40, "after": 40 },
+  "fixtureOnly": true,
+  "networkPaymentProviderCalled": false,
+  "newBackendEndpoints": false,
+  "browser": "Chromium headless",
+  "responsiveChecks": {
+    "beforeHorizontalOverflowCaptures": 0,
+    "afterHorizontalOverflowCaptures": 0,
+    "afterPageErrors": 0,
+    "textWrappingReviewed": true
+  },
+  "accessibilitySpotChecks": {
+    "firstTabFocus": "named Back button",
+    "focusVisible": true,
+    "focusOutline": "3px solid",
+    "focusWithinViewport": true,
+    "unnamedInteractiveControls": 0,
+    "sampledContrastRatios": {
+      "lightMinimum": 4.91,
+      "darkMinimum": 5.94,
+      "wcagAaNormalTextMinimum": 4.5
+    },
+    "scopeNote": "Targeted component checks only; not a full accessibility audit."
+  },
+  "focusedTests": {
+    "command": "node --test apps/customer/tests/zen-bridge-client.test.mjs apps/customer/tests/q011-boost-draft-session.test.mjs apps/customer/tests/q011-legacy-subscription-ui.test.mjs apps/customer/tests/q011-visual-correction.test.mjs",
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0
+  },
+  "customerBuild": {
+    "command": "npm run build",
+    "result": "passed",
+    "warning": "Vite reports the existing main chunk exceeds 500 kB after minification."
+  },
+  "remaining": [
+    "Founder visual review",
+    "Authenticated catalog and subscription verification in integrated Customer runtime",
+    "Backend/provider contracts for checkout, recurring consent, payment status/receipt, paid entitlement and paid Boost delivery"
+  ]
+}

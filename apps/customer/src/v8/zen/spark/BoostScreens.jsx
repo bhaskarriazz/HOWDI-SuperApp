@@ -7,6 +7,7 @@ import { Scr, Empty, SignIn, firstName, userName } from "./common.jsx";
 import { boostApi, describeError, buildBoostPayload, canSubmitBoost, boostGroup } from "./bridge/bridgeClient.mjs";
 import { useBridgeRead, BridgeState, BoostRequestStatus, BoostRequestList } from "./bridge/BridgeParts.jsx";
 import { boostDraftScope, createBoostDraftStore } from "./bridge/boostDraftStore.mjs";
+import { FuturePaymentMethods } from "./bridge/FuturePaymentMethods.jsx";
 import { sessionRequests } from "../sessionRequest.mjs";
 const LIVE_NOTE = "Boost review is open. Paid promotion isn't available yet — nothing is charged and nothing runs.";
 
@@ -112,14 +113,19 @@ export function B03({ back, go, ctx }) {
   const [d, set] = useDraft(ctx);
   return (
     <Scr id="B03" title="Budget & duration" onBack={back} right={<Step n={3} />}>
-      <ZPreviewBanner>Budget and paid delivery are unavailable. This screen previews a review request only.</ZPreviewBanner>
-      <h2 className="zsp-h2">Daily budget</h2>
-      <ZCard><div className="zsp-budget"><button className="zsp-sq2" aria-label="Decrease budget" disabled>{ZI.minus}</button><div className="c"><b>Price to be announced</b><small>per day</small></div><button className="zsp-sq2" aria-label="Increase budget" disabled>{ZI.plus}</button></div>
-        <p className="zsp-muted zsp-center" style={{ marginTop: 10 }}>Budget controls are disabled until an approved price and payment contract exist.</p></ZCard>
-      <h2 className="zsp-h2">Requested review duration</h2>
-      <ZChips items={[[3, "3 days"], [7, "7 days"], [14, "14 days"]]} value={d.days} onChange={(k) => set({ days: k })} />
-      <ZNote>No reach or impression estimate is available. A duration preference does not schedule or launch a promotion.</ZNote>
-      <ZCard><div className="zsp-head2"><span style={{ display: "flex", flexDirection: "column" }}><b style={{ fontSize: 16 }}>Duration preference</b><small className="zsp-muted">Included in the moderation request</small></span><b style={{ fontSize: 15 }}>{d.days} days</b></div></ZCard>
+      <ZPreviewBanner>Boost pricing and paid delivery are unavailable. This flow collects a moderation-review request only.</ZPreviewBanner>
+      <section className="q011-boost-budget" aria-labelledby="q011-boost-budget-heading">
+        <div><small>PAID AD BUDGET</small><h2 id="q011-boost-budget-heading">Not available</h2></div>
+        <span className="q011-budget-status">Pricing unavailable</span>
+        <p>No amount can be entered or charged. Budget controls and paid promotion are disabled.</p>
+      </section>
+      <fieldset className="q011-review-duration">
+        <legend>Requested moderation-review duration</legend>
+        <p>This is a duration preference for the review request only. It is not an ad schedule or paid delivery period.</p>
+        <ZChips items={[[3, "3 days"], [7, "7 days"], [14, "14 days"]]} value={d.days} onChange={(k) => set({ days: k })} />
+      </fieldset>
+      <ZNote>No reach or impression estimate is available. Choosing a review duration does not schedule or launch a promotion.</ZNote>
+      <ZCard><div className="zsp-head2"><span style={{ display: "flex", flexDirection: "column" }}><b style={{ fontSize: 16 }}>Review preference</b><small className="zsp-muted">Included in the moderation request</small></span><b style={{ fontSize: 15 }}>{d.days} days</b></div></ZCard>
       <ZBtn onClick={() => go("B04")}>Next: preview</ZBtn>
     </Scr>
   );
@@ -170,7 +176,7 @@ export function B05({ back, go, say, ctx }) {
         <div><span>Duration</span><b>{d.days} days</b></div>
         <div><span>Daily budget</span><b>To be announced</b></div>
         <div className="strong"><span>Total</span><b>To be announced</b></div></div></ZCard>
-      <ZRow className="zk-card" icon={ZI.card} title="Pay with HPay" sub="Not needed yet — nothing is charged" right={<span style={{ color: "var(--z-cobalt)" }}>Change</span>} onClick={() => say("HPay isn't connected yet")} />
+      <FuturePaymentMethods purpose="boost" />
       {!ok && <ZNote kind="info">{!goalReady ? "Choose a goal before sending the review request." : !audienceReady ? "Choose an audience and, for Custom, add at least one place before sending the review request." : store ? "" : "Choose one of your published Vibes to submit. A sample can't be sent."}</ZNote>}
       {err && <ZNote kind="err">{err.kind === "duplicate" ? "You already have an active request for this." : err.message}{err.kind === "duplicate" && err.existing && <> <ZLink onClick={() => go("B06", { code: err.existing })}>See it</ZLink></>}</ZNote>}
       <ZBtn disabled={!ok || busy} onClick={submit}>{busy ? "Sending…" : "Submit for review"}</ZBtn>

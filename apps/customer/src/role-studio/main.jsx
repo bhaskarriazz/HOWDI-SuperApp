@@ -83,10 +83,10 @@ function NativeDashboard({ role, sessionBoundary, apiForRole, demoStore, onOpenA
   }, [role, sessionBoundary, apiForRole, demoStore, onOpenArea, onExit]);
 
   if (!role?.area || ["connect", "spark", "admin"].includes(role.area)) return <SourceOnly role={role} onBack={onExit} />;
-  if (role.area === "home") return <ZenModule key={`${role.studioId}:${role.entry}`} area="home" initial="G01" ctx={ctx} screens={HOME_SCREENS} />;
-  if (role.area === "shop") return <ZenModule key={`${role.studioId}:${role.entry}`} area="shop" initial="SH01" ctx={ctx} screens={SELLER_SCREENS} />;
-  if (role.area === "move") return <ZenMove key={`${role.studioId}:${role.entry}`} ctx={ctx} />;
-  if (role.area === "work") return <ZenWork key={`${role.studioId}:${role.entry}`} ctx={ctx} />;
+  if (role.area === "home") return <ZenModule key={`${role.studioId}:${role.entry}`} area="home" initial={role.entry || "G01"} ctx={ctx} screens={HOME_SCREENS} />;
+  if (role.area === "shop") return <ZenModule key={`${role.studioId}:${role.entry}`} area="shop" initial={role.entry || "SH01"} ctx={ctx} screens={SELLER_SCREENS} />;
+  if (role.area === "move") return <ZenMove key={`${role.studioId}:${role.entry}`} initial={role.entry || "M01"} ctx={ctx} />;
+  if (role.area === "work") return <ZenWork key={`${role.studioId}:${role.entry}`} initial={role.entry || "W01"} ctx={ctx} />;
   if (role.area === "learn") return <ZenLearn key={`${role.studioId}:${role.entry}`} ctx={ctx} initial={role.entry || "L01"} />;
   return <SourceOnly role={role} onBack={onExit} />;
 }
@@ -218,7 +218,7 @@ function App() {
       <div className="ars-mounted-toolbar" style={{ top: `${headerHeight}px` }}>
         <button type="button" onClick={returnToAtlas} aria-label="Return to Role Atlas">← <span>Role Atlas</span></button>
         <label><span>Fictional role</span><select aria-label="Switch fictional role" value={selectedId} onChange={(event) => enterRole(event.target.value)}>{ROLE_ATLAS.map((r) => <option key={r.studioId} value={r.studioId}>{r.name}</option>)}</select></label>
-        <span className="ars-mounted-label">{demoSourceMode ? "SOURCE + SYNTHETIC-MOUNTED" : role.mount === "blocked" ? "PROTECTED · NOT IMPERSONATED" : "SOURCE ONLY"}</span>
+        <span className="ars-mounted-label">{role.studioId === "rider" || role.studioId === "driver" ? "PREVIEW · MOVE GATE CLOSED" : demoSourceMode ? "SOURCE + SYNTHETIC-MOUNTED" : role.mount === "blocked" ? "PROTECTED · NOT IMPERSONATED" : "SOURCE ONLY"}</span>
       </div>
       <div className="howdi-founder-pillar-host ars-mounted" key={`${role.studioId}:${INITIAL_BOUNDARY}`} style={{ "--ars-header-height": `${headerHeight}px` }}>
         <div className="ars-mounted-banner" role="note"><b>Fictional {role.name} view</b><span>TEST / SYNTHETIC · fixture edits stay in page memory and reset on refresh. No real account, permission grant or server write.</span><button type="button" aria-label="Return to Role Atlas" onClick={returnToAtlas}>Close</button></div>

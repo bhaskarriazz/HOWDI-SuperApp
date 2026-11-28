@@ -1,0 +1,44 @@
+{
+  "route": "/founder-role-studio.html",
+  "outcome": "PASS · synthetic mounted route checks only",
+  "results": [
+    {
+      "role": "seller",
+      "expectedScreen": "BZ02",
+      "mounted": true,
+      "expectedStateVisible": true
+    },
+    {
+      "role": "worker",
+      "expectedScreen": "W10",
+      "mounted": true,
+      "expectedStateVisible": true
+    },
+    {
+      "role": "rider",
+      "expectedScreen": "M10",
+      "mounted": true,
+      "expectedStateVisible": true
+    },
+    {
+      "role": "startup",
+      "expectedScreen": "OAD001",
+      "mounted": true,
+      "expectedStateVisible": true
+    },
+    {
+      "role": "student",
+      "expectedScreen": "CA08",
+      "mounted": true,
+      "expectedStateVisible": true
+    },
+    {
+      "role": "platform-reviewer",
+      "expectedScreen": "protected/source-only",
+      "mounted": true,
+      "impersonationBlocked": true
+    }
+  ],
+  "apiRequests": [],
+  "failures": []
+}

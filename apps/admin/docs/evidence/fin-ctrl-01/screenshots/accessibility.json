@@ -1,0 +1,401 @@
+{
+  "classification": "Synthetic mounted browser accessibility checks; no live staff identity/session.",
+  "criteria": "Keyboard activation; visible text contrast >=4.5:1; every form control has an accessible label.",
+  "results": [
+    {
+      "width": 390,
+      "theme": "light",
+      "keyboardNav": "PASS"
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "keyboardNav": "PASS"
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "light",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 768,
+      "theme": "dark",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 4.8,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "screen": "F01",
+      "contrastSamples": 9,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "screen": "F02",
+      "contrastSamples": 39,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "screen": "F03",
+      "contrastSamples": 23,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "screen": "F04",
+      "contrastSamples": 8,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "screen": "F05",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "screen": "F06",
+      "contrastSamples": 10,
+      "minContrast": 7.53,
+      "allFormControlsNamed": true
+    }
+  ],
+  "errors": []
+}

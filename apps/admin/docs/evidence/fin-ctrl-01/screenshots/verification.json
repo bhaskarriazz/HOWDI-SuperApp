@@ -1,0 +1,378 @@
+{
+  "classification": "Synthetic browser/visual verification only; staff endpoints are intercepted with fixtures. No authenticated finance API acceptance.",
+  "checks": [
+    {
+      "screen": "F01",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f01-390-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f02-390-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f03-390-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f04-390-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f05-390-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 390,
+      "theme": "light",
+      "screenshot": "f06-390-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 390,
+      "theme": "dark",
+      "screenshot": "f01-390-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 390,
+      "theme": "dark",
+      "screenshot": "f02-390-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 390,
+      "theme": "dark",
+      "screenshot": "f03-390-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 390,
+      "theme": "dark",
+      "screenshot": "f04-390-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 390,
+      "theme": "dark",
+      "screenshot": "f05-390-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 390,
+      "theme": "dark",
+      "screenshot": "f06-390-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 768,
+      "theme": "light",
+      "screenshot": "f01-768-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 768,
+      "theme": "light",
+      "screenshot": "f02-768-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 768,
+      "theme": "light",
+      "screenshot": "f03-768-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 768,
+      "theme": "light",
+      "screenshot": "f04-768-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 768,
+      "theme": "light",
+      "screenshot": "f05-768-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 768,
+      "theme": "light",
+      "screenshot": "f06-768-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 768,
+      "theme": "dark",
+      "screenshot": "f01-768-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 768,
+      "theme": "dark",
+      "screenshot": "f02-768-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 768,
+      "theme": "dark",
+      "screenshot": "f03-768-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 768,
+      "theme": "dark",
+      "screenshot": "f04-768-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 768,
+      "theme": "dark",
+      "screenshot": "f05-768-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 768,
+      "theme": "dark",
+      "screenshot": "f06-768-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 1280,
+      "theme": "light",
+      "screenshot": "f01-1280-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 1280,
+      "theme": "light",
+      "screenshot": "f02-1280-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 1280,
+      "theme": "light",
+      "screenshot": "f03-1280-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 1280,
+      "theme": "light",
+      "screenshot": "f04-1280-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 1280,
+      "theme": "light",
+      "screenshot": "f05-1280-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 1280,
+      "theme": "light",
+      "screenshot": "f06-1280-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 1280,
+      "theme": "dark",
+      "screenshot": "f01-1280-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 1280,
+      "theme": "dark",
+      "screenshot": "f02-1280-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 1280,
+      "theme": "dark",
+      "screenshot": "f03-1280-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 1280,
+      "theme": "dark",
+      "screenshot": "f04-1280-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 1280,
+      "theme": "dark",
+      "screenshot": "f05-1280-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 1280,
+      "theme": "dark",
+      "screenshot": "f06-1280-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 1440,
+      "theme": "light",
+      "screenshot": "f01-1440-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 1440,
+      "theme": "light",
+      "screenshot": "f02-1440-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 1440,
+      "theme": "light",
+      "screenshot": "f03-1440-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 1440,
+      "theme": "light",
+      "screenshot": "f04-1440-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 1440,
+      "theme": "light",
+      "screenshot": "f05-1440-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 1440,
+      "theme": "light",
+      "screenshot": "f06-1440-light.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F01",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f01-1440-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F02",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f02-1440-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F03",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f03-1440-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F04",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f04-1440-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F05",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f05-1440-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "screen": "F06",
+      "width": 1440,
+      "theme": "dark",
+      "screenshot": "f06-1440-dark.png",
+      "noHorizontalOverflow": true
+    },
+    {
+      "interaction": "F01 -> F05 navigation",
+      "pass": true
+    },
+    {
+      "interaction": "F02 Shop filter + Vendor search",
+      "pass": true
+    },
+    {
+      "interaction": "F03 Learn model filter",
+      "pass": true
+    },
+    {
+      "interaction": "F04 unsafe weather -> service suspend preview",
+      "pass": true
+    },
+    {
+      "interaction": "F04 local location/category/date rule preview",
+      "pass": true
+    },
+    {
+      "interaction": "F05 teacher group class boundary",
+      "pass": true
+    },
+    {
+      "interaction": "F05 rental deposit excluded from subtotal",
+      "pass": true
+    },
+    {
+      "interaction": "F06 approval action held disabled",
+      "pass": true
+    },
+    {
+      "interaction": "finance.pricing.read absent -> access denied",
+      "pass": true
+    }
+  ],
+  "errors": []
+}

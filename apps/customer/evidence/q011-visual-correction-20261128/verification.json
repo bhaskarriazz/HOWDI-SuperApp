@@ -18,6 +18,7 @@
   "networkPaymentProviderCalled": false,
   "newBackendEndpoints": false,
   "browser": "Chromium headless",
+  "renderContext": "Actual React screen components direct-mounted in an isolated Vite review harness; not the integrated Customer shell.",
   "responsiveChecks": {
     "beforeHorizontalOverflowCaptures": 0,
     "afterHorizontalOverflowCaptures": 0,

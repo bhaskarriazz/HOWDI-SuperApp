@@ -6,7 +6,7 @@
 
 **Status:** visual review pending; not Founder-approved; not authenticated payment acceptance.
 
-This package contains before/after Chromium viewport captures for P02 Membership comparison, P03 Checkout availability flow preview, P04 Membership record, B03 Boost budget/duration, and B05 Boost confirmation/payment-method presentation. Each group has 390×844, 768×1024, 1280×900 and 1440×900 captures in Light and Dark modes (40 before + 40 after). Every browser capture uses the visible `synthetic API fixture` marker. Fixtures represent a canonical catalog with no prices/benefits finalized and an account with no membership record; no payment provider or authenticated account was used.
+This package contains before/after Chromium viewport captures for the actual P02 Membership comparison, P03 Checkout availability, P04 Membership record, B03 Boost budget/duration, and B05 Boost confirmation React components. They were mounted directly in an isolated Vite review harness, not in the integrated Customer shell. Each group has 390×844, 768×1024, 1280×900 and 1440×900 captures in Light and Dark modes (40 before + 40 after). Every browser capture uses the visible `synthetic API fixture` marker. Fixtures represent a canonical catalog with no prices/benefits finalized and an account with no membership record; no payment provider or authenticated account was used.
 
 ## Selected before/after comparisons
 
@@ -66,6 +66,7 @@ No source changes were made to backend, global shell, shared themes, NG52 organi
 
 - 40 before and 40 after captures; zero document/body/page horizontal overflow in the recorded matrix.
 - After-render browser page errors: zero.
+- These captures verify component presentation and responsive layout only. They do not prove that the components are mounted in the current integrated Customer runtime.
 - Keyboard: first Tab reaches the named Back button with a visible 3px focus outline inside the viewport. All interactive controls in the reviewed screens had an accessible name in the synthetic render.
 - Text wrapping was checked in mobile and desktop captures. Sampled text contrast ratios for the corrected content range from 4.91:1 (Light) to 5.94:1 (Dark) at the minimum sampled combinations; all sampled combinations exceed WCAG AA normal-text 4.5:1. This is a targeted contrast sample, not a full application accessibility audit.
 - Focused tests: 22 passed, 0 failed. Customer production build succeeded (Vite emitted its existing large-chunk advisory).

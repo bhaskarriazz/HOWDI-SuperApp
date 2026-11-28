@@ -54,6 +54,8 @@ const platformRoutes = [
   ['GET', '/api/admin/v8/works/applications/WAP-ABCDEF000001', 'works.read'],
   ['GET', '/api/admin/v8/works/applications/WAP-ABCDEF000001/document/id', 'works.read'],
   ['POST', '/api/admin/v8/works/applications/WAP-ABCDEF000001/decide', 'works.manage'],
+  ['GET', '/api/admin/v8/rides/applications', 'rides.read'],
+  ['GET', '/api/admin/v8/rides/applications/RA-ABCDEF123456/documents', 'rides.read'],
 ];
 
 for (const [method, path, action] of platformRoutes) {

@@ -29,9 +29,19 @@ test('legacy Worker Admin detail resolves the persisted public application refer
   const ref='HOWDI-WA-1234567890';
   const h=await workerRoute('GET',`/api/admin/works/applications/${ref}`,[{application_code:ref,status:'in_review',id:17,created_at:'2026-11-28T00:00:00Z'}]);
   assert.equal(h.res.status,200);
-  assert.match(h.calls[0].sql,/WHERE application_code=\$1/);
+  assert.match(h.calls[0].sql,/WHERE a\.application_code=\$1/);
   assert.deepEqual(h.calls[0].params,[ref]);
   assert.equal(h.res.body.application.applicationCode,ref);
+  assert.equal(Object.hasOwn(h.res.body.application,'id'),false);
+  assert.equal(Object.hasOwn(h.res.body.application,'convertedWorkerId'),false);
+});
+
+test('legacy numeric Worker detail remains addressable but returns the public-reference DTO', async()=>{
+  const h=await workerRoute('GET','/api/admin/works/applications/17',[{application_code:'HOWDI-WA-1234567890',status:'in_review',id:17,created_at:'2026-11-28T00:00:00Z'}]);
+  assert.equal(h.res.status,200);
+  assert.match(h.calls[0].sql,/WHERE a\.id=\$1/);
+  assert.deepEqual(h.calls[0].params,['17']);
+  assert.equal(h.res.body.application.applicationCode,'HOWDI-WA-1234567890');
   assert.equal(Object.hasOwn(h.res.body.application,'id'),false);
   assert.equal(Object.hasOwn(h.res.body.application,'convertedWorkerId'),false);
 });
@@ -40,7 +50,7 @@ test('legacy Vendor Admin detail resolves stored public references and returns u
   const ref='HOWDI-VA-0123456789ABCDEF01234567';
   const found=await vendorRoute('GET',`/api/admin/vendors/applications/${ref}`,[{application_code:ref,status:'new',id:25,created_at:'2026-11-28T00:00:00Z'}]);
   assert.equal(found.res.status,200);
-  assert.match(found.calls[0].sql,/WHERE application_code=\$1/);
+  assert.match(found.calls[0].sql,/WHERE a\.application_code=\$1/);
   assert.deepEqual(found.calls[0].params,[ref]);
   assert.equal(Object.hasOwn(found.res.body.application,'id'),false);
   assert.equal(Object.hasOwn(found.res.body.application,'convertedVendorId'),false);
@@ -50,20 +60,26 @@ test('legacy Vendor Admin detail resolves stored public references and returns u
   assert.deepEqual(absent.res.body,{status:'error',code:'APPLICATION_NOT_FOUND',message:'Application not found.'});
 });
 
+test('legacy numeric Vendor detail is retained without exposing the internal numeric id', async()=>{
+  const h=await vendorRoute('GET','/api/admin/vendors/applications/25',[{application_code:'HOWDI-VA-0123456789ABCDEF01234567',status:'new',id:25,created_at:'2026-11-28T00:00:00Z'}]);
+  assert.equal(h.res.status,200);
+  assert.match(h.calls[0].sql,/WHERE a\.id=\$1/);
+  assert.equal(Object.hasOwn(h.res.body.application,'id'),false);
+});
+
 test('public-reference decision aliases preserve numeric compatibility and lock terminal decisions', () => {
   assert.match(source, /HOWDI-WA-\[0-9\]\{10\}/);
   assert.match(source, /HOWDI-\[A-Z0-9-\]\{1,72\}/);
   assert.match(source, /WHERE application_code=\$1 FOR UPDATE/);
   assert.match(source, /APPLICATION_ALREADY_DECIDED/);
-  assert.match(source, /publicReference\?workerApplicationReferenceRow/);
-  assert.match(source, /publicReference\?vendorApplicationReferenceRow/);
+  assert.match(source, /const publicReference=!\/\^\\d\+\$\//);
+  assert.match(source, /application:workerApplicationReferenceRow\(q\.rows\[0\]\)/);
+  assert.match(source, /application:vendorApplicationReferenceRow\(q\.rows\[0\]\)/);
 });
 
 test('malformed public references do not reach application lookup SQL', async()=>{
   for (const [handler,pathValue] of [
-    [workerRoute,'/api/admin/works/applications/17'],
     [workerRoute,'/api/admin/works/applications/HOWDI-WA-../../'],
-    [vendorRoute,'/api/admin/vendors/applications/17'],
     [vendorRoute,'/api/admin/vendors/applications/HOWDI-VA-%2F'],
   ]) {
     const result=await handler('GET',pathValue,[]);

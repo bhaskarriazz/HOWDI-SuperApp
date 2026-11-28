@@ -185,6 +185,7 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
   }
   async function handle(req, res, url) {
     const p = url.pathname.replace(/\/+$/, ''), admin = p.startsWith('/api/admin/v8/rides');
+    const readOnlyAdminQueue = p === '/api/admin/v8/rides/applications' && req.method === 'GET';
     if (!(p === '/api/v8/rides' || p.startsWith('/api/v8/rides/') || admin)) return false;
     if (p === '/api/v8/rides/active' || p === '/api/v8/rides/quote') res.setHeader('Cache-Control', 'no-store');
     if (!enabled()) { fail(res, 404, 'PREVIEW_DISABLED', 'Rides preview is unavailable.'); return true; }
@@ -200,10 +201,11 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
       const uid = v?.id;
       const result = await tx(async db => {
         // Serialize all preview mutations: one pilot, small volume. Lock covers assignment, expiry and consent races.
-        await db.query('SELECT pg_advisory_xact_lock(6845991)');
+        if (!readOnlyAdminQueue) await db.query('SELECT pg_advisory_xact_lock(6845991)');
         if (!admin) requireThat(await handleOf(db, uid), 409, 'NEED_HANDLE', 'Choose your public @handle first.');
         const now = Date.now();
-        await reconcile(db);
+        // Queue reads must not run time-based transitions as a side effect. Operational routes keep reconciliation.
+        if (!readOnlyAdminQueue) await reconcile(db);
         if (p === '/api/v8/rides/config' && req.method === 'GET') {
           const gates = (await db.query('SELECT vehicle_class,paused,preview_checks FROM howdi_ride_zones WHERE zone=$1',[zone])).rows;
           const pickup_approach = {
@@ -390,6 +392,23 @@ function createRidesV8({ pool, getBody, helpers, sandboxEnabled }) {
             }
             await db.query('UPDATE howdi_rides SET offered_to=$2 WHERE code=$1', [r.code, a.user_id]);
             await event(db, r.code, actor, 'offer_assigned', { from: r.offered_to ? 'assigned' : 'unassigned', to: 'assigned', reason: clean(b.reason) }); await notice(db, a.user_id, r.code, 'Staff offered you a preview trip. Accept or decline from Rider desk.'); await notice(db, r.customer_id, r.code, 'Staff assisted with an offer. Awaiting driver acceptance.'); return { saved: true };
+          }
+          if (readOnlyAdminQueue) {
+            const { parseQueueQuery, statusCounts, pagination } = require('./admin-application-queue-query.cjs');
+            const q = parseQueueQuery(url.searchParams, { statuses: ['draft', 'submitted', 'info_requested', 'approved', 'rejected', 'restricted', 'expired'], defaultStatus: 'submitted', sorts: ['createdAt', 'state', 'vehicleClass', 'zone', 'reference'], defaultSort: 'createdAt', defaultOrder: 'asc' });
+            if (!q.ok) { const e = new Error(q.message); e.status = 400; e.code = q.code; throw e; }
+            const term = q.search ? `%${q.search}%` : null;
+            const sort = { createdAt: 'a.created_at', state: 'LOWER(a.state)', vehicleClass: 'a.vehicle_class', zone: 'LOWER(a.zone)', reference: 'a.code' }[q.sort];
+            const from = `FROM howdi_ride_applications a WHERE ($1::text IS NULL OR concat_ws(' ',a.code,a.vehicle_class,a.zone,a.details->>'full_name',a.details->>'name',a.details->>'city') ILIKE $1)`;
+            const counts = (await db.query(`SELECT a.state AS s,COUNT(*)::int AS n ${from} GROUP BY a.state`, [term])).rows;
+            const status = q.status || null;
+            const apps = (await db.query(`SELECT a.* ${from} AND ($2::text IS NULL OR a.state=$2) ORDER BY ${sort} ${q.order},a.code ${q.order} LIMIT $3 OFFSET $4`, [term, status, q.pageSize, q.offset])).rows;
+            const total = Number((await db.query(`SELECT COUNT(*)::int AS n ${from} AND ($2::text IS NULL OR a.state=$2)`, [term, status])).rows[0].n);
+            const applications = await Promise.all(apps.map(async a => {
+              const history = (await db.query(`SELECT action,detail,created_at FROM howdi_ride_events WHERE ref=$1 AND action IN ('submitted','approved','rejected','info_requested','restricted','expired') ORDER BY id`, [a.code])).rows;
+              return { ...(await applicationDto(db, a)), review_history: history.map(e => ({ action: e.action, reason: e.detail?.reason || null, at: e.created_at })) };
+            }));
+            return { selectedStatus: status || 'all', counts: statusCounts(counts, ['draft', 'submitted', 'info_requested', 'approved', 'rejected', 'restricted', 'expired']), pagination: pagination(q, total), applications };
           }
           if (p === '/api/admin/v8/rides' && req.method === 'GET') {
             // Expired approval never remains available; offer/start checks also enforce expiry independently.

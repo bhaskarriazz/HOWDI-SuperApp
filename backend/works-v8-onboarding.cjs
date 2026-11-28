@@ -65,6 +65,7 @@ function createWorksV8Onboarding(deps) {
       const u = (await pool.query(`SELECT u.phone, u.created_at, ${authorCols('a_u.id', 'a_')} FROM users u ${authorJoins('u.id', 'a_')} WHERE u.id=$1`, [a.user_id])).rows[0];
       dto.applicant = u ? { ...authorDto(u, 'a_'), member_since: iso(u.created_at), contact: u.phone ? `•••••• ${String(u.phone).slice(-4)}` : null } : null;
       dto.checks = a.checks || {}; dto.reject_templates = REJECT_TEMPLATES;
+      dto.role_grant_status = a.role_grant_status || null;
       const svcNames = Object.fromEntries((await services()).map((x) => [x.code, x.name]));
       dto.service_names = dto.services.map((c) => svcNames[c] || c);
     }
@@ -198,16 +199,29 @@ function createWorksV8Onboarding(deps) {
     const session = req.howdiAdminSession || null; const who = session?.username || 'admin-token';
     let m;
     if (p === '/api/admin/v8/works/applications' && req.method === 'GET') {
-      const status = ['submitted', 'info_requested', 'approved', 'rejected'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : 'submitted';
-      const rows = (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE LOWER(a.status)=$1 ORDER BY COALESCE(m.submitted_at,a.updated_at) ${status === 'submitted' ? 'ASC' : 'DESC'} LIMIT 100`, [status])).rows;
-      const counts = Object.fromEntries((await pool.query(`SELECT LOWER(a.status) s, COUNT(*) n FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id GROUP BY 1`)).rows.map((r) => [r.s, Number(r.n)]));
-      const items = []; for (const a of rows) { const d = await appDto(a, true); items.push({ public_key: d.public_key, status: d.status, name: d.name, applicant: d.applicant, city: d.city, services: d.service_names, submitted_at: d.submitted_at, waiting_hours: d.submitted_at ? Math.round((Date.now() - Date.parse(d.submitted_at)) / 3600e3) : null }); }
-      await auditAdmin(req, session, 'V8_WORKER_APPS_LIST', { status });
-      ok(res, { status, counts, items }); return true;
+      const { parseQueueQuery, statusCounts, pagination } = require('./admin-application-queue-query.cjs');
+      const q = parseQueueQuery(url.searchParams, { statuses: STATUS, defaultStatus: 'submitted', sorts: ['submittedAt', 'createdAt', 'updatedAt', 'status', 'name'], defaultSort: 'submittedAt', defaultOrder: String(url.searchParams.get('status') || 'submitted') === 'submitted' ? 'asc' : 'desc' });
+      if (!q.ok) { fail(res, 400, q.code, q.message); return true; }
+      const term = q.search ? `%${q.search}%` : null;
+      const sort = { submittedAt: 'COALESCE(m.submitted_at,a.updated_at)', createdAt: 'a.created_at', updatedAt: 'a.updated_at', status: 'LOWER(a.status)', name: 'LOWER(a.full_name)' }[q.sort];
+      const base = `FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE ($1::text IS NULL OR concat_ws(' ',a.application_code,a.full_name,a.city,a.claimed_skill) ILIKE $1)`;
+      const counts = (await pool.query(`SELECT LOWER(a.status) AS s, COUNT(*)::int AS n ${base} GROUP BY 1`, [term])).rows;
+      const statusArg = q.status || null;
+      const rows = (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at, ur.role_status AS role_grant_status
+        FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id
+        LEFT JOIN roles wr ON wr.code='WORKER' LEFT JOIN user_roles ur ON ur.role_id=wr.id AND ur.user_id=a.user_id
+        WHERE ($1::text IS NULL OR concat_ws(' ',a.application_code,a.full_name,a.city,a.claimed_skill) ILIKE $1) AND ($2::text IS NULL OR LOWER(a.status)=$2)
+        ORDER BY ${sort} ${q.order},a.id ${q.order} LIMIT $3 OFFSET $4`, [term, statusArg, q.pageSize, q.offset])).rows;
+      const total = Number((await pool.query(`SELECT COUNT(*)::int AS n ${base} AND ($2::text IS NULL OR LOWER(a.status)=$2)`, [term, statusArg])).rows[0].n);
+      const items = []; for (const a of rows) { const d = await appDto(a, true); items.push({ public_key: d.public_key, status: d.status, role_grant_status: d.role_grant_status, review_reason: d.note, name: d.name, applicant: d.applicant, city: d.city, services: d.service_names, submitted_at: d.submitted_at, waiting_hours: d.submitted_at ? Math.round((Date.now() - Date.parse(d.submitted_at)) / 3600e3) : null }); }
+      await auditAdmin(req, session, 'V8_WORKER_APPS_LIST', { status: q.status || 'all', page: q.page, sort: q.sort, order: q.order });
+      ok(res, { selectedStatus: q.status || 'all', counts: statusCounts(counts, STATUS), pagination: pagination(q, total), items }); return true;
     }
     if ((m = p.match(/^\/api\/admin\/v8\/works\/applications\/(WAP-[0-9A-F]{12})(?:\/(document\/(id|selfie)|decide))?$/))) {
       const id = await resolve(m[1], 'WAPP');
-      let a = id ? (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.id=$1`, [id])).rows[0] : null;
+      let a = id ? (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at, ur.role_status AS role_grant_status
+        FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id
+        LEFT JOIN roles wr ON wr.code='WORKER' LEFT JOIN user_roles ur ON ur.role_id=wr.id AND ur.user_id=a.user_id WHERE a.id=$1`, [id])).rows[0] : null;
       if (!a) { fail(res, 404, 'NOT_FOUND', 'Application not found.'); return true; }
       if (!m[2] && req.method === 'GET') { await auditAdmin(req, session, 'V8_WORKER_APP_VIEW', { application: m[1] }); ok(res, { application: await appDto(a, true) }); return true; }
       if (m[3] && req.method === 'GET') {
@@ -295,7 +309,9 @@ function createWorksV8Onboarding(deps) {
         if (decision === 'approve') await notify(uid, 'WORKER_APP_APPROVED', 'You’re a verified HOWDI worker 🎉', 'Go Online in Works → My work to start getting job requests.', '/works/worker', null);
         else if (decision === 'reject') await notify(uid, 'WORKER_APP_REJECTED', 'Your worker application wasn’t approved', `${reason} You can fix this and apply again.`, '/works/become', null);
         else await notify(uid, 'WORKER_APP_INFO', 'HOWDI needs more information', reason, '/works/become', null);
-        const fresh = (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id WHERE a.id=$1`, [a.id])).rows[0];
+        const fresh = (await pool.query(`SELECT a.*, m.services, m.hours, m.bio, m.dob_confirmed, m.checks, m.submitted_at, m.decided_at, ur.role_status AS role_grant_status
+          FROM works_worker_applications a JOIN howdi_v8_worker_app_meta m ON m.application_id=a.id
+          LEFT JOIN roles wr ON wr.code='WORKER' LEFT JOIN user_roles ur ON ur.role_id=wr.id AND ur.user_id=a.user_id WHERE a.id=$1`, [a.id])).rows[0];
         ok(res, { application: await appDto(fresh, true), worker: workerCode ? { ref: workerCode } : null }); return true;
       }
     }

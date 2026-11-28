@@ -19,6 +19,7 @@ const { appendAudit, verifyChain } = require('./org-audit.cjs');
 const { transitionTenant, CODE_RE, isReasonCodeFor, TRANSITIONS, REASON_CODES, canTransition } = require('./org-tenants.cjs');
 const V = require('./org-verification.cjs'); // organisation verification (0029)
 const { ok, fail, readJson, handleError } = require('./org-http.cjs');
+const crypto = require('node:crypto');
 
 const CONTRACT = '1.1'; // 1.1: transitions take reason_code (controlled codes); free-text reason is refused and never returned
 const BASE = '/api/admin/v1/org';
@@ -196,18 +197,42 @@ function createOrgAdminApiV1(deps) {
 
       if (req.method === 'GET' && sub === '/applications') {
         need(admin.roles, ['org_reviewer', 'org_supervisor', 'org_auditor']); // organisation-level queue metadata only (no personal data)
-        const status = url.searchParams.get('status') || 'applied';
-        if (!QUEUE_STATUSES.includes(status)) throw new OrgError(400, 'INVALID_STATUS', `status must be one of ${QUEUE_STATUSES.join(', ')}`);
+        const { statusCounts } = require('../admin-application-queue-query.cjs');
+        const requestedStatus = url.searchParams.get('status') || 'applied';
+        if (requestedStatus !== 'all' && !QUEUE_STATUSES.includes(requestedStatus)) throw new OrgError(400, 'INVALID_STATUS', `status must be one of ${QUEUE_STATUSES.join(', ')} or all`);
+        const status = requestedStatus === 'all' ? null : requestedStatus;
+        const search = String(url.searchParams.get('q') || url.searchParams.get('search') || '').trim();
+        const kind = String(url.searchParams.get('kind') || '').trim().toLowerCase() || null;
+        if (search.length > 100) throw new OrgError(400, 'INVALID_SEARCH', 'Search must be at most 100 characters.');
+        if (kind && (kind.length > 60 || !/^[a-z0-9_-]+$/.test(kind))) throw new OrgError(400, 'INVALID_KIND_FILTER', 'The kind filter is invalid.');
+        if (url.searchParams.has('sort') && url.searchParams.get('sort') !== 'created_at') throw new OrgError(400, 'INVALID_SORT', 'Only created_at sorting is supported.');
+        const order = String(url.searchParams.get('order') || 'asc').toLowerCase();
+        if (!['asc', 'desc'].includes(order)) throw new OrgError(400, 'INVALID_ORDER', 'Order must be asc or desc.');
+        const rawPageSize = url.searchParams.get('pageSize') || url.searchParams.get('limit') || String(PAGE);
+        if (!/^\d+$/.test(rawPageSize) || Number(rawPageSize) < 1 || Number(rawPageSize) > PAGE) throw new OrgError(400, 'INVALID_PAGINATION', `pageSize must be between 1 and ${PAGE}.`);
+        const pageSize = Number(rawPageSize), term = search ? `%${search}%` : null;
         const cur = decodeCursor(url.searchParams.get('cursor'));
-        if (url.searchParams.get('cursor') && (!cur || typeof cur.t !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(cur.t) || !CODE_RE.test(cur.c || ''))) throw new OrgError(400, 'INVALID_CURSOR', 'The cursor is not valid.');
+        if (url.searchParams.get('cursor') && (!cur || typeof cur.t !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(cur.t) || Number.isNaN(Date.parse(cur.t)) || !CODE_RE.test(cur.c || ''))) throw new OrgError(400, 'INVALID_CURSOR', 'The cursor is not valid.');
+        const cursorOrder = cur?.order || 'asc';
+        if (cur?.order && !['asc', 'desc'].includes(cur.order) || cur && cursorOrder !== order) throw new OrgError(400, 'INVALID_CURSOR', 'The cursor does not match the requested sort order.');
+        const cursorFilter = crypto.createHash('sha256').update(JSON.stringify({ status: status || 'all', search, kind, pageSize, order })).digest('hex').slice(0, 20);
+        if (cur?.filter && cur.filter !== cursorFilter) throw new OrgError(400, 'INVALID_CURSOR', 'The cursor does not match the requested filters.');
+        if (cur && !cur.filter && (search || kind || status !== 'applied' || pageSize !== PAGE || order !== 'asc')) throw new OrgError(400, 'INVALID_CURSOR', 'This legacy cursor can only continue the default queue.');
+        const tupleOp = order === 'asc' ? '>' : '<';
+        const filterSql = `($1::text IS NULL OR t.public_code ILIKE $1 OR t.display_name ILIKE $1) AND ($2::text IS NULL OR lower(t.kind)=$2)`;
+        const countsRows = await db.asAdmin(admin.username, async (q) => (await q.query(
+          `SELECT t.status AS s,COUNT(*)::int AS n FROM howdi_org.howdi_org_tenants t WHERE ${filterSql} GROUP BY t.status`, [term, kind])).rows);
         const rows = await db.asAdmin(admin.username, async (q) => (await q.query(
-          `SELECT public_code, kind, display_name, status, created_at,
-                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts
-           FROM howdi_org.howdi_org_tenants
-           WHERE status = $1 AND ($2::timestamptz IS NULL OR (created_at, public_code) > ($2::timestamptz, $3::text))
-           ORDER BY created_at, public_code LIMIT ${PAGE + 1}`,
-          [status, cur ? cur.t : null, cur ? cur.c : null])).rows);
-        const page = rows.slice(0, PAGE);
+          `SELECT t.public_code, t.kind, t.display_name, t.status, t.created_at,
+                  to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_ts
+           FROM howdi_org.howdi_org_tenants t
+           WHERE ${filterSql} AND ($3::text IS NULL OR t.status=$3)
+             AND ($4::timestamptz IS NULL OR (t.created_at,t.public_code) ${tupleOp} ($4::timestamptz,$5::text))
+           ORDER BY t.created_at ${order.toUpperCase()},t.public_code ${order.toUpperCase()} LIMIT $6`,
+          [term, kind, status, cur ? cur.t : null, cur ? cur.c : null, pageSize + 1])).rows);
+        const page = rows.slice(0, pageSize);
+        const total = await db.asAdmin(admin.username, async (q) => Number((await q.query(
+          `SELECT COUNT(*)::int AS n FROM howdi_org.howdi_org_tenants t WHERE ${filterSql} AND ($3::text IS NULL OR t.status=$3)`, [term, kind, status])).rows[0].n));
         const extra = await db.asAdmin(admin.username, async (q) => {
           if (!page.length || !(await V.hasVerificationTables(q))) return new Map();
           const r = (await q.query(
@@ -221,7 +246,9 @@ function createOrgAdminApiV1(deps) {
           applications: page.map((t) => { const x = extra.get(t.public_code); return { code: t.public_code, kind: t.kind, name: t.display_name, status: t.status,
             submitted_at: new Date(t.created_at).toISOString(), waiting_hours: Math.floor((now - new Date(t.created_at).getTime()) / 3600e3),
             ...(x ? { revision: x.revision || 1, resubmitted: (x.revision || 1) > 1, documents: x.documents } : {}) }; }),
-          next_cursor: rows.length > PAGE ? encodeCursor({ t: page[page.length - 1].cursor_ts, c: page[page.length - 1].public_code }) : null,
+          counts: statusCounts(countsRows, [...STATUS_SET]),
+          pagination: { pageSize, total, hasMore: rows.length > pageSize },
+          next_cursor: rows.length > pageSize ? encodeCursor({ t: page[page.length - 1].cursor_ts, c: page[page.length - 1].public_code, order, filter: cursorFilter }) : null,
         });
         return true;
       }

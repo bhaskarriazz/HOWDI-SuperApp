@@ -113,3 +113,88 @@
 .zl .zl-two2 .zk-btn.sec{color:var(--z-ink);border-color:var(--z-line2)}
 .zl .zl-video{max-height:260px}
 .zl .zl-slow{margin:6px 2px 0;font-size:14px;color:var(--z-muted,#5a6784)}
+
+/* Issue #144 desktop correction. School and Teacher workspace pages use the
+   available pillar canvas; the shared Zen content cap remains unchanged for
+   every other module. At phone/tablet widths these rules do not apply. */
+@media (min-width: 1024px) {
+  .zl.zl-school-workspace > .zk-in {
+    width: 100%;
+    max-width: 1480px;
+    padding: 18px clamp(24px, 2.1vw, 40px) 36px;
+    gap: 18px;
+  }
+  .zl.zl-school-workspace .zk-in > *,
+  .zl.zl-school-workspace .zl-school-dashboard-grid > *,
+  .zl.zl-school-workspace .zl-school-admissions-grid > *,
+  .zl.zl-school-workspace .zl-school-today-grid > *,
+  .zl.zl-school-workspace .zl-school-parent-grid > *,
+  .zl.zl-school-workspace .zl-school-setup-grid > *,
+  .zl.zl-school-workspace .zl-school-timetable-grid > *,
+  .zl.zl-school-workspace .zl-school-report-grid > * { min-width: 0; }
+
+  .zl.zl-school-workspace .zl-school-dashboard-grid,
+  .zl.zl-school-workspace .zl-school-admissions-grid,
+  .zl.zl-school-workspace .zl-school-today-grid,
+  .zl.zl-school-workspace .zl-school-parent-grid,
+  .zl.zl-school-workspace .zl-school-setup-grid,
+  .zl.zl-school-workspace .zl-school-timetable-grid,
+  .zl.zl-school-workspace .zl-school-report-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .zl.zl-school-workspace .zl-school-dashboard-main,
+  .zl.zl-school-workspace .zl-school-dashboard-side,
+  .zl.zl-school-workspace .zl-school-admissions-tools,
+  .zl.zl-school-workspace .zl-school-admissions-results,
+  .zl.zl-school-workspace .zl-school-parent-primary,
+  .zl.zl-school-workspace .zl-school-parent-secondary,
+  .zl.zl-school-workspace .zl-school-setup-main,
+  .zl.zl-school-workspace .zl-school-setup-progress,
+  .zl.zl-school-workspace .zl-school-timetable-current,
+  .zl.zl-school-workspace .zl-school-timetable-editor,
+  .zl.zl-school-workspace .zl-school-report-filters,
+  .zl.zl-school-workspace .zl-school-report-results {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .zl.zl-school-workspace .zl-school-dashboard-grid { grid-template-columns: minmax(0, 1.55fr) minmax(300px, .9fr); }
+  .zl.zl-school-workspace .zl-school-admissions-grid { grid-template-columns: minmax(270px, .78fr) minmax(0, 1.55fr); }
+  .zl.zl-school-workspace .zl-school-today-grid { grid-template-columns: minmax(0, 1.15fr) minmax(340px, .9fr); }
+  .zl.zl-school-workspace .zl-school-parent-grid { grid-template-columns: minmax(0, 1.2fr) minmax(320px, .9fr); }
+  .zl.zl-school-workspace .zl-school-setup-grid { grid-template-columns: minmax(260px, .72fr) minmax(0, 1.65fr); }
+  .zl.zl-school-workspace .zl-school-timetable-grid { grid-template-columns: minmax(0, 1.05fr) minmax(390px, .95fr); }
+  .zl.zl-school-workspace .zl-school-report-grid { grid-template-columns: minmax(260px, .7fr) minmax(0, 1.7fr); }
+
+  .zl.zl-school-workspace .zl-school-dashboard-grid .grid3 { gap: 12px; }
+  .zl.zl-school-workspace .zl-school-dashboard-grid .grid3 + .grid3 { margin-top: -10px; }
+  .zl.zl-school-workspace .zl-school-admissions-tools > .zk-sec,
+  .zl.zl-school-workspace .zl-school-admissions-tools > div { margin: 0 !important; }
+  .zl.zl-school-workspace .zl-school-admissions-tools .zk-chips.scroll { margin-inline: 0; padding-inline: 0; flex-wrap: wrap; overflow: visible; }
+  .zl.zl-school-workspace .zl-school-admissions-results > .zk-sec { min-width: 0; }
+  .zl.zl-school-workspace .zl-school-parent-primary .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zl.zl-school-workspace .zl-school-setup-main > .zk-list { max-width: none; }
+  .zl.zl-school-workspace .zl-school-timetable-current .zk-list { max-height: 68vh; overflow-y: auto; }
+  .zl.zl-school-workspace .zl-school-timetable-editor { position: sticky; top: 16px; }
+  .zl.zl-school-workspace .zl-school-report-filters .zk-chips { gap: 6px; }
+  .zl.zl-school-workspace .zl-empty { width: min(100%, 720px); margin-inline: auto; }
+  .zl.zl-school-workspace .zl-chead + .zl-d4 { margin-top: 2px; }
+  .zl.zl-school-workspace .zl-d4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .zl.zl-school-workspace .zl-dcols { grid-template-columns: minmax(0, 1.75fr) minmax(320px, .9fr); gap: 18px; }
+  .zl.zl-school-workspace .zl-tblwrap { max-width: 100%; }
+}
+
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .zl.zl-school-workspace .zl-school-dashboard-grid,
+  .zl.zl-school-workspace .zl-school-parent-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); }
+  .zl.zl-school-workspace .zl-school-today-grid,
+  .zl.zl-school-workspace .zl-school-timetable-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .zl.zl-school-workspace .zl-school-setup-grid { grid-template-columns: minmax(220px, .75fr) minmax(0, 1.45fr); }
+  .zl.zl-school-workspace .zl-school-timetable-editor { position: static; }
+}

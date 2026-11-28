@@ -22,7 +22,7 @@ export function LNT01({ ctx, go, back, params = {} }) {
     if(m)go("LNT02",{code:m[1]});
     else if(path==="apply/teacher")ctx.openZen?.("work","TA01",{kind:"teacher"});
   };
-  return <S id="LNT01" className="v8l" title="Teacher workspace" onBack={back}>
+  return <S id="LNT01" className="v8l zl-school-workspace" title="Teacher workspace" onBack={back}>
     {!ctx.user ? <SignIn ctx={ctx} /> : <TeacherWorkspace data={r.data} loading={r.loading} error={r.err}
       user={ctx.user} initialTab={params.tab} onNavigate={nav} inbox={{...inbox.data,work:inbox.data?.work?.map(w=>({...w,note:w.note || w.learner_note,feedback:w.feedback || w.teacher_feedback})),doubts:inbox.data?.doubts}}
       inboxLoading={inbox.loading} inboxError={inbox.err} onReloadInbox={reload}
@@ -37,7 +37,7 @@ export function LNT01({ ctx, go, back, params = {} }) {
 export function LNT02({ctx,params,go,back}) {
   const r=useLoad(()=>params.code&&ctx.user ? ctx.api(`${T}/courses/${encodeURIComponent(params.code)}`) : null,[ctx,params.code]);
   const [error,setError]=useState("");
-  return <S id="LNT02" className="v8l" title="Your course" onBack={back}>
+  return <S id="LNT02" className="v8l zl-school-workspace" title="Your course" onBack={back}>
     {!ctx.user ? <SignIn ctx={ctx}/> : r.loading ? <Loading/> : r.err ? <ErrBox r={r} onRetry={r.reload}/> : <>
     {error&&<ZNote kind="err">{error}</ZNote>}
     <TeacherCourseDetail data={r.data} onNavigate={()=>go("LNT01")} onPublishToggle={async(code,publish)=>{

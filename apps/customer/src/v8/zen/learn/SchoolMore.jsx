@@ -319,6 +319,8 @@ function Reports({ api }) {
     setDates(empty); setApplied(empty); setError("");
   };
   return <>
+    <div className="zl-school-report-grid">
+    <section className="zl-school-report-filters" aria-label="Report filters">
     <ZChips items={[["attendance", "Attendance"], ["marks", "Marks"], ["fees", "Fees"]]} value={kind} onChange={setKind} />
     {kind === "attendance" && <ZCard><form onSubmit={apply} style={{ display: "grid", gap: 10 }}>
       <div className="zl-two2">
@@ -328,7 +330,11 @@ function Reports({ api }) {
       <div className="zl-two2"><ZBtn type="submit">Apply date range</ZBtn><ZBtn kind="sec" onClick={clear}>Clear dates</ZBtn></div>
       {error && <ZNote kind="err">{error}</ZNote>}
     </form></ZCard>}
+    </section>
+    <section className="zl-school-report-results" aria-label={`${kind} report results`}>
     <ReportResult key={kind === "attendance" ? JSON.stringify([kind, applied]) : kind} api={api} kind={kind} dates={applied} />
+    </section>
+    </div>
     {kind === "fees" && <ZNote kind="info" icon={ZI.info}>Fee records only. The payment gateway isn't connected, so no money moves in HOWDI.</ZNote>}
   </>;
 }
@@ -410,8 +416,11 @@ function TTEdit({ api, scope, slots, reload, canEdit, onSaving, onMessage }) {
     } catch (error) { onMessage({ ok: false, t: reason(error) }); }
     finally { saving.current = false; setBusy(false); onSaving(false); }
   };
-  return <>
-    {slots.length ? <ZList>{DAYN.slice(1).map((n, i) => { const day = slots.filter(x => x.weekday === i + 1); return day.length ? <ZRow key={n} icon={ZI.calendar} title={n} sub={day.map(x => `${x.period}: ${x.starts_at} ${x.subject_name}`).join(" · ")} /> : null; })}</ZList> : <ZCard><p>No timetable has been set for this section.</p></ZCard>}
+  return <div className="zl-school-timetable-grid">
+    <section className="zl-school-timetable-current" aria-label="Current weekly timetable">
+      {slots.length ? <ZList>{DAYN.slice(1).map((n, i) => { const day = slots.filter(x => x.weekday === i + 1); return day.length ? <ZRow key={n} icon={ZI.calendar} title={n} sub={day.map(x => `${x.period}: ${x.starts_at} ${x.subject_name}`).join(" · ")} /> : null; })}</ZList> : <ZCard><p>No timetable has been set for this section.</p></ZCard>}
+    </section>
+    <section className="zl-school-timetable-editor" aria-label="Edit weekly timetable">
     {!canEdit ? <ZNote kind="info">Your timetable is read-only. School staff with structure access can edit it.</ZNote> : <ZCard>
       <b>Edit weekly timetable</b>
       {sb.loading ? <p>Loading subjects…</p> : sb.err ? <ZNote kind="err">{reason(sb.err)} <button type="button" className="zk-link" onClick={sb.reload}>Retry subjects</button></ZNote> : <>
@@ -429,7 +438,8 @@ function TTEdit({ api, scope, slots, reload, canEdit, onSaving, onMessage }) {
         <ZBtn disabled={busy || Boolean(sb.err)} onClick={save}>{busy ? "Saving…" : "Save timetable"}</ZBtn>
       </>}
     </ZCard>}
-  </>;
+    </section>
+  </div>;
 }
 export const INS003 = p => <Screen id="INS003" title="Timetable builder" ctx={p.ctx} back={p.back} go={p.go}>{api => <Timetable api={api} params={p.params} />}</Screen>;
 

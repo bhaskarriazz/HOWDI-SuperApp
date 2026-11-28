@@ -1,0 +1,2153 @@
+{
+  "note": "Full viewport captures from the mounted Customer React application. All API responses are synthetic, read-only fixtures; screenshots are not authenticated or hosted acceptance.",
+  "app": "http://127.0.0.1:5173/",
+  "phase": "after",
+  "fixtureScope": "Synthetic Khammam school label and scoped read-only API fixtures; no backend writes, real student records, or production environment.",
+  "pageErrors": [],
+  "views": [
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1024-light.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 246,
+          "width": 754,
+          "gridTemplateColumns": "387.359px 348.641px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1024-light.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 444,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 246,
+          "width": 754,
+          "gridTemplateColumns": "270px 466px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1024-light.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1024-light.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1024-dark.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 246,
+          "width": 754,
+          "gridTemplateColumns": "387.359px 348.641px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1024-dark.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 444,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 246,
+          "width": 754,
+          "gridTemplateColumns": "270px 466px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1024-dark.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1024-dark.jpg",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1024,
+          "height": 700,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 802,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "24px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 802,
+        "contentUsedWidth": 754,
+        "screenScrollWidth": 1024,
+        "screenClientWidth": 1024,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 768,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 249,
+          "width": 1004,
+          "gridTemplateColumns": "623.953px 362.297px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 400,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 249,
+          "width": 1004,
+          "gridTemplateColumns": "330.156px 656.094px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1280-light.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1280-dark.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 249,
+          "width": 1004,
+          "gridTemplateColumns": "623.953px 362.297px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1280-dark.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 400,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 249,
+          "width": 1004,
+          "gridTemplateColumns": "330.156px 656.094px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1280-dark.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1280-dark.jpg",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1280,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1058,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "26.88px",
+          "paddingRight": "26.88px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1058,
+        "contentUsedWidth": 1004,
+        "screenScrollWidth": 1280,
+        "screenClientWidth": 1280,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1366-light.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 251,
+          "width": 1087,
+          "gridTemplateColumns": "676.078px 392.578px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1366-light.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 400,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 251,
+          "width": 1087,
+          "gridTemplateColumns": "357.734px 710.922px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1366-light.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1366-light.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1366-dark.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 251,
+          "width": 1087,
+          "gridTemplateColumns": "676.078px 392.578px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1366-dark.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 400,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": {
+          "x": 251,
+          "width": 1087,
+          "gridTemplateColumns": "357.734px 710.922px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1366-dark.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1366-dark.jpg",
+      "width": 1366,
+      "height": 900,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1366,
+          "height": 832,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 222,
+          "y": 68,
+          "width": 1144,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "28.686px",
+          "paddingRight": "28.686px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1144,
+        "contentUsedWidth": 1087,
+        "screenScrollWidth": 1366,
+        "screenClientWidth": 1366,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1366,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 900,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, minmax(94px, 1fr))"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1920-light.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": {
+          "x": 371,
+          "width": 1400,
+          "gridTemplateColumns": "874.312px 507.688px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1920-light.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 376,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": {
+          "x": 371,
+          "width": 1400,
+          "gridTemplateColumns": "462.641px 919.359px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1920-light.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1920-light.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "light",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 225,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA04",
+      "label": "School admin / principal dashboard",
+      "file": "ca04-1920-dark.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 518,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": {
+          "x": 371,
+          "width": 1400,
+          "gridTemplateColumns": "874.312px 507.688px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA05",
+      "label": "Admissions",
+      "file": "ca05-1920-dark.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 376,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": {
+          "x": 371,
+          "width": 1400,
+          "gridTemplateColumns": "462.641px 919.359px"
+        }
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "CA08",
+      "label": "Student today",
+      "file": "ca08-1920-dark.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 268,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    },
+    {
+      "id": "INS003",
+      "label": "Timetable builder",
+      "file": "ins003-1920-dark.jpg",
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "geometry": {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "theme": "dark",
+        "page": {
+          "x": 0,
+          "y": 68,
+          "width": 1920,
+          "height": 1012,
+          "maxWidth": "none",
+          "paddingLeft": "222px",
+          "paddingRight": "0px",
+          "gridColumns": "none"
+        },
+        "content": {
+          "x": 331,
+          "y": 68,
+          "width": 1480,
+          "height": 227,
+          "maxWidth": "1480px",
+          "paddingLeft": "40px",
+          "paddingRight": "40px",
+          "gridColumns": "none"
+        },
+        "workspaceAvailableWidth": 1698,
+        "contentUsedWidth": 1400,
+        "screenScrollWidth": 1920,
+        "screenClientWidth": 1920,
+        "documentHorizontalOverflow": false,
+        "shellHeader": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 68,
+          "maxWidth": "none",
+          "paddingLeft": "22px",
+          "paddingRight": "24px",
+          "gridColumns": "none"
+        },
+        "dock": {
+          "x": 0,
+          "y": 0,
+          "width": 228,
+          "height": 1080,
+          "maxWidth": "none",
+          "paddingLeft": "14px",
+          "paddingRight": "52px",
+          "gridColumns": "repeat(6, 1fr)"
+        },
+        "innerColumns": null
+      },
+      "screenHorizontalOverflow": false,
+      "syntheticApiFixture": true,
+      "readOnly": true,
+      "authenticatedBackendAcceptance": false
+    }
+  ]
+}

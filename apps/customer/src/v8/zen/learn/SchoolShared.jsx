@@ -104,8 +104,12 @@ export function reason(e) {
  * ({ api, space, current }) so a screen never has to think about the other four states.
  */
 export function SchoolGate({ id, title, kicker, sub, right, onBack, back, go, s, ctx, wide, className, proposal, children, foot }) {
+  // School workspaces have their own responsive composition. Keep the class on
+  // this module boundary so the desktop correction never changes the shared
+  // Zen shell, global page frame, or other pillars.
+  const schoolClassName = ["zl-school-workspace", className].filter(Boolean).join(" ");
   const page = (body, extra = {}) => (
-    <S id={id} title={title} kicker={kicker} sub={sub} right={right} onBack={onBack} wide={wide} className={className} foot={foot} {...extra}>
+    <S id={id} title={title} kicker={kicker} sub={sub} right={right} onBack={onBack} wide={wide} className={schoolClassName} foot={foot} {...extra}>
       {proposal ? <Proposal /> : null}
       {body}
     </S>

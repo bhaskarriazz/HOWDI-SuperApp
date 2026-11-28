@@ -32,41 +32,46 @@ function Console({ api, go, say, back, depth }) {
   return (
     <>
       {!o.year ? <ZNote kind="info" icon={ZI.info}>No academic year is set up yet. <button type="button" className="zk-link" onClick={() => go("CA09")}>Set up the school</button>.</ZNote> : null}
-      <div className="grid3">
-        <ZStat label="Attendance" value={pct(a.percent)} />
-        <button type="button" aria-label="Fees, open fee records" style={{ all: "unset", cursor: "pointer", display: "block" }} onClick={() => go("CA06")}>
-          <ZStat label="Fees open" value={o.fees?.open ?? 0} />
-        </button>
-        <ZStat label="Students" value={o.students} />
+      <div className="zl-school-dashboard-grid">
+        <div className="zl-school-dashboard-main">
+          <div>
+            <div className="grid3">
+              <ZStat label="Attendance" value={pct(a.percent)} />
+              <button type="button" aria-label="Fees, open fee records" style={{ all: "unset", cursor: "pointer", display: "block" }} onClick={() => go("CA06")}>
+                <ZStat label="Fees open" value={o.fees?.open ?? 0} />
+              </button>
+              <ZStat label="Students" value={o.students} />
+            </div>
+            <div className="grid3" style={{ marginTop: -8 }}>
+              <small className="zl-muted">{a.marked ? `${a.present} of ${a.marked} today` : "not marked yet"}</small>
+              <small className="zl-muted">records only</small>
+              <small className="zl-muted">{o.students_active} with an account</small>
+            </div>
+          </div>
+          <ZSection title="Quick actions"><div className="zl-qa">
+            {[["Students", ZI.users, () => go("SC01")], ["Attendance", ZI.check, () => go("SC02")], ["Results", ZI.award, () => go("SC03")], ["Notices", ZI.bell, () => go("SC04")]]
+              .map(([l, ic, f]) => <button type="button" key={l} onClick={f}><i>{ic}</i>{l}</button>)}
+          </div></ZSection>
+          {o.results_waiting ? (
+            <ZSection title="Waiting for you" action="Open" onAction={() => go("SC03")}>
+              <ZList><ZRow icon={ZI.award} title={`${o.results_waiting} set${o.results_waiting > 1 ? "s" : ""} of results`} sub="Review or approve before they are published" chev onClick={() => go("SC03")} /></ZList>
+            </ZSection>
+          ) : null}
+          {o.guardian_links_waiting ? (
+            <ZSection title="Families"><ZList>
+              <ZRow icon={ZI.users} title={`${o.guardian_links_waiting} guardian${o.guardian_links_waiting > 1 ? "s" : ""} not confirmed yet`}
+                sub="A student can only activate after their guardian confirms" chev onClick={() => go("SC01")} />
+            </ZList></ZSection>
+          ) : null}
+        </div>
+        <aside className="zl-school-dashboard-side" aria-label="School setup and operations">
+          <ZSection title="This school" action="Set up" onAction={() => go("CA09")}><ZList>
+            <ZRow icon={ZI.cap} title="Classes and subjects" sub={`${o.sections} section${o.sections === 1 ? "" : "s"} · ${o.year || "no year yet"}`} chev onClick={() => go("CA09")} />
+            <ZRow icon={ZI.card} title="Fees" sub={`${rupees(o.fees?.open_amount)} open · ${rupees(o.fees?.recorded_amount)} recorded`} chev onClick={() => go("CA06")} />
+            <ZRow icon={ZI.doc} title="Admissions" sub="Applications, reviews and enrollment" chev onClick={() => go("CA05")} />
+          </ZList></ZSection>
+        </aside>
       </div>
-      <div className="grid3" style={{ marginTop: -8 }}>
-        <small className="zl-muted">{a.marked ? `${a.present} of ${a.marked} today` : "not marked yet"}</small>
-        <small className="zl-muted">records only</small>
-        <small className="zl-muted">{o.students_active} with an account</small>
-      </div>
-
-      {o.results_waiting ? (
-        <ZSection title="Waiting for you" action="Open" onAction={() => go("SC03")}>
-          <ZList><ZRow icon={ZI.award} title={`${o.results_waiting} set${o.results_waiting > 1 ? "s" : ""} of results`} sub="Review or approve before they are published" chev onClick={() => go("SC03")} /></ZList>
-        </ZSection>
-      ) : null}
-      {o.guardian_links_waiting ? (
-        <ZSection title="Families"><ZList>
-          <ZRow icon={ZI.users} title={`${o.guardian_links_waiting} guardian${o.guardian_links_waiting > 1 ? "s" : ""} not confirmed yet`}
-            sub="A student can only activate after their guardian confirms" chev onClick={() => go("SC01")} />
-        </ZList></ZSection>
-      ) : null}
-
-      <ZSection title="Quick actions"><div className="zl-qa">
-        {[["Students", ZI.users, () => go("SC01")], ["Attendance", ZI.check, () => go("SC02")], ["Results", ZI.award, () => go("SC03")], ["Notices", ZI.bell, () => go("SC04")]]
-          .map(([l, ic, f]) => <button type="button" key={l} onClick={f}><i>{ic}</i>{l}</button>)}
-      </div></ZSection>
-
-      <ZSection title="This school" action="Set up" onAction={() => go("CA09")}><ZList>
-        <ZRow icon={ZI.cap} title="Classes and subjects" sub={`${o.sections} section${o.sections === 1 ? "" : "s"} · ${o.year || "no year yet"}`} chev onClick={() => go("CA09")} />
-        <ZRow icon={ZI.card} title="Fees" sub={`${rupees(o.fees?.open_amount)} open · ${rupees(o.fees?.recorded_amount)} recorded`} chev onClick={() => go("CA06")} />
-        <ZRow icon={ZI.doc} title="Admissions" sub="Applications, reviews and enrollment" chev onClick={() => go("CA05")} />
-      </ZList></ZSection>
       <p className="zl-sub">Your phone is enough. <button type="button" className="zk-link" style={{ fontWeight: 800 }} onClick={() => go("CAD1")}>Desktop console</button> is optional.</p>
       <BackLink back={back} depth={depth} />
     </>
@@ -115,6 +120,8 @@ function Admissions({ api, current }) {
   const apps = classFilter ? rawApps.filter((a) => a.class?.toLowerCase().trim() === classFilter.toLowerCase().trim()) : rawApps;
   return (
     <>
+    <div className="zl-school-admissions-grid">
+      <aside className="zl-school-admissions-tools" aria-label="Admissions status and filters">
       <ZSection title="Public page" action="Not built yet" onAction={() => setMsg("The public application page isn’t built yet — a family can’t find a school from outside it. Until then the office records applications here.")}>
         <ZCard>
           <b style={{ fontSize: 18 }}>{current?.name}</b>
@@ -150,6 +157,8 @@ function Admissions({ api, current }) {
           />
         </div>
       )}
+      </aside>
+      <section className="zl-school-admissions-results" aria-label="Applications">
       <ZSection title="Applications" action="Record one" onAction={() => setAdding(true)}>
         {list.loading ? <Loading rows={2} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
           : !apps.length ? <Empty icon={ZI.doc} title="No applications yet" text="Record the ones that come by phone, paper form or a visit to the office." action="Record one" onAction={() => setAdding(true)} />
@@ -163,6 +172,8 @@ function Admissions({ api, current }) {
         <ZBtn icon={ZI.plus} onClick={() => setAdding(true)}>Record Application</ZBtn>
       </div>
       <ZBtn icon={ZI.share} kind="sec" onClick={() => setMsg("Sharing an application link isn’t built yet — families can’t apply from outside the school until the public page exists.")}>Share admissions link</ZBtn>
+      </section>
+    </div>
       {adding ? <AdmissionSheet api={api} onClose={() => { setAdding(false); list.reload(); }} /> : null}
       {open ? <DecisionSheet api={api} a={open} onClose={() => { setOpen(null); list.reload(); }} /> : null}
     </>
@@ -362,6 +373,8 @@ function Guardian({ api, back, depth }) {
   const withheld = d?.withheld || [];
   return (
     <>
+      <div className="zl-school-parent-grid">
+      <div className="zl-school-parent-primary">
       {children.length > 1 ? <ZSeg items={children.map((c) => [c.link, c.name.split(" ")[0]])} value={code} onChange={setChild} /> : null}
       <ZCard>
         <div className="rowf" style={{ justifyContent: "space-between" }}>
@@ -382,7 +395,8 @@ function Guardian({ api, back, depth }) {
             sub={x.score == null ? "Absent" : `${x.score} of ${x.max_marks}`} />)}
         </ZList></ZSection>
       ) : null}
-
+      </div>
+      <div className="zl-school-parent-secondary">
       {d?.notices?.length ? (
         <ZSection title="From school"><ZList>
           {d.notices.map((n, i) => <ZRow key={i} icon={ZI.bell} title={n.title} sub={n.body} right={<span className="zl-muted" style={{ fontWeight: 500 }}>Notice</span>} />)}
@@ -399,7 +413,8 @@ function Guardian({ api, back, depth }) {
       </ZList>
       {withheld.length ? <p className="zl-sub">Not shown because you turned it off: {withheld.join(", ")}.</p> : null}
       {!d?.fees ? <p className="zl-sub">Fee records are hidden because that permission is off.</p> : <p className="zl-sub">{MONEY_NOTE}</p>}
-
+      </div>
+      </div>
       {sheet && <ConsentSheet api={api} child={child} onClose={() => { setSheet(false); kids.reload(); day.reload(); }} />}
       <BackLink back={back} depth={depth} />
     </>
@@ -478,6 +493,8 @@ function StudentDay({ api, back, depth }) {
         </div>
       </ZCard>
 
+      <div className="zl-school-today-grid">
+      <div>
       <ZSection title={`Timetable · ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.timetable?.weekday ?? 0]}`}>
         {d.timetable?.periods?.length ? <ZList>{d.timetable.periods.map((p) => <ZRow key={p.period} tile={false} icon={<span className="zl-time">{p.starts_at}</span>} title={p.subject_name} sub={`Period ${p.period} · until ${p.ends_at}${p.room ? ` · ${p.room}` : ""}`} />)}</ZList>
           : <ZCard><p className="zl-muted">No classes are timetabled for today.</p></ZCard>}
@@ -489,6 +506,8 @@ function StudentDay({ api, back, depth }) {
         </ZList></ZSection>
       ) : null}
 
+      </div>
+      <div>
       <ZSection title="Homework" action={d.homework?.length ? `${d.homework.length} to do` : "nothing due"} onAction={() => go("STU002")}>
         {d.homework?.length ? <ZCard pad={false}>
           {d.homework.map((hw, i) => (
@@ -515,6 +534,8 @@ function StudentDay({ api, back, depth }) {
       {d.notices?.length ? (
         <ZSection title="Notices"><ZList>{d.notices.map((n, i) => <ZRow key={i} icon={ZI.bell} title={n.title} sub={n.body} />)}</ZList></ZSection>
       ) : null}
+      </div>
+      </div>
 
       <p className="zl-sub">Ticking homework is just for you — it stays on this device.</p>
       <BackLink back={back} depth={depth} />
@@ -603,10 +624,14 @@ function SetUp({ api, go }) {
   return (
     <>
       {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+      <div className="zl-school-setup-grid">
+      <aside className="zl-school-setup-progress" aria-label="School setup progress">
       <ZList className="zl-steplist">{steps.map(([t, r, st], i) => (
         <ZRow key={t} tile={false} icon={<span className={`zl-n ${st}`}>{st === "done" ? ZI.check : i + 1}</span>}
           title={<span style={{ fontWeight: st === "cur" ? 800 : 600 }}>{t}</span>} right={r ? <span className="zl-muted" style={{ fontWeight: 700 }}>{r}</span> : null} />
       ))}</ZList>
+      </aside>
+      <div className="zl-school-setup-main">
 
       {!active ? (
         <ZCard>
@@ -658,6 +683,8 @@ function SetUp({ api, go }) {
         <ZRow icon={ZI.users} title="Staff and students" sub="Upload a list, correct it, then hand out one-time codes" chev onClick={() => go("SC01")} />
       </ZList></ZSection>
       <p className="zl-sub">Nobody is given a password. Each person joins with their own HOWDI account and a one-time code, and a student only after their guardian confirms.</p>
+      </div>
+      </div>
     </>
   );
 }

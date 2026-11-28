@@ -11,6 +11,13 @@
 - This branch also fixes a reproduced Guardian-route crash: `SchoolScreens.jsx` now imports `useEffect`, already used by that module.
 - No backend, SQL, schema, migration, shared shell, navigation, payment, DNS, hosting or production files were changed. `MONEY_DISABLED=true` remains in force.
 
+## Current desktop visual correction
+
+- Isolated branch: `cw2/khammam-school-desktop-144-20261128`
+- Exact base: `888ced333162521bd53c9bc1dc577824dd81ccff`
+- The branch adds School-local desktop wrappers/styles and the paired responsive browser gallery linked below. The original School candidate and PR #137 are untouched.
+- The implementation is not yet integrated, merged, deployed or Founder-approved.
+
 ## Verification
 
 - Focused School/Learn source suite: **25 passed, 0 failed**.
@@ -37,6 +44,8 @@ The approval ledger is `docs/consolidation/04-visual-acceptance-ledger.csv`. “
 
 ## Review package
 
+- [Founder desktop correction — before/after gallery, responsive measurements and test report](responsive-review/index.html)
+- [Desktop correction implementation and acceptance limits](responsive-review/desktop-correction.md)
 - [Screen-by-screen status matrix](screen-matrix.md)
 - [Functional PASS/FAIL/BLOCKED matrix](functional-matrix.md)
 - [Role journeys and pilot demonstration script](journey-guide.md)

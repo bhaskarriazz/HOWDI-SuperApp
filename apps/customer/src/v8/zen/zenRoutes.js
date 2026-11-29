@@ -143,6 +143,25 @@ export function routeLegacyArea(area, subview) {
   }
 }
 
+/**
+ * Preserve the Kisan field area when a Zen screen uses the legacy openArea
+ * fallback. Only the host-authenticated fromZen call may add this context, and
+ * only the existing Work/Move destinations accept it. Other route parameters
+ * and callers remain unchanged.
+ */
+export function withKisanAreaHandoff(route, options) {
+  if (!route?.zen || options?.fromZen !== true) return route;
+  const target = route.zen.area;
+  if (target !== "work" && target !== "move") return route;
+  if (typeof options.area !== "string") return route;
+  const area = options.area.trim();
+  if (!area || area.length > 160 || /[\u0000-\u001f\u007f]/.test(area)) return route;
+
+  const params = { ...(route.zen.params || {}), area };
+  if (target === "move") params.from = area;
+  return { ...route, zen: { ...route.zen, params } };
+}
+
 /** A My HOWDI account-panel tab (`openHowdiAccount(tab)`) → its explicit destination. Unknown tabs never masquerade as Overview. */
 export function routeAccountTab(tab) {
   const requested = low(tab) || "overview";

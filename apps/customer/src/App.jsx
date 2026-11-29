@@ -75,7 +75,7 @@ import ClipStickerV2 from "./v8/connect/ClipStickerV2.jsx"; // Zen v2 C17 Clip2S
 import ConnectDateSearch from "./v8/connect/ConnectDateSearch.jsx";
 import ReportSheetV2 from "./v8/connect/ReportSheetV2.jsx";
 import ZenHost, { ZenHashHost } from "./v8/zen/ZenHost.jsx";
-import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
+import { routeLegacyArea, withKisanAreaHandoff, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "./v8/zen/zenRoutes.js"; // ZEN-Z1: the one routing table (every legacy destination -> its approved Zen V2 screen)
 import { bag as zenBag, useBag as useZenBag, bagCount as zenBagCount } from "./v8/zen/shop/bag.js"; // ZEN-Z1: old cart lines are handed to the Zen bag (SH04)
 import { zenActiveArea, zenPushInActive, zenGuardLeave, zenAppBack } from "./v8/zen/ZenKit.jsx"; // Zen v2 C18 Report
 import { buildContinueItems } from "./components/howdiContinue";
@@ -10561,7 +10561,7 @@ return () => window.clearInterval(timer);
     const authoritativePhase = isInvalidAuth ? "invalid" : connectAuth.phase;
     const authoritativeReason = isInvalidAuth ? (connectAuth.reason || "invalid_session_id") : connectAuth.reason;
     return {name:area,entry:nav?.screen||undefined,entryParams:nav?.params,resume:Boolean(nav?.resume),exit:navStackRef.current.length?exitZen:undefined,
-      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub)=>openNavigationOSArea(a,sub,{fromZen:true}),openAccount:openHowdiAccount,openProfileEditor:openConnectProfileEditor,requireLogin:openLogin,openZen,
+      apiBase:SHOP_API_BASE,getAuthHeaders:customerSessionHeaders,user:currentUser,openArea:(a,sub,options)=>openNavigationOSArea(a,sub,{fromZen:true,...(typeof options?.area==="string"?{area:options.area}:{})}),openAccount:openHowdiAccount,openProfileEditor:openConnectProfileEditor,requireLogin:openLogin,openZen,
       openConversation:(target)=>{const username=target?.username;const conversationId=target?.conversationId;if(username)setConnectMessageHandle(username);if(conversationId)setConnectConversationId(conversationId);setConnectView("messages");openNavigationOSArea("connect","messages",{fromZen:true});},
       openThemeStudio:()=>{const scope=cw2CustomerScope();if(scope.isCurrent()&&scope.accountId)setThemeStudioOpen(true);else openLogin();},signOut:()=>handleLogout(),
       authPhase:authoritativePhase,sessionBoundary:connectSessionBoundary,authEpoch:connectAuth.epoch,authReason:authoritativeReason,
@@ -10671,7 +10671,7 @@ return () => window.clearInterval(timer);
     if(showLogin&&!loginLoading){setShowLogin(false);setLoginMessage("");}
     // ZEN-Z1: Zen V2 is the only visual authority. A legacy sub-view / path of a pillar Zen owns resolves to its approved Zen screen (zenRoutes.js);
     // native Zen landings (dock / logo / header taps) return null and mount the module home below. keepZen = openZen itself (no loop).
-    if(ZEN_ON&&!navOpts?.keepZen){const zr=routeLegacyArea(next,subview);if(zr){openZen(zr.zen.area,zr.zen.screen,zr.zen.params);return;}}
+    if(ZEN_ON&&!navOpts?.keepZen){const zr=routeLegacyArea(next,subview);if(zr){const route=withKisanAreaHandoff(zr,navOpts);openZen(route.zen.area,route.zen.screen,route.zen.params);return;}}
     // K5A PHASE 1: "Home" (logo, bottom nav, sidebar, header) always opens Connect Home. The former Crochet
     // marketing landing is now a Shop entry ("Handmade Crochet") and is only reached through Shop.
     if(next==="home"&&view!=="crochet")return openNavigationOSArea("howdihome","home",{guarded:true,keepStack:true});

@@ -227,7 +227,10 @@ function Attendance({ api }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const mine = useAsk(() => api.myClasses(), [api.space]);
-  const roll = useAsk(() => api.attendance({ class: sel?.class, section: sel?.section, date }), [api.space, sel?.class, sel?.section, date], { enabled: Boolean(sel) });
+  // `/me/classes` includes the academic year for every assignment. Class labels
+  // and section names can repeat between years, so keep the year in both the
+  // selected identity and every attendance request.
+  const roll = useAsk(() => api.attendance({ year: sel?.year, class: sel?.class, section: sel?.section, date }), [api.space, sel?.year, sel?.class, sel?.section, date], { enabled: Boolean(sel) });
   // Reset tenant-scoped selections and in-flight marks when space switches
   useEffect(() => {
     setSel(null);
@@ -237,11 +240,11 @@ function Attendance({ api }) {
 
   // one class only: no need to make the teacher choose it every morning
   const only = mine.data?.classes?.length === 1 ? mine.data.classes[0] : null;
-  useEffect(() => { if (only && !sel) setSel({ class: only.class, section: only.section }); }, [only, sel]);
+  useEffect(() => { if (only && !sel) setSel({ year: only.year, class: only.class, section: only.section }); }, [only, sel]);
 
   // Clear selection if current sel is not present in newly loaded classes
   useEffect(() => {
-    if (sel && mine.data?.classes?.length && !mine.data.classes.some((c) => c.class === sel.class && c.section === sel.section)) {
+    if (sel && mine.data?.classes?.length && !mine.data.classes.some((c) => c.year === sel.year && c.class === sel.class && c.section === sel.section)) {
       setSel(null);
       setMarks({});
       setMsg(null);
@@ -251,7 +254,7 @@ function Attendance({ api }) {
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
-      const body = { class: sel.class, section: sel.section, date, marks: Object.entries(marks).map(([student, status]) => ({ student, status })) };
+      const body = { year: sel.year, class: sel.class, section: sel.section, date, marks: Object.entries(marks).map(([student, status]) => ({ student, status })) };
       const out = await api.markAttendance(body);
       setMsg(`Saved for ${out.saved} student${out.saved === 1 ? "" : "s"}${out.unknown?.length ? ` (${out.unknown.length} not found)` : ""}.`);
       setMarks({}); roll.reload();
@@ -265,8 +268,13 @@ function Attendance({ api }) {
 
   return (
     <>
-      <ZSeg items={classes.map((c) => [`${c.class}|${c.section}`, `${c.class} ${c.section}`])}
-        value={sel ? `${sel.class}|${sel.section}` : ""} onChange={(v) => { const [c, s2] = v.split("|"); setSel({ class: c, section: s2 }); setMarks({}); setMsg(null); }} />
+      <ZSeg items={classes.map((c) => [JSON.stringify([c.year, c.class, c.section]), `${c.class} ${c.section} · ${c.year}`])}
+        value={sel ? JSON.stringify([sel.year, sel.class, sel.section]) : ""} onChange={(v) => {
+          const selected = classes.find((c) => JSON.stringify([c.year, c.class, c.section]) === v);
+          if (!selected) return;
+          setSel({ year: selected.year, class: selected.class, section: selected.section });
+          setMarks({}); setMsg(null);
+        }} />
       {!sel ? <Empty icon={ZI.check} title="Pick your class" text="Choose a class to take the roll for today." /> : (
         <>
           {msg ? <ZNote kind={msg.startsWith("Saved") ? "info" : "err"} icon={msg.startsWith("Saved") ? ZI.check : ZI.alert}>{msg}</ZNote> : null}

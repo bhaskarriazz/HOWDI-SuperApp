@@ -2,7 +2,7 @@
 //   node --test apps/customer/tests/howdi-school-journeys.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readSpace, writeSpace } from "../src/v8/zen/learn/schoolApi.js";
+import { readSpace, writeSpace, school, capabilitiesFromRoleDirectory, capabilitiesFromSelfSpace, subjectsForAssignedSection } from "../src/v8/zen/learn/schoolApi.js";
 import { loadModule } from "./lib/load-jsx.mjs";
 
 const { reason } = await loadModule("./src/v8/zen/learn/SchoolShared.jsx");
@@ -36,6 +36,62 @@ test("School Space isolation: guest space never leaks to an authenticated accoun
   writeSpace("SCH-PUBLIC", null);
   assert.equal(readSpace(null), "SCH-PUBLIC", "Unauthenticated guest reads legacy/unscoped space");
   assert.equal(readSpace("user_new"), null, "New authenticated user with no saved space does not inherit guest space");
+});
+
+test("School permission contract uses only the signed-in role grants, not the directory-wide catalogue", async () => {
+  const snapshot = capabilitiesFromRoleDirectory({
+    you: ["teacher"],
+    capabilities: ["school.structure", "fees.record", "homework.manage"],
+    roles: [
+      { code: "teacher", capabilities: ["homework.view", "homework.manage"] },
+      { code: "principal", capabilities: ["school.structure", "fees.record"] },
+    ],
+  });
+  assert.deepEqual(snapshot.sort(), ["homework.manage", "homework.view"]);
+});
+
+test("School permissions fall back only to the exact space's self-only server fields after role-directory denial", async () => {
+  const calls = [];
+  const ctx = { api: async (url, opts = {}) => {
+    calls.push({ url, opts });
+    if (url === "/api/v8/org/roles") throw Object.assign(new Error("Denied"), { status: 403 });
+    if (url === "/api/v8/org/spaces") return { spaces: [
+      { code: "SCH-OTHER", self_capabilities: ["school.structure"] },
+      { code: "SCH-OWN", self_capabilities: ["homework.view", "homework.manage"] },
+    ] };
+    throw new Error(`Unexpected ${url}`);
+  } };
+  const result = await school(ctx, "SCH-OWN").capabilities();
+  assert.deepEqual(result, { capabilities: ["homework.view", "homework.manage"], source: "self-space" });
+  assert.equal(calls[0].opts.headers["X-HOWDI-Space"], "SCH-OWN");
+});
+
+test("School permission contract fails closed when self-only capability DTO is absent or malformed", async () => {
+  assert.throws(() => capabilitiesFromSelfSpace({ spaces: [{ code: "SCH-OWN", role: "teacher" }] }, "SCH-OWN"), { code: "SELF_CAPABILITIES_UNAVAILABLE" });
+  assert.throws(() => capabilitiesFromRoleDirectory({ roles: [{ code: "teacher", capabilities: ["homework.manage", null] }], you: ["teacher"] }), { code: "INVALID_CAPABILITY_RESPONSE" });
+  const ctx = { api: async url => {
+    if (url === "/api/v8/org/roles") throw Object.assign(new Error("Denied"), { status: 403 });
+    return { spaces: [{ code: "SCH-OWN", role: "teacher" }] };
+  } };
+  await assert.rejects(school(ctx, "SCH-OWN").capabilities(), { code: "SELF_CAPABILITIES_UNAVAILABLE" });
+});
+
+test("School permission lookup does not mask network or server failures with a fallback grant", async () => {
+  let calls = 0;
+  const ctx = { api: async () => { calls++; throw Object.assign(new Error("Unavailable"), { status: 503 }); } };
+  await assert.rejects(school(ctx, "SCH-OWN").capabilities(), { status: 503 });
+  assert.equal(calls, 1);
+});
+
+test("Assigned subject fallback requires exact academic year, class and section", () => {
+  const rows = [
+    { year: "2025-26", class: "Class 8", section: "A", subject: "HIST" },
+    { year: "2026-27", class: "Class 8", section: "A", subject: "MATH" },
+    { class: "Class 8", section: "A", subject: "UNSCOPED" },
+  ];
+  assert.deepEqual(subjectsForAssignedSection(rows, { year: "2026-27", klass: "Class 8", section: "A" }), [{ code: "MATH", name: "MATH" }]);
+  assert.deepEqual(subjectsForAssignedSection(rows, { year: "2027-28", klass: "Class 8", section: "A" }), []);
+  assert.deepEqual(subjectsForAssignedSection(rows, { year: "2026-27", klass: "Class 9", section: "A" }), []);
 });
 
 test("School OS error classification: reason() maps domain error codes to honest human copy", () => {

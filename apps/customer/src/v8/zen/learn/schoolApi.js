@@ -13,6 +13,49 @@ export const writeSpace = (code, viewerKey) => { try { const k = viewerKey ? `${
 
 export const EDUCATION_KINDS = new Set(["school", "college", "university", "coaching_institute", "training_institute"]);
 
+const invalidCapabilityResponse = (message = "The school permission response could not be verified.") => {
+  const e = new Error(message); e.code = "INVALID_CAPABILITY_RESPONSE"; e.status = 502; return e;
+};
+const capabilityUnavailable = () => {
+  const e = new Error("The server has not provided a self-only permission list for this school. Editing remains unavailable.");
+  e.code = "SELF_CAPABILITIES_UNAVAILABLE"; e.status = 501; return e;
+};
+const capabilityList = (value) => {
+  if (!Array.isArray(value) || value.some(x => typeof x !== "string" || !/^[a-z][a-z0-9_.-]{0,63}$/i.test(x))) {
+    throw invalidCapabilityResponse();
+  }
+  return [...new Set(value)];
+};
+
+/** Normalize the existing role-directory contract without trusting its catalogue-wide capability list. */
+export function capabilitiesFromRoleDirectory(data) {
+  if (!Array.isArray(data?.roles) || !Array.isArray(data?.you) || data.you.some(x => typeof x !== "string")) {
+    throw invalidCapabilityResponse();
+  }
+  const active = new Set(data.you);
+  const own = data.roles.filter(r => r && typeof r.code === "string" && active.has(r.code));
+  if (active.size && own.length !== active.size) throw invalidCapabilityResponse();
+  return [...new Set(own.flatMap(r => capabilityList(r.capabilities)))];
+}
+
+/** The fallback contract may contain only the current viewer's effective grants for the exact selected space. */
+export function capabilitiesFromSelfSpace(data, space) {
+  if (!Array.isArray(data?.spaces)) throw invalidCapabilityResponse();
+  const selected = data.spaces.find(s => s && s.code === space);
+  if (!selected) {
+    const e = new Error("This account is no longer a member of the selected school."); e.code = "NOT_A_MEMBER"; e.status = 403; throw e;
+  }
+  if (!Array.isArray(selected.self_capabilities)) throw capabilityUnavailable();
+  return capabilityList(selected.self_capabilities);
+}
+
+/** Subject choices from /me/classes are safe only when the server scopes each row to a year and section. */
+export function subjectsForAssignedSection(rows, { year, klass, section } = {}) {
+  if (!Array.isArray(rows) || !year || !klass || !section) return [];
+  const found = rows.filter(x => x && x.year === year && x.class === klass && x.section === section && typeof x.subject === "string");
+  return [...new Set(found.map(x => x.subject))].sort().map(code => ({ code, name: code }));
+}
+
 /** The educational institutions (schools, colleges, institutes) this account belongs to, newest answer always from the server. */
 export async function listSchools(ctx) {
   const r = await ctx.api("/api/v8/org/spaces");
@@ -32,6 +75,19 @@ export function school(ctx, space) {
   return {
     space,
     roles: () => ctx.api("/api/v8/org/roles", { headers: { "X-HOWDI-Space": space } }),
+    // Broad role-directory access remains the preferred source. If it is denied,
+    // consume only an additive self_capabilities field on the existing spaces DTO.
+    // No capability is inferred or cached in the browser.
+    capabilities: async () => {
+      try {
+        const data = await ctx.api("/api/v8/org/roles", { headers: { "X-HOWDI-Space": space } });
+        return { capabilities: capabilitiesFromRoleDirectory(data), source: "role-directory" };
+      } catch (e) {
+        if (e?.status !== 403) throw e;
+      }
+      const data = await ctx.api("/api/v8/org/spaces");
+      return { capabilities: capabilitiesFromSelfSpace(data, space), source: "self-space" };
+    },
     members: () => ctx.api("/api/v8/org/members", { headers: { "X-HOWDI-Space": space } }),
     overview: (date) => call(`/overview${q({ date })}`),
     years: () => call("/years"),

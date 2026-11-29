@@ -10,7 +10,7 @@ const screen = params.get("screen") || "EDU016";
 const duplicate = params.get("duplicate") !== "0";
 const permission = params.get("permission") || "restricted";
 const years = duplicate ? ["2026-27", "2025-26"] : ["2026-27"];
-const calls = { homeworkReads: [], homeworkWrites: [], timetableReads: [], noteReads: [], noteWrites: [] };
+const calls = { homeworkReads: [], homeworkWrites: [], timetableReads: [], noteReads: [], noteWrites: [], noteWithdrawals: [] };
 window.__teacherToolCalls = calls;
 
 const ctx = {
@@ -19,25 +19,25 @@ const ctx = {
   authEpoch: 1,
   api: async (path, options = {}) => {
     const method = options.method || "GET";
-    if (path === "/api/v8/org/spaces") return { spaces: [{ code: "SCH-SYNTHETIC", name: "Synthetic School", kind: "school" }] };
+    if (path === "/api/v8/org/spaces") return { spaces: [{ code: "SCH-SYNTHETIC", name: "Synthetic School", kind: "school", ...(permission === "narrow" ? { self_capabilities: ["homework.view", "homework.manage"] } : {}) }] };
     if (path === "/api/v8/org/roles") {
-      if (permission === "restricted") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
+      if (permission === "restricted" || permission === "narrow") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
       const capabilities = permission === "manager" ? ["members.view", "homework.view", "homework.manage"] : ["members.view", "homework.view"];
       return { roles: [{ code: "teacher", capabilities }], you: ["teacher"] };
     }
     if (path === "/api/v8/school/classes") {
-      if (permission === "restricted") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
+      if (permission === "restricted" || permission === "narrow") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
       return { year: "2026-27", classes: [{ label: "Class 8", sections: [{ name: "A" }] }] };
     }
     if (path.startsWith("/api/v8/school/subjects")) {
-      if (permission === "restricted") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
+      if (permission === "restricted" || permission === "narrow") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
       const year = new URL(path, window.location.origin).searchParams.get("year");
       return { year, subjects: [{ code: "MATH", name: "Mathematics" }] };
     }
     if (path === "/api/v8/school/me/classes") return {
       classes: years.map(year => ({ class: "Class 8", section: "A", year, is_class_teacher: true, students: 1 })),
-      // Existing response has no year on this list. Screens must not infer which year a repeated row belongs to.
-      subjects: [{ class: "Class 8", section: "A", subject: "MATH" }],
+      // Synthetic server contract: year and section are explicit. Legacy unscoped rows remain rejected by the UI.
+      subjects: permission === "narrow" ? years.map(year => ({ year, class: "Class 8", section: "A", subject: "MATH" })) : [{ class: "Class 8", section: "A", subject: "MATH" }],
     };
     if (path.startsWith("/api/v8/school/homework?") && method === "GET") {
       const query = new URL(path, window.location.origin).searchParams;
@@ -59,7 +59,13 @@ const ctx = {
       const query = new URL(path, window.location.origin).searchParams;
       const row = { year: query.get("year"), class: query.get("class"), section: query.get("section") };
       calls.noteReads.push(row);
-      return { ...row, notes: [{ code: "NOTE-SYNTHETIC", title: "Read-only example", body: "Synthetic note body.", subject_name: "Mathematics", kind: "notes", can_withdraw: false }] };
+      return { ...row, notes: [{ code: "NOTE-SYNTHETIC", title: "Read-only example", body: "Synthetic note body.", subject_name: "Mathematics", kind: "notes", can_withdraw: ["1", "malformed", "denied"].includes(params.get("withdraw")) }] };
+    }
+    if (path === "/api/v8/school/notes/NOTE-SYNTHETIC/withdraw" && method === "POST") {
+      calls.noteWithdrawals.push(path);
+      if (params.get("withdraw") === "malformed") return {};
+      if (params.get("withdraw") === "denied") throw Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" });
+      return { code: "NOTE-SYNTHETIC", status: "withdrawn" };
     }
     if (path === "/api/v8/school/notes" && method === "POST") {
       calls.noteWrites.push(structuredClone(options.body));

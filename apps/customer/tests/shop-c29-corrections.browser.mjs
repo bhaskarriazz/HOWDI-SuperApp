@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 const base = process.env.FIXTURE_BASE || "http://127.0.0.1:5213";
 const out = process.env.EVIDENCE_DIR || "/tmp/howdi-shop-c29-corrections";
+const testOrderUi = process.env.SHOP_TEST_UI === "1";
 await fs.mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
 const results = [];
@@ -127,6 +128,14 @@ try {
       const bag = page.locator('[data-testid="SH04"]');
       await bag.getByText("Synthetic mug", { exact: true }).waitFor();
       await bag.getByText("₹100", { exact: true }).first().waitFor();
+      const bagText = await bag.innerText();
+      if (testOrderUi) {
+        assert.match(bagText, /Delivery · sample/);
+        assert.match(bagText, /Sample total/);
+      } else {
+        assert.match(bagText, /Quoted at checkout/);
+        assert.doesNotMatch(bagText, /Sample total|Delivery · sample|₹40\b|₹49\b/);
+      }
       assert.equal((await f.errors().pageErrors).length, 0);
       assert.deepEqual(f.errors().consoleErrors, []);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -231,10 +240,15 @@ try {
     await page.getByText("Quote expires", { exact: false }).waitFor();
     await page.getByText("This quote expired. Request a fresh price before continuing.", { exact: true }).waitFor({ timeout: 5000 });
     await page.screenshot({ path: `${out}/checkout-expired-390.png`, fullPage: true });
-    await page.evaluate(() => fixture.handler("Place COD test order")());
-    await page.getByText("Request a fresh server quote before placing this test order.", { exact: true }).waitFor();
+    if (testOrderUi) {
+      await page.evaluate(() => fixture.handler("Place COD test order")());
+      await page.getByText("Request a fresh server quote before placing this test order.", { exact: true }).waitFor();
+    } else {
+      const disabledSubmit = page.getByRole("button", { name: "Test order submission disabled in this build", exact: true });
+      assert.equal(await disabledSubmit.isDisabled(), true, "normal build must keep test order submission disabled");
+    }
     assert.equal(orderWrites.length, 0, "expired quote must not dispatch an order write");
-    results.push({ width: 390, case: "expired quote is rejected at order mutation time", pass: true });
+    results.push({ width: 390, case: testOrderUi ? "expired quote is rejected at order mutation time" : "normal build disables test order submission", pass: true });
     assert.deepEqual(expiry.errors().pageErrors, []);
     assert.deepEqual(expiry.errors().consoleErrors, []);
   } finally { await expiry.context.close(); }

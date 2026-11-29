@@ -7,8 +7,9 @@ import { sessionBag } from "./sessionBag.mjs";
 import ShopSandboxCheckout from './ShopSandboxCheckout.jsx';
 import ShopOrderCheckout from './ShopOrderCheckout.jsx';
 
-// Approved Bag proof includes a clearly labelled sample delivery row. Checkout
-// uses only the server quote; this display-only value never enters an order.
+const SHOP_TEST_UI = import.meta.env.VITE_HOWDI_SHOP_TEST_MODE === "1";
+// Fictional sample amounts are visible only in the isolated test UI; checkout
+// always uses the authoritative server quote.
 const DELIVERY = 40;
 export function SH04({ go, back, ctx, say }) {
   const bag = useMemo(() => sessionBag(ctx), [ctx]);
@@ -64,8 +65,8 @@ export function SH04({ go, back, ctx, say }) {
               <button type="button" aria-label="Decrease" disabled={cartBusy} onClick={() => changeQuantity(k, l.quantity - 1)}>{ZI.minus}</button><span>{l.quantity}</span>
               <button type="button" aria-label="Increase" disabled={cartBusy || l.quantity >= 10} onClick={() => changeQuantity(k, l.quantity + 1)}>{ZI.plus}</button></span>
           </div>); })}</div>
-        {/* A1 SH04: "Savings corner" add-on card per the approved proof — display only, the add-on isn't connected. */}
-        <div className="zs-savings"><span className="zk-rt" style={{ flex: 1, minWidth: 0 }}><span className="zs-kick2">SAVINGS CORNER</span><small style={{ color: "var(--z-ink2)", fontSize: 13.5 }}>Add a handmade card for ₹49 and we'll write the note</small></span><button type="button" className="zk-link" style={{ flex: "none" }} disabled aria-label="Card add-on is not supported by the current order service">Not available</button></div>
+        {/* A1 SH04: display-only add-on; do not advertise an unconfigured price. */}
+        <div className="zs-savings"><span className="zk-rt" style={{ flex: 1, minWidth: 0 }}><span className="zs-kick2">SAVINGS CORNER</span><small style={{ color: "var(--z-ink2)", fontSize: 13.5 }}>Handwritten card add-on is not available yet</small></span><button type="button" className="zk-link" style={{ flex: "none" }} disabled aria-label="Card add-on is not supported by the current order service">Not available</button></div>
         <div className="zk-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div className="rowf" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 16 }}>Add a gift note</b><ZToggle on={b.gift} label="Add a gift note" onChange={(v) => bag.setGift({ gift: v })} /></div>
           {b.gift && <ZInput value={b.giftText} maxLength={200} placeholder="Write your note" aria-label="Gift note" onChange={(e) => bag.setGift({ giftText: e.target.value })} />}
@@ -73,10 +74,12 @@ export function SH04({ go, back, ctx, say }) {
         </div>
         <div className="zs-sum">
           <div><span>Items</span><span>{money(sub)}</span></div>
-          {/* A1 SH04: gift-wrap total row per the approved proof — display only, no order or payment logic. */}
-          {b.gift && <div><span>Gift wrap with note · sample</span><span>{money(100)}</span></div>}
-          <div><span>Delivery · sample</span><span>{money(DELIVERY)}</span></div>
-          <div className="t"><span>Sample total</span><b>{money(sub + DELIVERY + (b.gift ? 100 : 0))}</b></div>
+          {/* Test fixtures must never look like a live quote or total. */}
+          {SHOP_TEST_UI && b.gift && <div><span>Gift wrap with note · sample</span><span>{money(100)}</span></div>}
+          {SHOP_TEST_UI ? <>
+            <div><span>Delivery · sample</span><span>{money(DELIVERY)}</span></div>
+            <div className="t"><span>Sample total</span><b>{money(sub + DELIVERY + (b.gift ? 100 : 0))}</b></div>
+          </> : <div><span>Delivery</span><span>Quoted at checkout</span></div>}
         </div>
         <ZBtn disabled={!validated || bad || cartBusy || Boolean(cartError)} onClick={goCheckout}>Checkout</ZBtn>
         {bad && <ZNote kind="err">Remove or fix unavailable items to continue.</ZNote>}

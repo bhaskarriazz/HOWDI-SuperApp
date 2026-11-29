@@ -5,10 +5,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { routeLegacyArea, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "../src/v8/zen/zenRoutes.js";
+import { routeLegacyArea, withKisanAreaHandoff, routeAccountTab, routeSearchTarget, routeRoleDestination, routeApplication } from "../src/v8/zen/zenRoutes.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ZEN = path.resolve(here, "../src/v8/zen");
+const APP = fs.readFileSync(path.resolve(here, "../src/App.jsx"), "utf8");
 let n = 0; const fails = [];
 const t = (name, fn) => { try { fn(); n += 1; } catch (e) { fails.push(`${name}: ${e.message.split("\n")[0]}`); } };
 const z = (r) => (r && r.zen ? `${r.zen.area}:${r.zen.screen || ""}` : String(r));
@@ -69,6 +70,27 @@ t("hpay → Zen HPay frames", () => {
 });
 // ---- areas that are not Zen pillars stay untouched
 t("connect/howdihome/home/spark/roles untouched", () => { for (const a of ["connect", "howdihome", "home", "spark", "roles", "myhowdi", ""]) eq(routeLegacyArea(a, "whatever"), "null", a); });
+
+t("Kisan legacy Work handoff carries the caller's selected area", () => {
+  const route = routeLegacyArea("work", "tractor");
+  const result = withKisanAreaHandoff(route, { fromZen: true, area: "Khammam" });
+  assert.deepEqual(result.zen, { area: "work", screen: "W02", params: { svcName: "Tractor & machinery hire", q: "tractor", area: "Khammam" } });
+});
+t("Kisan legacy Move handoff carries area as origin", () => {
+  const route = routeLegacyArea("move", "machinery");
+  const result = withKisanAreaHandoff(route, { fromZen: true, area: "Khammam" });
+  assert.deepEqual(result.zen, { area: "move", screen: "MACH01", params: { area: "Khammam", from: "Khammam" } });
+});
+t("legacy callers cannot inject Kisan area without fromZen host context", () => {
+  const route = routeLegacyArea("work", "tractor");
+  assert.equal(withKisanAreaHandoff(route, { area: "Other" }), route);
+  assert.equal(withKisanAreaHandoff(route, { fromZen: true, area: "x".repeat(161) }), route);
+  assert.equal(withKisanAreaHandoff(route, { fromZen: true, area: "bad\narea" }), route);
+});
+t("Zen host forwards only the Kisan area option and stamps fromZen", () => {
+  assert.ok(APP.includes('openArea:(a,sub,options)=>openNavigationOSArea(a,sub,{fromZen:true,...(typeof options?.area==="string"?{area:options.area}:{})})'));
+  assert.ok(APP.includes("withKisanAreaHandoff(zr,navOpts)"));
+});
 // ---- account tabs never null
 t("account tabs", () => {
   const want = { overview: "home:G06", personal: "home:G06", profile: "home:G05", roles: "home:G07", security: "home:G20", privacy: "home:G21", orders: "home:G22", "my-orders": "home:G22", payments: "home:G22", wallet: "spark:H01", shopping: "shop:SH04", "shopping-cart": "shop:SH04", wishlist: "home:G14", saved: "home:G14", addresses: "home:ADR1", rewards: "home:RW01", cashback: "home:RW01", subscription: "spark:P04", subscriptions: "spark:P04", plus: "spark:P04", settings: "home:G12", support: "home:G15", help: "home:G15", notifications: "home:G04", learning: "learn:L01", "my-learning": "learn:L01", activity: "home:G25", connect: "home:G28", communities: "home:G28", requests: "home:G28", classic: "home:G28", "": "home:G06", nonsense: "home:G28" };

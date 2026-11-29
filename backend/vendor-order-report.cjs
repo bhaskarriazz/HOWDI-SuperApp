@@ -1,7 +1,7 @@
 'use strict';
 
 const PERIODS = Object.freeze({ day: '1 day', week: '7 days', month: '30 days' });
-const { isVendorCatalogueEligible } = require('./vendor-catalogue-eligibility.cjs');
+const { loadVendorOperationAccess } = require('./vendor-order-access.cjs');
 
 function createVendorOrderReport({ pool, getSessionUserFromRequest, getVendorForUser, sendJSON }) {
   if (!pool || typeof getSessionUserFromRequest !== 'function' || typeof getVendorForUser !== 'function' || typeof sendJSON !== 'function') {
@@ -27,28 +27,14 @@ function createVendorOrderReport({ pool, getSessionUserFromRequest, getVendorFor
       sendJSON(res, 403, { status: 'error', code: 'VENDOR_PROFILE_REQUIRED', message: 'Vendor profile not found.' });
       return true;
     }
-    let activation;
+    let vendorAccess;
     try {
-      activation = (await pool.query(`
-        SELECT LOWER(a.status) AS application_status,LOWER(vp.status) AS profile_status,
-               LOWER(COALESCE(vp.kyc_status,'')) IN ('verified','approved') AS profile_documents_verified,
-               LOWER(hv.status) AS business_status,LOWER(COALESCE(hv.kyc_status,'')) IN ('verified','approved') AS business_documents_verified,
-               hv.active AS business_active,hv.catalogue_access,
-               LOWER(COALESCE(vk.status,'')) IN ('verified','approved') AS documents_verified,
-               u.is_active=TRUE AND UPPER(COALESCE(u.account_status,''))='ACTIVE' AS account_active,
-               EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                 WHERE ur.user_id=vp.user_id AND r.code='VENDOR' AND r.is_active=TRUE AND UPPER(ur.role_status)='ACTIVE') AS capability_active
-          FROM vendor_profiles vp JOIN users u ON u.id=vp.user_id
-          LEFT JOIN LATERAL (SELECT status,converted_vendor_id FROM howdi_vendor_applications
-            WHERE user_id=vp.user_id ORDER BY created_at DESC,id DESC LIMIT 1) a ON TRUE
-          LEFT JOIN howdi_vendors hv ON hv.id=a.converted_vendor_id
-          LEFT JOIN vendor_kyc vk ON vk.vendor_profile_id=vp.id
-         WHERE vp.id=$1 AND vp.user_id=$2 LIMIT 1`, [vendor.id, user.id])).rows[0];
+      vendorAccess = await loadVendorOperationAccess(pool, { vendorProfileId: vendor.id, userId: user.id });
     } catch {
       sendJSON(res, 503, { status: 'error', code: 'VENDOR_CAPABILITY_UNAVAILABLE', message: 'Vendor access could not be verified.' });
       return true;
     }
-    if (!isVendorCatalogueEligible(activation)) {
+    if (!vendorAccess.eligible) {
       sendJSON(res, 403, { status: 'error', code: 'VENDOR_CAPABILITY_INACTIVE', message: 'An active, verified Vendor capability is required.' });
       return true;
     }

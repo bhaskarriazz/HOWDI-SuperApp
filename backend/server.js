@@ -9968,6 +9968,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
     const vendorOrderReportInst=require("./vendor-order-report.cjs").createVendorOrderReport({
       pool,getSessionUserFromRequest,getVendorForUser,sendJSON:(...a)=>sendJSON(...a),
     });
+    const vendorOrderAccess=require("./vendor-order-access.cjs");
     const shopOrderNotifications=require("./shop-order-notifications.cjs");
     shopTestPaymentInst=require("./shop-test-payment.cjs").createShopTestPayment({
       pool,getSessionUserFromRequest,getBody,sendJSON:(...a)=>sendJSON(...a),
@@ -33791,14 +33792,22 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     // =====================================================
     if(await vendorOrderReportInst.handle(req,res,url))return;
     if(req.method==="GET" && pathname==="/api/vendor/orders"){
+      res.setHeader("Cache-Control","private, no-store");
       try{
         const user=await getSessionUserFromRequest(req);
         if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});
         const vendor=await getVendorForUser(user.id);
         if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
+        let vendorAccess;
+        try{vendorAccess=await vendorOrderAccess.loadVendorOperationAccess(pool,{vendorProfileId:vendor.id,userId:user.id});}
+        catch{return sendJSON(res,503,{status:"error",code:"VENDOR_CAPABILITY_UNAVAILABLE",message:"Vendor access could not be verified."});}
+        if(!vendorAccess.eligible)return sendJSON(res,403,{status:"error",code:"VENDOR_CAPABILITY_INACTIVE",message:"An active, verified Vendor capability is required."});
+        const testMode=shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName);
 
         const q=await pool.query(`
-          SELECT o.id,o.order_number,o.status AS order_status,o.payment_status,o.payment_method,
+          SELECT o.id,o.order_number,o.status AS order_status,o.payment_status,o.payment_method,o.confirmation_state,
+                 (${vendorOrderAccess.TEST_COD_ATTEMPT_VERIFIED_SQL}) AS test_cod_attempt_verified,
+                 (${vendorOrderAccess.TEST_ONLINE_ATTEMPT_VERIFIED_SQL}) AS test_payment_attempt_verified,
                  o.grand_total,o.currency,o.delivery_name,o.delivery_phone,o.delivery_address_line1,
                  o.delivery_address_line2,o.delivery_landmark,o.delivery_city,o.delivery_state,o.delivery_pincode,
                  o.created_at,o.updated_at,
@@ -33828,16 +33837,21 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         const orders=q.rows.map(r=>({
           id:r.id,orderNumber:r.order_number,customerName:vendorOrderCustomerDisplay(r),
-          status:r.order_status,paymentStatus:r.payment_status,paymentMethod:r.payment_method,
+          status:r.order_status,orderStatus:r.order_status,paymentStatus:r.payment_status,paymentMethod:r.payment_method,
+          confirmationState:r.confirmation_state,
           grandTotal:Number(r.grand_total||0),vendorTotal:Number(r.vendor_total||0),currency:r.currency||"INR",
           shippingAddress:{name:r.delivery_name,phone:r.delivery_phone,line1:r.delivery_address_line1,line2:r.delivery_address_line2,
             landmark:r.delivery_landmark,city:r.delivery_city,state:r.delivery_state,pincode:r.delivery_pincode},
-          items:Array.isArray(r.items)?r.items:[],shipments:Array.isArray(r.shipments)?r.shipments:[],createdAt:r.created_at,updatedAt:r.updated_at
+          items:Array.isArray(r.items)?r.items:[],shipments:Array.isArray(r.shipments)?r.shipments:[],createdAt:r.created_at,updatedAt:r.updated_at,
+          capabilities:vendorOrderAccess.vendorOrderCapabilities({
+            order_status:r.order_status,payment_status:r.payment_status,payment_method:r.payment_method,confirmation_state:r.confirmation_state,
+            test_cod_attempt_verified:r.test_cod_attempt_verified===true,test_payment_attempt_verified:r.test_payment_attempt_verified===true,
+          },Array.isArray(r.items)?r.items:[],{testMode})
         }));
         return sendJSON(res,200,{status:"success",orders,count:orders.length});
       }catch(error){
         console.error("❌ Vendor orders load error:",error);
-        return sendJSON(res,500,{status:"error",message:"Unable to load vendor orders"});
+        return sendJSON(res,503,{status:"error",code:"VENDOR_ORDERS_UNAVAILABLE",message:"Vendor orders are temporarily unavailable."});
       }
     }
 
@@ -33857,9 +33871,15 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       try{
         client=await pool.connect();
         await client.query("BEGIN");
+        let vendorAccess;
+        try{vendorAccess=await vendorOrderAccess.loadVendorOperationAccess(client,{vendorProfileId:vendor.id,userId:user.id,lock:true});}
+        catch{await client.query("ROLLBACK");return sendJSON(res,503,{status:"error",code:"VENDOR_CAPABILITY_UNAVAILABLE",message:"Vendor access could not be verified."});}
+        if(!vendorAccess.eligible){await client.query("ROLLBACK");return sendJSON(res,403,{status:"error",code:"VENDOR_CAPABILITY_INACTIVE",message:"An active, verified Vendor capability is required."});}
         const shipment=(await client.query(`
           SELECT s.id,s.order_id,s.vendor_profile_id,s.status,s.delivery_method,
-                 o.payment_status,o.confirmation_state
+                 o.payment_status,o.confirmation_state,o.payment_method,
+                 (${vendorOrderAccess.TEST_COD_ATTEMPT_VERIFIED_SQL}) AS test_cod_attempt_verified,
+                 (${vendorOrderAccess.TEST_ONLINE_ATTEMPT_VERIFIED_SQL}) AS test_payment_attempt_verified
           FROM order_shipments s JOIN orders o ON o.id=s.order_id
           WHERE s.id=$1 AND EXISTS(
             SELECT 1 FROM order_shipment_items osi JOIN order_items oi ON oi.id=osi.order_item_id
@@ -33872,7 +33892,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           await client.query("ROLLBACK");
           return sendJSON(res,409,{status:"error",code:"DELIVERY_METHOD_REQUIRED",message:"Select an eligible delivery method before test simulation"});
         }
-        const decision=shopTestFulfillment.planTestCarrierTransition({enabled:testMode,order:shipment,fromStatus:shipment.status,target});
+        const decision=shopTestFulfillment.planTestCarrierTransition({enabled:testMode,order:{...shipment,
+          test_cod_attempt_verified:shipment.test_cod_attempt_verified===true,
+          test_payment_attempt_verified:shipment.test_payment_attempt_verified===true,
+        },fromStatus:shipment.status,target});
         if(!decision.ok){await client.query("ROLLBACK");return sendJSON(res,decision.status,{status:"error",code:decision.code,message:decision.message||"Test carrier transition refused"});}
         if(decision.plan.action==="noop"){
           await client.query("COMMIT");
@@ -33900,7 +33923,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       }catch(error){
         if(client){try{await client.query("ROLLBACK");}catch{}}
         console.error("Shop test carrier simulation failed",error);
-        return sendJSON(res,500,{status:"error",code:"TEST_CARRIER_TRANSITION_FAILED",message:"Unable to apply test carrier transition"});
+        return sendJSON(res,503,{status:"error",code:"TEST_CARRIER_TRANSITION_UNAVAILABLE",message:"Unable to apply the test carrier transition. Reload and retry."});
       }finally{if(client)client.release();}
     }
 
@@ -33924,15 +33947,29 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
         client=await pool.connect();
         await client.query("BEGIN");
-        const scopedOrder=(await client.query(`SELECT o.payment_status,o.confirmation_state
+        let vendorAccess;
+        try{vendorAccess=await vendorOrderAccess.loadVendorOperationAccess(client,{vendorProfileId:vendor.id,userId:user.id,lock:true});}
+        catch{await client.query("ROLLBACK");return sendJSON(res,503,{status:"error",code:"VENDOR_CAPABILITY_UNAVAILABLE",message:"Vendor access could not be verified."});}
+        if(!vendorAccess.eligible){await client.query("ROLLBACK");return sendJSON(res,403,{status:"error",code:"VENDOR_CAPABILITY_INACTIVE",message:"An active, verified Vendor capability is required."});}
+        const testMode=shopOrderTestModeOn&&require("./shop-test-mode.cjs").enabled(process.env,v8CustomerPreviewDbName);
+        const scopedOrder=(await client.query(`SELECT o.status AS order_status,o.payment_status,o.confirmation_state,o.payment_method,
+                 (${vendorOrderAccess.TEST_COD_ATTEMPT_VERIFIED_SQL}) AS test_cod_attempt_verified,
+                 (${vendorOrderAccess.TEST_ONLINE_ATTEMPT_VERIFIED_SQL}) AS test_payment_attempt_verified
           FROM orders o WHERE o.id=$1 AND EXISTS(SELECT 1 FROM order_items oi WHERE oi.order_id=o.id AND oi.vendor_profile_id=$2)
           FOR UPDATE OF o`,[orderId,vendor.id])).rows[0];
         if(!scopedOrder){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Vendor order not found"});}
-        const paymentConfirmed=['PAID','COD_CONFIRMED'].includes(String(scopedOrder.payment_status||'').toUpperCase())
-          ||['CONFIRMED_PAID','CONFIRMED_COD'].includes(String(scopedOrder.confirmation_state||'').toUpperCase())
-          ||(shopOrderTestModeOn&&String(scopedOrder.payment_status||'').toUpperCase()==='SIMULATED'
-            &&String(scopedOrder.confirmation_state||'').toUpperCase()==='CONFIRMED_SIMULATED');
+        scopedOrder.test_cod_attempt_verified=scopedOrder.test_cod_attempt_verified===true;
+        scopedOrder.test_payment_attempt_verified=scopedOrder.test_payment_attempt_verified===true;
+        const paymentConfirmed=vendorOrderAccess.isVendorFulfillmentConfirmed(scopedOrder,{testMode});
         if(!paymentConfirmed){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"ORDER_PAYMENT_NOT_CONFIRMED",message:"The order cannot enter vendor fulfilment before payment or COD confirmation."});}
+        const vendorItems=(await client.query(`SELECT id,fulfillment_status FROM order_items WHERE order_id=$1 AND vendor_profile_id=$2 ORDER BY id FOR UPDATE`,[orderId,vendor.id])).rows;
+        const transition=vendorOrderAccess.transitionDecision(scopedOrder,vendorItems,requested,{testMode});
+        if(!transition.ok){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:transition.code,message:"The requested Vendor action is not valid for the current order state."});}
+        if(transition.idempotent){
+          const capabilities=vendorOrderAccess.vendorOrderCapabilities(scopedOrder,vendorItems,{testMode});
+          await client.query("COMMIT");
+          return sendJSON(res,200,{status:"success",changed:false,idempotent:true,message:`Order already ${requested.toLowerCase()}`,fulfillmentStatus:requested,orderStatus:scopedOrder.order_status,capabilities});
+        }
         const vendorShipments=(await client.query(`
           SELECT s.id,s.order_id,s.status,s.delivery_method,s.awb_code
           FROM order_shipments s
@@ -33985,12 +34022,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const allStates=(await client.query(`SELECT UPPER(COALESCE(fulfillment_status,'NEW')) AS s FROM order_items WHERE order_id=$1`,[orderId])).rows.map((r)=>r.s);
         const orderStatus=howdiTransitions.orderStatusFromItemStates(allStates);
         await client.query(`UPDATE orders SET status=$1::varchar,updated_at=NOW(),delivered_at=CASE WHEN $1::varchar='DELIVERED' THEN COALESCE(delivered_at,NOW()) ELSE delivered_at END WHERE id=$2`,[orderStatus,orderId]);
+        const updatedVendorItems=(await client.query(`SELECT fulfillment_status FROM order_items WHERE order_id=$1 AND vendor_profile_id=$2 ORDER BY id`,[orderId,vendor.id])).rows;
+        const capabilities=vendorOrderAccess.vendorOrderCapabilities({...scopedOrder,order_status:orderStatus},updatedVendorItems,{testMode});
         await client.query("COMMIT");
-        return sendJSON(res,200,{status:"success",message:`Order marked ${requested.toLowerCase().replace(/_/g," ")}`,status:requested,orderStatus});
+        return sendJSON(res,200,{status:"success",changed:true,message:`Order marked ${requested.toLowerCase().replace(/_/g," ")}`,fulfillmentStatus:requested,orderStatus,capabilities});
       }catch(error){
         if(client){try{await client.query("ROLLBACK");}catch{}}
         console.error("❌ Vendor order status error:",error);
-        return sendJSON(res,500,{status:"error",message:`Unable to update vendor order: ${error.message||"Unknown database error"}`,detail:error.message||null});
+        return sendJSON(res,503,{status:"error",code:"VENDOR_ORDER_UPDATE_UNAVAILABLE",message:"The Vendor order could not be updated. Reload and retry."});
       }finally{
         if(client)client.release();
       }

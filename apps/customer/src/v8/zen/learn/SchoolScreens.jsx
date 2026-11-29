@@ -3,7 +3,7 @@
 // Approved frames: CA04 console, CA05 admissions, CA06 fees, CA07 guardian, CA08 student, CA09 set-up, CAD1 desktop console.
 // What each screen shows is what the server returns for the signed-in person's role; what it cannot do yet says so in plain words
 // rather than showing a sample. Money is records only everywhere — the payment gateway is not connected.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgress, ZSheet, ZCheck, ZNote, ZField, ZInput, ZSeg, ZChips } from "../ZenKit.jsx";
 import { S, NOT_LIVE, BackLink, Empty, Loading, ErrBox } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, Proposal } from "./SchoolShared.jsx";
@@ -18,14 +18,23 @@ export function CA04({ go, back, depth, say, ctx }) {
   return (
     <SchoolGate id="CA04" kicker="SCHOOL" title={s.current ? s.current.name : "School"} sub={s.current ? s.current.role_label : null}
       s={s} ctx={ctx} go={go} right={<ZPreview>Records only</ZPreview>}>
-      {({ api }) => <Console api={api} go={go} say={say} back={back} depth={depth} />}
+      {({ api }) => <Console api={api} ctx={ctx} go={go} say={say} back={back} depth={depth} />}
     </SchoolGate>
   );
 }
 
-function Console({ api, go, say, back, depth }) {
+function Console({ api, ctx, go, say, back, depth }) {
   const r = useAsk(() => api.overview(), [api.space]);
   if (r.loading) return <Loading rows={3} />;
+  if (r.err?.status === 401) return <Empty icon={ZI.lock} title="Your session has expired" text="Sign in again to continue to the school console."
+    action="Sign in" onAction={() => ctx.requireLogin?.()} />;
+  if (r.err?.status === 403 || r.err?.code === "NOT_ALLOWED" || r.err?.code === "FORBIDDEN") {
+    return <Empty icon={ZI.lock} title="You don’t have access to the school console" text="Your school role does not include permission to view this overview." />;
+  }
+  if (r.err?.status === 404 || r.err?.code === "NOT_FOUND") {
+    return <Empty icon={ZI.info} title="This school overview is unavailable" text="The selected school or overview is no longer available to this account."
+      action="Back" onAction={back} />;
+  }
   if (r.err) return <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} />;
   const o = r.data;
   const a = o.attendance_today || {};
@@ -338,55 +347,115 @@ export function CA07({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA07" kicker="GUARDIAN" title="School today" s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <Guardian api={api} back={back} depth={depth} />}
+      {({ api }) => <Guardian api={api} ctx={ctx} back={back} depth={depth} />}
     </SchoolGate>
   );
 }
 
-function Guardian({ api, back, depth }) {
+function Guardian({ api, ctx, back, depth }) {
   const [childCode, setChild] = useState(null);
   const [sheet, setSheet] = useState(false);
+  const [openNote, setOpenNote] = useState(null);
   useEffect(() => { setChild(null); }, [api.space]);
   const kids = useAsk(() => api.myChildren(), [api.space]);
-  const code = childCode || kids.data?.children?.[0]?.link || null;
+  const childRows = kids.data?.children || [];
+  const code = childCode && childRows.some((c) => c.link === childCode)
+    ? childCode : childRows[0]?.link || null;
   const day = useAsk(() => api.child(code), [api.space, code], { enabled: Boolean(code) });
+  const dayKey = `${api.space}:${code || "none"}`;
+  const [resolvedDayKey, setResolvedDayKey] = useState(null);
+  const requestKey = useRef(dayKey);
+  useEffect(() => {
+    if (requestKey.current !== dayKey) { requestKey.current = dayKey; return; }
+    if (code && !day.loading && !day.err && day.data) setResolvedDayKey(dayKey);
+  }, [code, day.loading, day.err, day.data, dayKey]);
+  useEffect(() => {
+    if (childCode && kids.data && !childRows.some((c) => c.link === childCode)) setChild(null);
+  }, [childCode, kids.data]);
   if (kids.loading) return <Loading rows={3} />;
   if (kids.err) return <ErrBox msg={reason(kids.err)} onRetry={kids.reload} r={{ key: "serverError" }} />;
-  const children = kids.data.children || [];
+  const children = childRows;
   if (!children.length) {
     return <Empty icon={ZI.users} title="No child is linked to you here"
       text="The school proposes the link from its roster and gives you a one-time code. Once you confirm it, you’ll see your child’s day here." />;
   }
   const child = children.find((c) => c.link === code) || children[0];
-  const d = day.data;
+  // useAsk intentionally retains the last result during refresh. Never show a prior child’s
+  // consent-filtered records while the newly selected child is loading or has been denied.
+  const d = day.loading || day.err || resolvedDayKey !== dayKey ? null : day.data;
   const withheld = d?.withheld || [];
+  const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   return (
     <>
-      {children.length > 1 ? <ZSeg items={children.map((c) => [c.link, c.name.split(" ")[0]])} value={code} onChange={setChild} /> : null}
+      <div className="rowf" style={{ justifyContent: "space-between", gap: 12 }}>
+        {children.length > 1 ? <ZSeg items={children.map((c) => [c.link, c.name.split(" ")[0]])} value={code} onChange={setChild} /> : <span />}
+        <ZBtn kind="sec" full={false} onClick={() => { kids.reload(); day.reload(); }}>Refresh</ZBtn>
+      </div>
       <ZCard>
         <div className="rowf" style={{ justifyContent: "space-between" }}>
           <ZRow avatar={initials(child.name)} title={`${child.name} · ${child.class || ""} ${child.section || ""}`} sub={child.status === "active" ? "Has their own HOWDI account" : "Not activated yet"} tile={false} className="" />
           <span className="zl-muted">{d?.date || today()}</span>
         </div>
-        {day.err ? <ErrBox msg={reason(day.err)} onRetry={day.reload} r={{ key: "serverError" }} /> : day.loading || !d ? <Loading rows={1} /> : (
+        {day.err?.status === 401 ? <Empty icon={ZI.lock} title="Your session has expired" text="Sign in again to continue to your child’s school dashboard."
+          action="Sign in" onAction={() => ctx.requireLogin?.()} />
+          : day.err?.status === 403 || day.err?.code === "NOT_ALLOWED" || day.err?.code === "FORBIDDEN" ? <Empty icon={ZI.lock} title="You can’t view these school records" text="The current guardian permissions do not allow access to this child’s records." />
+            : day.err?.status === 404 || day.err?.code === "NOT_FOUND" ? <Empty icon={ZI.users} title="This child link is no longer available" text="Refresh the linked children list to check the current guardian access."
+              action="Refresh children" onAction={kids.reload} />
+              : day.err ? <ErrBox msg={reason(day.err)} onRetry={day.reload} r={{ key: "serverError" }} /> : day.loading || !d ? <Loading rows={1} /> : (
           <div className="grid2" style={{ marginTop: 10 }}>
             <Tile icon={ZI.check} title={d.attendance ? label(d.attendance.today) : "Attendance off"} sub={d.attendance ? `${pct(d.attendance.month.percent)} this month` : "You turned this off"} />
-            <Tile icon={ZI.book} title={d.homework ? `Homework ${d.homework.length}` : "Homework off"} sub={d.homework ? (d.homework[0]?.subject || "nothing due") : "You turned this off"} />
+            <Tile icon={ZI.book}
+              title={Array.isArray(d.homework) ? `Homework ${d.homework.length}` : withheld.includes("homework") ? "Homework off" : child.section ? "Homework unavailable" : "No class linked"}
+              sub={Array.isArray(d.homework) ? (d.homework[0]?.subject_name || d.homework[0]?.subject || "nothing due") : withheld.includes("homework") ? "You turned this off" : child.section ? "The school did not return homework data" : "Ask the school to link a class section"} />
           </div>
         )}
       </ZCard>
 
-      {d?.results?.length ? (
-        <ZSection title="Results" action="Published only" onAction={() => {}}><ZList>
-          {d.results.map((x) => <ZRow key={`${x.subject}-${x.name}`} icon={ZI.award} title={`${x.subject} · ${x.name}`}
-            sub={x.score == null ? "Absent" : `${x.score} of ${x.max_marks}`} />)}
-        </ZList></ZSection>
+      {d?.timetable ? (
+        <ZSection title={`Today’s timetable${weekday[d.timetable.weekday] ? ` · ${weekday[d.timetable.weekday]}` : ""}`}>
+          {d.timetable.periods?.length ? <ZList>{d.timetable.periods.map((p, i) => (
+            <ZRow key={`${p.period ?? i}-${p.subject}`} icon={ZI.calendar}
+              title={p.subject_name || p.subject || `Period ${p.period ?? i + 1}`}
+              sub={`${p.starts_at || "Time not set"}${p.ends_at ? `–${p.ends_at}` : ""}${p.room ? ` · ${p.room}` : ""}`} />
+          ))}</ZList> : <Empty icon={ZI.calendar} title="No classes scheduled today" text="There are no timetable periods for this day." />}
+        </ZSection>
       ) : null}
 
-      {d?.notices?.length ? (
-        <ZSection title="From school"><ZList>
-          {d.notices.map((n, i) => <ZRow key={i} icon={ZI.bell} title={n.title} sub={n.body} right={<span className="zl-muted" style={{ fontWeight: 500 }}>Notice</span>} />)}
-        </ZList></ZSection>
+      {Array.isArray(d?.homework) ? (
+        <ZSection title="Homework">
+          {d.homework.length ? <ZList>{d.homework.map((h) => {
+            const submission = h.submission == null ? "Not submitted"
+              : ({ submitted: "Submitted", reviewed: "Reviewed", returned: "Returned for changes" })[h.submission] || "Status unavailable";
+            return <ZRow key={h.code} icon={ZI.book} title={h.title}
+              sub={`${h.subject_name || h.subject || "Schoolwork"}${h.due_on ? ` · Due ${h.due_on}` : ""}${h.details ? ` · ${h.details}` : ""}`}
+              right={<span className="zl-muted" style={{ fontWeight: 600 }}>{submission}</span>} />;
+          })}</ZList> : <Empty icon={ZI.book} title="No homework listed" text="There is no homework due for this child right now." />}
+        </ZSection>
+      ) : withheld.includes("homework") ? <ZNote kind="info" icon={ZI.lock}>Homework is hidden because this sharing permission is off.</ZNote> : null}
+
+      {Array.isArray(d?.notes) ? (
+        <ZSection title="Study materials">
+          {d.notes.length ? <ZList>{d.notes.map((note) => <div key={note.code}>
+            <ZRow icon={ZI.doc} title={note.title} sub={`${note.subject_name || note.subject || "School material"}${note.kind === "exam" ? " · exam preparation" : ""}`}
+              chev onClick={() => setOpenNote(openNote === note.code ? null : note.code)} />
+            {openNote === note.code ? <ZCard><p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{note.body}</p></ZCard> : null}
+          </div>)}</ZList> : <Empty icon={ZI.doc} title="No study materials yet" text="Your school has not published materials for this class." />}
+        </ZSection>
+      ) : null}
+
+      {Array.isArray(d?.results) ? (
+        <ZSection title="Published results">
+          {d.results.length ? <ZList>{d.results.map((x) => <ZRow key={`${x.subject}-${x.name}`} icon={ZI.award} title={`${x.subject} · ${x.name}`}
+            sub={x.score == null ? "Absent" : `${x.score} of ${x.max_marks}`} />)}</ZList>
+            : <Empty icon={ZI.award} title="No published results yet" text="Only results published by the school appear here." />}
+        </ZSection>
+      ) : withheld.includes("marks") ? <ZNote kind="info" icon={ZI.lock}>Published results are hidden because this sharing permission is off.</ZNote> : null}
+
+      {Array.isArray(d?.notices) ? (
+        <ZSection title="From school">
+          {d.notices.length ? <ZList>{d.notices.map((n, i) => <ZRow key={i} icon={ZI.bell} title={n.title} sub={n.body} right={<span className="zl-muted" style={{ fontWeight: 500 }}>Notice</span>} />)}</ZList>
+            : <Empty icon={ZI.bell} title="No notices yet" text="Your school has not published a notice for this class." />}
+        </ZSection>
       ) : null}
 
       <ZList>
@@ -580,17 +649,28 @@ export function CA03({ back, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA03" title="Teaching tools" onBack={back} s={s} ctx={ctx} go={go} back={back}>
-      {() => <>
-        <ZNote kind="info" icon={ZI.info}><span>Live QR attendance and live classes are not available. Mark attendance by roll call instead.</span></ZNote>
-        <ZList>
-          <ZRow icon={ZI.check} title="Mark attendance" sub="Roll call for your class" chev onClick={() => go("SC02")} />
-          <ZRow icon={ZI.book} title="Homework and assignments" sub="Set work, review what students send" chev onClick={() => go("EDU016")} />
-          <ZRow icon={ZI.doc} title="Study notes and exam prep" sub="Publish notes for your class" chev onClick={() => go("STU007")} />
-          <ZRow icon={ZI.calendar} title="Timetable" sub="See and (for school staff) set the weekly timetable" chev onClick={() => go("INS003")} />
-        </ZList>
-      </>}
+      {({ api }) => <FacultyTools api={api} go={go} />}
     </SchoolGate>
   );
+}
+
+function FacultyTools({ api, go }) {
+  const access = useAsk(() => api.roles(), [api.space]);
+  if (access.loading) return <Loading rows={2} />;
+  if (access.err) return <ErrBox msg={reason(access.err)} onRetry={access.reload} r={{ key: "serverError" }} />;
+  const mine = new Set(access.data?.you || []);
+  const capabilities = new Set((access.data?.roles || []).filter((r) => mine.has(r.code)).flatMap((r) => r.capabilities || []));
+  const actions = [
+    ...(capabilities.has("attendance.mark") ? [["Attendance", ZI.check, "Roll call for your class", "SC02"]] : []),
+    ...(capabilities.has("homework.view") || capabilities.has("homework.manage") ? [["Homework and assignments", ZI.book, "Set work and review submissions where permitted", "EDU016"]] : []),
+    ...(capabilities.has("homework.view") || capabilities.has("homework.manage") ? [["Study notes and exam prep", ZI.doc, "View or publish class materials where permitted", "STU007"]] : []),
+    ...(capabilities.has("homework.view") || capabilities.has("school.structure") ? [["Timetable", ZI.calendar, "View or manage the weekly timetable where permitted", "INS003"]] : []),
+  ];
+  if (!actions.length) return <Empty icon={ZI.lock} title="No teaching tools are available to your current school role" text="School permissions determine which classroom actions you can open." />;
+  return <>
+    {capabilities.has("attendance.mark") ? <ZNote kind="info" icon={ZI.info}><span>Live QR attendance and live classes are not available. Mark attendance by roll call instead.</span></ZNote> : null}
+    <ZList>{actions.map(([title, icon, sub, destination]) => <ZRow key={destination} icon={icon} title={title} sub={sub} chev onClick={() => go(destination)} />)}</ZList>
+  </>;
 }
 
 // ---- CA09 Set up your school -----------------------------------------------------------------------------------------------------------------
@@ -606,6 +686,7 @@ export function CA09({ back, go, ctx }) {
 function SetUp({ api, go }) {
   const years = useAsk(() => api.years(), [api.space]);
   const classes = useAsk(() => api.classes(), [api.space]);
+  const access = useAsk(() => api.roles(), [api.space]);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", starts_on: "", ends_on: "", label: "", section: "A", code: "", subject: "" });
@@ -617,6 +698,9 @@ function SetUp({ api, go }) {
     finally { setBusy(false); }
   };
   const active = (years.data?.years || []).find((y) => y.status === "active");
+  const canEditStructure = (access.data?.roles || []).some((r) => (access.data.you || []).includes(r.code) && r.capabilities?.includes("school.structure"));
+  const structureReadLoading = years.loading || classes.loading;
+  const structureReadError = years.err || classes.err;
   const list = classes.data?.classes || [];
   const steps = [
     ["Academic year", active ? active.name : "", active ? "done" : "cur"],
@@ -628,12 +712,17 @@ function SetUp({ api, go }) {
   return (
     <>
       {err ? <ZNote kind="err" icon={ZI.alert}>{err}</ZNote> : null}
+      {access.loading ? <ZNote kind="info" icon={ZI.info}>Checking whether your school role can change its structure…</ZNote>
+        : access.err ? <ZNote kind="err" icon={ZI.alert}>Could not confirm school structure access. {reason(access.err)} <button type="button" className="zk-link" onClick={access.reload}>Retry</button></ZNote>
+          : !canEditStructure ? <ZNote kind="info" icon={ZI.lock}>You can view school setup, but creating or activating years, classes, sections and subjects requires structure access.</ZNote> : null}
+      {structureReadLoading ? <ZNote kind="info" icon={ZI.info}>Loading the current academic year and classes…</ZNote>
+        : structureReadError ? <ZNote kind="err" icon={ZI.alert}>Could not load this school’s current structure. {reason(structureReadError)} <button type="button" className="zk-link" onClick={() => { years.reload(); classes.reload(); }}>Retry</button></ZNote> : null}
       <ZList className="zl-steplist">{steps.map(([t, r, st], i) => (
         <ZRow key={t} tile={false} icon={<span className={`zl-n ${st}`}>{st === "done" ? ZI.check : i + 1}</span>}
           title={<span style={{ fontWeight: st === "cur" ? 800 : 600 }}>{t}</span>} right={r ? <span className="zl-muted" style={{ fontWeight: 700 }}>{r}</span> : null} />
       ))}</ZList>
 
-      {!active ? (
+      {!access.loading && !access.err && !structureReadLoading && !structureReadError && canEditStructure && !active ? (
         <ZCard>
           <b style={{ fontSize: 17 }}>Start the academic year</b>
           <p className="zl-muted" style={{ margin: "4px 0 12px" }}>Everything else hangs off the year, so this comes first.</p>
@@ -646,7 +735,7 @@ function SetUp({ api, go }) {
             Create and make it active
           </ZBtn>
         </ZCard>
-      ) : (
+      ) : !access.loading && !access.err && !structureReadLoading && !structureReadError && canEditStructure ? (
         <>
           <ZCard>
             <b style={{ fontSize: 17 }}>Add a class and its section</b>
@@ -668,7 +757,7 @@ function SetUp({ api, go }) {
             <ZBtn kind="sec" disabled={busy} onClick={() => run(() => api.createSubject({ code: (form.code || "").toUpperCase(), name: form.subject }))}>Add</ZBtn>
           </ZCard>
         </>
-      )}
+      ) : null}
 
       {list.length ? (
         <ZSection title="Classes"><ZList>

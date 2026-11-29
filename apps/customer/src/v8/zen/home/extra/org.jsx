@@ -23,7 +23,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
-import { useScopedState } from "../../../connect/connect-scoped-state.mjs";
+import { useScopedFlag, useScopedState } from "../../../connect/connect-scoped-state.mjs";
 import { accountScopeOf, accountSettle, orgGuard, orgLive, orgScopeOf, orgSettle } from "./accountScope.mjs";
 import { OrgAccountScope, orgAccountScopeValue } from "./orgAccountContext.js";
 
@@ -121,7 +121,7 @@ export function MemberRows({ members, act }) {
 function InviteForm({ space, ctx, onDone }) {
   const [roles] = useGet("/api/v8/org/roles", space.code, { ctx });
   const { scope, currentOrg, guard } = useOrgFence(ctx, space.code);
-  const [h, setH] = useScopedState(scope, ""); const [role, setRole] = useScopedState(scope, ""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useScopedState(scope, null);
+  const [h, setH] = useScopedState(scope, ""); const [role, setRole] = useScopedState(scope, ""); const [busy, setBusy] = useScopedFlag(scope); const [msg, setMsg] = useScopedState(scope, null);
   const list = roles.data?.roles || []; const pick = role || list.find((r) => r.code !== "owner")?.code || "";
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);

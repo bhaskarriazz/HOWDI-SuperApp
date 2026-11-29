@@ -542,7 +542,14 @@ export function CA02({ back, ctx, go }) {
 function ExamNotes({ api, q, setQ, open, setOpen }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   if (r.loading) return <Loading rows={3} />;
-  if (r.err) return <Empty icon={ZI.cap} title="This is the student view" text="Notes appear here for students of a school. Teachers publish notes from Study notes." />;
+  if (r.err) {
+    // A role/route denial means this screen is not available to the current school member.
+    // Network, server and session failures must remain retryable instead of looking like an empty role view.
+    const studentViewOnly = r.err?.status === 404 || r.err?.code === "NOT_ALLOWED";
+    return studentViewOnly
+      ? <Empty icon={ZI.cap} title="This is the student view" text="Notes appear here for students of a school. Teachers publish notes from Study notes." />
+      : <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} />;
+  }
   const all = r.data.notes || []; const rows = all.filter((n) => `${n.title} ${n.subject_name} ${n.body}`.toLowerCase().includes(q.toLowerCase()));
   return <>
     <ZNote kind="info" icon={ZI.info}><span>Notes published by your teachers. Notifications are not paused by this screen.</span></ZNote>

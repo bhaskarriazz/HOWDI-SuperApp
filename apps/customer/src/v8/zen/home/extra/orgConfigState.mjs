@@ -131,3 +131,28 @@ export function removeConfigItem(draft, collection, value) {
 export function setConfigAutomation(draft, enabled) {
   return normalizeConfigDraft({ ...copyConfigDraft(draft), automation: Boolean(enabled) });
 }
+
+// Capability gate for the Studio, kept pure so every state is checkable without a browser. The Studio unlocks only when the
+// answer is 2xx, names the selected organisation and lists structure.manage; every other outcome fails closed.
+export const CONFIG_CAPABILITY = "structure.manage";
+export const configCanManage = (capabilities) => Array.isArray(capabilities) && capabilities.includes(CONFIG_CAPABILITY);
+
+export function configGateFor({ status, data, error, spaceCode }) {
+  const denied = Boolean(error && (error.status === 401 || error.status === 403));
+  if (status === "error") return { state: denied ? "denied" : "error", denied, retryable: !denied };
+  if (status !== "ready") return { state: "loading", denied: false, retryable: false };
+  const space = data && typeof data.space === "string" ? data.space : null;
+  if (!space || space !== spaceCode) return { state: "stale", denied: false, retryable: true };
+  const capabilities = data && Array.isArray(data.effective_capabilities) ? data.effective_capabilities : null;
+  if (!capabilities) return { state: "stale", denied: false, retryable: true };
+  if (!capabilities.includes(CONFIG_CAPABILITY)) return { state: "denied", denied: true, retryable: false };
+  return { state: "ready", denied: false, retryable: false, capabilities };
+}
+
+// Organisation A/B switching: the preview belongs to one organisation, so moving to another clears it rather than porting it,
+// and the screen says why it was cleared. Returning to the same organisation keeps the draft it was handed.
+export function configSwitchDraft(draft, fromCode, toCode) {
+  if (!isTenantCode(toCode)) return { draft: emptyConfigDraft(), cleared: Boolean(draft) };
+  if (!isTenantCode(fromCode) || toCode === fromCode) return { draft: copyConfigDraft(draft), cleared: false };
+  return { draft: emptyConfigDraft(), cleared: true };
+}

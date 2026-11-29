@@ -138,6 +138,8 @@ test("org screens: CIV006/007 reads, actions and unsent form drafts are scoped t
   assert.match(org, /useScopedState\(scope,/, "useGet rows are visible only under the current account");
   assert.match(org, /accountSettle\(ctx,/, "useGet drops a previous account's late rows");
   assert.match(org, /OrgAccountScope\.Provider/);
+  assert.match(org, /useScopedState\(accountScopeOf\(ctx\), null\)/, "member action messages are per-account");
+  assert.match(org, /const \[h, setH\] = useScopedState\(scope, ""\)/, "an unsent invitation handle is per-account");
   assert.match(work, /useScopedState\(accountScopeOf\(ctx\), null\)/, "useDo messages are per-account");
   assert.match(work, /accountSettle\(ctx, send\(ctx/, "a vote, sign-up or attendance result from another account is dropped");
   assert.match(work, /useScopedState\(scope,/, "unsent Make drafts and their errors are per-account");

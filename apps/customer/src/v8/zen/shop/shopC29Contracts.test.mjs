@@ -65,12 +65,15 @@ test("receipt action requires every server-listed shipment to be delivered", () 
 });
 
 test("receipt confirmation is restored only when every shipment read model contains the persisted event", () => {
-  assert.deepEqual(receiptFromOrderReadModel({ fulfillment: { shipments: [
-    { events: [{ type: "SHIPPED" }, { type: "CUSTOMER_RECEIPT_CONFIRMED" }] },
-    { events: [{ type: "CUSTOMER_RECEIPT_CONFIRMED" }] },
-  ] } }), { status: "CUSTOMER_CONFIRMED", shipmentCount: 2 });
+  const orderReadModel = { payment_status: "PENDING", fulfillment: { split_shipment: true, shipment_count: 2, shipments: [
+    { shipment_number: 1, status: "DELIVERED", events: [{ type: "SHIPPED", status: "SHIPPED", note: null, at: "2026-11-28T09:00:00Z" },
+      { type: "CUSTOMER_RECEIPT_CONFIRMED", status: "DELIVERED", note: null, at: "2026-11-28T10:00:00Z" }] },
+    { shipment_number: 2, status: "DELIVERED", events: [{ type: "CUSTOMER_RECEIPT_CONFIRMED", status: "DELIVERED", note: null, at: "2026-11-28T10:00:00Z" }] },
+  ] } };
+  assert.deepEqual(receiptFromOrderReadModel(orderReadModel), { status: "CUSTOMER_CONFIRMED", shipmentCount: 2 });
+  assert.equal(orderReadModel.payment_status, "PENDING", "receipt projection is non-financial");
   assert.equal(receiptFromOrderReadModel({ fulfillment: { shipments: [
-    { events: [{ type: "CUSTOMER_RECEIPT_CONFIRMED" }] }, { events: [] },
+    { events: [{ type: "CUSTOMER_RECEIPT_CONFIRMED", status: "DELIVERED", note: null, at: "2026-11-28T10:00:00Z" }] }, { events: [] },
   ] } }), null);
   assert.equal(receiptFromOrderReadModel({ fulfillment: { shipments: [] } }), null);
 });

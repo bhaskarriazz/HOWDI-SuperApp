@@ -14,6 +14,8 @@ const widths = (process.env.WIDTHS || "390,1440").split(",").map(Number).filter(
 const quoteRequests = [];
 const orderWrites = [];
 const vendorWrites = [];
+const receiptWrites = [];
+const paymentStatusBeforeReceipt = [];
 const product = { id: "987654", name: "Synthetic mug", images: [], variants: [], price: { current: 100 }, availability: { state: "in_stock" }, creator: { public_username: "synthetic_maker" }, reviews: { count: 0, average: 0 } };
 const report = period => ({ status: "success", version: "C29-B1-REPORT-1", period,
   orders: { total: 1, cancelled: 0, exceptions: 0, providerConfirmed: 0, fulfilmentCounts: { NEW: 1 } },
@@ -21,19 +23,26 @@ const report = period => ({ status: "success", version: "C29-B1-REPORT-1", perio
   sales: { currency: "INR", units: 0, placedLineTotal: 0, recordedPlatformCommission: 0, expectedVendorNetBeforeProviderFeesTaxRefunds: null, settlementStatus: "NOT_A_SETTLEMENT_OR_PAYMENT_CONFIRMATION" },
   sandbox: { moneyOperations: "disabled", realPayments: false } });
 const baseVendorOrder = ({ grant = false, status = "PLACED", confirmation = "CONFIRMED_COD", payment = "PENDING", items = [{ status: "NEW" }], vendorProfileId = "vendor-a" } = {}) => ({
-  id: "synthetic-order", vendorProfileId, orderNumber: "SYNTHETIC-ORDER", customerName: "Synthetic buyer", status,
+  id: "synthetic-order", vendorProfileId, orderNumber: "SYNTHETIC-ORDER", customerName: "Synthetic buyer", status, orderStatus: status,
   paymentStatus: payment, paymentMethod: "COD", confirmationState: confirmation, vendorTotal: 100,
   createdAt: "2026-11-28T10:00:00.000Z", capabilities: grant ? { can_accept: true, can_pack: false } : {}, items: items.map((item, i) => ({ id: `line-${i}`, name: "Synthetic mug", qty: 1, ...item })), shipments: [],
 });
-// Exact DTO emitted by Codex PR #151 at the published 2544343 SHA. The
-// missing confirmationState/capabilities must keep the mounted action closed.
+// Exact DTO emitted by Codex PR #151 at fe405269. Server confirmation and the
+// per-vendor capability grant are required before the mounted action is enabled.
 const codexC29VendorWireOrder = {
-  id: "synthetic-order", orderNumber: "HOWDI-TEST-1", customerName: "Synthetic buyer", status: "PLACED",
-  paymentStatus: "PENDING", paymentMethod: "COD", grandTotal: 120, vendorTotal: 100, currency: "INR",
+  id: "synthetic-order", orderNumber: "HOWDI-TEST-1", customerName: "Synthetic buyer", status: "PLACED", orderStatus: "PLACED",
+  paymentStatus: "PENDING", paymentMethod: "COD", confirmationState: "CONFIRMED_COD", capabilities: { can_accept: true, can_pack: false }, grandTotal: 120, vendorTotal: 100, currency: "INR",
   shippingAddress: {}, items: [{ id: "line-1", productId: "987654", variantId: null, name: "Synthetic mug", qty: 1,
     unitPrice: 100, lineTotal: 100, status: "NEW", reservedAt: null }], shipments: [],
   createdAt: "2026-11-29T09:00:00.000Z", updatedAt: "2026-11-29T09:00:00.000Z",
 };
+const deliveredCustomerOrder = () => ({
+  id: "synthetic-customer-order", order_number: "HOWDI-TEST-RECEIPT", status: "DELIVERED", payment_status: "PENDING",
+  payment_method: "COD", grand_total: 120,
+  created_at: "2026-11-28T08:00:00.000Z",
+  items: [{ id: "line-customer-1", product_id: "987654", product_name: "Synthetic mug", fulfillment_status: "DELIVERED" }],
+  shipments: [{ status: "DELIVERED" }], fulfillment: { shipments: [{ shipment_number: 1, status: "DELIVERED", events: [] }] },
+});
 
 async function open(width = 390) {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
@@ -42,6 +51,7 @@ async function open(width = 390) {
   const consoleErrors = [];
   let cart = [];
   let vendorOrder = baseVendorOrder();
+  let customerOrders = [];
   let expiresInMs = 60_000;
   let deferredQuote = null;
   page.on("pageerror", error => pageErrors.push(error.message));
@@ -54,6 +64,7 @@ async function open(width = 390) {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) {
       const row = { path, method: request.method(), body: request.postDataJSON?.() || null };
       if (path === "/api/orders") orderWrites.push(row);
+      if (/^\/api\/orders\/[^/]+\/confirm-receipt$/.test(path)) receiptWrites.push(row);
       if (path.startsWith("/api/vendor/orders/") && path.endsWith("/status")) vendorWrites.push(row);
     }
     if (path === "/api/shop/catalogue/products/987654") return json({ status: "success", product });
@@ -81,12 +92,34 @@ async function open(width = 390) {
       return json({ status: "success", quote_token: `synthetic-quote-token-${String(quoteRequests.length).padStart(3, "0")}-abcdefghijklmnop`, expires_at: new Date(Date.now() + expiresInMs).toISOString(), pricing: { subtotal, discountTotal: 0, shippingTotal: 20, taxTotal: 0, grandTotal: subtotal + 20 } });
     }
     if (path === "/api/orders") return json({ status: "success", order: { id: "synthetic-order-customer", order_number: "SYNTHETIC-ORDER", status: "PLACED", payment_status: "PENDING", grand_total: 120 } });
+    if (path === "/api/orders/me") return json({ status: "success", orders: customerOrders });
+    const receiptMatch = path.match(/^\/api\/orders\/([^/]+)\/confirm-receipt$/);
+    if (receiptMatch && request.method() === "POST") {
+      const order = customerOrders.find(item => String(item.id) === decodeURIComponent(receiptMatch[1]));
+      if (!order) return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ status: "error", message: "Order not found" }) });
+      paymentStatusBeforeReceipt.push(order.payment_status);
+      customerOrders = customerOrders.map(item => String(item.id) !== String(order.id) ? item : {
+        ...item, fulfillment: { ...item.fulfillment, shipments: item.fulfillment.shipments.map(shipment => ({
+          ...shipment, events: [...shipment.events, { type: "CUSTOMER_RECEIPT_CONFIRMED", status: shipment.status, note: null, at: "2026-11-29T10:00:00.000Z" }],
+        })) },
+      });
+      return json({ status: "success", receipt: { status: "CUSTOMER_CONFIRMED", shipmentCount: order.fulfillment.shipments.length } });
+    }
     if (path === "/api/vendor/me") return json({ status: "success", vendor: { id: "vendor-a", businessName: "Synthetic seller", status: "active" } });
     if (path === "/api/vendor/reports/orders") return json(report(url.searchParams.get("period")));
     if (path === "/api/vendor/orders") return json({ status: "success", orders: [vendorOrder] });
     if (path === "/api/vendor/returns") return json({ status: "success", returns: [] });
     if (path.startsWith("/api/vendor/orders/") && path.endsWith("/status")) {
-      const body = request.postDataJSON(); return json({ status: body.status, orderStatus: body.status === "ACCEPTED" ? "CONFIRMED" : "PACKED" });
+      const body = request.postDataJSON();
+      const fulfillmentStatus = String(body.status || "").toUpperCase();
+      const accepted = fulfillmentStatus === "ACCEPTED";
+      const orderStatus = accepted ? "CONFIRMED" : "PACKED";
+      vendorOrder = { ...vendorOrder, status: orderStatus, orderStatus,
+        items: (vendorOrder.items || []).map(item => ({ ...item, status: fulfillmentStatus })),
+        capabilities: { can_accept: false, can_pack: accepted },
+      };
+      return json({ status: "success", changed: true, message: `Order marked ${fulfillmentStatus.toLowerCase()}`,
+        fulfillmentStatus, orderStatus, capabilities: vendorOrder.capabilities });
     }
     if (path === "/api/shop/wishlist") return json({ status: "success", ids: [], items: [], unavailableCount: 0 });
     return json({ status: "success", posts: [], items: [], addresses: [], orders: [], products: [], returns: [] });
@@ -95,6 +128,8 @@ async function open(width = 390) {
   await page.waitForFunction(() => Boolean(window.fixture));
   return { context, page, pageErrors, consoleErrors,
     setVendorOrder(value) { vendorOrder = value; },
+    setCustomerOrders(value) { customerOrders = value; },
+    getCustomerOrders() { return customerOrders; },
     setExpiry(value) { expiresInMs = value; },
     deferNextQuote() {
       let start; let release;
@@ -190,24 +225,59 @@ try {
       f.setVendorOrder(codexC29VendorWireOrder);
       await show(page, "shop", "BZ02");
       await show(page, "shop", "BZ05");
-      const currentContractBlocked = page.getByRole("button", { name: "Accept order", exact: true });
-      await currentContractBlocked.waitFor();
-      assert.equal(await currentContractBlocked.isDisabled(), true, "published C29 DTO without confirmation/grants must remain blocked");
-      assert.equal(vendorWrites.length, priorVendorWrites, "published DTO must not dispatch a fulfilment write");
+      const currentContractAction = page.getByRole("button", { name: "Accept order", exact: true });
+      await currentContractAction.waitFor();
+      assert.equal(await currentContractAction.isEnabled(), true, "current Codex DTO with verified COD state and explicit vendor grant enables Accept");
       await page.screenshot({ path: `${out}/vendor-fulfilment-codex-wire-${width}.png`, fullPage: true });
-      results.push({ width, case: "published Codex C29 vendor DTO remains fail-closed without action fields", pass: true });
-      f.setVendorOrder(baseVendorOrder({ grant: true }));
-      await show(page, "shop", "BZ02");
-      await show(page, "shop", "BZ05");
-      const permitted = page.getByRole("button", { name: "Accept order", exact: true });
-      await permitted.waitFor();
-      assert.equal(await permitted.isEnabled(), true, "explicit grant + current status + confirmed COD should enable acceptance");
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      await page.screenshot({ path: `${out}/vendor-fulfilment-permitted-${width}.png`, fullPage: true });
-      await permitted.click();
+      await currentContractAction.click();
       assert.equal(vendorWrites.length, priorVendorWrites + 1);
       assert.deepEqual(vendorWrites.at(-1).body, { status: "ACCEPTED" });
-      results.push({ width, case: "vendor action stays blocked without grant and calls API only for explicit permitted DTO", pass: true });
+      const packedAction = page.getByRole("button", { name: "Mark packed", exact: true });
+      await packedAction.waitFor({ state: "visible" });
+      assert.equal(await packedAction.isEnabled(), true, "the updated server projection unlocks only the next vendor-line action");
+      await page.screenshot({ path: `${out}/vendor-fulfilment-accepted-${width}.png`, fullPage: true });
+      await packedAction.click();
+      assert.equal(vendorWrites.length, priorVendorWrites + 2);
+      assert.deepEqual(vendorWrites.at(-1).body, { status: "PACKED" });
+      results.push({ width, case: "current Codex DTO gates Accept, confirms mutation receipt, refreshes, then gates Pack", pass: true });
+
+      f.setVendorOrder({ ...codexC29VendorWireOrder, status: "PACKED", orderStatus: "PACKED",
+        items: codexC29VendorWireOrder.items.map(item => ({ ...item, status: "PACKED" })),
+        capabilities: { can_accept: false, can_pack: false },
+        shipments: [{ id: "synthetic-shipment", status: "SHIPPED", provider: "Synthetic carrier", trackingStatus: "In transit",
+          trackingUrl: "http://unsafe.example/track", acceptedAt: "2026-11-28T09:10:00.000Z", packedAt: "2026-11-28T10:15:00.000Z",
+          shippedAt: "2026-11-28T12:30:00.000Z", deliveredAt: null }] });
+      await show(page, "shop", "BZ02");
+      await show(page, "shop", "BZ05");
+      await page.getByRole("radio", { name: /^Packing/ }).click();
+      await page.getByRole("button", { name: "Order details", exact: true }).click();
+      await page.getByText("Shipment status & recorded milestones", { exact: true }).waitFor();
+      await page.getByText("Accepted", { exact: true }).waitFor();
+      await page.getByText("Packed", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: "Open carrier tracking", exact: true }).count(), 0, "non-HTTPS tracking URLs stay hidden");
+      await page.screenshot({ path: `${out}/vendor-shipment-milestones-${width}.png`, fullPage: true });
+      results.push({ width, case: "vendor shipment milestones use returned timestamps and unsafe tracking URL is rejected", pass: true });
+
+      if (testOrderUi) {
+        f.setCustomerOrders([deliveredCustomerOrder()]);
+        await show(page, "shop", "SH06", { orderId: "synthetic-customer-order" });
+        const priorReceiptWrites = receiptWrites.length;
+        const confirmReceipt = page.getByRole("button", { name: "Confirm receipt", exact: true });
+        await confirmReceipt.waitFor();
+        await confirmReceipt.click();
+        await page.getByText("Receipt confirmed by HOWDI for 1 delivered shipment. This confirmation does not change payment status.", { exact: true }).waitFor();
+        assert.equal(receiptWrites.length, priorReceiptWrites + 1);
+        assert.equal(paymentStatusBeforeReceipt[priorReceiptWrites], "PENDING");
+        assert.equal(f.getCustomerOrders()[0].payment_status, "PENDING");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => Boolean(window.fixture));
+        await show(page, "shop", "SH06", { orderId: "synthetic-customer-order" });
+        await page.getByText("Receipt confirmed by HOWDI for 1 delivered shipment. This confirmation does not change payment status.", { exact: true }).waitFor();
+        assert.equal(await page.getByRole("button", { name: "Confirm receipt", exact: true }).count(), 0, "fresh GET restores receipt event from the synthetic owner order read model");
+        await page.screenshot({ path: `${out}/customer-receipt-restored-${width}.png`, fullPage: true });
+        results.push({ width, case: "customer receipt event is restored from fresh order read without changing pending payment", pass: true });
+      }
 
       await show(page, "shop", "SH05");
       await page.getByText("Deliver to", { exact: true }).waitFor();
@@ -254,7 +324,7 @@ try {
   } finally { await expiry.context.close(); }
 } finally {
   await browser.close();
-  await fs.writeFile(`${out}/results.json`, JSON.stringify({ results, pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, quoteRequestCount: quoteRequests.length, orderWrites, vendorWrites }, null, 2));
+  await fs.writeFile(`${out}/results.json`, JSON.stringify({ results, pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, quoteRequestCount: quoteRequests.length, orderWrites, vendorWrites, receiptWrites, paymentStatusBeforeReceipt }, null, 2));
 }
 console.log(JSON.stringify({ pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, results }, null, 2));
 if (results.some(x => !x.pass)) process.exitCode = 1;

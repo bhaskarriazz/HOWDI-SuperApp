@@ -1,24 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canFulfilVendorOrder, checkoutFingerprint, isQuoteUnexpired, pendingVendorAction, quoteForFingerprint } from "./shopC29Safety.mjs";
+import { canFulfilVendorOrder, checkoutFingerprint, isQuoteUnexpired, pendingVendorAction, quoteForFingerprint, vendorActionResultConfirmed } from "./shopC29Safety.mjs";
 
 const vendor = { id: "vendor-a", status: "active" };
 const codOrder = overrides => ({
-  id: "order-a", vendorProfileId: "vendor-a", status: "PLACED", paymentMethod: "COD",
+  id: "order-a", vendorProfileId: "vendor-a", status: "PLACED", paymentStatus: "PENDING", paymentMethod: "COD",
   confirmationState: "CONFIRMED_COD", capabilities: { can_accept: true, can_pack: false },
   items: [{ status: "NEW" }], ...overrides,
 });
-// Exact C29 PR #151 GET /api/vendor/orders projection. That published DTO does
-// not yet contain confirmationState or server action capabilities.
+// Exact C29 PR #151 @ fe405269 GET /api/vendor/orders projection.
 const codexC29VendorWireOrder = {
   id: "order-a", orderNumber: "HOWDI-TEST-1", customerName: "Synthetic buyer", status: "PLACED",
-  paymentStatus: "PENDING", paymentMethod: "COD", grandTotal: 120, vendorTotal: 100, currency: "INR",
+  orderStatus: "PLACED", paymentStatus: "PENDING", paymentMethod: "COD", confirmationState: "CONFIRMED_COD",
+  capabilities: { can_accept: true, can_pack: false }, grandTotal: 120, vendorTotal: 100, currency: "INR",
   shippingAddress: {}, items: [{ id: "line-a", productId: "p1", variantId: null, name: "Mug", qty: 1,
     unitPrice: 100, lineTotal: 100, status: "NEW", reservedAt: null }], shipments: [],
   createdAt: "2026-11-29T09:00:00.000Z", updatedAt: "2026-11-29T09:00:00.000Z",
 };
 
-test("vendor acceptance requires active verified vendor, exact action grant, confirmed COD and NEW order", () => {
+test("Codex C29 COD wire DTO authorizes Accept only with active vendor, confirmed COD and explicit grant", () => {
+  assert.equal(canFulfilVendorOrder(codexC29VendorWireOrder, "ACCEPTED", { vendor, activationVerified: true }), true);
   assert.equal(canFulfilVendorOrder(codOrder(), "ACCEPTED", { vendor, activationVerified: true }), true);
   assert.equal(canFulfilVendorOrder(codOrder({ capabilities: {} }), "ACCEPTED", { vendor, activationVerified: true }), false);
   assert.equal(canFulfilVendorOrder(codOrder({ capabilities: { can_accept: false } }), "ACCEPTED", { vendor, activationVerified: true }), false);
@@ -26,19 +27,55 @@ test("vendor acceptance requires active verified vendor, exact action grant, con
   assert.equal(canFulfilVendorOrder(codOrder(), "ACCEPTED", { vendor, activationVerified: false }), false);
 });
 
-test("payment label alone, pending/unconfirmed payment, mixed items and wrong vendor fail closed", () => {
+test("payment label alone, malformed payment state, mixed items and wrong vendor fail closed", () => {
   assert.equal(canFulfilVendorOrder(codOrder({ confirmationState: undefined }), "ACCEPTED", { vendor, activationVerified: true }), false);
   assert.equal(canFulfilVendorOrder(codOrder({ confirmationState: "AWAITING_PAYMENT" }), "ACCEPTED", { vendor, activationVerified: true }), false);
+  assert.equal(canFulfilVendorOrder(codOrder({ paymentStatus: "UNKNOWN" }), "ACCEPTED", { vendor, activationVerified: true }), false);
   assert.equal(canFulfilVendorOrder(codOrder({ items: [{ status: "NEW" }, { status: "ACCEPTED" }] }), "ACCEPTED", { vendor, activationVerified: true }), false);
   assert.equal(canFulfilVendorOrder(codOrder({ vendorProfileId: "vendor-b" }), "ACCEPTED", { vendor, activationVerified: true }), false);
-  assert.equal(canFulfilVendorOrder(codOrder({ status: "CONFIRMED" }), "ACCEPTED", { vendor, activationVerified: true }), false);
+  assert.equal(canFulfilVendorOrder(codOrder({ status: "DELIVERED" }), "ACCEPTED", { vendor, activationVerified: true }), false);
+  assert.equal(canFulfilVendorOrder(codOrder({ status: "CONFIRMED" }), "ACCEPTED", { vendor, activationVerified: true }), true, "Codex may issue a vendor-line grant while the aggregate order is already confirmed");
 });
 
-test("exact published C29 vendor wire DTO stays non-actionable until Codex adds confirmation and grants", () => {
+test("server action grants match line status even when another vendor has advanced the overall order", () => {
+  const mixedVendorOrder = codOrder({
+    status: "PACKED", orderStatus: "PACKED", paymentStatus: "PENDING", confirmationState: "CONFIRMED_COD",
+    capabilities: { can_accept: false, can_pack: true }, items: [{ status: "ACCEPTED" }],
+  });
+  assert.equal(canFulfilVendorOrder(mixedVendorOrder, "PACKED", { vendor, activationVerified: true }), true);
+  assert.equal(canFulfilVendorOrder({ ...mixedVendorOrder, status: "DELIVERED", orderStatus: "DELIVERED" }, "PACKED", { vendor, activationVerified: true }), false);
+  assert.equal(canFulfilVendorOrder({ ...mixedVendorOrder, orderStatus: "CONFIRMED" }, "PACKED", { vendor, activationVerified: true }), false, "conflicting order status aliases fail closed");
+  const newLineInAdvancedOrder = { ...codexC29VendorWireOrder, status: "PACKED", orderStatus: "PACKED" };
+  assert.equal(canFulfilVendorOrder(newLineInAdvancedOrder, "ACCEPTED", { vendor, activationVerified: true }), true);
+});
+
+test("TEST online confirmation is distinct from paid/settled money and requires server grant", () => {
+  const simulated = codOrder({ status: "PLACED", paymentMethod: "UPI", paymentStatus: "SIMULATED", confirmationState: "CONFIRMED_SIMULATED" });
+  assert.equal(canFulfilVendorOrder(simulated, "ACCEPTED", { vendor, activationVerified: true }), true);
+  assert.equal(canFulfilVendorOrder({ ...simulated, paymentStatus: "PAID" }, "ACCEPTED", { vendor, activationVerified: true }), false);
+  assert.equal(canFulfilVendorOrder({ ...simulated, paymentMethod: "COD" }, "ACCEPTED", { vendor, activationVerified: true }), false);
+  assert.equal(canFulfilVendorOrder({ ...simulated, capabilities: { can_accept: false, can_pack: false } }, "ACCEPTED", { vendor, activationVerified: true }), false);
+});
+
+test("vendor mutation accepts Codex confirmed and idempotent response envelopes only", () => {
+  const success = { status: "success", changed: true, idempotent: false, fulfillmentStatus: "ACCEPTED", orderStatus: "CONFIRMED", capabilities: { can_accept: false, can_pack: true } };
+  assert.equal(vendorActionResultConfirmed(success, "ACCEPTED"), true);
+  assert.equal(vendorActionResultConfirmed({ ...success, changed: false, idempotent: true }, "ACCEPTED"), true);
+  assert.equal(vendorActionResultConfirmed({ ...success, status: "ACCEPTED" }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, fulfillmentStatus: "PACKED" }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, idempotent: false, changed: false }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, idempotent: true, changed: true }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, orderStatus: "DELIVERED" }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, capabilities: { can_accept: false, can_pack: false } }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, capabilities: undefined }, "ACCEPTED"), false);
+  const packed = { ...success, changed: true, idempotent: undefined, fulfillmentStatus: "PACKED", orderStatus: "PACKED", capabilities: { can_accept: false, can_pack: false } };
+  assert.equal(vendorActionResultConfirmed(packed, "PACKED"), true);
+});
+
+test("latest C29 order projection includes confirmed state and action grants, never fabricated by the frontend", () => {
   assert.equal(pendingVendorAction(codexC29VendorWireOrder), "ACCEPTED");
-  assert.equal(canFulfilVendorOrder(codexC29VendorWireOrder, "ACCEPTED", { vendor, activationVerified: true }), false);
-  assert.equal(Object.hasOwn(codexC29VendorWireOrder, "confirmationState"), false);
-  assert.equal(Object.hasOwn(codexC29VendorWireOrder, "capabilities"), false);
+  assert.equal(canFulfilVendorOrder(codexC29VendorWireOrder, "ACCEPTED", { vendor, activationVerified: true }), true);
+  assert.deepEqual(codexC29VendorWireOrder.capabilities, { can_accept: true, can_pack: false });
 });
 
 test("packing requires all vendor items accepted and the exact server action gate", () => {

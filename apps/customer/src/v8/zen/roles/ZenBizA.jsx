@@ -6,7 +6,7 @@ import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZCh
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 import {commerceHandle} from "../shop/commerceHandoffs.mjs";
-import { canFulfilVendorOrder, pendingVendorAction } from "../shop/shopC29Safety.mjs";
+import { canFulfilVendorOrder, pendingVendorAction, vendorActionResultConfirmed } from "../shop/shopC29Safety.mjs";
 
 const CATS = ["Crochet & Handmade", "Food & snacks", "Fashion", "Home & decor", "Other"];
 
@@ -272,7 +272,21 @@ function Orders({ back, say, ctx, vendor, activationVerified }) {
   const by = (s) => list.filter((x) => orderStage(x) === s);
   const tabs = [["new", `New (${by("new").length})`], ["packing", "Packing"], ["shipped", "Shipped"], ["returns", "Returns"]];
   const shown = tab === "returns" ? [] : by(tab);
-  const updateStatus = async (ord, target) => { setErr(""); setBusy(String(ord.id)); try { const result = await ctx.api(`/api/vendor/orders/${encodeURIComponent(ord.id)}/status`, { method: "PUT", body: { status: target } }); if (result?.status !== target || typeof result.orderStatus !== "string") throw new Error("The server did not confirm the fulfilment change."); setDetail(null); o.reload(); } catch (e) { setErr(e.message || "Couldn't update the order."); } finally { setBusy(""); } };
+  const updateStatus = async (ord, target) => {
+    setErr(""); setBusy(String(ord.id));
+    try {
+      const result = await ctx.api(`/api/vendor/orders/${encodeURIComponent(ord.id)}/status`, { method: "PUT", body: { status: target } });
+      if (!vendorActionResultConfirmed(result, target)) throw new Error("The server response did not confirm this fulfilment action. Orders are being refreshed; do not submit it again until they reload.");
+      setDetail(null);
+      setTab("packing");
+      o.reload();
+    } catch (e) {
+      // A lost response can happen after a transaction committed. Re-read the server state;
+      // never replay the write automatically or claim it succeeded without confirmation.
+      setErr(e.message || "Couldn't confirm the fulfilment update. Orders are being refreshed.");
+      o.reload();
+    } finally { setBusy(""); }
+  };
   const canFulfil = (ord, target) => canFulfilVendorOrder(ord, target, { vendor, activationVerified });
   const pendingTarget = pendingVendorAction;
   const trackingHref = value => { try { const u = new URL(String(value || "")); return u.protocol === "https:" ? u.href : ""; } catch { return ""; } };
@@ -288,14 +302,21 @@ function Orders({ back, say, ctx, vendor, activationVerified }) {
       </div>)}</ZCard>}
     {detail && <ZSheet title={`Order ${detail.orderNumber || "details"}`} sub="Authenticated vendor order projection" onClose={() => setDetail(null)}>
       <ZKeyVal rows={[["Order status", String(detail.status || "—").replaceAll("_", " ")], ["Payment status", String(detail.paymentStatus || "—").replaceAll("_", " ")], ["Payment confirmation", detail.confirmationState ? String(detail.confirmationState).replaceAll("_", " ") : "Not returned by the vendor API"], ["Payment method", detail.paymentMethod || "—"], ["Vendor line total", rupee(detail.vendorTotal)], ["Placed", dTime(detail.createdAt)]]} />
+      {detail.confirmationState === "CONFIRMED_SIMULATED" && detail.paymentStatus === "SIMULATED" && <ZNote kind="info">TEST payment simulation only. No funds were collected or settled.</ZNote>}
+      {detail.confirmationState === "CONFIRMED_COD" && detail.paymentMethod === "COD" && detail.paymentStatus === "PENDING" && <ZNote kind="info">COD is confirmed for fulfilment; this does not mean cash was collected.</ZNote>}
       <ZSection title="Items">{(detail.items || []).map(item => <ZRow key={item.id} title={`${item.name || "Item"} × ${item.qty || 1}`} sub={[item.variant, item.selectedColour, item.selectedSize, item.sku && `SKU ${item.sku}`].filter(Boolean).join(" · ")} right={String(item.status || "NEW").replaceAll("_", " ")} />)}</ZSection>
-      <ZSection title="Shipment timeline">{(detail.shipments || []).length ? detail.shipments.map((shipment, index) => <ZCard key={shipment.id || index}>
+      <ZSection title="Shipment status & recorded milestones">{(detail.shipments || []).length ? detail.shipments.map((shipment, index) => {
+        const milestones = [["Accepted", shipment.acceptedAt], ["Packed", shipment.packedAt], ["Shipped", shipment.shippedAt], ["Delivered", shipment.deliveredAt]]
+          .filter(([, at]) => at && Number.isFinite(Date.parse(at)));
+        return <ZCard key={shipment.id || index}>
         <ZRow title={String(shipment.status || "Status unavailable").replaceAll("_", " ")} sub={[shipment.courierName, shipment.provider, shipment.trackingStatus].filter(Boolean).join(" · ") || "No carrier update returned"} />
         {shipment.awbCode && <ZRow title="Tracking reference" right={shipment.awbCode} />}
         {shipment.lastTrackedAt && <ZRow title="Last carrier update" right={dTime(shipment.lastTrackedAt)} />}
+        {milestones.map(([label, at]) => <ZRow key={label} title={label} right={dTime(at)} />)}
         {trackingHref(shipment.trackingUrl) && <a href={trackingHref(shipment.trackingUrl)} target="_blank" rel="noopener noreferrer">Open carrier tracking</a>}
-      </ZCard>) : <Empty title="No shipment timeline yet" sub="Shipment details appear after the server creates a shipment." />}</ZSection>
+      </ZCard>}) : <Empty title="No shipment timeline yet" sub="Shipment details appear after the server creates a shipment." />}</ZSection>
       <ZNote>HOWDI must receive provider evidence before a vendor can mark an order shipped or delivered. This dashboard cannot create carrier scans or delivery confirmations.</ZNote>
+      <ZNote>Customer receipt confirmation is recorded in the customer’s own order history and is not part of this Vendor response.</ZNote>
       {pendingTarget(detail) && <ZBtn disabled={busy === String(detail.id) || !canFulfil(detail, pendingTarget(detail))} onClick={() => updateStatus(detail, pendingTarget(detail))}>{busy === String(detail.id) ? "Saving…" : pendingTarget(detail) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}
       {pendingTarget(detail) && !canFulfil(detail, pendingTarget(detail)) && <ZNote kind="info">This order cannot be advanced until the API confirms active vendor access, the exact item/order status, payment or COD confirmation, and the action grant.</ZNote>}
     </ZSheet>}

@@ -10,7 +10,7 @@
 import { useContext, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
 import { Frame, Read, useGet, useOrgFence, send, say, human, when } from "./org.jsx";
-import { useScopedState } from "../../../connect/connect-scoped-state.mjs";
+import { useScopedFlag, useScopedState } from "../../../connect/connect-scoped-state.mjs";
 import { orgGuard, orgSettle } from "./accountScope.mjs";
 import { OrgAccountScope, orgScopeKeyOf } from "./orgAccountContext.js";
 
@@ -23,7 +23,7 @@ const NO_FIELDS = {};
 export function Make({ title, fields, run, ok, done }) {
   const tracked = useContext(OrgAccountScope);
   const scope = orgScopeKeyOf(tracked);
-  const [v, setV] = useScopedState(scope, NO_FIELDS); const [busy, setBusy] = useState(false); const [msg, setMsg] = useScopedState(scope, null);
+  const [v, setV] = useScopedState(scope, NO_FIELDS); const [busy, setBusy] = useScopedFlag(scope); const [msg, setMsg] = useScopedState(scope, null);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);
     try { orgGuard(tracked.ctx, tracked.org, tracked.currentOrg); await orgSettle(tracked.ctx, tracked.org, tracked.currentOrg, run(v)); setV({}); setMsg({ ok: true, t: ok }); done(); } catch (er) { setMsg({ ok: false, t: say(er) }); }

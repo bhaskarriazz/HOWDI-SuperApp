@@ -202,3 +202,63 @@ test("a write is refused before it is sent once the organisation or the account 
   state.live = false;
   assert.throws(() => orgGuard(ctx, OA, () => sel.org), (e) => e.code === "STALE_SESSION", "unmounted screen");
 });
+
+// A submit that is still in flight in Organisation A must not disable B's form: `busy` is per-scope state too.
+// Mounted through the real screen (mini-dom): Frame's own organisation picker switches A to B under a pending submit.
+test("mounted: a submit pending in Organisation A never leaves Organisation B's form disabled", async () => {
+  const { installDom, find, dispatch } = await import("./lib/mini-dom.mjs");
+  const { document } = installDom();
+  document.body.classList = { add() {}, remove() {} };
+  document.querySelector = () => null;
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { loadModule } = await import("./lib/load-jsx.mjs");
+  const { frame, Make } = await loadModule("./src/v8/zen/home/extra/orgWork.jsx");
+  const { act, createElement: h } = React;
+
+  const SPACES = [{ code: "ORG-A", name: "Alpha" }, { code: "ORG-B", name: "Beta" }];
+  let issued = 0;
+  const api = (path) => (path === "/api/v8/org/spaces"
+    ? Promise.resolve({ spaces: SPACES })
+    : (issued += 1, new Promise(() => {}))); // the branch POST stays in flight for the whole test
+  const ctx = { user, sessionBoundary: A, api, requireLogin: () => {}, isLiveInstance: () => true, isCurrentBoundary: (b) => b === A };
+  const Body = () => h(Make, {
+    title: "Add a branch", ok: "Branch added.", done() {},
+    run: (v) => ctx.api("/api/v8/org/branches", v),
+    fields: [{ k: "kind", label: "Kind", options: [["main", "Main"]] }],
+  });
+  const Screen = frame("ORG006", "Branch setup", Body);
+
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const flush = () => act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
+  const chip = (name) => find(container, (n) => n.nodeType === 1 && n.tagName === "BUTTON" && n.textContent.trim() === name);
+  const form = () => find(container, (n) => n.nodeType === 1 && n.tagName === "FORM");
+  const save = () => find(form(), (n) => n.nodeType === 1 && n.tagName === "BUTTON");
+  const saveText = () => save().textContent.trim();
+  const saveDisabled = () => save().disabled === true || save().hasAttribute("disabled");
+
+  await act(async () => { root.render(h(Screen, { ctx, params: {}, back() {}, go() {} })); });
+  await flush();
+  assert.ok(chip("Alpha") && chip("Beta"), "both organisations are offered by Frame's picker");
+  await act(async () => { dispatch(container, chip("Alpha"), "click"); });
+  await flush();
+  assert.equal(saveText(), "Save", "A's form starts usable");
+
+  await act(async () => { dispatch(container, form(), "submit"); });
+  assert.equal(issued, 1, "the submit was sent once, under Organisation A");
+  assert.equal(saveText(), "Saving…", "A's form reports its own request in flight");
+  assert.equal(saveDisabled(), true);
+
+  await act(async () => { dispatch(container, chip("Beta"), "click"); });
+  await flush();
+  assert.equal(saveText(), "Save", "B's form is not stuck on A's pending submit");
+  assert.equal(saveDisabled(), false, "B's form can be used while A's request is still pending");
+
+  await act(async () => { dispatch(container, chip("Alpha"), "click"); });
+  await flush();
+  assert.equal(saveText(), "Save", "returning to A does not restore a submit that can never settle");
+
+  await act(async () => { root.unmount(); document.body.removeChild(container); });
+});

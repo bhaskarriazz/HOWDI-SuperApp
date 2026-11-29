@@ -139,6 +139,42 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     return r || null;
   }
   const deny = (res, code = 401, msg = "Invalid credentials or code.", c = "STAFF_AUTH_FAILED") => sendJSON(res, code, { status: "error", code: c, message: msg });
+  const REQUIRED_BOOTSTRAP = {
+    howdi_staff: ["id", "staff_code", "email", "display_name", "role", "status", "password_hash", "mfa_enrolled_at"],
+    howdi_staff_pending: ["id", "token_hash", "staff_id", "step", "expires_at"],
+    howdi_staff_audit: ["id", "actor_staff_id", "session_id", "action", "target_staff_id", "ip_address", "metadata"],
+    howdi_staff_recovery_codes: ["id", "staff_id", "code_hash", "key_id", "used_at"],
+    howdi_admin_sessions: ["id", "username", "token_hash", "staff_id", "auth_method", "mfa_verified_at"]
+  };
+  let schemaReady = false;
+  async function checkBootstrapReady() {
+    for (const [tableName, requiredColumns] of Object.entries(REQUIRED_BOOTSTRAP)) {
+      const tableExists = await pool.query(`SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=$1`, [tableName]);
+      if (!tableExists.rows[0]) throw new Error(`MISSING_BOOTSTRAP_TABLE:${tableName}`);
+      const columns = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1`, [tableName]);
+      const present = new Set((columns.rows || []).map((row) => row.column_name));
+      const missing = requiredColumns.filter((column) => !present.has(column));
+      if (missing.length) throw new Error(`MISSING_BOOTSTRAP_COLUMNS:${tableName}:${missing.join(",")}`);
+    }
+    return true;
+  }
+  async function ensureBootstrapReady(req, res, session = null) {
+    if (schemaReady) return true;
+    try {
+      await checkBootstrapReady();
+      schemaReady = true;
+      return true;
+    } catch (error) {
+      schemaReady = false;
+      try {
+        await audit(req, session, "STAFF_BOOTSTRAP_UNAVAILABLE", session && session.staff_id || null, { reason: error && error.message || "DB_UNAVAILABLE" });
+      } catch {}
+      if (res && !res.headersSent) {
+        sendJSON(res, 503, { status: "error", code: "STAFF_BOOTSTRAP_UNAVAILABLE", message: "Admin staff services are temporarily unavailable. Please try again later." });
+      }
+      return false;
+    }
+  }
   // Founder round 4: failed TOTP, recovery or step-up attempts count toward the same lockout as passwords (5 failures, 15 minutes).
   const applyMfaFail = (staffId, db = pool) => db.query(`UPDATE howdi_staff SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=$2 THEN NOW()+($3||' milliseconds')::interval ELSE locked_until END WHERE id=$1`, [staffId, LOCK_AFTER, String(LOCK_MS)]);
   const mfaFail = (staffId) => applyMfaFail(staffId).catch(() => {});
@@ -594,6 +630,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   // returns true when the request was handled
   async function handle(req, res, pathname, session /* verified admin session or null */) {
     if (!pathname.startsWith("/api/admin/staff") && !pathname.startsWith("/api/admin/authz/")) return false;
+    const ready = await ensureBootstrapReady(req, res, session);
+    if (!ready) return true;
     const k = `${req.method} ${pathname.replace(/\/$/, "")}`;
     if (PUBLIC.has(k)) { await pub(req, res, pathname.replace(/^\/api\/admin\/staff\//, "").replace(/\/$/, "")); return true; }
     if (!session) { sendJSON(res, 401, { status: "error", code: "ADMIN_SESSION_REQUIRED", message: "Admin session expired or invalid." }); return true; }

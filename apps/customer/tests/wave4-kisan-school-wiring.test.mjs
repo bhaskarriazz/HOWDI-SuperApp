@@ -3,68 +3,55 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { KISAN_ACCOUNT_A, KISAN_ACCOUNT_B, withKisanHandoff } from "./lib/kisan-handoff.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ZEN_DIR = path.resolve(__dirname, "../src/v8/zen");
 
-test("ZenKisan K01 and K03 pass profile location_text as area to Work and Move", () => {
-  const kisanSrc = fs.readFileSync(path.join(ZEN_DIR, "roles/ZenKisan.jsx"), "utf8");
+test("mounted Kisan handoffs fall back to the active profile and isolate late or stale account data", async () => {
+  await withKisanHandoff(async (ui) => {
+    const a = ui.context(KISAN_ACCOUNT_A);
+    const b = ui.context(KISAN_ACCOUNT_B);
+    const aArea = "Fixture A fields";
+    const bArea = "Fixture B fields";
+    const lateArea = "Late response for A";
+    ui.profile(KISAN_ACCOUNT_A, aArea);
+    await ui.show("K01", a);
+    await ui.press("Transport");
+    const { screen, params } = ui.handoffs.at(-1);
+    assert.equal(screen, "K03");
+    assert.equal(params.area, aArea);
+    assert.notEqual(ui.getKisanScope(a), ui.getKisanScope(b));
+    assert.equal(params.scope, ui.getKisanScope(a));
 
-  // K01 quick action tiles pass area
-  assert.ok(
-    kisanSrc.includes('go("K03", { tab: t, area: area || profile?.location_text })'),
-    "K01 must pass area to K03 when tapping quick action buttons"
-  );
+    let resolveA;
+    ui.profile(KISAN_ACCOUNT_A, new Promise((resolve) => { resolveA = resolve; }));
+    await ui.show(screen, a, params);
+    const outstanding = ui.requests.at(-1);
+    assert.equal(outstanding.token, "Bearer fixture-farmer_a");
+    await ui.press("Request transport on Move");
+    assert.deepEqual(ui.routes.at(-1), { kind: "zen", args: ["move", "CROP01", { from: aArea, area: aArea }] });
 
-  // K03 reads profile and extracts area
-  assert.ok(
-    kisanSrc.includes("const { profile } = useKisanProfile(ctx);"),
-    "K03 must read profile via useKisanProfile(ctx)"
-  );
-  assert.ok(
-    kisanSrc.includes('const area = params?.area || profile?.location_text || "";'),
-    "K03 must extract area with fallback to profile.location_text"
-  );
+    ui.profile(KISAN_ACCOUNT_B, bArea);
+    await ui.show(screen, b, params);
+    assert.equal(outstanding.signal.aborted, true);
+    assert.equal(ui.requests.at(-1).token, "Bearer fixture-farmer_b");
+    await ui.settle(() => resolveA(lateArea));
+    await ui.press("Transport Machinery on Move →");
+    assert.deepEqual(ui.routes.at(-1), { kind: "zen", args: ["move", "MACH01", { from: bArea, area: bArea }] });
 
-  // K03 navWork passes area
-  assert.ok(
-    kisanSrc.includes('ctx.openZen("work", "W02", { svcName, q, area })'),
-    "K03 navWork must pass area to W02 via openZen"
-  );
-  assert.ok(
-    kisanSrc.includes('ctx.openArea("work", sub, { area })'),
-    "K03 navWork must pass area to openArea"
-  );
+    const bNextEpoch = { ...KISAN_ACCOUNT_B, authEpoch: KISAN_ACCOUNT_B.authEpoch + 1 };
+    ui.profile(bNextEpoch, null);
+    await ui.show(screen, ui.context(bNextEpoch, { legacy: true }), { ...params, account: KISAN_ACCOUNT_B.username, scope: ui.getKisanScope(b), area: bArea });
+    await ui.press("Request transport on Move");
+    assert.deepEqual(ui.routes.at(-1), { kind: "legacy", args: ["move", "crops", { area: "" }] });
 
-  // K03 navMove passes area
-  assert.ok(
-    kisanSrc.includes('ctx.openZen("move", screen, { from: area, area })'),
-    "K03 navMove must pass from: area and area to Move screens via openZen"
-  );
-  assert.ok(
-    kisanSrc.includes('ctx.openArea("move", sub, { area })'),
-    "K03 navMove must pass area to openArea"
-  );
-
-  // K03 calls navWork for tractor and farm-labour
-  assert.ok(
-    kisanSrc.includes('navWork("tractor", "Tractor & machinery hire", "tractor")'),
-    "K03 must route tractor hire via navWork with area"
-  );
-  assert.ok(
-    kisanSrc.includes('navWork("farm-labour", "Farm labour", "farm labour")'),
-    "K03 must route farm labour via navWork with area"
-  );
-
-  // K03 calls navMove for crops and machinery
-  assert.ok(
-    kisanSrc.includes('navMove("crops", "CROP01")'),
-    "K03 must route crop transport via navMove with area"
-  );
-  assert.ok(
-    kisanSrc.includes('navMove("machinery", "MACH01")'),
-    "K03 must route machinery transport via navMove with area"
-  );
+    const requestsBeforeLogout = ui.requests.length;
+    await ui.show(screen, ui.context({ authEpoch: 13, sessionBoundary: "kisan-logged-out" }), params);
+    await ui.press("Request transport on Move");
+    assert.deepEqual(ui.routes.at(-1), { kind: "zen", args: ["move", "CROP01", { from: "", area: "" }] });
+    assert.equal(ui.requests.length, requestsBeforeLogout, "signed-out navigation must not fetch the previous profile");
+  });
 });
 
 test("ZenWorkBook W02 consumes params.area and preserves it across the booking flow", () => {

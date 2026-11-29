@@ -1,53 +1,173 @@
-// FB-1 item 1: header search speaks the backend contract (backend/search-k5b.cjs):
-// GET /api/search?q=&types=person,product,worker,course&limit=  →  {status, results:[{type,…,route}], has_more:{…}}
+// FB-1: execute Customer search against the current per-family K5B wire contract.
+import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchGlobalSearchK5B, unsupportedGlobalSearchTypes, typesForGlobalSearchScope, parseGlobalSearchDirectRoute } from "../src/globalSearchK5B.js";
+import backend from "../../../backend/global-search-k5b.cjs";
+import { fetchGlobalSearchK5B, GLOBAL_SEARCH_TYPES, typesForGlobalSearchScope, parseGlobalSearchDirectRoute } from "../src/globalSearchK5B.js";
 import { resolveGlobalSearchPanelState, globalSearchTabCount } from "../src/globalSearchK5BUi.js";
-let pass = 0; const t = async (n, fn) => { await fn(); pass += 1; console.log("ok -", n); };
-const reply = (body, ok = true) => async (url) => { reply.last = url; return { ok, json: async () => body }; };
-const RESULTS = { status: "success", query: {}, has_more: { person: true, product: false, worker: false, course: false }, results: [
-  { type: "person", pillar: "connect", title: "Anaya Rao", subtitle: "@anaya_crochet", image: "/api/media/a.jpg", badges: [], route: "/@anaya_crochet" },
-  { type: "product", pillar: "shop", title: "Sunflower Granny Tote", subtitle: "₹899", image: "https://cdn.example/t.jpg", badges: [], route: "/shop/products/PRD-0AA8BBB39907" },
-  { type: "course", pillar: "learn", title: "Granny Squares to Sell", subtitle: "Beginner", image: null, badges: [], route: "/learn/courses/CRS-45497C3B5173" },
-  { type: "worker", pillar: "works", title: "Suresh Naidu", subtitle: "Plumber", image: null, badges: [], route: "/works/workers/HW-0001" } ] };
 
-await t("one request with types= (backend vocabulary), never type=", async () => {
-  const f = reply(RESULTS); const r = await fetchGlobalSearchK5B({ fetchImpl: f, apiBase: "http://api", query: "crochet", limit: 5 });
-  const u = new URL(reply.last); assert.deepEqual([...u.searchParams.keys()].sort(), ["limit", "q", "types"]);
-  assert.equal(u.searchParams.get("types"), "person,product,worker,course"); assert.equal(u.searchParams.get("q"), "crochet");
-  assert.equal(r.results.length, 4); assert.deepEqual(r.failed_types, []);
+const families = ["people", "creators", "posts", "articles", "vibes", "groups", "channels", "products", "workers", "teachers"];
+const apiBase = "https://api.example.test/";
+const query = "crochet bags";
+const people = { type: "person", public_username: "anaya_crochet", display_name: "Anaya Rao",
+  avatar_url: "/api/media/a.jpg", headline: "Crochet mentor", route: "/@anaya_crochet" };
+const products = { type: "product", public_key: "PRD-0AA8BBB39907", title: "Sunflower Granny Tote",
+  price: 899, image_url: "https://cdn.example/t.jpg", route: "/shop/products/PRD-0AA8BBB39907" };
+const workers = { type: "worker", public_key: "WRK-FIXTURE", display_name: "Suresh Naidu", skill: "Plumber",
+  route: "/works/workers/WRK-FIXTURE" };
+const teachers = { type: "teacher", public_username: "crochet_teacher", display_name: "Crochet Teacher",
+  avatar_url: "/api/media/teacher.jpg", course_count: 2, route: "/@crochet_teacher" };
+const publicResults = { people: [people], products: [products], workers: [workers], teachers: [teachers] };
+const reply = (body, ok = true) => ({ ok, json: async () => body });
+const wire = (type, results, has_more = false) => ({ status: "success", query, type, results, has_more, next_cursor: null });
+
+function fixture({ results = publicResults, more = [], unavailable = [] } = {}) {
+  const calls = [];
+  async function fetchImpl(rawUrl, opts) {
+    const url = new URL(rawUrl, apiBase);
+    const type = url.searchParams.get("type");
+    calls.push({ url, opts });
+    return unavailable.includes(type)
+      ? reply({ status: "error", message: "Search unavailable" }, false)
+      : reply(wire(type, results[type] || [], more.includes(type)));
+  }
+  return { calls, fetchImpl };
+}
+
+test("each supported family uses one GET request that the mounted backend handler accepts", async () => {
+  assert.deepEqual([...GLOBAL_SEARCH_TYPES], families);
+  assert.deepEqual([...backend.SEARCH_TYPES], families);
+  const server = backend.createGlobalSearchK5B({
+    pool: { query: async () => ({ rows: [] }) },
+    getSessionUserFromRequest: async () => null,
+    sendJSON: (res, status, body) => Object.assign(res, { status, body }),
+    k5ePrivateProfileOkSql: () => "TRUE",
+    connectPostVisibleSql: () => "TRUE",
+    issueRefs: async () => new Map(),
+    env: {},
+  });
+  const calls = [];
+  const signal = new AbortController().signal;
+  const headers = { Authorization: "Bearer fixture-only" };
+  const result = await fetchGlobalSearchK5B({
+    apiBase, query: " crochet  bags ", limit: 99, headers, signal,
+    async fetchImpl(rawUrl, opts) {
+      const url = new URL(rawUrl);
+      const type = url.searchParams.get("type");
+      assert.equal(url.origin, "https://api.example.test");
+      assert.equal(url.pathname, "/api/search");
+      assert.deepEqual([...url.searchParams.keys()].sort(), ["limit", "q", "type"]);
+      assert.deepEqual(url.searchParams.getAll("type"), [type]);
+      assert.ok(families.includes(type));
+      assert.equal(url.searchParams.get("q"), query);
+      assert.equal(url.searchParams.get("limit"), "20");
+      assert.deepEqual(opts, { headers, cache: "no-store", signal });
+      calls.push(type);
+      const res = {};
+      assert.equal(await server.handle({ method: "GET" }, res, url), true);
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.body, wire(type, []));
+      return reply(res.body);
+    },
+  });
+  assert.deepEqual(calls, families);
+  assert.deepEqual(result.requested_types, families);
+  assert.deepEqual(result.failed_types, []);
+  assert.deepEqual(result.results, []);
 });
-await t("results bucketed by family; images resolved; has_more mapped", async () => {
-  const r = await fetchGlobalSearchK5B({ fetchImpl: reply(RESULTS), apiBase: "http://api", query: "crochet" });
-  const fam = Object.fromEntries(r.results.map((x) => [x.family, x]));
-  assert.equal(fam.people.public_username, "anaya_crochet"); assert.equal(fam.people.image_url, "http://api/api/media/a.jpg");
-  assert.equal(fam.products.image_url, "https://cdn.example/t.jpg"); assert.equal(fam.courses.route, "/learn/courses/CRS-45497C3B5173");
-  assert.ok(r.has_more_types.includes("people")); assert.ok(!r.has_more_types.includes("products"));
+
+test("normalizes the public DTOs and routes and drops internal fields and malformed destinations", async () => {
+  const f = fixture({ results: { ...publicResults,
+    people: [{ ...people, email: "private@example.test", user_id: "private-fixture-id" }, people,
+      { ...people, route: "/users/42" }, { ...people, route: "https://outside.example.test/@anaya_crochet" }],
+    workers: [workers, { ...workers, public_key: "42", route: "/works/workers/42" }],
+  }, more: ["people"] });
+  const result = await fetchGlobalSearchK5B({ fetchImpl: f.fetchImpl, apiBase, query });
+  const byFamily = Object.fromEntries(result.results.map((item) => [item.family, item]));
+  assert.deepEqual(result.results.map((item) => item.family), ["people", "products", "workers", "teachers"]);
+  assert.equal(byFamily.people.public_username, "anaya_crochet");
+  assert.equal(byFamily.people.title, "Anaya Rao");
+  assert.equal(byFamily.products.image_url, "https://cdn.example/t.jpg");
+  assert.equal(byFamily.workers.public_key, "WRK-FIXTURE");
+  assert.equal(byFamily.teachers.meta, "2 public courses");
+  assert.doesNotMatch(JSON.stringify(result.results), /private@example.test|private-fixture-id/);
+  assert.deepEqual(result.has_more_types, ["people"]);
+  for (const [family, kind] of [["people", "profile"], ["products", "product"], ["workers", "worker"], ["teachers", "profile"]]) {
+    assert.equal(parseGlobalSearchDirectRoute(byFamily[family].route)?.kind, kind);
+  }
 });
-await t("unsupported families are reported, not requested", async () => {
-  assert.deepEqual(unsupportedGlobalSearchTypes(typesForGlobalSearchScope("content")), ["posts", "articles", "vibes"]);
-  let called = false; const r = await fetchGlobalSearchK5B({ fetchImpl: async () => { called = true; }, query: "crochet", types: typesForGlobalSearchScope("content") });
-  assert.equal(called, false); assert.deepEqual(r.unsupported_types, ["posts", "articles", "vibes"]);
-  assert.equal(resolveGlobalSearchPanelState({ query: "crochet", results: [], failedTypes: [], requestedTypes: r.requested_types, settled: true, unsupportedTypes: r.unsupported_types }), "unsupported");
+
+test("relative public avatars resolve against the configured API base and retain same-origin behavior", async () => {
+  const f = fixture();
+  const types = ["people", "teachers"];
+  const remote = await fetchGlobalSearchK5B({ fetchImpl: f.fetchImpl, apiBase, query, types });
+  assert.deepEqual(remote.results.map((item) => item.image_url), [
+    "https://api.example.test/api/media/a.jpg",
+    "https://api.example.test/api/media/teacher.jpg",
+  ]);
+  const sameOrigin = await fetchGlobalSearchK5B({ fetchImpl: f.fetchImpl, query, types });
+  assert.deepEqual(sameOrigin.results.map((item) => item.image_url), ["/api/media/a.jpg", "/api/media/teacher.jpg"]);
 });
-await t("backend failure → failed_types = searchable families → 'unavailable' (no stale rows)", async () => {
-  const r = await fetchGlobalSearchK5B({ fetchImpl: reply({ status: "error" }, false), query: "crochet" });
-  assert.deepEqual(r.results, []); assert.deepEqual(r.failed_types.sort(), ["courses", "people", "products", "workers"]);
-  assert.equal(resolveGlobalSearchPanelState({ query: "crochet", results: [], failedTypes: r.failed_types, requestedTypes: r.requested_types, settled: true, unsupportedTypes: r.unsupported_types }), "unavailable");
+
+test("content and Learn request supported families, with no synthetic course or payment family", async () => {
+  const f = fixture({ results: { ...publicResults,
+    teachers: [...publicResults.teachers, { type: "course", title: "Unsupported wire item", route: "/learn/courses/CRS-45497C3B5173" }],
+  } });
+  const content = await fetchGlobalSearchK5B({ fetchImpl: f.fetchImpl, query, types: typesForGlobalSearchScope("content") });
+  assert.deepEqual(content.requested_types, ["posts", "articles", "vibes"]);
+  const learn = await fetchGlobalSearchK5B({
+    fetchImpl: f.fetchImpl, query, types: [...typesForGlobalSearchScope("learn"), "courses", "hpay", "payouts"],
+  });
+  assert.deepEqual(learn.requested_types, ["teachers"]);
+  assert.deepEqual(learn.results.map((item) => item.type), ["teacher"]);
+  assert.deepEqual(f.calls.map(({ url }) => url.searchParams.get("type")), ["posts", "articles", "vibes", "teachers"]);
+  assert.equal(parseGlobalSearchDirectRoute("/learn/courses/CRS-45497C3B5173")?.kind, "course");
+  assert.equal(parseGlobalSearchDirectRoute("/hpay/payouts"), null);
 });
-await t("course route is an allowed direct route", async () => {
-  assert.deepEqual(parseGlobalSearchDirectRoute("/learn/courses/CRS-45497C3B5173")?.kind, "course");
+
+test("a failed family stays isolated and a fully failed subsequent request carries no stale rows", async () => {
+  const types = ["people", "workers"];
+  const f = fixture({ unavailable: ["workers"] });
+  const partial = await fetchGlobalSearchK5B({ fetchImpl: f.fetchImpl, query, types });
+  assert.deepEqual(partial.failed_types, ["workers"]);
+  assert.deepEqual(partial.results.map((item) => item.family), ["people"]);
+  const down = fixture({ unavailable: types });
+  const result = await fetchGlobalSearchK5B({ fetchImpl: down.fetchImpl, query, types });
+  assert.deepEqual(result.failed_types, types);
+  assert.deepEqual(result.results, []);
+  assert.equal(resolveGlobalSearchPanelState({
+    query, results: result.results, failedTypes: result.failed_types, requestedTypes: result.requested_types,
+    settled: true, unsupportedTypes: result.unsupported_types,
+  }), "unavailable");
 });
-await t("FB-1b tab counts: only complete backend lists are counted, never guessed", async () => {
-  const r = await fetchGlobalSearchK5B({ fetchImpl: reply(RESULTS), apiBase: "http://api", query: "crochet", limit: 5 });
-  assert.equal(globalSearchTabCount(r, typesForGlobalSearchScope("people")), null, "people has_more=true → no count");
-  assert.equal(globalSearchTabCount(r, typesForGlobalSearchScope("shop")), 1);
-  assert.equal(globalSearchTabCount(r, typesForGlobalSearchScope("works")), 1);
-  assert.equal(globalSearchTabCount(r, typesForGlobalSearchScope("learn")), 1, "teachers unsupported, courses complete");
-  assert.equal(globalSearchTabCount(r, typesForGlobalSearchScope("content")), null, "posts have no backend search");
-  const failed = await fetchGlobalSearchK5B({ fetchImpl: reply({ status: "error" }, false), query: "crochet" });
-  assert.equal(globalSearchTabCount(failed, typesForGlobalSearchScope("shop")), null, "failed request → no count");
-  const shopOnly = await fetchGlobalSearchK5B({ fetchImpl: reply(RESULTS), query: "crochet", types: ["products"] });
-  assert.equal(globalSearchTabCount(shopOnly, typesForGlobalSearchScope("works")), null, "family not requested → no count");
+
+test("one abort signal cancels the whole fanout and is not converted into a family failure", async () => {
+  const controller = new AbortController();
+  const seen = [];
+  const pending = fetchGlobalSearchK5B({
+    query, types: ["people", "products"], signal: controller.signal,
+    fetchImpl(url, opts) {
+      assert.equal(opts.signal, controller.signal);
+      seen.push(url);
+      return new Promise((resolve, reject) => opts.signal.addEventListener("abort", () => reject(opts.signal.reason), { once: true }));
+    },
+  });
+  assert.equal(seen.length, 2);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
 });
-console.log(`search-contract: ${pass} passed`);
+
+test("tab counts use completed family windows and never an incomplete or failed count", async () => {
+  const f = fixture({ more: ["people"], unavailable: ["workers"] });
+  const result = await fetchGlobalSearchK5B({ fetchImpl: f.fetchImpl, apiBase, query, limit: 5 });
+  assert.deepEqual(result.has_more_types, ["people"]);
+  assert.equal(globalSearchTabCount(result, typesForGlobalSearchScope("people")), null);
+  assert.equal(globalSearchTabCount(result, typesForGlobalSearchScope("shop")), 1);
+  assert.equal(globalSearchTabCount(result, typesForGlobalSearchScope("works")), null);
+  assert.equal(globalSearchTabCount(result, typesForGlobalSearchScope("learn")), 1);
+  assert.equal(globalSearchTabCount(result, typesForGlobalSearchScope("content")), 0);
+
+  const shopOnly = await fetchGlobalSearchK5B({ fetchImpl: fixture().fetchImpl, query, types: ["products"], limit: 1 });
+  assert.deepEqual(shopOnly.has_more_types, ["products"], "a full capped window alone is inconclusive");
+  assert.equal(globalSearchTabCount(shopOnly, typesForGlobalSearchScope("shop")), null);
+  assert.equal(globalSearchTabCount(shopOnly, typesForGlobalSearchScope("works")), null);
+});

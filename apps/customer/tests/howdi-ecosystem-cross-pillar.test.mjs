@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { KISAN_ACCOUNT_A, withKisanHandoff } from "./lib/kisan-handoff.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,14 +19,12 @@ const __dirname = path.dirname(__filename);
 const zenRoutesModule = await import("../src/v8/zen/zenRoutes.js");
 const { routeLegacyArea } = zenRoutesModule;
 
-const kisanJsxPath = path.resolve(__dirname, "../src/v8/zen/roles/ZenKisan.jsx");
 const workBookJsxPath = path.resolve(__dirname, "../src/v8/zen/work/ZenWorkBook.jsx");
 const appJsxPath = path.resolve(__dirname, "../src/App.jsx");
 const moveCorePath = path.resolve(__dirname, "../src/v8/zen/move/moveCore.jsx");
 const ambulancePath = path.resolve(__dirname, "../src/v8/zen/move/AmbulanceScreen.jsx");
 const collegeScreensPath = path.resolve(__dirname, "../src/v8/zen/learn/CollegeScreens.jsx");
 
-const kisanJsx = fs.readFileSync(kisanJsxPath, "utf8").replace(/\r\n/g, "\n");
 const workBookJsx = fs.readFileSync(workBookJsxPath, "utf8").replace(/\r\n/g, "\n");
 const appJsx = fs.readFileSync(appJsxPath, "utf8").replace(/\r\n/g, "\n");
 const moveCore = fs.readFileSync(moveCorePath, "utf8").replace(/\r\n/g, "\n");
@@ -73,39 +72,42 @@ test("routeLegacyArea('move', 'machinery') routes to MACH01", () => {
 });
 
 // 2. Kisan Cross-Pillar Integration
-test("ZenKisan K03 includes direct handoffs to Work for Tractor & Labour", () => {
-  assert.ok(
-    kisanJsx.includes('ctx.openArea("work", "tractor")'),
-    "K03 must provide direct route to Work for tractor hire"
-  );
-  assert.ok(
-    kisanJsx.includes('ctx.openArea("work", "farm-labour")'),
-    "K03 must provide direct route to Work for farm labour"
-  );
-  assert.ok(
-    kisanJsx.includes("Hire verified tractor & machinery on Work"),
-    "K03 must surface clear copy for hiring tractor on Work"
-  );
-  assert.ok(
-    kisanJsx.includes("Book verified farm workers on Work"),
-    "K03 must surface clear copy for booking farm labour on Work"
-  );
+await withKisanHandoff(async (ui) => {
+  const area = "Fixture fields";
+  ui.profile(KISAN_ACCOUNT_A, area);
+  const actions = [
+    ["Tractor", "Hire verified tractor & machinery on Work →", "Hire tractor on Work",
+      ["work", "W02", { svcName: "Tractor & machinery hire", q: "tractor", area }], ["work", "tractor", { area }]],
+    ["Labour", "Book verified farm workers on Work →", "Book labour on Work",
+      ["work", "W02", { svcName: "Farm labour", q: "farm labour", area }], ["work", "farm-labour", { area }]],
+    ["Transport", "Open Full Move Crop Transport →", "Request transport on Move",
+      ["move", "CROP01", { from: area, area }], ["move", "crops", { area }]],
+    ["Transport", "Transport Machinery on Move →", null,
+      ["move", "MACH01", { from: area, area }], ["move", "machinery", { area }]],
+  ];
+  for (const legacy of [false, true]) {
+    const ctx = ui.context(KISAN_ACCOUNT_A, { legacy });
+    for (const [tab, label, primary, zenArgs, legacyArgs] of actions) {
+      await ui.show("K01", ctx);
+      assert.match(ui.visibleText(), /Farming in Fixture fields/);
+      await ui.press(tab);
+      const handoff = ui.handoffs.at(-1);
+      assert.deepEqual(handoff, { screen: "K03", params: {
+        tab, area, account: KISAN_ACCOUNT_A.username, scope: ui.getKisanScope(ctx),
+      } });
+      await ui.show(handoff.screen, ctx, handoff.params);
+      for (const button of [label, primary].filter(Boolean)) {
+        const before = ui.routes.length;
+        await ui.press(button);
+        assert.equal(ui.routes.length, before + 1);
+        assert.deepEqual(ui.routes.at(-1), legacy ? { kind: "legacy", args: legacyArgs } : { kind: "zen", args: zenArgs });
+      }
+    }
+  }
+  assert.deepEqual(ui.previews, [], "explicit Work and Move actions must navigate, not only announce a preview");
 });
-
-test("ZenKisan K03 includes direct handoffs to Move for Crops and Machinery transport", () => {
-  assert.ok(
-    kisanJsx.includes('ctx.openArea("move", "crops")'),
-    "K03 must provide direct route to Move for crop transport"
-  );
-  assert.ok(
-    kisanJsx.includes('ctx.openArea("move", "machinery")'),
-    "K03 must provide direct route to Move for machinery transport"
-  );
-  assert.ok(
-    kisanJsx.includes("Open Full Move Crop Transport"),
-    "K03 must surface clear copy for opening full crop transport"
-  );
-});
+passed++;
+console.log("✔ mounted K01 and K03 route Work and Move with the profile area");
 
 // 3. Work Categories
 test("ZenWorkBook CATS includes Farm labour and Tractor & machinery", () => {

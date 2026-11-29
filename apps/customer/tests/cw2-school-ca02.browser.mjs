@@ -61,6 +61,22 @@ try {
     assert.equal(await page.getByRole("button", { name: "Try again", exact: true }).count(), 0);
     assert.equal(getCalls(), 1);
   });
+
+  await run("expired session routes through sign-in instead of retrying an unauthorized read", () => ({ status: 401, body: { code: "SESSION_EXPIRED" } }),
+  async (page, getCalls) => {
+    await page.getByText("Your session has expired", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.__signInRequests), 1);
+    assert.equal(await page.getByRole("button", { name: "Try again", exact: true }).count(), 0);
+    assert.equal(getCalls(), 1);
+  });
+
+  await run("permission denial is distinct from network/server failure and is not retried", () => ({ status: 403, body: { code: "FORBIDDEN" } }),
+  async (page, getCalls) => {
+    await page.getByText("You don’t have access to exam notes", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Try again", exact: true }).count(), 0);
+    assert.equal(getCalls(), 1);
+  });
 } finally {
   await browser.close();
 }

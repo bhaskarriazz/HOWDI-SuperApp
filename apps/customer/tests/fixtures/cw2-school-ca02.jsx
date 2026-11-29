@@ -10,6 +10,7 @@ const ctx = {
   user: { public_username: "student", display_name: "Test Student" },
   sessionBoundary: "synthetic-school-account",
   authEpoch: 1,
+  requireLogin: () => { window.__signInRequests = (window.__signInRequests || 0) + 1; },
   api: async (path, options = {}) => {
     const response = await fetch(path, {
       method: options.method || "GET",

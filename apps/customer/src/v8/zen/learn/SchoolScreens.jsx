@@ -535,19 +535,25 @@ export function CA02({ back, ctx, go }) {
   const s = useSchool(ctx); const [q, setQ] = useState(""); const [open, setOpen] = useState(null);
   return (
     <SchoolGate id="CA02" title="Exam notes" onBack={back} s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <ExamNotes api={api} q={q} setQ={setQ} open={open} setOpen={setOpen} />}
+      {({ api }) => <ExamNotes api={api} ctx={ctx} q={q} setQ={setQ} open={open} setOpen={setOpen} />}
     </SchoolGate>
   );
 }
-function ExamNotes({ api, q, setQ, open, setOpen }) {
+function ExamNotes({ api, ctx, q, setQ, open, setOpen }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   if (r.loading) return <Loading rows={3} />;
   if (r.err) {
+    if (r.err?.status === 401) {
+      return <Empty icon={ZI.lock} title="Your session has expired" text="Sign in again to continue to your school notes."
+        action="Sign in" onAction={() => ctx.requireLogin?.()} />;
+    }
     // A role/route denial means this screen is not available to the current school member.
     // Network, server and session failures must remain retryable instead of looking like an empty role view.
     const studentViewOnly = r.err?.status === 404 || r.err?.code === "NOT_ALLOWED";
     return studentViewOnly
       ? <Empty icon={ZI.cap} title="This is the student view" text="Notes appear here for students of a school. Teachers publish notes from Study notes." />
+      : r.err?.status === 403
+        ? <Empty icon={ZI.lock} title="You don’t have access to exam notes" text="Your school role does not include permission to view these notes." />
       : <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} />;
   }
   const all = r.data.notes || []; const rows = all.filter((n) => `${n.title} ${n.subject_name} ${n.body}`.toLowerCase().includes(q.toLowerCase()));

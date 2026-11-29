@@ -1,11 +1,12 @@
 // Business OS screens BZ01–BZ06 (Zen V2 approved). Real data: /api/vendor/me, /api/vendor/products, /api/vendor/orders (+PUT status),
 // /api/onboarding/vendor/draft + /submit. Store design is local preview (no storefront-settings API for sellers).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { S, useLoad, useVendor, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, initial, firstName, dTime, rupee, itemNames, itemCount, RI } from "./rolesShared.jsx";
-import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZChips, ZSeg, ZSearch, ZToggle, ZTeal, ZStat, ZPill, ZCheck, ZKeyVal, ZAvatar, ZPhoto, ZSection, useDirtyGuard, useRootBack } from "../ZenKit.jsx";
+import { S, useLoad, useVendor, useVendorOrders, useVendorProducts, useVendorOrderReport, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, initial, firstName, dTime, rupee, itemNames, itemCount, RI } from "./rolesShared.jsx";
+import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZChips, ZSeg, ZSearch, ZToggle, ZTeal, ZStat, ZPill, ZCheck, ZKeyVal, ZAvatar, ZPhoto, ZSection, ZSheet, useDirtyGuard, useRootBack } from "../ZenKit.jsx";
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
 
 import {commerceHandle} from "../shop/commerceHandoffs.mjs";
+import { canFulfilVendorOrder, pendingVendorAction, vendorActionResultConfirmed } from "../shop/shopC29Safety.mjs";
 
 const CATS = ["Crochet & Handmade", "Food & snacks", "Fashion", "Home & decor", "Other"];
 
@@ -117,6 +118,8 @@ export function BZ02({ go, say, ctx }) {
 }
 function Home({ v, go, say, ctx }) {
   const o = useVendorOrders(ctx);
+  const [period, setPeriod] = useState("day");
+  const report = useVendorOrderReport(ctx, period);
   const list = o.data || [];
   const newN = list.filter((x) => orderStage(x) === "new").length;
   const pack = list.filter((x) => (x.items || []).some((i) => String(i.status).toUpperCase() === "ACCEPTED")).length;
@@ -129,6 +132,17 @@ function Home({ v, go, say, ctx }) {
       <ZStat label="To pack" value={o.loading ? "…" : o.err ? "—" : pack} />
       <ZStat label="Messages" value="—" />
     </div>
+    <ZSection title="Order and inventory report">
+      <ZSeg items={[["day", "Today"], ["week", "7 days"], ["month", "30 days"]]} value={period} onChange={setPeriod} />
+      {report.loading ? <Loading label="Loading server-confirmed totals…" /> : report.err ? <ErrorBox msg={report.err} onRetry={report.reload} /> : report.data && <>
+        <div className="stats3"><ZStat label="Orders received" value={report.data.orders.total} /><ZStat label="Placed line total" value={rupee(report.data.sales.placedLineTotal)} /><ZStat label="Published products" value={report.data.inventory.publishedProducts} /></div>
+        <ZRow title="Low stock products" right={report.data.inventory.lowStockProducts} />
+        <ZRow title="Out of stock products" right={report.data.inventory.outOfStockProducts} />
+        <ZRow title="Recorded platform commission" right={rupee(report.data.sales.recordedPlatformCommission)} />
+        <ZRow title="Estimated vendor net" sub={report.data.sales.estimatedNetUnavailableReason || report.data.sales.providerFeeStatus} right={report.data.sales.expectedVendorNetBeforeProviderFeesTaxRefunds == null ? "Unavailable" : rupee(report.data.sales.expectedVendorNetBeforeProviderFeesTaxRefunds)} />
+        <ZNote>Placed order value is not payment, earnings or settlement. Real payments and money operations are disabled in this report.</ZNote>
+      </>}
+    </ZSection>
     <ZTeal kick="NEXT PAYOUT" value="—" sub="Payouts to HPay aren't connected yet" onClick={() => say("Payouts — preview, not connected yet")} />
     <ZSection title="Run your store">
       <ZList>{rows.map(([ic, t, to]) => <ZRow key={t} icon={ic} title={t} chev onClick={() => (to === "BZ13" || to === "BZ14") && ctx.area !== "shop" ? ctx.openZen?.("shop",to) : go(to)} />)}</ZList>
@@ -250,15 +264,32 @@ function Studio({ back, say, ctx, edit }) {
 
 // ---- BZ05 Orders ----------------------------------------------------------------------------------------------------------
 export function BZ05({ go, back, say, ctx }) {
-  return <S id="BZ05" title="Orders" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Orders back={back} say={say} ctx={ctx} />}</VendorGate></S>;
+  return <S id="BZ05" title="Orders" onBack={back}><VendorGate ctx={ctx} go={go}>{vendor => <Orders back={back} say={say} ctx={ctx} vendor={vendor} activationVerified />}</VendorGate></S>;
 }
-function Orders({ back, say, ctx }) {
-  const o = useVendorOrders(ctx); const returns = useLoad(ctx, "/api/vendor/returns", d => d.returns || []); const [tab, setTab] = useState("new"); const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [note, setNote] = useState({});
+function Orders({ back, say, ctx, vendor, activationVerified }) {
+  const o = useVendorOrders(ctx); const returns = useLoad(ctx, "/api/vendor/returns", d => d.returns || []); const [tab, setTab] = useState("new"); const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [note, setNote] = useState({}); const [detail, setDetail] = useState(null);
   const list = o.data || [];
   const by = (s) => list.filter((x) => orderStage(x) === s);
   const tabs = [["new", `New (${by("new").length})`], ["packing", "Packing"], ["shipped", "Shipped"], ["returns", "Returns"]];
   const shown = tab === "returns" ? [] : by(tab);
-  const pack = async (ord) => { setErr(""); setBusy(String(ord.id)); try { await ctx.api(`/api/vendor/orders/${encodeURIComponent(ord.id)}/status`, { method: "PUT", body: JSON.stringify({ status: "PACKED" }) }); o.reload(); } catch (e) { setErr(e.message || "Couldn't update the order."); } finally { setBusy(""); } };
+  const updateStatus = async (ord, target) => {
+    setErr(""); setBusy(String(ord.id));
+    try {
+      const result = await ctx.api(`/api/vendor/orders/${encodeURIComponent(ord.id)}/status`, { method: "PUT", body: { status: target } });
+      if (!vendorActionResultConfirmed(result, target)) throw new Error("The server response did not confirm this fulfilment action. Orders are being refreshed; do not submit it again until they reload.");
+      setDetail(null);
+      setTab("packing");
+      o.reload();
+    } catch (e) {
+      // A lost response can happen after a transaction committed. Re-read the server state;
+      // never replay the write automatically or claim it succeeded without confirmation.
+      setErr(e.message || "Couldn't confirm the fulfilment update. Orders are being refreshed.");
+      o.reload();
+    } finally { setBusy(""); }
+  };
+  const canFulfil = (ord, target) => canFulfilVendorOrder(ord, target, { vendor, activationVerified });
+  const pendingTarget = pendingVendorAction;
+  const trackingHref = value => { try { const u = new URL(String(value || "")); return u.protocol === "https:" ? u.href : ""; } catch { return ""; } };
   return <>
     <ZChips scroll items={tabs} value={tab} onChange={setTab} />
     {err && <ZNote kind="err">{err}</ZNote>}
@@ -266,11 +297,29 @@ function Orders({ back, say, ctx }) {
       : shown.length === 0 ? <Empty title={`No ${tab} orders`} sub="New orders appear here as buyers check out." />
       : <ZCard pad={false}>{shown.map((ord) => <div className="ob" key={ord.id}>
         <div className="oc-top"><ZAvatar name={ord.customerName} size={44} /><span className="zk-rt"><b>{firstName(ord.customerName)} · {itemCount(ord)} item{itemCount(ord) === 1 ? "" : "s"}</b><small>{itemNames(ord)} · {dTime(ord.createdAt)}</small></span><span className="oc-amt"><b>{rupee(ord.vendorTotal || ord.grandTotal)}</b><small>{tab === "new" ? "New" : tab === "packing" ? "Packing" : "Shipped"}</small></span></div>
-        {tab === "new" && <>
-          <div className="btnpair"><ZBtn kind="sec" icon={RI.print} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => printPackingSlip(ord)}>Packing slip</ZBtn><ZBtn disabled={busy === String(ord.id) || ord.capabilities?.can_pack !== true} onClick={() => pack(ord)}>{busy === String(ord.id) ? "Saving…" : "Mark packed"}</ZBtn></div>
-          <ZNote>Real-order packing writes are unavailable unless the order service explicitly enables packing. Synthetic test orders never dispatch a courier.</ZNote><div style={{ marginTop: 12 }}><ZCheck checked={note[ord.id]} onChange={(v) => setNote((n) => ({ ...n, [ord.id]: v }))}>Add a handwritten note</ZCheck></div>
-        </>}
+        <div className="btnpair"><ZBtn kind="sec" icon={RI.file} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={() => setDetail(ord)}>Order details</ZBtn>{pendingTarget(ord) && <ZBtn disabled={busy === String(ord.id) || !canFulfil(ord, pendingTarget(ord))} onClick={() => updateStatus(ord, pendingTarget(ord))}>{busy === String(ord.id) ? "Saving…" : pendingTarget(ord) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}{pendingTarget(ord) && !canFulfil(ord, pendingTarget(ord)) && <ZNote kind="info">Fulfilment is unavailable until the vendor service returns an explicit action permission and confirmed payment/COD state for this order.</ZNote>}</div>
+        {tab === "new" && <div style={{ marginTop: 12 }}><ZCheck checked={note[ord.id]} onChange={(v) => setNote((n) => ({ ...n, [ord.id]: v }))}>Add a handwritten note</ZCheck><p className="muted">The handwritten note is only a local draft; it is not sent with the order.</p></div>}
       </div>)}</ZCard>}
+    {detail && <ZSheet title={`Order ${detail.orderNumber || "details"}`} sub="Authenticated vendor order projection" onClose={() => setDetail(null)}>
+      <ZKeyVal rows={[["Order status", String(detail.status || "—").replaceAll("_", " ")], ["Payment status", String(detail.paymentStatus || "—").replaceAll("_", " ")], ["Payment confirmation", detail.confirmationState ? String(detail.confirmationState).replaceAll("_", " ") : "Not returned by the vendor API"], ["Payment method", detail.paymentMethod || "—"], ["Vendor line total", rupee(detail.vendorTotal)], ["Placed", dTime(detail.createdAt)]]} />
+      {detail.confirmationState === "CONFIRMED_SIMULATED" && detail.paymentStatus === "SIMULATED" && <ZNote kind="info">TEST payment simulation only. No funds were collected or settled.</ZNote>}
+      {detail.confirmationState === "CONFIRMED_COD" && detail.paymentMethod === "COD" && detail.paymentStatus === "PENDING" && <ZNote kind="info">COD is confirmed for fulfilment; this does not mean cash was collected.</ZNote>}
+      <ZSection title="Items">{(detail.items || []).map(item => <ZRow key={item.id} title={`${item.name || "Item"} × ${item.qty || 1}`} sub={[item.variant, item.selectedColour, item.selectedSize, item.sku && `SKU ${item.sku}`].filter(Boolean).join(" · ")} right={String(item.status || "NEW").replaceAll("_", " ")} />)}</ZSection>
+      <ZSection title="Shipment status & recorded milestones">{(detail.shipments || []).length ? detail.shipments.map((shipment, index) => {
+        const milestones = [["Accepted", shipment.acceptedAt], ["Packed", shipment.packedAt], ["Shipped", shipment.shippedAt], ["Delivered", shipment.deliveredAt]]
+          .filter(([, at]) => at && Number.isFinite(Date.parse(at)));
+        return <ZCard key={shipment.id || index}>
+        <ZRow title={String(shipment.status || "Status unavailable").replaceAll("_", " ")} sub={[shipment.courierName, shipment.provider, shipment.trackingStatus].filter(Boolean).join(" · ") || "No carrier update returned"} />
+        {shipment.awbCode && <ZRow title="Tracking reference" right={shipment.awbCode} />}
+        {shipment.lastTrackedAt && <ZRow title="Last carrier update" right={dTime(shipment.lastTrackedAt)} />}
+        {milestones.map(([label, at]) => <ZRow key={label} title={label} right={dTime(at)} />)}
+        {trackingHref(shipment.trackingUrl) && <a href={trackingHref(shipment.trackingUrl)} target="_blank" rel="noopener noreferrer">Open carrier tracking</a>}
+      </ZCard>}) : <Empty title="No shipment timeline yet" sub="Shipment details appear after the server creates a shipment." />}</ZSection>
+      <ZNote>HOWDI must receive provider evidence before a vendor can mark an order shipped or delivered. This dashboard cannot create carrier scans or delivery confirmations.</ZNote>
+      <ZNote>Customer receipt confirmation is recorded in the customer’s own order history and is not part of this Vendor response.</ZNote>
+      {pendingTarget(detail) && <ZBtn disabled={busy === String(detail.id) || !canFulfil(detail, pendingTarget(detail))} onClick={() => updateStatus(detail, pendingTarget(detail))}>{busy === String(detail.id) ? "Saving…" : pendingTarget(detail) === "ACCEPTED" ? "Accept order" : "Mark packed"}</ZBtn>}
+      {pendingTarget(detail) && !canFulfil(detail, pendingTarget(detail)) && <ZNote kind="info">This order cannot be advanced until the API confirms active vendor access, the exact item/order status, payment or COD confirmation, and the action grant.</ZNote>}
+    </ZSheet>}
     <ZNote icon={RI.truck}><span><b style={{ display: "block", color: "var(--z-ink)", fontSize: 14 }}>Pickup by Shiprocket — planned</b>Courier pickup isn't live yet. For now, drop off or deliver locally.</span></ZNote>
     <ZBtn kind="sec" style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }} onClick={back}>Back to Business OS</ZBtn>
   </>;

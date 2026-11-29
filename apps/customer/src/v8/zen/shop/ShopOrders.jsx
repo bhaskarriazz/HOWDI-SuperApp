@@ -5,6 +5,10 @@ import OrderSupportRequest from "./OrderSupportRequest.jsx";
 import { useRef, useState } from "react";
 import { ZI, ZTimeline, ZBtn, ZLink, ZChips, ZRadio, ZCard, ZRow, ZNote, ZPill, ZToggle, ZArea, ZPreview, ZPreviewBanner, money, useDirtyGuard } from "../ZenKit.jsx";
 import { Screen, useLoad, Loading, ErrorBox, Empty, fmtDay } from "./shared.jsx";
+import { allShipmentsDelivered, parseReceiptConfirmation, receiptFromOrderReadModel } from "./shopC29Contracts.mjs";
+import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
+
+const SHOP_TEST_UI = import.meta.env.VITE_HOWDI_SHOP_TEST_MODE === "1";
 
 const stage = (o) => {
   const orderState=String(o?.status || '').toLowerCase();
@@ -41,10 +45,32 @@ function OrderMakerMessage({ctx,order}) {
   </>;
 }
 
-export function SH06({ go, back, replace, ctx, say, params }) {
+export function SH06(props) {
+  const scope = moduleSessionKey(props.ctx);
+  const order = String(props.params?.orderId || "latest");
+  return <SH06Screen key={`${scope}:${order}`} {...props} sessionScope={scope} />;
+}
+
+function SH06Screen({ go, back, replace, ctx, say, params, sessionScope }) {
   const { status, error, reload, orders } = useOrders(ctx);
   const o = selectOrder(orders, params.orderId);
   const st = o ? stage(o) : 0; const maker = makerOf(o);
+  const [receiptBusy, setReceiptBusy] = useState(false), [receiptError, setReceiptError] = useState(""), [receipt, setReceipt] = useState(null);
+  const currentReceipt = receipt || receiptFromOrderReadModel(o);
+  const receiptAllowed = SHOP_TEST_UI && allShipmentsDelivered(o);
+  const confirmReceipt = async () => {
+    if (!receiptAllowed || receiptBusy || !o?.id) return;
+    setReceiptBusy(true); setReceiptError("");
+    try {
+      const result = await ctx.api(`/api/orders/${encodeURIComponent(o.id)}/confirm-receipt`, { method: "POST", body: {} });
+      if (!moduleSessionReady(ctx) || moduleSessionKey(ctx) !== sessionScope) return;
+      setReceipt(parseReceiptConfirmation(result));
+      reload();
+    } catch (e) {
+      if (moduleSessionReady(ctx) && moduleSessionKey(ctx) === sessionScope) setReceiptError(e?.message || "Receipt confirmation was not accepted by the server.");
+    }
+    finally { setReceiptBusy(false); }
+  };
   const gift = o?.gift_note || o?.gift_message;
   const issues = Array.isArray(o?.delivery_resolution?.issues) ? o.delivery_resolution.issues : []; // open delivery problems → R04
   const items = [
@@ -58,9 +84,17 @@ export function SH06({ go, back, replace, ctx, say, params }) {
       {status === "loading" ? <Loading label="Loading your order…" /> : status === "error" ? <ErrorBox msg={error} onRetry={ctx.user ? reload : () => ctx.requireLogin?.()} />
         : !o ? <Empty title="No orders yet" sub="Your Shop orders will appear here." action="Browse handmade" onAction={() => go("SH02", { q: "" })} /> : <>
         <div className="zs-done"><i>{ZI.check}</i><span><b>{st === -1 ? "Order cancelled" : st === 3 ? "Delivered" : "Order placed"}</b><small>{orderTitle(o)} · {money(total(o))}</small></span></div>
+        {params.cartClearPending && <ZNote kind="warn">HOWDI confirmed the order, but your account bag could not be cleared. Check the bag before placing another order.</ZNote>}
         <div className="zk-card">{st === -1 ? <ZTimeline items={[{ title: "Placed", sub: fmtDay(o.created_at), done: true }, { title: "Cancelled", done: true }]} /> : <ZTimeline items={items} />}</div>
         {issues.length > 0 && <div className="zk-card zk-list"><ZRow icon={ZI.alert} title={issues[0].title} sub="See what you can do" chev onClick={() => go("R04", { orderId: o.id })} /></div>}
         <ZNote kind="info">Status comes from the recorded order and shipments. This is not live GPS tracking.</ZNote>
+        {receiptAllowed && (currentReceipt
+          ? <ZNote kind="ok">Receipt confirmed by HOWDI for {currentReceipt.shipmentCount} delivered shipment{currentReceipt.shipmentCount === 1 ? "" : "s"}. This confirmation does not change payment status.</ZNote>
+          : <>
+            <ZNote kind="info">All shipments are marked delivered by the server. Confirming receipt records a non-financial customer event.</ZNote>
+            {receiptError && <ZNote kind="err">{receiptError}</ZNote>}
+            <ZBtn disabled={receiptBusy} onClick={confirmReceipt}>{receiptBusy ? "Confirming receipt…" : "Confirm receipt"}</ZBtn>
+          </>)}
         <OrderMakerMessage key={o.id} ctx={ctx} order={o}/>
         <div className="zs-links">
           <ZLink onClick={() => (st === 3 ? go("SH08", { orderId: o.id }) : say("You can rate once it arrives"))}>Rate when it arrives</ZLink>

@@ -24,7 +24,7 @@ const R = require('./school-reports.cjs');
 const BASE = '/api/v8/school';
 
 function createSchoolV8(deps) {
-  const { pool, viewer, resolveHandleToUserId } = deps;
+  const { pool, viewer, resolveHandleToUserId, resolveHandles } = deps;
   const db = deps.db || createOrgDb(pool);
   const ready = deps.ready || createReadiness(pool);
 
@@ -36,7 +36,7 @@ function createSchoolV8(deps) {
     ['POST', '/years', true, (ctx, b) => S.createYear(db, ctx, b)],
     ['POST', '/years/:name/activate', true, (ctx, b, url, p) => S.activateYear(db, ctx, p.name)],
 
-    ['GET', '/classes', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['GET', '/classes', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year'), resolveHandles })],
     ['POST', '/classes', true, (ctx, b) => S.createClass(db, ctx, b)],
     ['POST', '/sections', true, (ctx, b) => S.createSection(db, ctx, b)],
     ['POST', '/sections/class-teacher', true, (ctx, b) => S.setClassTeacher(db, ctx, b)],
@@ -45,13 +45,13 @@ function createSchoolV8(deps) {
     ['POST', '/subjects/teacher', true, (ctx, b) => S.assignSubjectTeacher(db, ctx, b)],
 
     // Higher-education semantic aliases (College, University, Institute)
-    ['GET', '/departments', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['GET', '/departments', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year'), resolveHandles })],
     ['POST', '/departments', true, (ctx, b) => S.createClass(db, ctx, b)],
-    ['GET', '/programmes', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['GET', '/programmes', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year'), resolveHandles })],
     ['POST', '/programmes', true, (ctx, b) => S.createClass(db, ctx, b)],
     ['GET', '/courses', true, (ctx, b, url) => S.listSubjects(db, ctx, { year: url.searchParams.get('year') })],
     ['POST', '/courses', true, (ctx, b) => S.createSubject(db, ctx, b)],
-    ['GET', '/batches', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year') })],
+    ['GET', '/batches', true, (ctx, b, url) => S.listClasses(db, ctx, { year: url.searchParams.get('year'), resolveHandles })],
     ['POST', '/batches', true, (ctx, b) => S.createSection(db, ctx, b)],
     ['GET', '/transcripts', true, (ctx, b, url) => R.reportCard(db, ctx, { student: url.searchParams.get('student') })],
     ['GET', '/me/transcript', true, (ctx) => R.myReportCard(db, ctx)],

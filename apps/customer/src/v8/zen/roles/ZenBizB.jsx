@@ -1,6 +1,6 @@
 // Business OS screens BZ07–BZ12. Real data derived from /api/vendor/orders + /api/vendor/products; sections with no backend are labelled previews.
 import { useEffect, useMemo, useState } from "react";
-import { S, useLoad, useVendorOrders, useVendorProducts, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, firstName, dShort, rupee, RI } from "./rolesShared.jsx";
+import { S, useLoad, useVendorOrders, useVendorProducts, useVendorOrderReport, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, firstName, dShort, rupee, RI } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZNote, ZSeg, ZStat, ZPill, ZBar, ZAvatar, ZSheet, ZSteps, ZField, ZInput, ZSection, ZToggle } from "../ZenKit.jsx";
 
 import { moduleSessionReady } from "../sessionRequest.mjs";
@@ -132,27 +132,26 @@ export function BZ10({ go, back, say, ctx }) {
   return <S id="BZ10" title="Analytics" onBack={back} right={null}><VendorGate ctx={ctx} go={go}>{() => <Analytics ctx={ctx} />}</VendorGate></S>;
 }
 function Analytics({ ctx }) {
-  const o = useVendorOrders(ctx); const [r, setR] = useState("7");
-  const d = useMemo(() => {
-    const days = Number(r); const list = (o.data || []).filter((x) => live(x) && within(x, days));
-    const rev = list.reduce((a, x) => a + Number(x.vendorTotal || x.grandTotal || 0), 0);
-    const buckets = days === 7 ? 7 : 4; const span = days / buckets; const vals = Array(buckets).fill(0); const labels = [];
-    list.forEach((x) => { const age = (Date.now() - new Date(x.createdAt)) / 864e5; const idx = buckets - 1 - Math.min(buckets - 1, Math.floor(age / span)); vals[idx] += 1; });
-    for (let i = 0; i < buckets; i++) { if (days === 7) labels.push(new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString("en-IN", { weekday: "short" })); else labels.push(`Wk ${i + 1}`); }
-    const tp = new Map(); list.forEach((x) => (x.items || []).forEach((i) => { const t = tp.get(i.name) || { n: 0, amt: 0 }; t.n += Number(i.qty || 1); t.amt += Number(i.lineTotal || 0); tp.set(i.name, t); }));
-    return { count: list.length, rev, vals, labels, top: [...tp.entries()].sort((a, b) => b[1].amt - a[1].amt).slice(0, 3) };
-  }, [o.data, r]);
-  const range = r === "7" ? `${dShort(Date.now() - 6 * 864e5)} – ${dShort(Date.now())}` : `${dShort(Date.now() - 29 * 864e5)} – ${dShort(Date.now())}`;
+  const [period, setPeriod] = useState("week");
+  const report = useVendorOrderReport(ctx, period);
+  const d = report.data;
+  const fulfillment = Object.entries(d?.orders.fulfilmentCounts || {}).sort((a, b) => b[1] - a[1]);
   return <>
-    <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: -4 }}>{["7", "30"].map((k) => <button key={k} className={`chipbtn`} aria-pressed={r === k} onClick={() => setR(k)} style={r === k ? { background: "var(--z-cobalt)", color: "#fff", borderColor: "var(--z-cobalt)", borderRadius: 999 } : { borderRadius: 999 }}>{k}d</button>)}</div>
-    {o.loading ? <Loading /> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : <>
-      <div className="grid2"><ZStat label="Visits" value="—" /><ZStat label="Orders" value={d.count} /><ZStat label="Conversion" value="—" /><ZStat label="Order value" value={rupee(d.rev)} /></div>
-      <p className="muted">Order value is not a settlement or paid-revenue total. Visits and conversion aren't tracked yet.</p>
-      <ZCard><div className="zk-sec-h"><b>{r === "7" ? "Orders per day" : "Orders per week"}</b><small className="muted">{range}</small></div>
-        {d.count === 0 ? <p className="muted" style={{ marginTop: 10 }}>No orders in this period.</p> : <div style={{ marginTop: 10 }}><ZBar values={d.vals} labels={d.labels} />
-        <div className="zk-bars" style={{ height: "auto", marginTop: 4 }} aria-hidden="true">{d.vals.map((v, i) => <small key={i} style={{ flex: 1, textAlign: "center", fontSize: 12, fontWeight: 700 }}>{v}</small>)}</div></div>}</ZCard>
-      <ZCard><b>Top products</b>{d.top.length === 0 ? <p className="muted" style={{ marginTop: 8 }}>Nothing sold in this period.</p> : d.top.map(([n, t]) => <div key={n} className="zk-row" style={{ padding: "12px 0" }}><span className="zk-rt"><b>{n} <small style={{ fontWeight: 500 }}>· {t.n} sold</small></b></span><b>{rupee(t.amt)}</b></div>)}</ZCard>
-      <ZCard><b>Where visitors come from</b><p className="muted" style={{ marginTop: 8 }}>Visitor sources aren't tracked yet.</p></ZCard></>}
+    <ZNote>Read-only owner report. Placed order value is not payment, earnings or settlement. Test mode keeps real payments and money operations disabled.</ZNote>
+    <ZSeg items={[["day", "Today"], ["week", "Last 7 days"], ["month", "Last 30 days"]]} value={period} onChange={setPeriod} />
+    {report.loading ? <Loading label="Loading the server-confirmed Vendor report…" /> : report.err ? <ErrorBox msg={report.err} onRetry={report.reload} /> : d && <>
+      <div className="grid2"><ZStat label="Orders received" value={d.orders.total} /><ZStat label="Provider-confirmed payments" value={d.orders.providerConfirmed} /><ZStat label="Cancelled orders" value={d.orders.cancelled} /><ZStat label="Exceptions" value={d.orders.exceptions} /></div>
+      <ZCard><div className="zk-sec-h"><b>Fulfilment status</b><small className="muted">{period === "day" ? "Today" : period === "week" ? "Last 7 days" : "Last 30 days"}</small></div>
+        {fulfillment.length ? fulfillment.map(([state, count]) => <ZRow key={state} title={state.replaceAll("_", " ")} right={count} />) : <p className="muted" style={{ marginTop: 8 }}>No fulfilment records in this period.</p>}</ZCard>
+      <div className="grid2"><ZStat label="Published products" value={d.inventory.publishedProducts} /><ZStat label="Low stock" value={d.inventory.lowStockProducts} /><ZStat label="Out of stock" value={d.inventory.outOfStockProducts} /><ZStat label="Units in non-cancelled orders" value={d.sales.units} /></div>
+      <ZCard><b>Non-settlement financial estimate</b>
+        <ZRow title="Placed line total" sub="Not a collected or paid total" right={rupee(d.sales.placedLineTotal)} />
+        <ZRow title="Recorded platform commission" right={rupee(d.sales.recordedPlatformCommission)} />
+        <ZRow title="Estimated vendor net before provider fees, tax and refunds" sub={d.sales.estimatedNetUnavailableReason || d.sales.providerFeeStatus} right={d.sales.expectedVendorNetBeforeProviderFeesTaxRefunds == null ? "Unavailable" : rupee(d.sales.expectedVendorNetBeforeProviderFeesTaxRefunds)} />
+        <ZNote>Provider fees are not deducted unless configured. Settlement status: not a settlement or payment confirmation.</ZNote>
+      </ZCard>
+      <ZBtn kind="sec" onClick={report.reload}>Refresh report</ZBtn>
+    </>}
   </>;
 }
 
@@ -192,11 +191,9 @@ export function BZD1({ go, back, say, ctx }) {
   return <S id="BZD1" bare className="zr-deskpage" title="Business OS"><VendorGate ctx={ctx} go={go}>{(v) => <Dash v={v} nav={nav} go={go} back={back} say={say} ctx={ctx} />}</VendorGate></S>;
 }
 function Dash({ v, nav, go, back, say, ctx }) {
-  const o = useVendorOrders(ctx); const pr = useVendorProducts(ctx); const [q, setQ] = useState("");
-  const all = o.data || []; const wk = all.filter((x) => live(x) && within(x, 7)); const sales = wk.reduce((a, x) => a + Number(x.vendorTotal || x.grandTotal || 0), 0);
+  const o = useVendorOrders(ctx); const pr = useVendorProducts(ctx); const report = useVendorOrderReport(ctx, "week"); const [q, setQ] = useState("");
+  const all = o.data || []; const r = report.data;
   const newN = all.filter((x) => orderStage(x) === "new").length; const low = (pr.data || []).filter((p) => p.status === "published" && p.stock <= (p.lowStockThreshold || 5)).length;
-  const bars = Array.from({ length: 7 }, (_, i) => wk.filter((x) => Math.floor((Date.now() - new Date(x.createdAt)) / 864e5) === 6 - i).length);
-  const labels = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString("en-IN", { weekday: "narrow" }));
   const rows = all.filter((x) => !q || `${x.customerName} ${(x.items || []).map((i) => i.name).join(" ")} ${x.orderNumber}`.toLowerCase().includes(q.toLowerCase())).slice(0, 6);
   const stageLbl = { new: "To pack", packing: "Packing", shipped: "Shipped", cancelled: "Cancelled" };
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
@@ -209,11 +206,13 @@ function Dash({ v, nav, go, back, say, ctx }) {
       <span style={{ flex: 1 }} /><button className="btn" onClick={() => go("BZD2")}>View store</button><button className="btn pri" onClick={() => go("BZ04")}>+ Add product</button></div>
     <div className="body">
       <div className="greet"><div><small>{today}</small><h1>Good morning, {firstName(userName(ctx))}</h1></div><span className="live">Store {String(v.storeStatus || v.status || "—").toLowerCase()}</span></div>
-      <div className="kp"><ZStat label="Order value · 7 days" value={rupee(sales)} /><ZStat label="Orders · 7 days" value={wk.length} /><ZStat label="Store visits · 7 days" value="—" /><ZStat label="Conversion" value="—" /></div>
+      <div className="kp"><ZStat label="Placed line total · 7 days" value={report.loading ? "…" : report.err ? "Unavailable" : rupee(r?.sales.placedLineTotal)} /><ZStat label="Orders · 7 days" value={report.loading ? "…" : report.err ? "Unavailable" : r?.orders.total} /><ZStat label="Store visits · 7 days" value="—" /><ZStat label="Conversion" value="—" /></div>
+      {report.err && <ErrorBox msg={report.err} onRetry={report.reload} />}
+      {!report.err && !report.loading && <ZNote>Placed order value is not paid revenue or settlement. Provider costs and vendor net are shown only when the server returns a complete estimate.</ZNote>}
       <div className="cols"><ZCard><div className="zk-sec-h"><h2 style={{ fontSize: 18, fontWeight: 800 }}>Recent orders</h2><button className="zk-link" onClick={() => go("BZ05")}>All orders</button></div>
         {o.loading ? <p className="muted">Loading…</p> : o.err ? <ErrorBox msg={o.err} onRetry={o.reload} /> : rows.length === 0 ? <p className="muted">No orders yet.</p> :
         <><div className="tw"><table><thead><tr><th>Order</th><th>Customer</th><th>Item</th><th className="amt">Amount</th><th>Status</th></tr></thead><tbody>{rows.map((x) => <tr key={x.id}><td><b>#{x.orderNumber}</b></td><td>{firstName(x.customerName)}</td><td>{(x.items || [])[0]?.name}</td><td className="amt">{rupee(x.vendorTotal || x.grandTotal)}</td><td><ZPill kind={orderStage(x) === "new" ? "" : "ok"}>{stageLbl[orderStage(x)]}</ZPill></td></tr>)}</tbody></table></div><small className="swipecue" aria-hidden="true">Swipe to see all columns →</small></>}</ZCard>
-        <div className="colr"><ZCard><div className="zk-sec-h"><b>Sales this week</b><button className="zk-link" onClick={() => go("BZ10")}>Analytics</button></div><div style={{ marginTop: 8 }}><ZBar values={bars} labels={labels} /></div></ZCard>
+        <div className="colr"><ZCard><div className="zk-sec-h"><b>Read-only finance summary</b><button className="zk-link" onClick={() => go("BZ10")}>Analytics</button></div>{report.loading ? <p className="muted">Loading report…</p> : report.err ? <p className="muted">Report unavailable.</p> : <><ZRow title="Placed line total" sub="Not paid revenue" right={rupee(r?.sales.placedLineTotal)} /><ZRow title="Recorded commission" right={rupee(r?.sales.recordedPlatformCommission)} /><ZRow title="Estimated net" right={r?.sales.expectedVendorNetBeforeProviderFeesTaxRefunds == null ? "Unavailable" : rupee(r.sales.expectedVendorNetBeforeProviderFeesTaxRefunds)} /></>}</ZCard>
           <ZCard><b>Tasks</b><ZRow icon={RI.box} title="To pack" right={<b style={{ fontSize: 20 }}>{newN}</b>} onClick={() => go("BZ05")} /><ZRow icon={RI.chart} title="Low stock" right={<b style={{ fontSize: 20 }}>{pr.loading ? "…" : low}</b>} onClick={() => go("BZ03")} /></ZCard>
           <button className="zk-teal" onClick={() => say("Payouts — preview, not connected yet")}><span style={{ flex: 1 }}><small>NEXT PAYOUT</small><b style={{ display: "block" }}>—</b><span>HPay payouts aren't connected yet</span></span></button></div></div>
     </div></main>

@@ -1,0 +1,108 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const access = require('../vendor-order-access.cjs');
+
+const eligibleActivation = Object.freeze({
+  application_status: 'approved', profile_status: 'active', profile_documents_verified: true,
+  business_status: 'active', business_documents_verified: true, business_active: true,
+  catalogue_access: true, documents_verified: true, account_active: true, capability_active: true,
+});
+
+test('Vendor operation access is bound to the session-derived user and profile and requires every activation gate', async () => {
+  const calls = [];
+  const db = { async query(sql, values) {
+    calls.push({ sql: String(sql), values });
+    return { rows: [eligibleActivation] };
+  } };
+  const result = await access.loadVendorOperationAccess(db, { vendorProfileId: 71, userId: 11 });
+  assert.equal(result.eligible, true);
+  assert.deepEqual(calls[0].values, [71, 11]);
+  assert.match(calls[0].sql, /vp\.id=\$1 AND vp\.user_id=\$2/);
+  assert.match(calls[0].sql, /r\.code='VENDOR'.*role_status/);
+
+  for (const field of ['application_status', 'profile_status', 'profile_documents_verified', 'business_status',
+    'business_documents_verified', 'business_active', 'documents_verified', 'account_active', 'capability_active']) {
+    const denied = await access.loadVendorOperationAccess({ query: async () => ({ rows: [{ ...eligibleActivation, [field]: field.endsWith('_status') ? 'pending' : false }] }) },
+      { vendorProfileId: 71, userId: 11 });
+    assert.equal(denied.eligible, false, `${field} must fail closed`);
+  }
+  assert.equal((await access.loadVendorOperationAccess({ query: async () => ({ rows: [{ ...eligibleActivation, catalogue_access: false }] }) },
+    { vendorProfileId: 71, userId: 11 })).eligible, true, 'catalogue closure must not prevent servicing already-placed orders');
+  assert.equal((await access.loadVendorOperationAccess(db, { vendorProfileId: 0, userId: 11 })).eligible, false);
+});
+
+test('mutating Vendor authorization locks account, capability, latest application, business and KYC rows in the caller transaction', async () => {
+  const calls = [];
+  const db = { async query(sql, values) {
+    calls.push({ sql: String(sql), values });
+    return { rows: String(sql).includes('FROM vendor_profiles vp') ? [eligibleActivation] : [] };
+  } };
+  const result = await access.loadVendorOperationAccess(db, { vendorProfileId: 71, userId: 11, lock: true });
+  assert.equal(result.eligible, true);
+  assert.equal(calls.length, 6);
+  assert.ok(calls.slice(0, 5).every(x => /FOR SHARE/.test(x.sql)));
+  assert.deepEqual(calls.at(-1).values, [71, 11]);
+});
+
+test('TEST COD is eligible only as an amount-bound pending COD attempt in exact test mode', () => {
+  const cod = { payment_method: 'COD', payment_status: 'PENDING', confirmation_state: 'CONFIRMED_COD', test_cod_attempt_verified: true };
+  assert.equal(access.isTestCarrierEligibleOrder(cod, { testMode: true }), true);
+  assert.equal(access.isVendorFulfillmentConfirmed(cod, { testMode: true }), true);
+  assert.equal(access.isTestCarrierEligibleOrder(cod, { testMode: false }), false);
+  assert.equal(access.isTestCarrierEligibleOrder({ ...cod, test_cod_attempt_verified: false }, { testMode: true }), false);
+  assert.equal(access.isTestCarrierEligibleOrder({ ...cod, payment_status: 'PAID' }, { testMode: true }), false);
+  assert.equal(cod.payment_status, 'PENDING', 'the policy must not convert COD confirmation into collected cash');
+});
+
+test('online TEST order requires a matching simulator attempt; live paid state is not accepted by test carrier', () => {
+  const online = { payment_method: 'UPI', payment_status: 'SIMULATED', confirmation_state: 'CONFIRMED_SIMULATED', test_payment_attempt_verified: true };
+  assert.equal(access.isTestCarrierEligibleOrder(online, { testMode: true }), true);
+  assert.equal(access.isTestCarrierEligibleOrder({ ...online, test_payment_attempt_verified: false }, { testMode: true }), false);
+  assert.equal(access.isTestCarrierEligibleOrder({ payment_method: 'UPI', payment_status: 'PAID', confirmation_state: 'CONFIRMED_PAID' }, { testMode: true }), false);
+  assert.match(access.TEST_COD_ATTEMPT_VERIFIED_SQL, /latest\.attempt_no DESC,latest\.created_at DESC/);
+  assert.match(access.TEST_COD_ATTEMPT_VERIFIED_SQL, /a\.customer_user_id=o\.user_id/);
+  assert.match(access.TEST_COD_ATTEMPT_VERIFIED_SQL, /a\.expected_amount=o\.grand_total AND t\.amount=o\.grand_total/);
+  assert.match(access.TEST_ONLINE_ATTEMPT_VERIFIED_SQL, /a\.provider='HOWDI_TEST_SIMULATOR'/);
+  assert.match(access.TEST_ONLINE_ATTEMPT_VERIFIED_SQL, /t\.status='PENDING'/);
+});
+
+test('server-issued capabilities require valid payment/order state and exact item state', () => {
+  const order = { order_status: 'PLACED', payment_method: 'COD', payment_status: 'PENDING', confirmation_state: 'CONFIRMED_COD', test_cod_attempt_verified: true };
+  assert.deepEqual(access.vendorOrderCapabilities(order, [{ status: 'NEW' }], { testMode: true }), { can_accept: true, can_pack: false });
+  assert.deepEqual(access.vendorOrderCapabilities(order, [{ status: 'ACCEPTED' }], { testMode: true }), { can_accept: false, can_pack: true });
+  assert.deepEqual(access.vendorOrderCapabilities(order, [{ status: 'PACKED' }], { testMode: true }), { can_accept: false, can_pack: false });
+  assert.deepEqual(access.vendorOrderCapabilities({ ...order, test_cod_attempt_verified: false }, [{ status: 'NEW' }], { testMode: true }), { can_accept: false, can_pack: false });
+  assert.deepEqual(access.vendorOrderCapabilities({ ...order, order_status: 'CANCELLED' }, [{ status: 'NEW' }], { testMode: true }), { can_accept: false, can_pack: false });
+  assert.deepEqual(access.vendorOrderCapabilities({ ...order, order_status: 'UNKNOWN' }, [{ status: 'NEW' }], { testMode: true }), { can_accept: false, can_pack: false });
+});
+
+test('vendor status transitions are forward-only, idempotent on replay, and prevent unsafe delivery/cancellation', () => {
+  const order = { order_status: 'PLACED', payment_method: 'COD', payment_status: 'PENDING', confirmation_state: 'CONFIRMED_COD', test_cod_attempt_verified: true };
+  assert.deepEqual(access.transitionDecision(order, [{ status: 'NEW' }], 'ACCEPTED', { testMode: true }), { ok: true, idempotent: false });
+  assert.deepEqual(access.transitionDecision(order, [{ status: 'ACCEPTED' }], 'ACCEPTED', { testMode: true }), { ok: true, idempotent: true });
+  assert.equal(access.transitionDecision(order, [{ status: 'NEW' }], 'PACKED', { testMode: true }).code, 'ORDER_ACTION_NOT_ALLOWED');
+  assert.equal(access.transitionDecision({ ...order, test_cod_attempt_verified: false }, [{ status: 'NEW' }], 'ACCEPTED', { testMode: true }).code, 'ORDER_PAYMENT_NOT_CONFIRMED');
+  assert.equal(access.transitionDecision(order, [{ status: 'PACKED' }], 'ACCEPTED', { testMode: true }).code, 'ORDER_ACTION_NOT_ALLOWED');
+  assert.equal(access.transitionDecision(order, [{ status: 'SHIPPED' }], 'CANCELLED', { testMode: true }).code, 'ORDER_STATE_CONFLICT');
+  assert.equal(access.transitionDecision(order, [{ status: 'DELIVERED' }], 'SHIPPED', { testMode: true }).code, 'ORDER_STATE_CONFLICT');
+});
+
+test('sensitive Vendor routes use server authorization and expose action grants only on the session-owned queue', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const queue = source.slice(source.indexOf('if(req.method==="GET" && pathname==="/api/vendor/orders")'), source.indexOf('const vendorTestCarrierEventMatch='));
+  const carrier = source.slice(source.indexOf('const vendorTestCarrierEventMatch='), source.indexOf('const vendorOrderStatusMatch='));
+  const status = source.slice(source.indexOf('const vendorOrderStatusMatch='), source.indexOf('if(req.method==="GET" && pathname==="/api/vendor/products")'));
+  for (const block of [queue, carrier, status]) assert.match(block, /loadVendorOperationAccess/);
+  assert.match(queue, /vendorOrderCapabilities[\s\S]*can_accept|vendorOrderCapabilities/);
+  assert.match(queue, /o\.confirmation_state/);
+  assert.match(carrier, /oi\.vendor_profile_id=\$2/);
+  assert.match(status, /oi\.vendor_profile_id=\$2/);
+  assert.match(status, /transitionDecision/);
+  assert.match(status, /EVIDENCE_REQUIRED/);
+  assert.doesNotMatch(status, /status:"success"[^\n]*status:requested/);
+  assert.match(status, /fulfillmentStatus:requested/);
+});

@@ -27,6 +27,12 @@ const TERMINAL_STATES = Object.freeze(["DELIVERED", "CANCELLED", "RETURNED"]);
 //    Equal rank means "same stage": a lateral move is refused (fail closed), never silently accepted.
 const PRE_CHAIN_RANK = Object.freeze({
   PENDING_ACCEPTANCE: 0,
+  // Initial split-shipment rows may await a delivery choice before the vendor
+  // accepts the order. This is still an unfulfilled, pre-chain state.
+  DELIVERY_SELECTION_REQUIRED: 0,
+  // Vendor delivery-choice writes use these explicit states before acceptance.
+  HOWDI_DELIVERY_SELECTED: 0,
+  VENDOR_OWN_DELIVERY: 0,
   AWAITING_HOWDI_WAREHOUSE: 0,
   READY_TO_PACK: 1,
   READY_TO_SHIP: 1,
@@ -36,6 +42,9 @@ const PRE_CHAIN_RANK = Object.freeze({
 });
 
 const DELIVERY_TARGETS = new Set([...FORWARD_CHAIN, ...BRANCH_STATES]);
+// Vendor order mutations are actions, not arbitrary assignments to an item status.
+// NEW is an initial/read state and must never be accepted as a write target.
+const VENDOR_ORDER_TARGETS = Object.freeze(["ACCEPTED", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"]);
 
 function norm(s) {
   return String(s || "").trim().toUpperCase();
@@ -52,6 +61,10 @@ function rankOf(state) {
 function isKnownShipmentState(state) {
   const s = norm(state);
   return rankOf(s) !== null || BRANCH_STATES.includes(s);
+}
+
+function isVendorOrderTarget(state) {
+  return VENDOR_ORDER_TARGETS.includes(norm(state));
 }
 
 // planTransition(current, target) → { action: "noop" } | { action: "apply", intermediates: [...] } | { action: "reject", status, code, message }
@@ -130,6 +143,8 @@ function classifyProviderTransition(current, target) {
 module.exports = {
   ORDER_TO_DELIVERY,
   FORWARD_CHAIN,
+  VENDOR_ORDER_TARGETS,
+  isVendorOrderTarget,
   BRANCH_STATES,
   TERMINAL_STATES,
   PRE_CHAIN_RANK,

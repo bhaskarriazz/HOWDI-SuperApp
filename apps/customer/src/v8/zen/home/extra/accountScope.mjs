@@ -9,7 +9,7 @@
 //     still the live one. A stale response never settles, so an event looked up, a registration made or a vote cast
 //     under one account can never appear under the next account on a shared device.
 import { scopeOf } from "../../../connect/connect-scoped-state.mjs";
-import { boundaryOf } from "../../../connect/connect-request-gate.mjs";
+import { REQUEST_GATE, boundaryOf } from "../../../connect/connect-request-gate.mjs";
 
 export function accountScopeOf(ctx) {
   if (!ctx?.user) return null;
@@ -34,4 +34,55 @@ export function accountSettle(ctx, promise) {
     (value) => (current() ? value : hold()),
     (error) => (current() ? Promise.reject(error) : hold()),
   );
+}
+
+// Organisation screens (ORG006-ORG007, HRM009, HRM011, EMP002-EMP005): one account may open several organisations, so
+// private rows, drafts and messages are keyed by the account boundary AND the organisation selected in the picker. A
+// same-account switch from Organisation A to B is therefore a scope change, not just a prop change.
+const ORG_CODE = /^[\x21-\x7e]{1,128}$/; // printable, no spaces: a code the server handed us, never a guess
+
+export function orgCodeOf(value) {
+  if (typeof value !== "string") return null;
+  const code = value.trim();
+  return ORG_CODE.test(code) ? code : null;
+}
+
+export function orgScopeOf(ctx, org) {
+  const base = accountScopeOf(ctx);
+  const code = orgCodeOf(org);
+  return base && code ? `${base}::org:${code}` : null;
+}
+
+// Live means: same mounted instance, same account boundary, same organisation still selected.
+export function orgLive(ctx, org, currentOrgOf) {
+  if (!accountLive(ctx)) return false;
+  const want = orgCodeOf(org);
+  if (!want) return false;
+  try {
+    return orgCodeOf(currentOrgOf?.()) === want;
+  } catch {
+    return false;
+  }
+}
+
+// Settles only while the account and the selected organisation are both unchanged since the request was issued.
+export function orgSettle(ctx, org, currentOrgOf, promise) {
+  const current = () => orgLive(ctx, org, currentOrgOf);
+  if (!current()) return hold();
+  return promise.then(
+    (value) => (current() ? value : hold()),
+    (error) => (current() ? Promise.reject(error) : hold()),
+  );
+}
+
+export function orgChangedError() {
+  const error = new Error("This screen changed before it could be saved. Open the organisation again.");
+  error.status = 409;
+  error.code = REQUEST_GATE.STALE;
+  return error;
+}
+
+// Before a write leaves the device: still mounted, same account, same organisation, and a scope to write it under.
+export function orgGuard(ctx, org, currentOrgOf) {
+  if (!orgScopeOf(ctx, org) || !orgLive(ctx, org, currentOrgOf)) throw orgChangedError();
 }

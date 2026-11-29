@@ -49,13 +49,23 @@ async function open(width = 390) {
   const page = await context.newPage();
   const pageErrors = [];
   const consoleErrors = [];
+  const expectedHttpStatuses = [];
+  const expectedApiConsoleErrors = [];
   let cart = [];
   let vendorOrder = baseVendorOrder();
+  let vendorMutationMode = "success";
   let customerOrders = [];
   let expiresInMs = 60_000;
   let deferredQuote = null;
   page.on("pageerror", error => pageErrors.push(error.message));
-  page.on("console", message => { if (message.type() === "error") consoleErrors.push(message.text()); });
+  page.on("console", message => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    const status = Number(text.match(/status of (403|409)\b/)?.[1]);
+    const expectedIndex = expectedHttpStatuses.indexOf(status);
+    if (expectedIndex >= 0) { expectedHttpStatuses.splice(expectedIndex, 1); expectedApiConsoleErrors.push(text); }
+    else consoleErrors.push(text);
+  });
   await page.route("**/api/**", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -112,6 +122,13 @@ async function open(width = 390) {
     if (path.startsWith("/api/vendor/orders/") && path.endsWith("/status")) {
       const body = request.postDataJSON();
       const fulfillmentStatus = String(body.status || "").toUpperCase();
+      if (["403", "409"].includes(vendorMutationMode)) {
+        return route.fulfill({ status: Number(vendorMutationMode), contentType: "application/json",
+          body: JSON.stringify({ status: "error", message: `Synthetic ${vendorMutationMode} denial` }) });
+      }
+      if (vendorMutationMode === "malformed") {
+        return json({ status: "success", changed: true, orderStatus: "CONFIRMED", capabilities: { can_accept: false, can_pack: true } });
+      }
       const accepted = fulfillmentStatus === "ACCEPTED";
       const orderStatus = accepted ? "CONFIRMED" : "PACKED";
       vendorOrder = { ...vendorOrder, status: orderStatus, orderStatus,
@@ -128,6 +145,8 @@ async function open(width = 390) {
   await page.waitForFunction(() => Boolean(window.fixture));
   return { context, page, pageErrors, consoleErrors,
     setVendorOrder(value) { vendorOrder = value; },
+    setVendorMutationMode(value) { vendorMutationMode = value; },
+    expectHttpStatus(value) { expectedHttpStatuses.push(Number(value)); },
     setCustomerOrders(value) { customerOrders = value; },
     getCustomerOrders() { return customerOrders; },
     setExpiry(value) { expiresInMs = value; },
@@ -138,7 +157,7 @@ async function open(width = 390) {
       deferredQuote = { start, wait };
       return { started, release };
     },
-    errors: () => ({ pageErrors, consoleErrors }),
+    errors: () => ({ pageErrors, consoleErrors, expectedApiConsoleErrors, expectedHttpStatuses }),
   };
 }
 
@@ -216,15 +235,34 @@ try {
       results.push({ width, case: "fresh quote is bound to current address and changed cart items", pass: true });
 
       await show(page, "shop", "BZ05");
-      const priorVendorWrites = vendorWrites.length;
+      const beforeFailClosedWrites = vendorWrites.length;
       await page.getByRole("button", { name: "Accept order", exact: true }).waitFor();
       const blocked = page.getByRole("button", { name: "Accept order", exact: true });
       assert.equal(await blocked.isDisabled(), true, "missing action grant must be disabled despite confirmed COD");
-      assert.equal(vendorWrites.length, priorVendorWrites);
+      assert.equal(vendorWrites.length, beforeFailClosedWrites);
       await page.screenshot({ path: `${out}/vendor-fulfilment-fail-closed-${width}.png`, fullPage: true });
+      for (const mode of ["403", "409", "malformed"]) {
+        f.setVendorOrder(codexC29VendorWireOrder);
+        f.setVendorMutationMode(mode);
+        await show(page, "shop", "BZ02");
+        await show(page, "shop", "BZ05");
+        const attempt = page.getByRole("button", { name: "Accept order", exact: true });
+        await attempt.waitFor();
+        const beforeWrite = vendorWrites.length;
+        if (["403", "409"].includes(mode)) f.expectHttpStatus(mode);
+        await attempt.click();
+        const message = mode === "malformed" ? "The server response did not confirm this fulfilment action." : `Synthetic ${mode} denial`;
+        await page.getByText(message, { exact: false }).waitFor();
+        assert.equal(vendorWrites.length, beforeWrite + 1, `${mode} produces only the user-requested write; no retry is issued`);
+        assert.equal(await page.getByRole("button", { name: "Accept order", exact: true }).isEnabled(), true, `${mode} leaves the order at its refreshed server state`);
+        assert.deepEqual(f.errors().expectedHttpStatuses, [], `${mode} response is an expected HTTP denial, not a pending console error`);
+        results.push({ width, case: `vendor ${mode} response is not reported as success and is not automatically replayed`, pass: true });
+      }
+      f.setVendorMutationMode("success");
       f.setVendorOrder(codexC29VendorWireOrder);
       await show(page, "shop", "BZ02");
       await show(page, "shop", "BZ05");
+      const priorVendorWrites = vendorWrites.length;
       const currentContractAction = page.getByRole("button", { name: "Accept order", exact: true });
       await currentContractAction.waitFor();
       assert.equal(await currentContractAction.isEnabled(), true, "current Codex DTO with verified COD state and explicit vendor grant enables Accept");

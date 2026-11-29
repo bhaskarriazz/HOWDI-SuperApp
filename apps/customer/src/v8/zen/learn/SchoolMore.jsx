@@ -1,6 +1,6 @@
 // School domain tools reuse the current School API and its tenant/role checks.
 // Existing records drive connected screens; unsupported workflow families retain precise unavailable states.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZCard, ZNote, ZList, ZRow, ZSection, ZPill, ZBtn, ZField, ZInput, ZChips, ZArea } from "../ZenKit.jsx";
 import { S, Empty } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, useStudentPages } from "./SchoolShared.jsx";
@@ -244,16 +244,72 @@ function ReportCard({ api }) {
 }
 function ChildCard({ api, code }) { const st = useAsk(() => api.childReportCard(code), [api, code]); return <Rows st={st}>{(d) => <Data d={d} />}</Rows>; }
 export const EDU018 = (p) => <Screen id="EDU018" title="Report cards" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <ReportCard api={api} />}</Screen>;
-function Submit({ api, params, back }) {
-  const [c, setC] = useState(params?.code || ""); const [t, setT] = useState(""); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
+function Submit({ api, params, back, ctx }) {
+  const [c, setC] = useState(params?.code || "");
+  const [t, setT] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const active = useRef(true);
+  const returnTimer = useRef(null);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      lock.current = false;
+      if (returnTimer.current) clearTimeout(returnTimer.current);
+    };
+  }, [api.space, ctx.sessionBoundary]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (lock.current) return;
+    const code = c.trim().toUpperCase();
+    const body = t.trim();
+    if (!code || !body) return;
+    lock.current = true;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const result = await api.submitHomework(code, { body });
+      if (!active.current) return;
+      if (result?.homework !== code || result?.status !== "submitted" || typeof result?.late !== "boolean" || typeof result?.resubmitted !== "boolean") {
+        setMsg({ ok: false, stop: true, action: "Check My School", text: "We couldn’t verify the server response. Check your school status before trying again." });
+        return;
+      }
+      setMsg({ ok: true, text: result.resubmitted ? "Updated submission saved." : result.late ? "Submission saved (late)." : "Submission saved." });
+      setT("");
+      if (back) returnTimer.current = setTimeout(() => { if (active.current) back(); }, 1200);
+    } catch (error) {
+      if (!active.current) return;
+      if (error?.status === 401) setMsg({ ok: false, stop: true, action: "Sign in", text: "Your session expired. Sign in again before submitting schoolwork." });
+      else if (error?.status === 403) setMsg({ ok: false, stop: true, action: "Back to My School", text: "Your current school role cannot submit this assignment." });
+      else if (error?.status === 404) setMsg({ ok: false, stop: true, action: "Back to My School", text: "This assignment isn’t available in your current school." });
+      else if (error?.status === 409 && error?.code === "BAD_TRANSITION") setMsg({ ok: false, stop: true, action: "Back to My School", text: "Your teacher has reviewed this work; further changes are closed." });
+      else if (!error?.status || error.status >= 500) setMsg({ ok: false, stop: true, action: "Check My School", text: "We couldn’t confirm whether the server saved this. Check My School before trying again." });
+      else setMsg({ ok: false, text: reason(error) });
+    } finally {
+      lock.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+
+  const checkAction = () => {
+    if (msg?.action === "Sign in") ctx.requireLogin?.();
+    else if (msg?.action) back?.();
+  };
+  const formLocked = busy || Boolean(msg?.stop);
   return <ZCard>
     {params?.title && <p style={{ margin: "0 0 8px 0", color: "var(--z-muted)", fontSize: 13 }}>For: <b>{params.subject ? `${params.subject} · ` : ""}{params.title}</b></p>}
-    <form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); setBusy(true); try { const r = await api.submitHomework(c.trim().toUpperCase(), { body: t.trim() }); setMsg({ ok: true, t: r.late ? "Submitted (late)." : "Submitted successfully." }); setT(""); if (back) setTimeout(back, 1200); } catch (er) { setMsg({ ok: false, t: reason(er) }); } finally { setBusy(false); } }}>
-    <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} placeholder="e.g. HW-ABC123" /></ZField>
-    <ZField label="Your answer or submission notes"><ZInput value={t} onChange={(e) => setT(e.target.value)} maxLength={4000} placeholder="Type your answer or paste link to completed assignment" /></ZField>
-    <ZBtn type="submit" disabled={busy || !c.trim() || !t.trim()}>{busy ? "Submitting…" : "Submit"}</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}</form></ZCard>;
+    <form data-testid="school-homework-submit-form" style={{ display: "grid", gap: 8 }} onSubmit={submit}>
+      <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} disabled={formLocked} maxLength={12} placeholder="e.g. HW-ABC123" /></ZField>
+      <ZField label="Your answer or submission notes"><ZArea value={t} onChange={(e) => setT(e.target.value)} disabled={formLocked} maxLength={2000} rows={5} placeholder="Type your answer or paste link to completed assignment" /></ZField>
+      <ZBtn type="submit" disabled={formLocked || !c.trim() || !t.trim()}>{busy ? "Submitting…" : "Submit"}</ZBtn>
+      {msg && <div role="status" aria-live="polite"><ZNote kind={msg.ok ? "info" : "err"}>{msg.text}</ZNote>{msg.action && <ZBtn kind="sec" onClick={checkAction}>{msg.action}</ZBtn>}</div>}
+    </form>
+  </ZCard>;
 }
-export const STU002 = (p) => <Screen id="STU002" title="Assignment submission" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Submit api={api} params={p.params} back={p.back} />}</Screen>;
+export const STU002 = (p) => <Screen id="STU002" title="Assignment submission" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Submit api={api} params={p.params} back={p.back} ctx={p.ctx} />}</Screen>;
 function Reports({ api }) {
   const [k, setK] = useState("attendance"); const st = useAsk(() => api.report(k), [api, k]);
   return <><ZChips items={[["attendance", "Attendance"], ["marks", "Marks"], ["fees", "Fees"]]} value={k} onChange={setK} /><Rows st={st}>{(d) => <Data d={d} />}</Rows>{k === "fees" && <ZNote kind="info" icon={ZI.info}>Fee records only. The payment gateway isn't connected, so no money moves in HOWDI.</ZNote>}</>;

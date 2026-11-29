@@ -453,12 +453,12 @@ export function CA08({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA08" kicker="MY SCHOOL" title="Today" sub="Only your teachers and classmates can message you." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} ctx={ctx} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} ctx={ctx} back={back} depth={depth} go={go} />}
     </SchoolGate>
   );
 }
 
-function StudentDay({ api, ctx, back, depth }) {
+function StudentDay({ api, ctx, back, depth, go }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   const [done, setDone] = useState({});
   if (r.loading) return <Loading rows={3} />;
@@ -475,6 +475,11 @@ function StudentDay({ api, ctx, back, depth }) {
       : <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} />;
   }
   const d = r.data;
+  const homework = Array.isArray(d.homework) ? d.homework : [];
+  const homeworkToDo = homework.filter((hw) => hw.submission == null || hw.submission === "returned").length;
+  const openHomework = (hw) => hw?.code
+    ? go("STU002", { code: hw.code, subject: hw.subject_name || hw.subject, title: hw.title })
+    : go("STU002");
   return (
     <>
       <ZCard>
@@ -495,15 +500,16 @@ function StudentDay({ api, ctx, back, depth }) {
         </ZList></ZSection>
       ) : null}
 
-      <ZSection title="Homework" action={d.homework?.length ? `${d.homework.length} to do` : "nothing due"} onAction={() => go("STU002")}>
-        {d.homework?.length ? <ZCard pad={false}>
-          {d.homework.map((hw, i) => (
+      <ZSection title="Homework" action={homework.length ? (homeworkToDo ? `${homeworkToDo} to do` : "submitted") : "nothing due"} onAction={homeworkToDo ? () => openHomework(homework.find((hw) => hw.submission == null || hw.submission === "returned")) : undefined}>
+        {homework.length ? <ZCard pad={false}>
+          {homework.map((hw, i) => (
             <div key={`${hw.subject}-${i}`} className="zl-hw">
               {/* ticking is a private reminder on this device; the school does not collect it */}
               <ZCheck checked={!!done[i]} onChange={(v) => setDone((x) => ({ ...x, [i]: v }))}>{hw.subject} · {hw.title}</ZCheck>
               <div className="rowf" style={{ gap: 8 }}>
                 <span className="zl-muted">{hw.due_on}</span>
-                {hw.code && <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={() => go("STU002", { code: hw.code, subject: hw.subject, title: hw.title })}>Submit</button>}
+                {hw.submission != null && <ZPill>{({ submitted: "Submitted", returned: "Returned", reviewed: "Reviewed" })[hw.submission] || "Status unavailable"}</ZPill>}
+                {hw.code && (hw.submission == null || hw.submission === "returned") && <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={() => openHomework(hw)}>{hw.submission === "returned" ? "Resubmit" : "Submit"}</button>}
               </div>
             </div>
           ))}
@@ -533,7 +539,7 @@ export function CA01({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA01" kicker="CAMPUS" title="Today" sub="Your timetable, homework and notes from your school." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} ctx={ctx} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} ctx={ctx} back={back} depth={depth} go={go} />}
     </SchoolGate>
   );
 }

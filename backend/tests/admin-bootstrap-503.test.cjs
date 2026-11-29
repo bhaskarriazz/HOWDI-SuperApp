@@ -3,15 +3,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAdminStaff } = require('../admin-staff.cjs');
 
-test('admin staff bootstrap fails closed with 503 when schema initialization is unavailable', async () => {
+test('admin staff bootstrap fails closed with 503 when required tables or columns are missing', async () => {
   const calls = [];
   let sent = null;
   const pool = {
-    async query(sql) {
+    async query(sql, params = []) {
       const text = String(sql);
       calls.push(text);
-      if (text.includes('CREATE TABLE IF NOT EXISTS howdi_staff')) {
-        throw new Error('DB_UNAVAILABLE');
+      if (text.includes('information_schema.tables')) {
+        return { rows: [] };
+      }
+      if (text.includes('information_schema.columns')) {
+        return { rows: [] };
+      }
+      if (text.includes('CREATE TABLE') || text.includes('ALTER TABLE') || text.includes('INSERT INTO howdi_admin_sessions')) {
+        throw new Error('UNSAFE_DDL');
       }
       return { rows: [] };
     }
@@ -39,6 +45,8 @@ test('admin staff bootstrap fails closed with 503 when schema initialization is 
   assert.equal(handled, true);
   assert.equal(sent.status, 503);
   assert.equal(sent.body.code, 'STAFF_BOOTSTRAP_UNAVAILABLE');
-  assert.ok(calls.some((sql) => sql.includes('CREATE TABLE IF NOT EXISTS howdi_staff')));
+  assert.ok(calls.some((sql) => sql.includes('information_schema.tables')));
+  assert.ok(!calls.some((sql) => sql.includes('CREATE TABLE')));
+  assert.ok(!calls.some((sql) => sql.includes('ALTER TABLE')));
   assert.ok(!calls.some((sql) => sql.includes('INSERT INTO howdi_admin_sessions')));
 });

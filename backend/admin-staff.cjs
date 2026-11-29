@@ -139,11 +139,29 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     return r || null;
   }
   const deny = (res, code = 401, msg = "Invalid credentials or code.", c = "STAFF_AUTH_FAILED") => sendJSON(res, code, { status: "error", code: c, message: msg });
+  const REQUIRED_BOOTSTRAP = {
+    howdi_staff: ["id", "staff_code", "email", "display_name", "role", "status", "password_hash", "mfa_enrolled_at"],
+    howdi_staff_pending: ["id", "token_hash", "staff_id", "step", "expires_at"],
+    howdi_staff_audit: ["id", "actor_staff_id", "session_id", "action", "target_staff_id", "ip_address", "metadata"],
+    howdi_staff_recovery_codes: ["id", "staff_id", "code_hash", "key_id", "used_at"],
+    howdi_admin_sessions: ["id", "username", "token_hash", "staff_id", "auth_method", "mfa_verified_at"]
+  };
   let schemaReady = false;
+  async function checkBootstrapReady() {
+    for (const [tableName, requiredColumns] of Object.entries(REQUIRED_BOOTSTRAP)) {
+      const tableExists = await pool.query(`SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=$1`, [tableName]);
+      if (!tableExists.rows[0]) throw new Error(`MISSING_BOOTSTRAP_TABLE:${tableName}`);
+      const columns = await pool.query(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1`, [tableName]);
+      const present = new Set((columns.rows || []).map((row) => row.column_name));
+      const missing = requiredColumns.filter((column) => !present.has(column));
+      if (missing.length) throw new Error(`MISSING_BOOTSTRAP_COLUMNS:${tableName}:${missing.join(",")}`);
+    }
+    return true;
+  }
   async function ensureBootstrapReady(req, res, session = null) {
     if (schemaReady) return true;
     try {
-      await ensureSchema();
+      await checkBootstrapReady();
       schemaReady = true;
       return true;
     } catch (error) {

@@ -144,3 +144,16 @@ test("org screens: CIV006/007 reads, actions and unsent form drafts are scoped t
   assert.match(work, /accountSettle\(ctx, send\(ctx/, "a vote, sign-up or attendance result from another account is dropped");
   assert.match(work, /useScopedState\(scope,/, "unsent Make drafts and their errors are per-account");
 });
+
+test("HRM and EMP screens inherit the scoped hooks: every ORG-screen module reads through org.jsx/orgWork.jsx and defines none of its own", () => {
+  const screens = ["orgOps.jsx", "orgHospitality.jsx", "orgStore.jsx", "orgBatch15.jsx", "orgBatch16.jsx", "orgSales.jsx"];
+  for (const screen of screens) {
+    const s = src(screen);
+    assert.match(s, /import \{[^}]*useGet[^}]*\} from "\.\/org\.jsx"/, `${screen} reads through the scoped useGet`);
+    assert.match(s, /import \{[^}]*useDo[^}]*\} from "\.\/orgWork\.jsx"/, `${screen} acts through the scoped useDo`);
+    assert.doesNotMatch(s, /function useGet\(|function useDo\(/, `${screen} must not keep an unscoped local copy`);
+  }
+  const org = src("org.jsx");
+  assert.match(org, /export function useGet\(path, space, deps\)/);
+  assert.match(src("orgWork.jsx"), /export function useDo\(/);
+});

@@ -132,13 +132,14 @@ test("Teacher Attendance client: myClasses, attendance query, and markAttendance
   assert.equal(myClasses.classes[0].class, "Class 8");
 
   // 2. Attendance query call
-  const roll = await client.attendance({ class: "Class 8", section: "A", date: "2026-11-10" });
-  assert.equal(calls[1].url, "/api/v8/school/attendance?class=Class+8&section=A&date=2026-11-10");
+  const roll = await client.attendance({ year: "2026-27", class: "Class 8", section: "A", date: "2026-11-10" });
+  assert.equal(calls[1].url, "/api/v8/school/attendance?year=2026-27&class=Class+8&section=A&date=2026-11-10");
   assert.equal(calls[1].opts.headers["X-HOWDI-Space"], "SCH-WARANGAL-01");
   assert.equal(roll.summary.present, 1);
 
   // 3. Mark attendance mutation
   const markRes = await client.markAttendance({
+    year: "2026-27",
     class: "Class 8",
     section: "A",
     date: "2026-11-10",
@@ -151,6 +152,7 @@ test("Teacher Attendance client: myClasses, attendance query, and markAttendance
   assert.equal(calls[2].opts.method, "POST");
   assert.equal(calls[2].opts.headers["X-HOWDI-Space"], "SCH-WARANGAL-01");
   assert.equal(markRes.saved, 2);
+  assert.equal(calls[2].opts.body.year, "2026-27");
 
   // Privacy check on mark payload: marks array MUST use admission numbers, never database user IDs
   const sentMarks = calls[2].opts.body.marks;

@@ -21,14 +21,14 @@ function studentToday(submission = null) {
 async function scenario(name, postAction, check) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const pageErrors = [];
-  const state = { todayCalls: { A: 0, B: 0 }, posts: [], submission: null, releasePost: null };
+  const state = { todayCalls: { A: 0, B: 0 }, posts: [], submission: null, releasePost: null, bHasSchool: false };
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const account = request.headers()["x-test-account"] || "A";
     if (url.pathname === "/api/v8/org/spaces") {
-      const spaces = account === "B" ? [] : [{ code: "SCH-SYNTHETIC", name: "Synthetic School", kind: "school" }];
+      const spaces = account === "B" && !state.bHasSchool ? [] : [{ code: account === "B" ? "SCH-B" : "SCH-SYNTHETIC", name: account === "B" ? "Synthetic School B" : "Synthetic School", kind: "school" }];
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ spaces }) });
       return;
     }
@@ -58,7 +58,7 @@ async function scenario(name, postAction, check) {
 async function openAssignment(page) {
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await page.getByTestId("school-homework-submit-form").waitFor();
-  await page.getByText(/For: Mathematics · Fractions/).waitFor();
+  assert.equal(await page.getByRole("textbox", { name: "Homework code (HW-XXXXXX)" }).inputValue(), "HW-ABC123");
   await page.getByRole("textbox", { name: "Your answer or submission notes" }).fill("A fraction is part of a whole.");
 }
 
@@ -144,14 +144,17 @@ try {
       await page.locator("[data-testid=school-homework-submit-form]").evaluate((form) => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
       await page.waitForFunction(() => document.querySelector("[data-testid=school-homework-submit-form] button[type=submit]")?.disabled === true);
       assert.equal(state.posts.length, 1);
+      state.bHasSchool = true;
       await page.evaluate(() => window.__switchSyntheticAccount());
-      await page.getByText("You’re not part of a school yet", { exact: true }).waitFor();
+      await page.getByTestId("school-homework-submit-form").waitFor();
       assert.equal(await page.getByText("Account A private answer", { exact: false }).count(), 0);
+      assert.equal(await page.getByRole("textbox", { name: "Homework code (HW-XXXXXX)" }).inputValue(), "", "Account A assignment code is not carried into Account B");
+      assert.equal(await page.getByText("Fractions", { exact: true }).count(), 0, "Account A assignment title is not carried into Account B");
       state.releasePost();
       await page.waitForTimeout(1400);
-      await page.getByText("You’re not part of a school yet", { exact: true }).waitFor();
-      assert.equal(await page.getByTestId("school-homework-submit-form").count(), 0);
-      assert.equal(state.todayCalls.B, 0, "Account B has no school membership and receives no Account A student data");
+      await page.getByTestId("school-homework-submit-form").waitFor();
+      assert.equal(await page.getByRole("textbox", { name: "Your answer or submission notes" }).inputValue(), "", "late Account A completion cannot restore the previous answer");
+      assert.equal(state.todayCalls.B, 0, "Account B's STU002 route does not fetch Account A's student-day data");
     });
 } finally {
   await browser.close();

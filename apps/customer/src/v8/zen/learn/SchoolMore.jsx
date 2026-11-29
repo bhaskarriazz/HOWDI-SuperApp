@@ -245,7 +245,8 @@ function ReportCard({ api }) {
 function ChildCard({ api, code }) { const st = useAsk(() => api.childReportCard(code), [api, code]); return <Rows st={st}>{(d) => <Data d={d} />}</Rows>; }
 export const EDU018 = (p) => <Screen id="EDU018" title="Report cards" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <ReportCard api={api} />}</Screen>;
 function Submit({ api, params, back, ctx }) {
-  const [c, setC] = useState(params?.code || "");
+  const paramsBelongToSession = !params?.sessionBoundary || params.sessionBoundary === ctx?.sessionBoundary;
+  const [c, setC] = useState(() => paramsBelongToSession ? params?.code || "" : "");
   const [t, setT] = useState("");
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -300,7 +301,6 @@ function Submit({ api, params, back, ctx }) {
   };
   const formLocked = busy || Boolean(msg?.stop);
   return <ZCard>
-    {params?.title && <p style={{ margin: "0 0 8px 0", color: "var(--z-muted)", fontSize: 13 }}>For: <b>{params.subject ? `${params.subject} · ` : ""}{params.title}</b></p>}
     <form data-testid="school-homework-submit-form" style={{ display: "grid", gap: 8 }} onSubmit={submit}>
       <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} disabled={formLocked} maxLength={12} placeholder="e.g. HW-ABC123" /></ZField>
       <ZField label="Your answer or submission notes"><ZArea value={t} onChange={(e) => setT(e.target.value)} disabled={formLocked} maxLength={2000} rows={5} placeholder="Type your answer or paste link to completed assignment" /></ZField>

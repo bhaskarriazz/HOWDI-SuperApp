@@ -478,7 +478,7 @@ function StudentDay({ api, ctx, back, depth, go }) {
   const homework = Array.isArray(d.homework) ? d.homework : [];
   const homeworkToDo = homework.filter((hw) => hw.submission == null || hw.submission === "returned").length;
   const openHomework = (hw) => hw?.code
-    ? go("STU002", { code: hw.code, subject: hw.subject_name || hw.subject, title: hw.title })
+    ? go("STU002", { code: hw.code, sessionBoundary: ctx.sessionBoundary })
     : go("STU002");
   return (
     <>

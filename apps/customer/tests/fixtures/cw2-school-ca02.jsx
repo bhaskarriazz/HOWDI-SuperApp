@@ -2,7 +2,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { CA02 } from "../../src/v8/zen/learn/SchoolScreens.jsx";
+import { CA02, CA08 } from "../../src/v8/zen/learn/SchoolScreens.jsx";
 import "../../src/v8/zen/zen-kit.css";
 
 const root = createRoot(document.getElementById("root"));
@@ -23,4 +23,5 @@ const ctx = {
   },
 };
 
-flushSync(() => root.render(<CA02 ctx={ctx} back={() => {}} go={() => {}} />));
+const Screen = new URLSearchParams(window.location.search).get("screen") === "CA08" ? CA08 : CA02;
+flushSync(() => root.render(<Screen ctx={ctx} back={() => {}} go={() => {}} />));

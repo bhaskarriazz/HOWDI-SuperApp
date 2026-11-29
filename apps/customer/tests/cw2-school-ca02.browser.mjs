@@ -7,7 +7,7 @@ const base = process.env.SCHOOL_CA02_FIXTURE_URL || "http://127.0.0.1:5443/tests
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
 const results = [];
 
-async function run(name, handler, check) {
+async function run(name, handler, check, screen = "CA02") {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -27,7 +27,9 @@ async function run(name, handler, check) {
     await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "NOT_FOUND" }) });
   });
   try {
-    await page.goto(base);
+    const target = new URL(base);
+    if (screen !== "CA02") target.searchParams.set("screen", screen);
+    await page.goto(target.toString());
     await check(page, () => todayCalls);
     assert.deepEqual(errors, []);
     results.push({ name, status: "PASS", todayCalls });
@@ -77,6 +79,22 @@ try {
     assert.equal(await page.getByRole("button", { name: "Try again", exact: true }).count(), 0);
     assert.equal(getCalls(), 1);
   });
+
+  await run("CA08 expired session routes to sign-in without retry", () => ({ status: 401, body: { code: "SESSION_EXPIRED" } }),
+  async (page, getCalls) => {
+    await page.getByText("Your session has expired", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    assert.equal(await page.evaluate(() => window.__signInRequests), 1);
+    assert.equal(await page.getByRole("button", { name: "Try again", exact: true }).count(), 0);
+    assert.equal(getCalls(), 1);
+  }, "CA08");
+
+  await run("CA08 permission denial is not shown as data absence or retried", () => ({ status: 403, body: { code: "FORBIDDEN" } }),
+  async (page, getCalls) => {
+    await page.getByText("You don’t have access to the student dashboard", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Try again", exact: true }).count(), 0);
+    assert.equal(getCalls(), 1);
+  }, "CA08");
 } finally {
   await browser.close();
 }

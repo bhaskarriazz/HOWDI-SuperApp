@@ -453,19 +453,25 @@ export function CA08({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA08" kicker="MY SCHOOL" title="Today" sub="Only your teachers and classmates can message you." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} ctx={ctx} back={back} depth={depth} />}
     </SchoolGate>
   );
 }
 
-function StudentDay({ api, back, depth }) {
+function StudentDay({ api, ctx, back, depth }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   const [done, setDone] = useState({});
   if (r.loading) return <Loading rows={3} />;
   if (r.err) {
+    if (r.err?.status === 401) {
+      return <Empty icon={ZI.lock} title="Your session has expired" text="Sign in again to continue to your school dashboard."
+        action="Sign in" onAction={() => ctx.requireLogin?.()} />;
+    }
     const notAStudent = r.err?.status === 404 || r.err?.code === "NOT_ALLOWED";
     return notAStudent
       ? <Empty icon={ZI.cap} title="This is the student view" text="You’re in this school in another role. Your own screens are on the school console." />
+      : r.err?.status === 403
+        ? <Empty icon={ZI.lock} title="You don’t have access to the student dashboard" text="Your school role does not include permission to view this student record." />
       : <ErrBox msg={reason(r.err)} onRetry={r.reload} r={{ key: "serverError" }} />;
   }
   const d = r.data;
@@ -527,7 +533,7 @@ export function CA01({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA01" kicker="CAMPUS" title="Today" sub="Your timetable, homework and notes from your school." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} ctx={ctx} back={back} depth={depth} />}
     </SchoolGate>
   );
 }

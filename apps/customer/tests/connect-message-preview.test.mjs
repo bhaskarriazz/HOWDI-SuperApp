@@ -22,5 +22,6 @@ test("MessagesV2 uses previewOf and never fabricates Delivered/Online/voice", ()
   const code = src.replace(/^\/\/.*$/gm, "");
   assert.ok(!/>\s*Delivered\s*</.test(code) && !/>\s*Online\s*</.test(code), "no fabricated Delivered/Online labels");
   assert.match(code, /Voice notes aren't available yet/);
-  assert.match(code, /HPay payments in chat are on hold for now/);
+  assert.match(code, /Peer-to-peer HPay transfer is on hold in beta; use Request to send a payment request\./);
+  assert.doesNotMatch(code, /\/api\/hpay\/transfers?|\/api\/payments\/transfer/i);
 });

@@ -552,7 +552,8 @@ test("Source Integrity: App.jsx, ZenHost.jsx and lifecycle contain exact approve
   assert.ok(hostSrc.includes("isGuestRevoked"), "ZenHost.jsx must check isGuestRevoked");
   assert.ok(hostSrc.includes("isLiveGuest: () =>"), "ZenHost.jsx must export isLiveGuest");
   assert.ok(hostSrc.includes("authLiveGuest"), "ZenHost.jsx must provide authLiveGuest getter");
-  assert.ok(hostSrc.includes("Boolean(b && live.current.sessionBoundary && b === live.current.sessionBoundary)"), "ZenHost.jsx must fallback to sessionBoundary match");
+  assert.match(hostSrc, /const curBoundary = live\.current\.sessionBoundary \|\| originBoundary/);
+  assert.match(hostSrc, /Boolean\(b && curBoundary && b === curBoundary\)/, "ZenHost fallback accepts only the captured or current session boundary");
 
   assert.ok(lcSrc.includes("AUTH_REASONS.INVALID_ID"), "Lifecycle must return INVALID_ID on bad initial state");
 });

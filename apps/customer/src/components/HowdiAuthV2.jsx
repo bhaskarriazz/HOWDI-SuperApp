@@ -294,6 +294,9 @@ export default function HowdiAuthV2({
       jsonWrite(`${apiBase}/api/auth/otp/request`, { body: { phone: n, channel: "sms" } }, signal)
     );
     if (!res.ok) return;
+    if (resolveOtpCodeLength(res.json) !== DEFAULT_CODE_LENGTH) {
+      return setNotice("This code flow isn’t available right now. Please try again later.");
+    }
     setOtpPhone(n);
     setDigits(Array(DEFAULT_CODE_LENGTH).fill(""));
     setResendIn(60);
@@ -348,6 +351,9 @@ export default function HowdiAuthV2({
     );
     if (!res.ok) return;
     const data = res.json;
+    if (resolveOtpCodeLength(data) !== DEFAULT_CODE_LENGTH) {
+      return setNotice("This code flow isn’t available right now. Please try again later.");
+    }
     setSignupToken(data.signup_token);
     setSignupMode(true);
     setOtpPhone(onlyDigits(phone));

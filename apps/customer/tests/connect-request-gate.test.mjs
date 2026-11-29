@@ -99,7 +99,13 @@ test("ConnectHomeV2: consumes the host sessionBoundary and gates every network c
   const src = read("ConnectHomeV2.jsx");
   assert.ok(src.includes("sessionBoundary, user, me,"), "accepts sessionBoundary in the component props");
   assert.ok(src.includes("const boundary = boundaryOf(sessionBoundary);"), "boundary is read from the host prop");
-  assert.equal((src.match(/\bfetch\(/g) || []).length, 1, "only the gated api helper may call fetch");
+  const apiStart = src.indexOf("const api = useCallback(");
+  const apiEnd = src.indexOf("}, [apiBase]);", apiStart);
+  assert.ok(apiStart >= 0 && apiEnd > apiStart, "the gated api helper is present");
+  const apiSource = src.slice(apiStart, apiEnd);
+  const outsideApi = src.slice(0, apiStart) + src.slice(apiEnd);
+  assert.equal((apiSource.match(/\bfetch\(/g) || []).length, 2, "anonymous and authenticated GETs use the gated helper branches");
+  assert.doesNotMatch(outsideApi, /\bfetch\(/, "no component request bypasses the gated api helper");
   assert.ok(src.includes("settleIfCurrent(scope, () => boundaryRef.current"), "responses are checked against the boundary at arrival time");
 });
 

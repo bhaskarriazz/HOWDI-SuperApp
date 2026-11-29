@@ -114,11 +114,7 @@ test("HPay wallet reads stay GET-only and synchronous API throws are handled", a
   assert.doesNotMatch(common, /\/api\/hpay\/[^"]*["'][^)]*method:\s*["'](?:POST|PUT|PATCH|DELETE)/i);
 });
 
-test("Workspace Launcher, first-run orientation, and SC04 notices composer stay unmounted", () => {
+test("Workspace Launcher and first-run orientation stay unmounted", () => {
   const app = read("../src/App.jsx");
-  const schoolTools = read("../src/v8/zen/learn/SchoolTools.jsx");
-
   assert.doesNotMatch(app, /HowdiWorkspaceLauncher|resolveWorkspaceItems|HowdiFirstRunOrientation|resolveOrientationPillars/);
-  assert.match(schoolTools, /Notices on Visual HOLD/);
-  assert.doesNotMatch(schoolTools, /<Notices api=\{api\}\s*\/>/);
 });

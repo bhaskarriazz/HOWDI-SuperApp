@@ -515,9 +515,12 @@ async function withdrawNote(db, ctx, code) {
   });
 }
 const noteRows = async (q, ctx, sectionId) => (await q.query(
-  `SELECT n.public_code, n.title, n.body, n.kind, n.created_at, s.code AS subject, s.name AS subject_name FROM howdi_org.howdi_school_notes n JOIN howdi_org.howdi_school_subjects s ON s.id = n.subject_id
-   WHERE n.tenant_id = $1 AND n.section_id = $2 AND n.status = 'published' ORDER BY n.id DESC LIMIT 30`, [ctx.tenantId, sectionId])).rows
-  .map((r) => ({ code: r.public_code, title: r.title, body: r.body, kind: r.kind, subject: r.subject, subject_name: r.subject_name, published_at: new Date(r.created_at).toISOString() }));
+  `SELECT n.public_code, n.title, n.body, n.kind, n.created_at, s.code AS subject, s.name AS subject_name,
+          (n.created_by_user_id = $3::bigint AND $4::boolean AND n.status = 'published') AS can_withdraw
+   FROM howdi_org.howdi_school_notes n JOIN howdi_org.howdi_school_subjects s ON s.id = n.subject_id
+   WHERE n.tenant_id = $1 AND n.section_id = $2 AND n.status = 'published' ORDER BY n.id DESC LIMIT 30`,
+  [ctx.tenantId, sectionId, String(ctx.userId), ctx.can('homework.manage')])).rows
+  .map((r) => ({ code: r.public_code, title: r.title, body: r.body, kind: r.kind, subject: r.subject, subject_name: r.subject_name, published_at: new Date(r.created_at).toISOString(), can_withdraw: r.can_withdraw === true }));
 async function listNotes(db, ctx, input) {
   C.need(ctx, 'homework.view');
   return db.asTenant(ctx, async (q) => { const { section, cls, year } = await S.resolveSection(q, ctx, input); return { year: year.name, class: cls.label, section: section.name, notes: await noteRows(q, ctx, section.id) }; });

@@ -133,10 +133,12 @@ test("Strict 6 dock pillars preserved: Connect, Shop, Spark, Move, Work, Learn",
 // 5. College & Education Placement bridge to Work
 test("CollegeScreens COL04 bridges Campus Placements to Work", () => {
   assert.ok(
-    collegeScreens.includes('ctx?.openArea ? ctx.openArea("work"') ||
-    collegeScreens.includes('openArea("work"'),
-    "COL04 Campus Placements must bridge graduates into HOWDI Work"
+    collegeScreens.includes('ctx.openZen("work", "W01", { from: "COL04" })') &&
+    collegeScreens.includes('Explore HOWDI Work'),
+    "COL04 must offer a browse-only route into existing Work"
   );
+  assert.ok(collegeScreens.includes("Campus placements are not available yet"), "missing placement-drive records stay unavailable");
+  assert.ok(collegeScreens.includes("does not register you for a recruitment drive or share your academic records"), "opening Work does not imply enrollment or transfer student data");
 });
 
 // 6. Emergency 108 Invariant

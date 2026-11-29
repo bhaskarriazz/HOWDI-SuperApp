@@ -16,7 +16,8 @@ test("comment failures remain visible and retryable without masquerading as an e
 
 test("post navigation preserves the mounted feed and returns keyboard focus", () => {
   const home = source("../src/v8/connect/ConnectHomeV2.jsx");
-  assert.match(home, /onClick=\{\(e\) => setView\(\{ kind: "post", post: p, opener: e\.currentTarget \}\)\}/);
+  assert.match(home, /className="ch-body" onClick=\{\(e\) => \{ if \(e\.target\.closest\?\.\("button, a, video"\)\) return; setView\(\{ kind: "post", post: p, opener: e\.currentTarget \}\); \}\}/);
+  assert.match(home, /onKeyDown=\{\(e\) => e\.key === "Enter" && e\.target === e\.currentTarget && setView\(\{ kind: "post", post: p, opener: e\.currentTarget \}\)\}/);
   assert.match(home, /window\.requestAnimationFrame\(\(\) => \{ if \(opener\?\.isConnected\) opener\.focus\?\.\(\{ preventScroll: true \}\); \}\)/);
   const post = home.slice(home.indexOf("export function PostV2"));
   assert.match(post, /if \(e\.key === "Escape"\) onClose\?\.\(\)/);

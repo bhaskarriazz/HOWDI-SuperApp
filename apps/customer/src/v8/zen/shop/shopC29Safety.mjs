@@ -53,7 +53,9 @@ export function vendorActionResultConfirmed(result, target) {
   const changedExactlyOnce = result?.changed === true && result?.idempotent !== true;
   const idempotentExactlyOnce = result?.changed === false && result?.idempotent === true;
   const orderStatus = upper(result?.orderStatus);
-  const validOrderStatus = VENDOR_ACTION_ORDER_STATES.has(orderStatus);
+  const validOrderStatus = target === "ACCEPTED"
+    ? ["CONFIRMED", "PACKED"].includes(orderStatus)
+    : target === "PACKED" && orderStatus === "PACKED";
   const capabilities = result?.capabilities;
   const validCapabilities = capabilities != null
     && typeof capabilities.can_accept === "boolean"

@@ -66,10 +66,13 @@ test("vendor mutation accepts Codex confirmed and idempotent response envelopes 
   assert.equal(vendorActionResultConfirmed({ ...success, idempotent: false, changed: false }, "ACCEPTED"), false);
   assert.equal(vendorActionResultConfirmed({ ...success, idempotent: true, changed: true }, "ACCEPTED"), false);
   assert.equal(vendorActionResultConfirmed({ ...success, orderStatus: "DELIVERED" }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, orderStatus: "PROCESSING" }, "ACCEPTED"), false);
   assert.equal(vendorActionResultConfirmed({ ...success, capabilities: { can_accept: false, can_pack: false } }, "ACCEPTED"), false);
   assert.equal(vendorActionResultConfirmed({ ...success, capabilities: undefined }, "ACCEPTED"), false);
+  assert.equal(vendorActionResultConfirmed({ ...success, orderStatus: "PACKED" }, "ACCEPTED"), true, "a different vendor's packed line may advance the aggregate order");
   const packed = { ...success, changed: true, idempotent: undefined, fulfillmentStatus: "PACKED", orderStatus: "PACKED", capabilities: { can_accept: false, can_pack: false } };
   assert.equal(vendorActionResultConfirmed(packed, "PACKED"), true);
+  assert.equal(vendorActionResultConfirmed({ ...packed, orderStatus: "CONFIRMED" }, "PACKED"), false);
 });
 
 test("latest C29 order projection includes confirmed state and action grants, never fabricated by the frontend", () => {

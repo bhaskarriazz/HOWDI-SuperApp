@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ANON_SCOPE, scopeOf, visibleScoped, nextScoped } from "../src/v8/connect/connect-scoped-state.mjs";
-import { accountScopeOf, accountLive, accountSettle } from "../src/v8/zen/home/extra/accountScope.mjs";
+import { accountScopeOf, accountLive, accountSettle, orgGuard, orgLive, orgScopeOf, orgSettle } from "../src/v8/zen/home/extra/accountScope.mjs";
 
 const A = "session-aaaaaaaa-0000-4000-8000-000000000001";
 const A2 = "session-aaaaaaaa-0000-4000-8000-000000000003"; // same account, fresh sign-in
@@ -119,4 +119,86 @@ test("a live context settles with its own value or error", async () => {
   const { ctx } = hostCtx();
   assert.equal(await accountSettle(ctx, Promise.resolve(42)), 42);
   await assert.rejects(accountSettle(ctx, Promise.reject(new Error("boom"))), /boom/);
+});
+
+// ORG006/ORG007/HRM009/HRM011/EMP002-005: one account may open several organisations, so private rows, drafts and
+// action messages are keyed by the account boundary AND the selected organisation.
+const OA = "org-alpha";
+const OB = "org-beta";
+const ORG_ROWS0 = [];
+const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("orgScopeOf: account boundary plus selected organisation, and nothing when either is missing", () => {
+  const { ctx } = hostCtx();
+  assert.equal(orgScopeOf(ctx, OA), `${A}::org:${OA}`);
+  assert.equal(orgScopeOf(ctx, OA), orgScopeOf(hostCtx().ctx, OA), "same account and organisation is the same key");
+  assert.notEqual(orgScopeOf(ctx, OA), orgScopeOf(ctx, OB), "organisation A is not organisation B");
+  for (const bad of [null, undefined, "", "   ", "org alpha", 42, {}]) assert.equal(orgScopeOf(ctx, bad), null, `organisation ${String(bad)}`);
+  assert.equal(orgScopeOf({ ...ctx, user: null }, OA), null, "no account: no organisation scope");
+  assert.equal(orgScopeOf({ ...ctx, sessionBoundary: null }, OA), null, "no boundary: no organisation scope");
+});
+
+test("rows, drafts and messages written in Organisation A never appear in B of the same account", () => {
+  const ctx = hostCtx().ctx;
+  const a = orgScopeOf(ctx, OA);
+  const b = orgScopeOf(ctx, OB);
+  const rows = nextScoped(null, a, ["A-MEMBER"], ORG_ROWS0);
+  assert.deepEqual(visibleScoped(rows, a, ORG_ROWS0), ["A-MEMBER"]);
+  assert.deepEqual(visibleScoped(rows, b, ORG_ROWS0), ORG_ROWS0, "first render in B shows nothing of A");
+  const draft = nextScoped(null, a, "invite @a-private", "");
+  assert.equal(visibleScoped(draft, b, ""), "", "A's unsent draft is not in B's form");
+  const message = nextScoped(null, a, { ok: true, t: "Approved." }, null);
+  assert.equal(visibleScoped(message, b, null), null, "A's action message is not shown in B");
+  const other = nextScoped(null, orgScopeOf(hostCtx({ boundary: B }).ctx, OA), ["B-ACCOUNT"], ORG_ROWS0);
+  assert.deepEqual(visibleScoped(other, a, ORG_ROWS0), ORG_ROWS0, "another account's organisation with the same code");
+});
+
+test("orgLive: only the same mounted screen, account and organisation", () => {
+  const { ctx, state } = hostCtx();
+  const sel = { org: OA };
+  assert.equal(orgLive(ctx, OA, () => sel.org), true);
+  assert.equal(orgLive(ctx, OB, () => sel.org), false, "B is not selected");
+  sel.org = OB;
+  assert.equal(orgLive(ctx, OA, () => sel.org), false, "organisation switched A to B");
+  assert.equal(orgLive(ctx, OB, () => sel.org), true, "B is now the selected organisation");
+  sel.org = null;
+  assert.equal(orgLive(ctx, OB, () => sel.org), false, "no organisation selected");
+  state.host = B;
+  sel.org = OA;
+  assert.equal(orgLive(ctx, OA, () => sel.org), false, "account switched, same organisation code");
+  state.live = false;
+  assert.equal(orgLive(ctx, OA, () => sel.org), false, "unmounted");
+  assert.equal(orgLive(hostCtx().ctx, OA, () => { throw new Error("picker gone"); }), false, "failing getter fails closed");
+});
+
+test("a lookup issued in Organisation A never settles after a switch, same account or not", async () => {
+  const { ctx, state } = hostCtx();
+  const sel = { org: OA };
+  let settled = false;
+  orgSettle(ctx, OA, () => sel.org, delay(10).then(() => "A-ROWS")).then(() => { settled = true; }, () => { settled = true; });
+  sel.org = OB;
+  await delay(40);
+  assert.equal(settled, false, "A to B in the same account must not write");
+  assert.equal(await orgSettle(ctx, OB, () => sel.org, Promise.resolve("B-ROWS")), "B-ROWS", "the live organisation still settles");
+  state.host = A;
+  let account = false;
+  orgSettle(ctx, OB, () => sel.org, delay(10).then(() => "B-ROWS")).then(() => { account = true; }, () => { account = true; });
+  state.host = B;
+  await delay(40);
+  assert.equal(account, false, "an account switch also drops the result");
+});
+
+test("a write is refused before it is sent once the organisation or the account changed", () => {
+  const { ctx, state } = hostCtx();
+  const sel = { org: OA };
+  assert.doesNotThrow(() => orgGuard(ctx, OA, () => sel.org));
+  assert.throws(() => orgGuard(ctx, OB, () => sel.org), (e) => e.status === 409 && e.code === "STALE_SESSION", "organisation A to B");
+  sel.org = null;
+  assert.throws(() => orgGuard(ctx, OA, () => sel.org), (e) => e.code === "STALE_SESSION", "no organisation selected");
+  sel.org = OA;
+  state.host = B;
+  assert.throws(() => orgGuard(ctx, OA, () => sel.org), (e) => e.code === "STALE_SESSION", "account A to B");
+  state.host = A;
+  state.live = false;
+  assert.throws(() => orgGuard(ctx, OA, () => sel.org), (e) => e.code === "STALE_SESSION", "unmounted screen");
 });

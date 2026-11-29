@@ -9,10 +9,10 @@
 // done unless the server said so. No payroll, payslips or money.
 import { useContext, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSection } from "../../ZenKit.jsx";
-import { Frame, Read, useGet, send, say, human, when } from "./org.jsx";
+import { Frame, Read, useGet, useOrgFence, send, say, human, when } from "./org.jsx";
 import { useScopedState } from "../../../connect/connect-scoped-state.mjs";
-import { accountScopeOf, accountSettle } from "./accountScope.mjs";
-import { ORG_ACCOUNT_UNTRACKED, OrgAccountScope } from "./orgAccountContext.js";
+import { orgGuard, orgSettle } from "./accountScope.mjs";
+import { OrgAccountScope, orgScopeKeyOf } from "./orgAccountContext.js";
 
 export const LIVE = new Set(["ORG006", "OAD003", "ORG007", "HRM009", "HRM011", "EMP002", "EMP003", "EMP004", "EMP005"]);
 const day = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : ""; };
@@ -21,11 +21,12 @@ const time = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(
 const NO_FIELDS = {};
 
 export function Make({ title, fields, run, ok, done }) {
-  const scope = useContext(OrgAccountScope) || ORG_ACCOUNT_UNTRACKED;
+  const tracked = useContext(OrgAccountScope);
+  const scope = orgScopeKeyOf(tracked);
   const [v, setV] = useScopedState(scope, NO_FIELDS); const [busy, setBusy] = useState(false); const [msg, setMsg] = useScopedState(scope, null);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    try { await run(v); setV({}); setMsg({ ok: true, t: ok }); done(); } catch (er) { setMsg({ ok: false, t: say(er) }); }
+    try { orgGuard(tracked.ctx, tracked.org, tracked.currentOrg); await orgSettle(tracked.ctx, tracked.org, tracked.currentOrg, run(v)); setV({}); setMsg({ ok: true, t: ok }); done(); } catch (er) { setMsg({ ok: false, t: say(er) }); }
     setBusy(false);
   };
   return <ZCard><form onSubmit={submit} style={{ display: "grid", gap: 10 }}><b>{title}</b>
@@ -36,8 +37,9 @@ export function Make({ title, fields, run, ok, done }) {
     {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</form></ZCard>;
 }
 export function useDo(space, ctx, reload) {
-  const [msg, setMsg] = useScopedState(accountScopeOf(ctx), null);
-  const run = async (path, body, okText = "Done.") => { setMsg(null); try { await accountSettle(ctx, send(ctx, space.code, path, body)); setMsg({ ok: true, t: okText }); reload(); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
+  const { scope, currentOrg, guard } = useOrgFence(ctx, space.code);
+  const [msg, setMsg] = useScopedState(scope, null);
+  const run = async (path, body, okText = "Done.") => { setMsg(null); try { guard(); await orgSettle(ctx, space.code, currentOrg, send(ctx, space.code, path, body)); setMsg({ ok: true, t: okText }); reload(); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
   return [run, msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>];
 }
 

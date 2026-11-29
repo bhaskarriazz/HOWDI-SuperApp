@@ -7,8 +7,11 @@ import { ZI, ZBtn, ZCard, ZChips, ZField, ZInput, ZList, ZNote, ZPill, ZRow, ZSe
 import { Page, Head, signedIn } from "../homeShared.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
+import { useScopedState } from "../../../connect/connect-scoped-state.mjs";
+import { accountScopeOf, accountSettle } from "./accountScope.mjs";
 
 const O = "/api/v8/org", E = O + "/events", C = O + "/community";
+const MINE_IDLE = { status: "idle" };
 const Link = ({ onClick, children }) => <button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={onClick}>{children}</button>;
 const Empty = ({ t }) => <ZCard><p>{t}</p></ZCard>;
 const ist = (v) => new Date(`${v}:00+05:30`).toISOString(); // a datetime-local value is India time
@@ -18,10 +21,11 @@ const st = (s) => STATUS[s] || human(s);
 
 // ------------------------------------------------------------ EVT001: my events, invitations, find by code (no organisation needed)
 function Discover({ id, title, back, ctx }) {
-  const user = signedIn(ctx); const [n, setN] = useState(0); const [d, setD] = useState({ status: user ? "loading" : "idle" }); const [code, setCode] = useState(""); const [found, setFound] = useState(null); const [msg, setMsg] = useState(null);
-  useEffect(() => { if (!user) return undefined; let live = true; ctx.api(E + "/mine").then((r) => live && setD({ status: "ready", rows: r.rows || [] }), () => live && setD({ status: "error" })); return () => { live = false; }; }, [ctx, user, n]);
-  const act = async (path, body, ok) => { setMsg(null); try { await post(ctx, path, body); setMsg({ ok: true, t: ok }); setN((x) => x + 1); if (found) look(found.code); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
-  const look = async (c) => { setMsg(null); try { const r = await ctx.api(`${E}/lookup?code=${encodeURIComponent(c.trim().toUpperCase())}`); setFound(r.item); } catch (e) { setFound(null); setMsg({ ok: false, t: say(e) }); } };
+  const user = signedIn(ctx); const scope = accountScopeOf(ctx);
+  const [n, setN] = useState(0); const [d, setD] = useScopedState(scope, MINE_IDLE); const [code, setCode] = useScopedState(scope, ""); const [found, setFound] = useScopedState(scope, null); const [msg, setMsg] = useScopedState(scope, null);
+  useEffect(() => { if (!user) return undefined; let live = true; setD({ status: "loading" }); accountSettle(ctx, Promise.resolve().then(() => ctx.api(E + "/mine"))).then((r) => live && setD({ status: "ready", rows: r?.rows || [] }), () => live && setD({ status: "error" })); return () => { live = false; }; }, [ctx, user, n, setD]);
+  const act = async (path, body, ok) => { setMsg(null); try { await accountSettle(ctx, post(ctx, path, body)); setMsg({ ok: true, t: ok }); setN((x) => x + 1); if (found) look(found.code, { keepMessage: true }); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
+  const look = async (c, opt) => { if (!opt?.keepMessage) setMsg(null); try { const r = await accountSettle(ctx, ctx.api(`${E}/lookup?code=${encodeURIComponent(c.trim().toUpperCase())}`)); setFound(r?.item || null); } catch (e) { setFound(null); setMsg({ ok: false, t: say(e) }); } };
   return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} />
     {!user ? <ZCard><p>Sign in to see your events.</p><ZBtn onClick={() => ctx.requireLogin()}>Sign in</ZBtn></ZCard> : <>
       {d.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Your events didn't load.</span></ZNote>}

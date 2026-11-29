@@ -82,7 +82,10 @@ export function parseGlobalSearchPageUrl(pathname,search=""){
 function cleanText(value,max=160){const s=String(value??"").replace(/\s+/g," ").trim();return s?s.slice(0,max):"";}
 function count(value){const n=Math.floor(Number(value));return Number.isFinite(n)&&n>=0?n:0;}
 function money(value,currency="INR"){const n=Number(value);if(!Number.isFinite(n)||n<0)return "";return String(currency||"INR").toUpperCase()==="INR"?"₹"+n.toLocaleString("en-IN",{maximumFractionDigits:2}):String(currency)+" "+n;}
-export function normalizeGlobalSearchResult(item,sourceType){
+function resolveSearchImage(image, apiBase) {
+  return image.startsWith("/api/") ? String(apiBase || "").replace(/\/+$/, "") + image : image;
+}
+export function normalizeGlobalSearchResult(item,sourceType,apiBase=""){
   if(!item||typeof item!=="object")return null;
   const type=cleanText(item.type||String(sourceType||"").replace(/s$/,""),24).toLowerCase(),meta=META[type];if(!meta)return null;
   const route=safeGlobalSearchRoute(item.route);if(!route)return null;
@@ -97,7 +100,7 @@ export function normalizeGlobalSearchResult(item,sourceType){
   else if(type==="product"){title=cleanText(item.title,120);subtitle=[cleanText(item.store?.name,80),cleanText(item.category,60)].filter(Boolean).join(" · ");detail=money(item.price,item.currency);image=cleanText(item.image_url,500);}
   else if(type==="worker"){title=cleanText(item.display_name,80);subtitle=[cleanText(item.skill,70),cleanText(item.service_area,70)].filter(Boolean).join(" · ");detail=[Number(item.rating)>0?"★ "+Number(item.rating).toFixed(1):"",String(count(item.completed_jobs))+" jobs"].filter(Boolean).join(" · ");}
   if(!title)return null;
-  return {key:type+":"+route,type,type_label:meta.label,icon:meta.icon,title,subtitle:subtitle||null,meta:detail||null,image_url:image||null,route,public_key:publicKey,public_username:publicUsername};
+  return {key:type+":"+route,type,type_label:meta.label,icon:meta.icon,title,subtitle:subtitle||null,meta:detail||null,image_url:resolveSearchImage(image,apiBase)||null,route,public_key:publicKey,public_username:publicUsername};
 }
 // Normalises one held-backend result ({type, title, subtitle, image, route}). Routes still pass the public allow-list.
 export function normalizeBackendSearchResult(item,apiBase=""){
@@ -127,7 +130,7 @@ export async function fetchGlobalSearchK5B({fetchImpl=globalThis.fetch,apiBase="
   const failed_types=responses.filter(x=>x.error).map(x=>x.family),responseByFamily=new Map(responses.filter(x=>x.data).map(x=>[x.family,x.data]));
   // Bucket by family, then round-robin so autocomplete cannot be monopolised by one entity family.
   const buckets=new Map(supported.map(t=>[t,[]])),seen=new Set();
-  for(const family of supported){for(const item of responseByFamily.get(family)?.results||[]){const n=normalizeGlobalSearchResult(item,family);if(!n||seen.has(n.key))continue;seen.add(n.key);buckets.get(family).push({...n,family});}}
+  for(const family of supported){for(const item of responseByFamily.get(family)?.results||[]){const n=normalizeGlobalSearchResult(item,family,base);if(!n||seen.has(n.key))continue;seen.add(n.key);buckets.get(family).push({...n,family});}}
   const results=[];
   outer:for(let i=0;i<safeLimit;i++)for(const t of supported){const item=buckets.get(t)[i];if(!item)continue;results.push(item);if(results.length>=cap)break outer;}
   const family_counts=Object.fromEntries(supported.map(t=>[t,buckets.get(t).length]));

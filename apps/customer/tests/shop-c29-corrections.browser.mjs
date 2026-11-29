@@ -24,6 +24,15 @@ const baseVendorOrder = ({ grant = false, status = "PLACED", confirmation = "CON
   paymentStatus: payment, paymentMethod: "COD", confirmationState: confirmation, vendorTotal: 100,
   createdAt: "2026-11-28T10:00:00.000Z", capabilities: grant ? { can_accept: true, can_pack: false } : {}, items: items.map((item, i) => ({ id: `line-${i}`, name: "Synthetic mug", qty: 1, ...item })), shipments: [],
 });
+// Exact DTO emitted by Codex PR #151 at the published 2544343 SHA. The
+// missing confirmationState/capabilities must keep the mounted action closed.
+const codexC29VendorWireOrder = {
+  id: "synthetic-order", orderNumber: "HOWDI-TEST-1", customerName: "Synthetic buyer", status: "PLACED",
+  paymentStatus: "PENDING", paymentMethod: "COD", grandTotal: 120, vendorTotal: 100, currency: "INR",
+  shippingAddress: {}, items: [{ id: "line-1", productId: "987654", variantId: null, name: "Synthetic mug", qty: 1,
+    unitPrice: 100, lineTotal: 100, status: "NEW", reservedAt: null }], shipments: [],
+  createdAt: "2026-11-29T09:00:00.000Z", updatedAt: "2026-11-29T09:00:00.000Z",
+};
 
 async function open(width = 390) {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
@@ -169,6 +178,15 @@ try {
       assert.equal(await blocked.isDisabled(), true, "missing action grant must be disabled despite confirmed COD");
       assert.equal(vendorWrites.length, priorVendorWrites);
       await page.screenshot({ path: `${out}/vendor-fulfilment-fail-closed-${width}.png`, fullPage: true });
+      f.setVendorOrder(codexC29VendorWireOrder);
+      await show(page, "shop", "BZ02");
+      await show(page, "shop", "BZ05");
+      const currentContractBlocked = page.getByRole("button", { name: "Accept order", exact: true });
+      await currentContractBlocked.waitFor();
+      assert.equal(await currentContractBlocked.isDisabled(), true, "published C29 DTO without confirmation/grants must remain blocked");
+      assert.equal(vendorWrites.length, priorVendorWrites, "published DTO must not dispatch a fulfilment write");
+      await page.screenshot({ path: `${out}/vendor-fulfilment-codex-wire-${width}.png`, fullPage: true });
+      results.push({ width, case: "published Codex C29 vendor DTO remains fail-closed without action fields", pass: true });
       f.setVendorOrder(baseVendorOrder({ grant: true }));
       await show(page, "shop", "BZ02");
       await show(page, "shop", "BZ05");

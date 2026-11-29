@@ -8,6 +8,15 @@ const codOrder = overrides => ({
   confirmationState: "CONFIRMED_COD", capabilities: { can_accept: true, can_pack: false },
   items: [{ status: "NEW" }], ...overrides,
 });
+// Exact C29 PR #151 GET /api/vendor/orders projection. That published DTO does
+// not yet contain confirmationState or server action capabilities.
+const codexC29VendorWireOrder = {
+  id: "order-a", orderNumber: "HOWDI-TEST-1", customerName: "Synthetic buyer", status: "PLACED",
+  paymentStatus: "PENDING", paymentMethod: "COD", grandTotal: 120, vendorTotal: 100, currency: "INR",
+  shippingAddress: {}, items: [{ id: "line-a", productId: "p1", variantId: null, name: "Mug", qty: 1,
+    unitPrice: 100, lineTotal: 100, status: "NEW", reservedAt: null }], shipments: [],
+  createdAt: "2026-11-29T09:00:00.000Z", updatedAt: "2026-11-29T09:00:00.000Z",
+};
 
 test("vendor acceptance requires active verified vendor, exact action grant, confirmed COD and NEW order", () => {
   assert.equal(canFulfilVendorOrder(codOrder(), "ACCEPTED", { vendor, activationVerified: true }), true);
@@ -23,6 +32,13 @@ test("payment label alone, pending/unconfirmed payment, mixed items and wrong ve
   assert.equal(canFulfilVendorOrder(codOrder({ items: [{ status: "NEW" }, { status: "ACCEPTED" }] }), "ACCEPTED", { vendor, activationVerified: true }), false);
   assert.equal(canFulfilVendorOrder(codOrder({ vendorProfileId: "vendor-b" }), "ACCEPTED", { vendor, activationVerified: true }), false);
   assert.equal(canFulfilVendorOrder(codOrder({ status: "CONFIRMED" }), "ACCEPTED", { vendor, activationVerified: true }), false);
+});
+
+test("exact published C29 vendor wire DTO stays non-actionable until Codex adds confirmation and grants", () => {
+  assert.equal(pendingVendorAction(codexC29VendorWireOrder), "ACCEPTED");
+  assert.equal(canFulfilVendorOrder(codexC29VendorWireOrder, "ACCEPTED", { vendor, activationVerified: true }), false);
+  assert.equal(Object.hasOwn(codexC29VendorWireOrder, "confirmationState"), false);
+  assert.equal(Object.hasOwn(codexC29VendorWireOrder, "capabilities"), false);
 });
 
 test("packing requires all vendor items accepted and the exact server action gate", () => {

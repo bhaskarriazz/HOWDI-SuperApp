@@ -139,6 +139,24 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     return r || null;
   }
   const deny = (res, code = 401, msg = "Invalid credentials or code.", c = "STAFF_AUTH_FAILED") => sendJSON(res, code, { status: "error", code: c, message: msg });
+  let schemaReady = false;
+  async function ensureBootstrapReady(req, res, session = null) {
+    if (schemaReady) return true;
+    try {
+      await ensureSchema();
+      schemaReady = true;
+      return true;
+    } catch (error) {
+      schemaReady = false;
+      try {
+        await audit(req, session, "STAFF_BOOTSTRAP_UNAVAILABLE", session && session.staff_id || null, { reason: error && error.message || "DB_UNAVAILABLE" });
+      } catch {}
+      if (res && !res.headersSent) {
+        sendJSON(res, 503, { status: "error", code: "STAFF_BOOTSTRAP_UNAVAILABLE", message: "Admin staff services are temporarily unavailable. Please try again later." });
+      }
+      return false;
+    }
+  }
   // Founder round 4: failed TOTP, recovery or step-up attempts count toward the same lockout as passwords (5 failures, 15 minutes).
   const applyMfaFail = (staffId, db = pool) => db.query(`UPDATE howdi_staff SET failed_attempts=failed_attempts+1, locked_until=CASE WHEN failed_attempts+1>=$2 THEN NOW()+($3||' milliseconds')::interval ELSE locked_until END WHERE id=$1`, [staffId, LOCK_AFTER, String(LOCK_MS)]);
   const mfaFail = (staffId) => applyMfaFail(staffId).catch(() => {});
@@ -594,6 +612,8 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   // returns true when the request was handled
   async function handle(req, res, pathname, session /* verified admin session or null */) {
     if (!pathname.startsWith("/api/admin/staff") && !pathname.startsWith("/api/admin/authz/")) return false;
+    const ready = await ensureBootstrapReady(req, res, session);
+    if (!ready) return true;
     const k = `${req.method} ${pathname.replace(/\/$/, "")}`;
     if (PUBLIC.has(k)) { await pub(req, res, pathname.replace(/^\/api\/admin\/staff\//, "").replace(/\/$/, "")); return true; }
     if (!session) { sendJSON(res, 401, { status: "error", code: "ADMIN_SESSION_REQUIRED", message: "Admin session expired or invalid." }); return true; }

@@ -138,10 +138,10 @@ test('sensitive Vendor routes use server authorization and expose action grants 
   assert.match(queue, /o\.confirmation_state/);
   assert.match(carrier, /oi\.vendor_profile_id=\$2/);
   assert.match(status, /oi\.vendor_profile_id=\$2/);
-  assert.match(status, /transitionDecision/);
+  assert.match(status, /vendorOrderStatusBoundary\.handleTransition/);
   assert.match(status, /EVIDENCE_REQUIRED/);
-  assert.match(status, /message:transition\.message\|\|/);
-  assert.ok(status.indexOf('transitionDecision') < status.indexOf('UPDATE order_items'), 'refused transitions must exit before item writes');
+  assert.match(status, /if\(boundary\.handled\)return boundary\.response/);
+  assert.ok(status.indexOf('vendorOrderStatusBoundary.handleTransition') < status.indexOf('UPDATE order_items'), 'refused transitions must exit before item writes');
   assert.doesNotMatch(status, /status:"success"[^\n]*status:requested/);
   assert.match(status, /fulfillmentStatus:requested/);
 });

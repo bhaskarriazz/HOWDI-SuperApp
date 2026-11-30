@@ -9969,6 +9969,7 @@ const howdiEvidence=require("./howdi-fulfillment-evidence.cjs"); // SHOP-FULFILL
       pool,getSessionUserFromRequest,getVendorForUser,sendJSON:(...a)=>sendJSON(...a),
     });
     const vendorOrderAccess=require("./vendor-order-access.cjs");
+    const vendorOrderStatusBoundary=require("./vendor-order-status-boundary.cjs");
     const shopOrderNotifications=require("./shop-order-notifications.cjs");
     shopTestPaymentInst=require("./shop-test-payment.cjs").createShopTestPayment({
       pool,getSessionUserFromRequest,getBody,sendJSON:(...a)=>sendJSON(...a),
@@ -33961,13 +33962,12 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         scopedOrder.test_cod_attempt_verified=scopedOrder.test_cod_attempt_verified===true;
         scopedOrder.test_payment_attempt_verified=scopedOrder.test_payment_attempt_verified===true;
         const vendorItems=(await client.query(`SELECT id,fulfillment_status FROM order_items WHERE order_id=$1 AND vendor_profile_id=$2 ORDER BY id FOR UPDATE`,[orderId,vendor.id])).rows;
-        const transition=vendorOrderAccess.transitionDecision(scopedOrder,vendorItems,requested,{testMode});
-        if(!transition.ok){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:transition.code,message:transition.message||"The requested Vendor action is not valid for the current order state."});}
-        if(transition.idempotent){
-          const capabilities=vendorOrderAccess.vendorOrderCapabilities(scopedOrder,vendorItems,{testMode});
-          await client.query("COMMIT");
-          return sendJSON(res,200,{status:"success",changed:false,idempotent:true,message:`Order already ${requested.toLowerCase()}`,fulfillmentStatus:requested,orderStatus:scopedOrder.order_status,capabilities});
-        }
+        const boundary=await vendorOrderStatusBoundary.handleTransition({
+          client,order:scopedOrder,items:vendorItems,requested,testMode,
+          sendJSON:(status,data)=>sendJSON(res,status,data),
+        });
+        if(boundary.handled)return boundary.response;
+        const transition=boundary.transition;
         const vendorShipments=(await client.query(`
           SELECT s.id,s.order_id,s.status,s.delivery_method,s.awb_code
           FROM order_shipments s

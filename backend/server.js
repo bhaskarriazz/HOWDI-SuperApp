@@ -34130,9 +34130,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     if(vendorProductId && req.method==="DELETE"){
       try{const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});const q=await pool.query(`UPDATE vendor_products SET status='archived',archived_at=NOW(),updated_at=NOW() WHERE id=$1 AND vendor_profile_id=$2 AND status<>'archived' RETURNING id,name,sku`,[vendorProductId,vendor.id]);if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Product not found"});return sendJSON(res,200,{status:"success",message:"Product archived successfully"});}catch(error){console.error("❌ Vendor product archive error:",error);return sendJSON(res,500,{status:"error",message:"Unable to archive product"});}
     }
-    const stockProductId=parseVendorProductId(pathname,"stock");
-    if(stockProductId && req.method==="PUT"){
-      try{const user=await getSessionUserFromRequest(req);if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});const vendor=await getVendorForUser(user.id);if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});const body=await getBody(req);const stock=Math.max(0,Math.floor(Number(body.stock)));if(!Number.isFinite(stock))return sendJSON(res,400,{status:"error",message:"Valid stock quantity is required"});const q=await pool.query(`UPDATE vendor_products SET stock=$1,updated_at=NOW() WHERE id=$2 AND vendor_profile_id=$3 AND status<>'archived' RETURNING *`,[stock,stockProductId,vendor.id]);if(!q.rows[0])return sendJSON(res,404,{status:"error",message:"Product not found"});return sendJSON(res,200,{status:"success",message:"Stock updated",product:vendorProductPayload(q.rows[0])});}catch(error){console.error("❌ Vendor stock update error:",error);return sendJSON(res,500,{status:"error",message:"Unable to update stock"});}
+    if(/^\/api\/vendor\/products\/\d+\/stock\/?$/.test(pathname)){
+      const vendorInventoryStock=require("./vendor-inventory-stock.cjs").createVendorInventoryStock({
+        pool,getSessionUserFromRequest,getVendorForUser,getBody,sendJSON,productPayload:vendorProductPayload,
+      });
+      if(await vendorInventoryStock.handle(req,res,pathname))return;
     }
 
     // =====================================================

@@ -63,7 +63,7 @@ export function SH04({ go, back, ctx, say }) {
               {c && c.status !== "ok" && <small style={{ color: "var(--z-red)" }}>{c.message || (c.status === "insufficient_stock" ? `Only ${c.available} left` : "No longer available")}</small>}</span>
             <span className="zs-stepper" role="group" aria-label={`Quantity for ${l.name}`}>
               <button type="button" aria-label="Decrease" disabled={cartBusy} onClick={() => changeQuantity(k, l.quantity - 1)}>{ZI.minus}</button><span>{l.quantity}</span>
-              <button type="button" aria-label="Increase" disabled={cartBusy || l.quantity >= 10} onClick={() => changeQuantity(k, l.quantity + 1)}>{ZI.plus}</button></span>
+              <button type="button" aria-label="Increase" disabled={cartBusy} onClick={() => changeQuantity(k, l.quantity + 1)}>{ZI.plus}</button></span>
           </div>); })}</div>
         {/* A1 SH04: display-only add-on; do not advertise an unconfigured price. */}
         <div className="zs-savings"><span className="zk-rt" style={{ flex: 1, minWidth: 0 }}><span className="zs-kick2">SAVINGS CORNER</span><small style={{ color: "var(--z-ink2)", fontSize: 13.5 }}>Handwritten card add-on is not available yet</small></span><button type="button" className="zk-link" style={{ flex: "none" }} disabled aria-label="Card add-on is not supported by the current order service">Not available</button></div>

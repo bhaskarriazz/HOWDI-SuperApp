@@ -185,7 +185,9 @@ function SH06Screen({ go, back, replace, ctx, say, params, sessionScope }) {
                     const orderItem = (o.items || []).find((line) => String(line.product_id ?? line.productId ?? "") === item.productId && String(line.variant_id ?? line.variantId ?? "") === String(item.variantId ?? ""))
                       || (o.items || []).find((line) => String(line.product_id ?? line.productId ?? "") === item.productId);
                     const labels = { added: "Added to bag", already_in_cart: "Already in bag", unavailable: "Unavailable", cart_full: "Bag full — not added" };
-                    return <ZRow key={`${item.productId}:${item.variantId || ""}:${index}`} title={itemName(orderItem)} sub={`${labels[item.status]} · quantity ${item.quantity}`} tile={false} />;
+                    const title = !item.productId && item.status === "unavailable" ? "Unavailable item" : itemName(orderItem);
+                    const quantity = item.quantity == null ? "quantity not reported" : `quantity ${item.quantity}`;
+                    return <ZRow key={`${item.productId || "unknown"}:${item.variantId || ""}:${index}`} title={title} sub={`${labels[item.status]} · ${quantity}`} tile={false} />;
                   })}
                 </div>
                 <ZNote kind="info">{reorder.result.summary.added} added · {reorder.result.summary.alreadyInCart} already in bag · {reorder.result.summary.unavailable} unavailable · {reorder.result.summary.cartFull} not added because the bag is full.</ZNote>

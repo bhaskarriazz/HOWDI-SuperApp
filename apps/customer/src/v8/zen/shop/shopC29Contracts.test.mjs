@@ -41,7 +41,10 @@ test("checkout payload contains only valid authenticated bag product references 
     { product_id: "42", variant_id: "8", quantity: 2 },
   ]);
   assert.throws(() => orderItemsFromBag([{ productId: "", quantity: 1 }]), /invalid/);
-  assert.throws(() => orderItemsFromBag([{ productId: "2", quantity: 11 }]), /invalid/);
+  assert.deepEqual(orderItemsFromBag([{ productId: "2", quantity: 12 }]), [
+    { product_id: "2", variant_id: null, quantity: 12 },
+  ]);
+  assert.throws(() => orderItemsFromBag([{ productId: "2", quantity: 0 }]), /invalid/);
 });
 
 test("quote must include an unexpired server token and authoritative totals", () => {

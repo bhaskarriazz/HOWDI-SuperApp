@@ -2,6 +2,27 @@ const OUTCOMES = new Set(["added", "already_in_cart", "unavailable", "cart_full"
 const COUNT_FIELDS = ["sourceLines", "added", "alreadyInCart", "unavailable", "cartFull"];
 const nonNegativeCount = value => Number.isSafeInteger(value) && value >= 0;
 
+function optionalIdentifier(value, errorMessage) {
+  if (value == null) return null;
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
+  throw new Error(errorMessage);
+}
+
+function positiveSafeQuantity(value, errorMessage, { optional = false } = {}) {
+  const missing = value == null || (typeof value === "string" && value.trim() === "");
+  if (missing) {
+    if (optional) return null;
+    throw new Error(errorMessage);
+  }
+
+  const numericString = typeof value === "string" && /^\d+$/.test(value.trim());
+  if (typeof value !== "number" && !numericString) throw new Error(errorMessage);
+  const quantity = Number(value);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error(errorMessage);
+  return quantity;
+}
+
 export function parseShopOrderReorder(value) {
   const response = value?.payload && typeof value.payload === "object" ? value.payload : value;
   const summary = response?.summary;
@@ -13,23 +34,26 @@ export function parseShopOrderReorder(value) {
 
   const counts = { added: 0, already_in_cart: 0, unavailable: 0, cart_full: 0 };
   const items = response.items.map(item => {
-    const productId = String(item?.productId ?? "").trim();
-    const quantity = Number(item?.quantity);
-    if (!productId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10 || !OUTCOMES.has(item?.status)) {
-      throw new Error("HOWDI returned an invalid Reorder item result.");
-    }
+    const errorMessage = "HOWDI returned an invalid Reorder item result.";
+    const status = item?.status;
+    if (!OUTCOMES.has(status)) throw new Error(errorMessage);
+    const productId = optionalIdentifier(item?.productId, errorMessage);
+    const variantId = optionalIdentifier(item?.variantId, errorMessage);
+    const quantity = positiveSafeQuantity(item?.quantity, errorMessage, { optional: status === "unavailable" });
+    if (status !== "unavailable" && !productId) throw new Error(errorMessage);
     counts[item.status] += 1;
     return {
       productId,
-      variantId: item.variantId == null || item.variantId === "" ? null : String(item.variantId),
+      variantId,
       quantity,
-      status: item.status,
+      status,
       code: typeof item.code === "string" ? item.code : "",
       message: typeof item.message === "string" ? item.message : "",
     };
   });
 
-  if (summary.sourceLines !== items.length || summary.added !== counts.added ||
+  if (summary.sourceLines < items.length || (summary.sourceLines === 0) !== (items.length === 0) ||
+      summary.added !== counts.added ||
       summary.alreadyInCart !== counts.already_in_cart || summary.unavailable !== counts.unavailable ||
       summary.cartFull !== counts.cart_full) {
     throw new Error("HOWDI's Reorder totals did not match its item results.");
@@ -41,15 +65,15 @@ export function parseShopCartSnapshot(value) {
   const response = value?.payload && typeof value.payload === "object" ? value.payload : value;
   if (!response || !Array.isArray(response.lines)) throw new Error("HOWDI did not return a complete account bag.");
   return response.lines.map(line => {
-    const productId = String(line?.productId ?? line?.product_id ?? "").trim();
-    const quantity = Number(line?.quantity);
+    const errorMessage = "HOWDI returned an invalid account bag item.";
+    const productId = optionalIdentifier(line?.productId ?? line?.product_id, errorMessage);
+    const variantId = optionalIdentifier(line?.variantId ?? line?.variant_id, errorMessage);
+    const quantity = positiveSafeQuantity(line?.quantity, errorMessage);
     const unitPrice = Number(line?.unitPrice ?? line?.unit_price ?? line?.price ?? 0);
-    if (!productId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10 || !Number.isFinite(unitPrice) || unitPrice < 0) {
-      throw new Error("HOWDI returned an invalid account bag item.");
-    }
+    if (!productId || !Number.isFinite(unitPrice) || unitPrice < 0) throw new Error(errorMessage);
     return {
       productId,
-      variantId: line?.variantId == null && line?.variant_id == null ? null : String(line.variantId ?? line.variant_id),
+      variantId,
       quantity,
       name: String(line?.name || line?.product_name || ""),
       image: String(line?.image || line?.image_url || ""),

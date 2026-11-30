@@ -70,6 +70,14 @@ test('quantity uses absolute PUT; variant removal uses DELETE and cannot resurre
   assert.deepEqual(bag.get().lines, []); assert.deepEqual(state.lines, []);
   assert.equal(writes(state).length, 3);
 });
+test('backend-approved quantities above ten survive account readback and absolute updates', async () => {
+  const { ctx, cart, state } = fixture('cart-large-quantity', [item('12', '21', 12)]);
+  await syncPersistentCart(ctx);
+  assert.equal(bag.get().lines[0].quantity, 12);
+  await cart.setQty('12:21', 13);
+  assert.deepEqual(writes(state)[0].body, { productId: '12', variantId: '21', quantity: 13 });
+  assert.equal(bag.get().lines[0].quantity, 13);
+});
 test('add queues behind pending initial hydration; its result cannot be overwritten by that GET', async () => {
   const { ctx, cart, state } = fixture('cart-hydration');
   const entered = deferred(), release = deferred();

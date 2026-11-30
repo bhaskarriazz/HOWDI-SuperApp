@@ -41,7 +41,7 @@ export function orderItemsFromBag(lines) {
   return lines.map(line => {
     const productId = String(line?.productId ?? "").trim();
     const quantity = Number(line?.quantity);
-    if (!productId || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10) {
+    if (!productId || !Number.isSafeInteger(quantity) || quantity < 1) {
       throw new Error("A bag item is invalid. Refresh your bag before checkout.");
     }
     const variantId = line?.variantId == null || line.variantId === "" ? null : String(line.variantId);

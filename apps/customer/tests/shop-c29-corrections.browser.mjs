@@ -27,6 +27,7 @@ const reorderCustomerOrder = (id = "synthetic-reorder-order") => ({
     { id: "reorder-line-2", product_id: "987655", variant_id: "variant-bowl", product_name: "Synthetic bowl", fulfillment_status: "DELIVERED" },
     { id: "reorder-line-3", product_id: "987656", product_name: "Synthetic scarf", fulfillment_status: "DELIVERED" },
     { id: "reorder-line-4", product_id: "987657", product_name: "Synthetic tray", fulfillment_status: "DELIVERED" },
+    { id: "reorder-line-5", product_id: "987655", variant_id: "variant-bowl", product_name: "Synthetic bowl", fulfillment_status: "DELIVERED" },
   ], shipments: [],
 });
 const report = period => ({ status: "success", version: "C29-B1-REPORT-1", period,
@@ -124,15 +125,15 @@ async function open(width = 390, colorScheme = "light") {
         const messages = { "401": "Customer session required", "404": "Order not found", "409": "Order has no reorderable items", "503": "Shop reorder unavailable" };
         return route.fulfill({ status: Number(reorderMode), contentType: "application/json", body: JSON.stringify({ status: "error", code: codes[reorderMode], message: messages[reorderMode] }) });
       }
-      const line = { productId: "987655", variantId: "variant-bowl", quantity: 2, name: "Synthetic bowl", image: "", maker: "synthetic_maker", option: "Blue", unitPrice: 150 };
+      const line = { productId: "987655", variantId: "variant-bowl", quantity: 12, name: "Synthetic bowl", image: "", maker: "synthetic_maker", option: "Blue", unitPrice: 150 };
       if (!cartByAccount[account].some(item => item.productId === line.productId && item.variantId === line.variantId)) cartByAccount[account] = [...cartByAccount[account], line];
       if (reorderMode === "lost") return route.abort("failed");
       return json({ status: "success", mode: "add_missing_order_items", checkout_enabled: false,
-        summary: { sourceLines: 4, added: 1, alreadyInCart: 1, unavailable: 1, cartFull: 1 },
+        summary: { sourceLines: 5, added: 1, alreadyInCart: 1, unavailable: 1, cartFull: 1 },
         items: [
           { productId: "987654", variantId: null, quantity: 1, status: "already_in_cart" },
-          { productId: "987655", variantId: "variant-bowl", quantity: 2, status: "added" },
-          { productId: "987656", variantId: null, quantity: 1, status: "unavailable", code: "PRODUCT_UNAVAILABLE" },
+          { productId: "987655", variantId: "variant-bowl", quantity: 12, status: "added" },
+          { variantId: null, status: "unavailable", code: "PRODUCT_UNAVAILABLE" },
           { productId: "987657", variantId: null, quantity: 1, status: "cart_full", code: "CART_LINE_LIMIT" },
         ] });
     }
@@ -398,9 +399,10 @@ try {
       const beforeReorder = reorderWrites.length;
       await page.getByRole("button", { name: "Reorder", exact: true }).click();
       await page.getByText("HOWDI confirmed these Reorder results.", { exact: true }).waitFor();
-      await page.getByText("Added to bag · quantity 2", { exact: false }).waitFor();
+      await page.getByText("Added to bag · quantity 12", { exact: false }).waitFor();
       await page.getByText("Already in bag · quantity 1", { exact: false }).waitFor();
-      await page.getByText("Unavailable · quantity 1", { exact: false }).waitFor();
+      await page.getByText("Unavailable · quantity not reported", { exact: false }).waitFor();
+      await page.getByText("Unavailable item", { exact: true }).waitFor();
       await page.getByText("Bag full — not added · quantity 1", { exact: false }).waitFor();
       await page.getByText("Your account bag was refreshed.", { exact: true }).waitFor();
       assert.equal(reorderWrites.length, beforeReorder + 1, "one user action makes one Reorder write");
@@ -409,7 +411,9 @@ try {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.screenshot({ path: `${out}/customer-reorder-partial-${width}.png`, fullPage: true });
       await page.getByRole("button", { name: "View bag", exact: true }).click();
-      await page.locator('[data-testid="SH04"]').getByText("Synthetic bowl", { exact: true }).waitFor();
+      const bowlLine = page.locator('[data-testid="SH04"] .zs-bag-line').filter({ hasText: "Synthetic bowl" });
+      await bowlLine.getByText("Synthetic bowl", { exact: true }).waitFor();
+      await bowlLine.getByText("12", { exact: true }).waitFor();
       results.push({ width, case: "Customer Reorder shows all partial outcomes, refreshes the account bag and stays out of checkout", pass: true });
 
       for (const mode of ["401", "404", "409", "503"]) {

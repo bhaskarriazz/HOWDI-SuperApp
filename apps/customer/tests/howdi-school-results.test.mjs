@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  changedMarksPayload, marksSnapshotMatches, parseAssessmentCreateReceipt,
+  assessmentYearMatches, changedMarksPayload, marksSnapshotMatches, parseAssessments, parseAssessmentCreateReceipt,
   parseEnteredMarksReceipt, parseMarksSnapshot, parseResultsTransitionReceipt,
 } from "../src/v8/zen/learn/schoolResults.mjs";
 
@@ -17,6 +17,15 @@ test("SC03 creation receipt binds the code and exact active-year assessment deta
     { ...created, code: "ASM-INVALID0" }, { ...created, year: "2025-26" },
     { ...created, subject: "SCI" }, { ...created, max_marks: "100" }, { ...created, state: "submitted" },
   ]) assert.throws(() => parseAssessmentCreateReceipt(broken, expected), /response was incomplete/i);
+});
+
+test("SC03 assessment list preserves authoritative current and historical years", () => {
+  const current = { code: "ASM-ABC234", year: "2026-27", class: "Class 8", section: "A", subject: "MATH", name: "Unit test 1", max_marks: 100, state: "draft", published_at: null };
+  const historical = { ...current, code: "ASM-DEF234", year: "2024-25", state: "published", published_at: "2025-03-01T00:00:00.000Z" };
+  assert.deepEqual(parseAssessments({ assessments: [current, historical], next_cursor: null }), { assessments: [current, historical], next_cursor: null });
+  const yearless = parseAssessments({ assessments: [{ ...current, year: undefined }], next_cursor: null });
+  assert.equal(yearless.assessments[0].year, null, "a missing year does not fabricate a year or suppress review metadata");
+  assert.throws(() => parseAssessments({ assessments: [{ ...current, max_marks: "100" }], next_cursor: null }), /response was incomplete/i);
 });
 
 test("SC03 mark writes include only changed scores and explicit absences", () => {
@@ -55,25 +64,35 @@ test("SC03 incomplete, unknown or duplicate mark receipt outcomes are rejected",
   assert.throws(() => parseEnteredMarksReceipt(good, "ASM-ABC234", [{ student: "ADM-101", score: 101 }], "draft", 100), /response was incomplete/i);
 });
 
-test("SC03 marks readback validates every outcome and state transition receipt", () => {
-  const raw = { code: "ASM-ABC234", name: "Unit test 1", max_marks: 100, state: "draft", marks: [
+test("SC03 marks detail preserves the server year and validates every outcome", () => {
+  const raw = { code: "ASM-ABC234", year: "2026-27", name: "Unit test 1", max_marks: 100, state: "draft", marks: [
     { admission_no: "ADM-101", name: "Student One", score: 9.5, version: 2 },
     { admission_no: "ADM-103", name: "Student Three", score: null, version: 1 },
   ] };
   const snapshot = parseMarksSnapshot(raw, { code: raw.code, name: raw.name, max_marks: 100 });
+  assert.equal(snapshot.year, "2026-27");
   assert.equal(marksSnapshotMatches(snapshot, [{ student: "ADM-101", score: 9.5 }, { student: "ADM-103", score: null }], "draft"), true);
   assert.equal(marksSnapshotMatches(snapshot, [{ student: "ADM-101", score: 9.5 }], "submitted"), false);
   assert.throws(() => parseMarksSnapshot({ ...raw, marks: [...raw.marks, raw.marks[0]] }, { code: raw.code, name: raw.name, max_marks: 100 }), /response was incomplete/i);
   assert.throws(() => parseMarksSnapshot({ ...raw, marks: [{ ...raw.marks[0], score: "9.5" }] }, { code: raw.code, name: raw.name, max_marks: 100 }), /response was incomplete/i);
+  assert.equal(parseMarksSnapshot({ ...raw, year: null }, { code: raw.code, name: raw.name, max_marks: 100 }).year, null);
+  assert.equal(assessmentYearMatches({ year: "2026-27" }, snapshot), true);
+  assert.equal(assessmentYearMatches({ year: "2024-25" }, snapshot), false);
+  assert.equal(assessmentYearMatches({ year: null }, snapshot), false);
   assert.deepEqual(parseResultsTransitionReceipt({ code: raw.code, state: "submitted" }, raw.code, "submitted"), { code: raw.code, state: "submitted" });
   assert.throws(() => parseResultsTransitionReceipt({ code: raw.code, state: "draft" }, raw.code, "submitted"), /response was incomplete/i);
 });
 
-test("SC03 UI uses server capabilities and does not guess an assessment year absent from the API", async () => {
+test("SC03 UI uses list/detail years for editing while preserving approval actions", async () => {
   const ui = await readFile(new URL("../src/v8/zen/learn/SchoolTools.jsx", import.meta.url), "utf8");
-  const backend = await readFile(new URL("../../../backend/school/school-academics.cjs", import.meta.url), "utf8");
   assert.match(ui, /effective_capabilities\s*\|\|\s*\[\]/);
-  assert.match(ui, /assessment’s year is not included in the results API/i);
-  assert.match(backend, /max_marks: Number\(r\.max_marks\), state: r\.state/);
-  assert.doesNotMatch(backend.match(/assessments: p\.items\.map\([\s\S]*?next_cursor/s)?.[0] || "", /year:/);
+  assert.match(ui, /parseAssessments\(await api\.assessments/);
+  assert.match(ui, /assessmentYearMatches\(a, sheet\.data\)/);
+  assert.match(ui, /const snapshot = parseMarksSnapshot\(await api\.marks\(a\.code\)/);
+  assert.ok(ui.indexOf("const snapshot = parseMarksSnapshot(await api.marks(a.code)") < ui.indexOf("const page = await api.students({ year, class: a.class, section: a.section, cursor })"),
+    "assessment detail year is checked before reading a roster");
+  assert.doesNotMatch(ui, /knownYears\[open\.code\]/);
+  assert.doesNotMatch(ui, /year is not included in the results API/i);
+  assert.match(ui, /state === "submitted" && capabilities\.has\("marks\.review"\)/);
+  assert.match(ui, /state === "hod_approved" && capabilities\.has\("marks\.approve"\)/);
 });

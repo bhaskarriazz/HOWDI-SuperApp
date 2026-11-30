@@ -8,6 +8,28 @@ const nonEmpty = (value) => typeof value === "string" && value.trim().length > 0
 const sameNumber = (left, right) => typeof left === "number" && Number.isFinite(left) && left === Number(right);
 const validAmount = (value, maximum) => typeof value === "number" && Number.isFinite(value)
   && value >= 0 && value <= Number(maximum) && Math.round(value * 100) / 100 === value;
+const states = new Set(["draft", "submitted", "returned", "hod_approved", "principal_approved", "published"]);
+const yearOrNull = (value) => nonEmpty(value) ? value.trim() : null;
+
+export function parseAssessments(out) {
+  if (!out || typeof out !== "object" || !Array.isArray(out.assessments)
+    || !(out.next_cursor == null || typeof out.next_cursor === "string")) fail();
+  const assessments = out.assessments.map((row) => {
+    if (!row || typeof row !== "object" || !/^ASM-[A-Z2-7]{6}$/.test(row.code || "")
+      || !nonEmpty(row.class) || !nonEmpty(row.section) || !nonEmpty(row.subject) || !nonEmpty(row.name)
+      || !Number.isFinite(row.max_marks) || row.max_marks <= 0 || row.max_marks > 1000
+      || !states.has(row.state)
+      || !(row.published_at == null || (typeof row.published_at === "string" && Number.isFinite(Date.parse(row.published_at))))) fail();
+    return { code: row.code, year: yearOrNull(row.year), class: row.class, section: row.section,
+      subject: row.subject, name: row.name, max_marks: row.max_marks, state: row.state, published_at: row.published_at ?? null };
+  });
+  return { assessments, next_cursor: out.next_cursor ?? null };
+}
+
+export function assessmentYearMatches(assessment, detail) {
+  return Boolean(nonEmpty(assessment?.year) && nonEmpty(detail?.year)
+    && assessment.year.trim() === detail.year.trim());
+}
 
 export function parseAssessmentCreateReceipt(out, expected) {
   if (!out || typeof out !== "object"
@@ -26,7 +48,8 @@ export function parseResultsTransitionReceipt(out, code, state) {
 
 export function parseMarksSnapshot(out, expected) {
   if (!out || typeof out !== "object" || out.code !== expected.code || out.name !== expected.name
-    || !sameNumber(out.max_marks, expected.max_marks) || !Array.isArray(out.marks)) fail();
+    || !sameNumber(out.max_marks, expected.max_marks) || !Array.isArray(out.marks)
+    || !(out.year == null || nonEmpty(out.year))) fail();
   const seen = new Set();
   const marks = out.marks.map((mark) => {
     if (!mark || !nonEmpty(mark.admission_no) || !nonEmpty(mark.name) || seen.has(mark.admission_no)
@@ -35,8 +58,8 @@ export function parseMarksSnapshot(out, expected) {
     if (!Number.isSafeInteger(mark.version) || mark.version < 1) fail();
     return { admission_no: mark.admission_no, name: mark.name, score: mark.score === null ? null : mark.score, version: mark.version };
   });
-  if (!new Set(["draft", "submitted", "returned", "hod_approved", "principal_approved", "published"]).has(out.state)) fail();
-  return { code: out.code, name: out.name, max_marks: Number(out.max_marks), state: out.state, marks };
+  if (!states.has(out.state)) fail();
+  return { code: out.code, year: yearOrNull(out.year), name: out.name, max_marks: Number(out.max_marks), state: out.state, marks };
 }
 
 /** Turn edited active-roster rows into a write containing only actual changes. */

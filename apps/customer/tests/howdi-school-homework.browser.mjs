@@ -35,10 +35,10 @@ const caps={teacher:['homework.manage'],student:['self.view']};
 function api(route,options={}){
  const url=new URL(route,'http://fixture.invalid'),p=url.pathname,method=options.method||'GET',body=options.body||{};
  window.calls.push({path:p,method,search:url.search,body,actor:window.actor,headers:options.headers||{}});
- if(p==='/api/v8/org/spaces')return Promise.resolve({spaces:[{code:'SCH-FIXTURE',kind:'school',name:'Fixture School'}]});
- if(p==='/api/v8/org/roles')return Promise.resolve({space:'SCH-FIXTURE',effective_capabilities:caps[window.actor]});
+ if(p==='/api/v8/org/spaces')return Promise.resolve({spaces:[{code:'SCH-A',kind:'school',name:'School A'},{code:'SCH-B',kind:'school',name:'School B'}]});
+ if(p==='/api/v8/org/roles')return Promise.resolve({space:options.headers?.['X-HOWDI-Space']||'SCH-A',effective_capabilities:caps[window.actor]});
  if(p==='/api/v8/school/classes')return Promise.reject(Object.assign(new Error('Not allowed'),{status:403,code:'NOT_ALLOWED'}));
- if(p==='/api/v8/school/me/classes')return Promise.resolve({classes:[{year:'2026-27',class:'Class 8',section:'A',is_class_teacher:true,students:3}],subjects:[{class:'Class 8',section:'A',subject:'MATH'}]});
+ if(p==='/api/v8/school/me/classes')return Promise.resolve({classes:options.headers?.['X-HOWDI-Space']==='SCH-B'?[{year:'2025-26',class:'Class 9',section:'B',is_class_teacher:true,students:2}]:[{year:'2026-27',class:'Class 8',section:'A',is_class_teacher:true,students:3}],subjects:options.headers?.['X-HOWDI-Space']==='SCH-B'?[{class:'Class 9',section:'B',subject:'SCI'}]:[{class:'Class 8',section:'A',subject:'MATH'}]});
  if(p==='/api/v8/school/homework'&&method==='GET')return Promise.reject(Object.assign(new Error('Not allowed'),{status:403,code:'NOT_ALLOWED'}));
  if(p==='/api/v8/school/homework'&&method==='POST'){window.homework={...body,code:window.code};return Promise.resolve({code:window.code,year:body.year,class:body.class,section:body.section,subject:body.subject,title:body.title,due_on:body.due_on});}
  const submissions=p==='/api/v8/school/homework/'+window.code+'/submissions';
@@ -98,6 +98,17 @@ try {
   assert.equal(state.reviewCount, 2, "one return and one review request were sent");
   assert.deepEqual(state.homework, { year: "2026-27", class: "Class 8", section: "A", subject: "MATH", title: "Worksheet 1", details: "Solve the equations.", due_on: "2026-12-01", code: "HW-ABC234" });
 
+  const submissionsBeforeSwitch = state.calls.filter((call) => call.path.endsWith("/submissions")).length;
+  await page.getByRole("radio", { name: "School B" }).click();
+  await page.getByText("Set homework for Class 9 B · 2025-26", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Homework code").inputValue(), "", "the created School A code is cleared on School B");
+  assert.equal(await page.getByText("Student work:").count(), 0, "the School A submissions panel is removed on School B");
+  state = await page.evaluate(() => window.summary());
+  assert.equal(state.calls.filter((call) => call.path.endsWith("/submissions")).length, submissionsBeforeSwitch, "switching schools does not refetch the old homework code");
+  await page.getByRole("radio", { name: "School A" }).click();
+  await page.getByText("Set homework for Class 8 A · 2026-27", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Homework code").inputValue(), "", "returning to School A does not restore the previous code");
+
   await page.evaluate(() => window.openStudent());
   await page.getByLabel("Your answer or submission notes").fill("Corrected work with each step shown.");
   assert.equal(await page.getByLabel("Your answer or submission notes").getAttribute("maxlength"), "2000", "student input matches the backend limit");
@@ -106,7 +117,8 @@ try {
   state = await page.evaluate(() => window.summary());
   assert.equal(state.submitCount, 1, "the student correction was submitted once");
   assert.equal(state.rows[0].body, "Corrected work with each step shown.");
-  assert.ok(state.calls.filter((call) => call.path.startsWith("/api/v8/school/")).every((call) => call.headers["X-HOWDI-Space"] === "SCH-FIXTURE"), "all School calls retain the selected-space header");
+  assert.ok(state.calls.filter((call) => call.path.startsWith("/api/v8/school/")).every((call) => ["SCH-A", "SCH-B"].includes(call.headers["X-HOWDI-Space"])), "all School calls retain a selected-space header");
+  assert.ok(state.calls.filter((call) => call.path.startsWith("/api/v8/school/")).some((call) => call.headers["X-HOWDI-Space"] === "SCH-B"), "School B requests stay bound to School B");
   assert.equal(state.calls.some((call) => call.path === "/api/v8/school/homework" && call.method === "GET"), false, "the teacher role does not probe a homework list it cannot view");
   assert.equal(state.calls.some((call) => call.path === "/api/v8/school/subjects"), false, "the teacher uses own subject assignments without requesting the restricted catalog");
   assert.deepEqual(pageErrors, []);
@@ -114,7 +126,7 @@ try {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width}px has no horizontal overflow`);
   }
-  console.log("PASS EDU016 synthetic browser journey: own-class fallback, create receipt/code, student-work review, feedback return, reviewed status, student resubmission, selected-space headers, and 390/768/1280px layout. Not authenticated PostgreSQL acceptance.");
+  console.log("PASS EDU016 synthetic browser journey: own-class fallback, create receipt/code, student-work review, feedback return, reviewed status, School A→B code/panel reset, student resubmission, selected-space headers, and 390/768/1280px layout. Not authenticated PostgreSQL acceptance.");
 } finally {
   await browser?.close();
   await server.close();

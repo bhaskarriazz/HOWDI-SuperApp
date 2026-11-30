@@ -179,6 +179,8 @@ function Homework({ api }) {
   const access = useAsk(() => api.roles(), [api.space]);
   const [pick, setPick] = useState(null);
   const [created, setCreated] = useState(null);
+  const currentCreated = created?.space === api.space ? created : null;
+  useEffect(() => { setCreated(null); setPick(null); }, [api.space]);
   const capabilities = new Set(access.data?.effective_capabilities || []);
   const canManage = capabilities.has("homework.manage");
   const canView = capabilities.has("homework.view");
@@ -205,8 +207,8 @@ function Homework({ api }) {
       ? <ZList>{d.homework.map((h) => <ZRow key={h.code} icon={ZI.book} title={h.title} sub={`${h.code} · ${h.subject_name || h.subject} · due ${D(h.due_on)}`} />)}</ZList>
       : <ZCard><p>No homework set for this section.</p></ZCard>)}</Rows>
       : <ZNote kind="info" icon={ZI.info}>Your role can set and review work for assigned sections. This endpoint only lists homework for roles with homework.view; a new homework code is shown after it is created.</ZNote>}
-    {canManage ? <HWCODE api={api} initialCode={created?.code} /> : null}
-    {canManage ? <HomeworkCreate api={api} year={year} klass={klass} section={section} subjectCodes={subjectCodes} onCreated={(out) => { setCreated(out); if (canView) hw.reload(); }} /> : null}
+    {canManage ? <HWCODE api={api} initialCode={currentCreated?.code} /> : null}
+    {canManage ? <HomeworkCreate api={api} year={year} klass={klass} section={section} subjectCodes={subjectCodes} onCreated={(out) => { setCreated({ ...out, space: api.space }); if (canView) hw.reload(); }} /> : null}
   </>;
 }
 

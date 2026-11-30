@@ -27,6 +27,6 @@ const screens = {
   ...STATES,
 };
 
-export default function ZenMove({ ctx }) {
-  return <MoveProvider ctx={ctx}><ZenModule area="move" initial="M01" ctx={ctx} screens={screens} /></MoveProvider>;
+export default function ZenMove({ ctx, initial = "M01" }) {
+  return <MoveProvider ctx={ctx}><ZenModule area="move" initial={initial} ctx={ctx} screens={screens} /></MoveProvider>;
 }

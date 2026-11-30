@@ -14,6 +14,6 @@ import { LNX01 } from "./CourseTools.jsx";
 const screens = { L01, L02, L03, L04, L05, L06, L07, L08, L09, CAHUB, CA01, CA02, CA03, CA04, CA05, CA06, CA07, CA08, CA09, CAD1,
   COL01, COL02, COL03, COL04,
   SC01, SC02, SC03, SC04, SC05, ...STATES, ...MORE, ...TEACH, LNX01, LNT01, LNT02 };
-export default function ZenLearn({ ctx }) {
-  return <SessionModule title="Learn" area="learn" initial="L01" ctx={ctx} screens={screens} />;
+export default function ZenLearn({ ctx, initial = "L01" }) {
+  return <SessionModule title="Learn" area="learn" initial={initial} ctx={ctx} screens={screens} />;
 }

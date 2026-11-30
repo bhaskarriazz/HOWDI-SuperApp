@@ -29,10 +29,14 @@ export function serve(dir, port = 0) {
     srv.listen(port, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) }));
   });
 }
-export async function launch(opts = {}) { const { chromium } = await import(PW); return chromium.launch({ args: ["--no-sandbox"], ...opts }); }
+export async function launch(opts = {}) {
+  const { chromium } = await import(PW);
+  const executablePath = process.env.CHROMIUM_EXECUTABLE_PATH || undefined;
+  return chromium.launch({ args: ["--no-sandbox"], ...(executablePath ? { executablePath } : {}), ...opts });
+}
 
 // Open the built app as a (synthetic) signed-in person. user=null opens signed out.
-export async function openApp(browser, baseUrl, { width = 390, height = 900, user = { full_name: "Asha Rao", public_username: "asha" }, api, dark = false, extraInit } = {}) {
+export async function openApp(browser, baseUrl, { width = 390, height = 900, user = { full_name: "Asha Rao", public_username: "asha" }, api, dark = false, extraInit, ready = "dock" } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: dark ? "dark" : "light" });
   const page = await ctx.newPage(); const errs = []; const writes = [];
   page.on("pageerror", (e) => errs.push(e.message));
@@ -52,7 +56,9 @@ export async function openApp(browser, baseUrl, { width = 390, height = 900, use
     }
     return route.fulfill({ status: r.status || 200, contentType: "application/json", body: JSON.stringify(r.json ?? r) });
   });
-  await page.goto(`${baseUrl}/`); await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
+  await page.goto(`${baseUrl}/`);
+  if (ready === "root") await page.locator("#root > *").first().waitFor({ state: "attached", timeout: 20000 });
+  else await page.locator(".howdi-dock-v2").waitFor({ timeout: 20000 });
   return { ctx, page, errs, writes };
 }
 const safeJson = (s) => { try { return s ? JSON.parse(s) : undefined; } catch { return undefined; } };

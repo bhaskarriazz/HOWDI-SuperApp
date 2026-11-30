@@ -7,4 +7,4 @@ import { WP01, T01, T02, T03, T04 } from "./ZenWorkTeach.jsx";
 import { SCREENS as STATES } from "./states.jsx";
 
 const SCREENS = { W01, W02, W03, W04, W05, W06, W07, W08, W09, W10, W11, W12, WP01, T01, T02, T03, T04, ...STATES };
-export default function ZenWork({ ctx }) { return <ZenModule area="work" initial="W01" ctx={ctx} screens={SCREENS} />; }
+export default function ZenWork({ ctx, initial = "W01" }) { return <ZenModule area="work" initial={initial} ctx={ctx} screens={SCREENS} />; }

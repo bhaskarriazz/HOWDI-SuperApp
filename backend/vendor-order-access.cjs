@@ -1,5 +1,7 @@
 'use strict';
 
+const refundStatePolicy = require('./refund-state-policy.cjs');
+
 const TEST_COD_ATTEMPT_VERIFIED_SQL = `EXISTS (
   SELECT 1 FROM commerce_payment_attempts a
   JOIN payment_transactions t ON t.id=a.transaction_id
@@ -137,9 +139,15 @@ function transitionDecision(order, items, requested, options = {}) {
   const target = String(requested || '').trim().toUpperCase();
   const states = normalizedItemStates(items);
   if (!states.length) return { ok: false, code: 'VENDOR_ORDER_NOT_FOUND' };
-  if (!isVendorFulfillmentConfirmed(order, options)) return { ok: false, code: 'ORDER_PAYMENT_NOT_CONFIRMED' };
   const orderStatus = String(order?.order_status ?? order?.status ?? '').toUpperCase();
   if (orderStatus === 'CANCELLED' && target === 'CANCELLED' && states.every(state => state === 'CANCELLED')) return { ok: true, idempotent: true };
+  if (target === 'CANCELLED') {
+    const cancellation = refundStatePolicy.orderStatusDecision({
+      current: orderStatus, paymentStatus: order?.payment_status, requested: target,
+    });
+    if (!cancellation.ok) return { ok: false, code: cancellation.code, message: cancellation.message };
+  }
+  if (!isVendorFulfillmentConfirmed(order, options)) return { ok: false, code: 'ORDER_PAYMENT_NOT_CONFIRMED' };
   if (!['PLACED', 'PROCESSING', 'CONFIRMED', 'PACKED'].includes(orderStatus)) return { ok: false, code: 'ORDER_STATE_CONFLICT' };
   if (states.every(state => state === target)) return { ok: true, idempotent: true };
   const capabilities = vendorOrderCapabilities(order, items, options);

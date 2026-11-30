@@ -91,6 +91,24 @@ test('vendor status transitions are forward-only, idempotent on replay, and prev
   assert.equal(access.transitionDecision(order, [{ status: 'DELIVERED' }], 'SHIPPED', { testMode: true }).code, 'ORDER_STATE_CONFLICT');
 });
 
+test('Vendor cannot cancel a settled or refund-in-flight order outside the cancellation/refund workflow', () => {
+  for (const payment_status of ['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PENDING', 'REFUNDED']) {
+    const result = access.transitionDecision({
+      order_status: 'PROCESSING', payment_method: 'UPI', payment_status, confirmation_state: 'CONFIRMED_PAID',
+    }, [{ status: 'ACCEPTED' }], 'CANCELLED');
+    assert.equal(result.ok, false, `${payment_status} cancellation must be refused`);
+    assert.equal(result.code, 'PAID_ORDER_REQUIRES_REFUND_WORKFLOW', `${payment_status} uses the shared cancellation contract`);
+    assert.match(result.message, /cancellation\/refund workflow/i);
+  }
+});
+
+test('Vendor cancellation still permits confirmed COD because confirmation does not claim cash collection', () => {
+  const cod = { order_status: 'PROCESSING', payment_method: 'COD', payment_status: 'COD_CONFIRMED', confirmation_state: 'CONFIRMED_COD' };
+  assert.deepEqual(access.transitionDecision(cod, [{ status: 'ACCEPTED' }], 'CANCELLED'), { ok: true, idempotent: false });
+  const testCod = { ...cod, payment_status: 'PENDING', test_cod_attempt_verified: true };
+  assert.deepEqual(access.transitionDecision(testCod, [{ status: 'ACCEPTED' }], 'CANCELLED', { testMode: true }), { ok: true, idempotent: false });
+});
+
 test('sensitive Vendor routes use server authorization and expose action grants only on the session-owned queue', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   const queue = source.slice(source.indexOf('if(req.method==="GET" && pathname==="/api/vendor/orders")'), source.indexOf('const vendorTestCarrierEventMatch='));
@@ -103,6 +121,8 @@ test('sensitive Vendor routes use server authorization and expose action grants 
   assert.match(status, /oi\.vendor_profile_id=\$2/);
   assert.match(status, /transitionDecision/);
   assert.match(status, /EVIDENCE_REQUIRED/);
+  assert.match(status, /message:transition\.message\|\|/);
+  assert.ok(status.indexOf('transitionDecision') < status.indexOf('UPDATE order_items'), 'refused transitions must exit before item writes');
   assert.doesNotMatch(status, /status:"success"[^\n]*status:requested/);
   assert.match(status, /fulfillmentStatus:requested/);
 });

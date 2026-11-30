@@ -15,8 +15,20 @@ const quoteRequests = [];
 const orderWrites = [];
 const vendorWrites = [];
 const receiptWrites = [];
+const reorderWrites = [];
+const vendorProductWrites = [];
 const paymentStatusBeforeReceipt = [];
 const product = { id: "987654", name: "Synthetic mug", images: [], variants: [], price: { current: 100 }, availability: { state: "in_stock" }, creator: { public_username: "synthetic_maker" }, reviews: { count: 0, average: 0 } };
+const reorderCustomerOrder = (id = "synthetic-reorder-order") => ({
+  id, order_number: "HOWDI-TEST-REORDER", status: "DELIVERED", payment_status: "PENDING", payment_method: "COD", grand_total: 500,
+  created_at: "2026-11-28T08:00:00.000Z",
+  items: [
+    { id: "reorder-line-1", product_id: "987654", product_name: "Synthetic mug", fulfillment_status: "DELIVERED" },
+    { id: "reorder-line-2", product_id: "987655", variant_id: "variant-bowl", product_name: "Synthetic bowl", fulfillment_status: "DELIVERED" },
+    { id: "reorder-line-3", product_id: "987656", product_name: "Synthetic scarf", fulfillment_status: "DELIVERED" },
+    { id: "reorder-line-4", product_id: "987657", product_name: "Synthetic tray", fulfillment_status: "DELIVERED" },
+  ], shipments: [],
+});
 const report = period => ({ status: "success", version: "C29-B1-REPORT-1", period,
   orders: { total: 1, cancelled: 0, exceptions: 0, providerConfirmed: 0, fulfilmentCounts: { NEW: 1 } },
   inventory: { publishedProducts: 1, lowStockProducts: 0, outOfStockProducts: 0 },
@@ -44,16 +56,24 @@ const deliveredCustomerOrder = () => ({
   shipments: [{ status: "DELIVERED" }], fulfillment: { shipments: [{ shipment_number: 1, status: "DELIVERED", events: [] }] },
 });
 
-async function open(width = 390) {
-  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 } });
+async function open(width = 390, colorScheme = "light") {
+  const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, colorScheme });
   const page = await context.newPage();
   const pageErrors = [];
   const consoleErrors = [];
   const expectedHttpStatuses = [];
   const expectedApiConsoleErrors = [];
-  let cart = [];
+  let expectedNetworkFailureCount = 0;
+  const cartByAccount = { a: [], b: [] };
   let vendorOrder = baseVendorOrder();
   let vendorMutationMode = "success";
+  let reorderMode = "success";
+  let deferredReorder = null;
+  let productMutationMode = "success";
+  let sellerVariantMatrix = [
+    { id: "variant-1", colour: "Blue", size: "", sku: "SYN-BLUE", stock: 2, status: "active" },
+    { id: "variant-2", colour: "Green", size: "", sku: "SYN-GREEN", stock: 3, status: "active" },
+  ];
   let customerOrders = [];
   let expiresInMs = 60_000;
   let deferredQuote = null;
@@ -61,7 +81,8 @@ async function open(width = 390) {
   page.on("console", message => {
     if (message.type() !== "error") return;
     const text = message.text();
-    const status = Number(text.match(/status of (403|409)\b/)?.[1]);
+    if (expectedNetworkFailureCount && text.includes("net::ERR_FAILED")) { expectedNetworkFailureCount -= 1; expectedApiConsoleErrors.push(text); return; }
+    const status = Number(text.match(/status of (401|403|404|409|503)\b/)?.[1]);
     const expectedIndex = expectedHttpStatuses.indexOf(status);
     if (expectedIndex >= 0) { expectedHttpStatuses.splice(expectedIndex, 1); expectedApiConsoleErrors.push(text); }
     else consoleErrors.push(text);
@@ -70,24 +91,63 @@ async function open(width = 390) {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
+    const account = request.headers().authorization?.endsWith("SYNTHETIC-b") ? "b" : "a";
     const json = body => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) {
       const row = { path, method: request.method(), body: request.postDataJSON?.() || null };
+      if (/^\/api\/shop\/cart\/reorder\/[^/]+$/.test(path)) reorderWrites.push({ ...row, account });
       if (path === "/api/orders") orderWrites.push(row);
       if (/^\/api\/orders\/[^/]+\/confirm-receipt$/.test(path)) receiptWrites.push(row);
       if (path.startsWith("/api/vendor/orders/") && path.endsWith("/status")) vendorWrites.push(row);
+      if (/^\/api\/vendor\/products\/\d+(?:\/stock)?$/.test(path)) vendorProductWrites.push(row);
     }
     if (path === "/api/shop/catalogue/products/987654") return json({ status: "success", product });
     if (path === "/api/shop/cart/validate") {
       const body = request.postDataJSON(); return json({ status: "success", lines: (body.items || []).map(() => ({ status: "ok", unitPrice: 100 })) });
     }
-    if (path === "/api/shop/cart") return json({ status: "success", lines: cart, checkout_enabled: false });
+    if (path === "/api/shop/cart") return json({ status: "success", lines: cartByAccount[account], checkout_enabled: false });
     if (path === "/api/shop/cart/items" && ["POST", "PUT"].includes(request.method())) {
       const body = request.postDataJSON();
+      const cart = cartByAccount[account];
       const old = cart.find(line => String(line.productId) === String(body.productId) && String(line.variantId || "") === String(body.variantId || ""));
       const quantity = request.method() === "POST" ? Number(old?.quantity || 0) + Number(body.quantity) : Number(body.quantity);
-      cart = [{ productId: String(body.productId), variantId: body.variantId == null ? null : String(body.variantId), quantity, name: "Synthetic mug", image: "", maker: "synthetic_maker", option: "", unitPrice: 100 }];
-      return json({ status: "success", item: cart[0] });
+      const item = { productId: String(body.productId), variantId: body.variantId == null ? null : String(body.variantId), quantity, name: String(body.productId) === "987655" ? "Synthetic bowl" : "Synthetic mug", image: "", maker: "synthetic_maker", option: "", unitPrice: 100 };
+      cartByAccount[account] = [...cart.filter(line => String(line.productId) !== String(body.productId) || String(line.variantId || "") !== String(body.variantId || "")), item];
+      return json({ status: "success", item });
+    }
+    const reorderMatch = path.match(/^\/api\/shop\/cart\/reorder\/([^/]+)$/);
+    if (reorderMatch && request.method() === "POST") {
+      const gate = deferredReorder; deferredReorder = null;
+      if (gate) { gate.start(); await gate.wait; }
+      if (["401", "404", "409", "503"].includes(reorderMode)) {
+        const codes = { "401": "CUSTOMER_SESSION_REQUIRED", "404": "ORDER_NOT_FOUND", "409": "ORDER_HAS_NO_REORDERABLE_ITEMS", "503": "SHOP_REORDER_UNAVAILABLE" };
+        const messages = { "401": "Customer session required", "404": "Order not found", "409": "Order has no reorderable items", "503": "Shop reorder unavailable" };
+        return route.fulfill({ status: Number(reorderMode), contentType: "application/json", body: JSON.stringify({ status: "error", code: codes[reorderMode], message: messages[reorderMode] }) });
+      }
+      const line = { productId: "987655", variantId: "variant-bowl", quantity: 2, name: "Synthetic bowl", image: "", maker: "synthetic_maker", option: "Blue", unitPrice: 150 };
+      if (!cartByAccount[account].some(item => item.productId === line.productId && item.variantId === line.variantId)) cartByAccount[account] = [...cartByAccount[account], line];
+      if (reorderMode === "lost") return route.abort("failed");
+      return json({ status: "success", mode: "add_missing_order_items", checkout_enabled: false,
+        summary: { sourceLines: 4, added: 1, alreadyInCart: 1, unavailable: 1, cartFull: 1 },
+        items: [
+          { productId: "987654", variantId: null, quantity: 1, status: "already_in_cart" },
+          { productId: "987655", variantId: "variant-bowl", quantity: 2, status: "added" },
+          { productId: "987656", variantId: null, quantity: 1, status: "unavailable", code: "PRODUCT_UNAVAILABLE" },
+          { productId: "987657", variantId: null, quantity: 1, status: "cart_full", code: "CART_LINE_LIMIT" },
+        ] });
+    }
+    if (path === "/api/vendor/products/987654" && request.method() === "PUT") {
+      if (productMutationMode === "variant-required") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ status: "error", code: "VARIANT_ID_REQUIRED", message: "Variant stock needs a selected variant" }) });
+      if (productMutationMode === "aggregate-conflict") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ status: "error", code: "AGGREGATE_STOCK_LIMIT", message: "Active variant stock exceeds the product stock limit" }) });
+      return json({ status: "success", product: { id: "987654", stock: sellerVariantMatrix.reduce((sum, row) => sum + row.stock, 0), variantMatrix: sellerVariantMatrix } });
+    }
+    if (path === "/api/vendor/products/987654/stock" && request.method() === "PUT") {
+      const body = request.postDataJSON();
+      if (productMutationMode === "variant-required") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ status: "error", code: "VARIANT_ID_REQUIRED", message: "Select a variant" }) });
+      if (productMutationMode === "aggregate-conflict") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ status: "error", code: "AGGREGATE_STOCK_LIMIT", message: "Active variant stock exceeds the product stock limit" }) });
+      sellerVariantMatrix = sellerVariantMatrix.map(row => String(row.id) === String(body.variantId) ? { ...row, stock: Number(body.stock) } : row);
+      const variant = sellerVariantMatrix.find(row => String(row.id) === String(body.variantId));
+      return json({ status: "success", mode: "variant", variant: { id: variant.id, stock: variant.stock }, product: { id: "987654", stock: sellerVariantMatrix.reduce((sum, row) => sum + row.stock, 0), variantMatrix: sellerVariantMatrix } });
     }
     if (path === "/api/addresses/me") return json({ status: "success", addresses: [
       { id: "address-home", full_name: "Synthetic buyer", label: "Home", address_line1: "Synthetic road 1", city: "Khammam", state: "Telangana", pincode: "507001", is_default: true },
@@ -116,6 +176,7 @@ async function open(width = 390) {
       return json({ status: "success", receipt: { status: "CUSTOMER_CONFIRMED", shipmentCount: order.fulfillment.shipments.length } });
     }
     if (path === "/api/vendor/me") return json({ status: "success", vendor: { id: "vendor-a", businessName: "Synthetic seller", status: "active" } });
+    if (path === "/api/vendor/products" && request.method() === "GET") return json({ status: "success", products: [{ id: "987654", stock: sellerVariantMatrix.reduce((sum, row) => sum + row.stock, 0), variantMatrix: sellerVariantMatrix }] });
     if (path === "/api/vendor/reports/orders") return json(report(url.searchParams.get("period")));
     if (path === "/api/vendor/orders") return json({ status: "success", orders: [vendorOrder] });
     if (path === "/api/vendor/returns") return json({ status: "success", returns: [] });
@@ -146,15 +207,26 @@ async function open(width = 390) {
   return { context, page, pageErrors, consoleErrors,
     setVendorOrder(value) { vendorOrder = value; },
     setVendorMutationMode(value) { vendorMutationMode = value; },
+    setReorderMode(value) { reorderMode = value; },
+    setProductMutationMode(value) { productMutationMode = value; },
     expectHttpStatus(value) { expectedHttpStatuses.push(Number(value)); },
+    expectNetworkFailure() { expectedNetworkFailureCount += 1; },
     setCustomerOrders(value) { customerOrders = value; },
     getCustomerOrders() { return customerOrders; },
+    getCart(account = "a") { return cartByAccount[account].map(line => ({ ...line })); },
     setExpiry(value) { expiresInMs = value; },
     deferNextQuote() {
       let start; let release;
       const started = new Promise(resolve => { start = resolve; });
       const wait = new Promise(resolve => { release = resolve; });
       deferredQuote = { start, wait };
+      return { started, release };
+    },
+    deferNextReorder() {
+      let start; let release;
+      const started = new Promise(resolve => { start = resolve; });
+      const wait = new Promise(resolve => { release = resolve; });
+      deferredReorder = { start, wait };
       return { started, release };
     },
     errors: () => ({ pageErrors, consoleErrors, expectedApiConsoleErrors, expectedHttpStatuses }),
@@ -317,6 +389,104 @@ try {
         results.push({ width, case: "customer receipt event is restored from fresh order read without changing pending payment", pass: true });
       }
 
+      // Customer Reorder uses a synthetic owner order and exact published DTO.
+      const reorderId = `synthetic-reorder-${width}`;
+      f.setCustomerOrders([reorderCustomerOrder(reorderId)]);
+      f.setReorderMode("success");
+      await show(page, "shop", "SH01");
+      await show(page, "shop", "SH06", { orderId: reorderId });
+      const beforeReorder = reorderWrites.length;
+      await page.getByRole("button", { name: "Reorder", exact: true }).click();
+      await page.getByText("HOWDI confirmed these Reorder results.", { exact: true }).waitFor();
+      await page.getByText("Added to bag · quantity 2", { exact: false }).waitFor();
+      await page.getByText("Already in bag · quantity 1", { exact: false }).waitFor();
+      await page.getByText("Unavailable · quantity 1", { exact: false }).waitFor();
+      await page.getByText("Bag full — not added · quantity 1", { exact: false }).waitFor();
+      await page.getByText("Your account bag was refreshed.", { exact: true }).waitFor();
+      assert.equal(reorderWrites.length, beforeReorder + 1, "one user action makes one Reorder write");
+      assert.deepEqual(reorderWrites.at(-1), { path: `/api/shop/cart/reorder/${reorderId}`, method: "POST", body: null, account: "a" });
+      assert.equal(orderWrites.length, 0, "Reorder does not create an order or enable checkout");
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.screenshot({ path: `${out}/customer-reorder-partial-${width}.png`, fullPage: true });
+      await page.getByRole("button", { name: "View bag", exact: true }).click();
+      await page.locator('[data-testid="SH04"]').getByText("Synthetic bowl", { exact: true }).waitFor();
+      results.push({ width, case: "Customer Reorder shows all partial outcomes, refreshes the account bag and stays out of checkout", pass: true });
+
+      for (const mode of ["401", "404", "409", "503"]) {
+        f.setReorderMode(mode);
+        const id = `synthetic-reorder-${mode}-${width}`;
+        f.setCustomerOrders([reorderCustomerOrder(id)]);
+        await show(page, "shop", "SH01");
+        await show(page, "shop", "SH06", { orderId: id });
+        const beforeWrite = reorderWrites.length;
+        f.expectHttpStatus(mode);
+        await page.getByRole("button", { name: "Reorder", exact: true }).click();
+        const denial = mode === "401" ? "Your session expired. Sign in again to reorder this purchase."
+          : mode === "404" ? "This order could not be found for your account. Refresh your orders and try again."
+            : mode === "409" ? "None of the items in this order can be reordered right now."
+              : "The Shop reorder service is temporarily unavailable. It was not sent again. Check your bag before deciding what to do next.";
+        await page.getByText(denial, { exact: true }).waitFor();
+        assert.equal(reorderWrites.length, beforeWrite + 1, `${mode} does not automatically retry the POST`);
+        assert.equal(reorderWrites.at(-1).body, null, "Reorder sends no query/body payload");
+        if (mode === "503") await page.getByText("Your account bag was refreshed. Check it before deciding what to do next.", { exact: true }).waitFor();
+        assert.deepEqual(f.errors().expectedHttpStatuses, [], `${mode} is an expected synthetic API denial`);
+        results.push({ width, case: `Customer Reorder handles ${mode} without replaying the write`, pass: true });
+      }
+
+      f.setReorderMode("lost");
+      f.expectNetworkFailure();
+      const ambiguousId = `synthetic-reorder-lost-${width}`;
+      f.setCustomerOrders([reorderCustomerOrder(ambiguousId)]);
+      await show(page, "shop", "SH01");
+      await show(page, "shop", "SH06", { orderId: ambiguousId });
+      const beforeLost = reorderWrites.length;
+      await page.getByRole("button", { name: "Reorder", exact: true }).click();
+      await page.getByText("We couldn't confirm whether this reorder completed. It was not sent again. Check your bag before deciding what to do next.", { exact: true }).waitFor();
+      await page.getByText("Your account bag was refreshed. Check it before deciding what to do next.", { exact: true }).waitFor();
+      assert.equal(reorderWrites.length, beforeLost + 1, "an ambiguous write is not repeated after readback");
+      assert.equal(await page.getByRole("button", { name: "Reorder", exact: true }).count(), 0, "the uncertain order action stays locked on this screen");
+      await page.getByRole("button", { name: "View bag", exact: true }).click();
+      await page.locator('[data-testid="SH04"]').getByText("Synthetic bowl", { exact: true }).waitFor();
+      results.push({ width, case: "lost Reorder response triggers only a cart readback and never repeats the mutation", pass: true });
+
+      // The separated variant stock endpoint is used only for a known variant row.
+      f.setProductMutationMode("success");
+      await show(page, "shop", "BZ04", { product: {
+        id: "987654", name: "Synthetic variant scarf", price: 100, stock: 5, sku: "SYN-VARIANTS", imageUrls: [],
+        variantOptions: { colors: ["Blue", "Green"], sizes: [] },
+        variantMatrix: [
+          { id: "variant-1", colour: "Blue", size: "", sku: "SYN-BLUE", stock: 2, status: "active" },
+          { id: "variant-2", colour: "Green", size: "", sku: "SYN-GREEN", stock: 3, status: "active" },
+        ],
+      } });
+      const blueStock = page.getByRole("textbox", { name: "Stock for Blue", exact: true });
+      await blueStock.fill("4");
+      const beforeVariantWrite = vendorProductWrites.length;
+      await page.getByRole("button", { name: "Save variant stock", exact: true }).click();
+      await page.getByText("1 variant stock update was confirmed by HOWDI.", { exact: true }).waitFor();
+      assert.equal(vendorProductWrites.length, beforeVariantWrite + 1);
+      assert.deepEqual(vendorProductWrites.at(-1), { path: "/api/vendor/products/987654/stock", method: "PUT", body: { stock: 4, variantId: "variant-1" } });
+      results.push({ width, case: "variant inventory submits the selected variant ID through the stock API and confirms readback", pass: true });
+
+      f.setProductMutationMode("variant-required");
+      const beforeConflict = vendorProductWrites.length;
+      f.expectHttpStatus(409);
+      await page.getByRole("button", { name: "Save changes", exact: true }).click();
+      await page.getByText(/HOWDI rejected this parent stock value because the product has variants\./).waitFor();
+      assert.equal(vendorProductWrites.length, beforeConflict + 1, "VARIANT_ID_REQUIRED is surfaced without a silent second PUT");
+      assert.equal("stock" in vendorProductWrites.at(-1).body, false, "variant metadata edit does not echo parent stock");
+      assert.deepEqual(f.errors().expectedHttpStatuses, []);
+
+      f.setProductMutationMode("aggregate-conflict");
+      await blueStock.fill("6");
+      const beforeAggregate = vendorProductWrites.length;
+      f.expectHttpStatus(409);
+      await page.getByRole("button", { name: "Save variant stock", exact: true }).click();
+      await page.getByText(/HOWDI rejected this variant quantity because active variant stock would exceed the supported product total\./).waitFor();
+      assert.equal(vendorProductWrites.length, beforeAggregate + 1, "AGGREGATE_STOCK_LIMIT is surfaced without a blind retry");
+      assert.deepEqual(f.errors().expectedHttpStatuses, []);
+      results.push({ width, case: "VARIANT_ID_REQUIRED and AGGREGATE_STOCK_LIMIT stop and explain their rejected writes", pass: true });
+
       await show(page, "shop", "SH05");
       await page.getByText("Deliver to", { exact: true }).waitFor();
       const accountGate = f.deferNextQuote();
@@ -330,10 +500,51 @@ try {
       assert(!await page.locator("body").innerText().then(text => text.includes("synthetic-quote-token")));
       assert.equal(orderWrites.length, 0, "Account A's delayed quote must not create an order for Account B");
       results.push({ width, case: "pending quote is discarded on Account A to B switch", pass: true });
+
+      await page.evaluate(() => fixture.switch("a"));
+      f.setReorderMode("success");
+      const staleReorderId = `synthetic-reorder-switch-${width}`;
+      f.setCustomerOrders([reorderCustomerOrder(staleReorderId)]);
+      await show(page, "shop", "SH01");
+      await show(page, "shop", "SH06", { orderId: staleReorderId });
+      const reorderGate = f.deferNextReorder();
+      const beforeSwitchReorder = reorderWrites.length;
+      await page.getByRole("button", { name: "Reorder", exact: true }).click();
+      await reorderGate.started;
+      await page.evaluate(() => fixture.switch("b"));
+      reorderGate.release();
+      await page.waitForTimeout(150);
+      assert.equal(reorderWrites.length, beforeSwitchReorder + 1);
+      assert.equal(reorderWrites.at(-1).account, "a", "the pending write stays bound to Account A's request headers");
+      assert.equal(f.getCart("b").some(line => line.productId === "987655"), false, "Account A's late success cannot populate Account B's server bag");
+      const accountBBag = await page.evaluate(() => JSON.parse(localStorage.getItem("howdi.zen.shop.bag.v2:h:b") || "null"));
+      assert.equal(Boolean(accountBBag?.lines?.some(line => line.productId === "987655")), false, "Account A's late cart readback cannot overwrite Account B's local bag");
+      assert(!await page.locator("body").innerText().then(text => text.includes("HOWDI confirmed these Reorder results.")));
+      results.push({ width, case: "late Reorder success and cart readback are discarded after Account A to B switch", pass: true });
       assert.deepEqual(f.errors().pageErrors, []);
       assert.deepEqual(f.errors().consoleErrors, []);
     } finally { await f.context.close(); }
   }
+
+  const dark = await open(390, "dark");
+  try {
+    const { page } = dark;
+    const id = "synthetic-reorder-dark";
+    dark.setCustomerOrders([reorderCustomerOrder(id)]);
+    dark.setReorderMode("success");
+    await show(page, "shop", "SH06", { orderId: id });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--z-card").trim().toLowerCase()), "#121d3d", "system dark mode uses the existing Zen dark palette");
+    const keyboardReorder = page.getByRole("button", { name: "Reorder", exact: true });
+    await keyboardReorder.focus();
+    assert.equal(await keyboardReorder.evaluate(button => document.activeElement === button), true);
+    await page.keyboard.press("Enter");
+    await page.getByText("HOWDI confirmed these Reorder results.", { exact: true }).waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.screenshot({ path: `${out}/customer-reorder-dark-390.png`, fullPage: true });
+    results.push({ width: 390, case: "Customer Reorder remains readable and responsive with the existing dark Zen palette", pass: true });
+    assert.deepEqual(dark.errors().pageErrors, []);
+    assert.deepEqual(dark.errors().consoleErrors, []);
+  } finally { await dark.context.close(); }
 
   const expiry = await open(390);
   try {
@@ -362,7 +573,7 @@ try {
   } finally { await expiry.context.close(); }
 } finally {
   await browser.close();
-  await fs.writeFile(`${out}/results.json`, JSON.stringify({ results, pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, quoteRequestCount: quoteRequests.length, orderWrites, vendorWrites, receiptWrites, paymentStatusBeforeReceipt }, null, 2));
+  await fs.writeFile(`${out}/results.json`, JSON.stringify({ results, pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, quoteRequestCount: quoteRequests.length, orderWrites, vendorWrites, vendorProductWrites, reorderWrites, receiptWrites, paymentStatusBeforeReceipt }, null, 2));
 }
 console.log(JSON.stringify({ pass: results.filter(x => x.pass).length, fail: results.filter(x => !x.pass).length, results }, null, 2));
 if (results.some(x => !x.pass)) process.exitCode = 1;

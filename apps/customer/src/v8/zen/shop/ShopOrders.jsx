@@ -2,11 +2,14 @@ import CommerceMessageSheet from "./CommerceMessageSheet.jsx";
 import OrderSupportRequest from "./OrderSupportRequest.jsx";
 // SH06 Order tracking · SH07 Return or refund · SH08 Write a purchase-bound review (moderation required).
 // Data: GET /api/orders/me, GET /api/orders/:id/returns/status, POST /api/orders/:id/returns/items.
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ZI, ZTimeline, ZBtn, ZLink, ZChips, ZRadio, ZCard, ZRow, ZNote, ZPill, ZToggle, ZArea, ZPreview, ZPreviewBanner, money, useDirtyGuard } from "../ZenKit.jsx";
 import { Screen, useLoad, Loading, ErrorBox, Empty, fmtDay } from "./shared.jsx";
 import { allShipmentsDelivered, parseReceiptConfirmation, receiptFromOrderReadModel } from "./shopC29Contracts.mjs";
 import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
+import { bagOwner } from "./bag.js";
+import { sessionBag } from "./sessionBag.mjs";
+import { describeShopReorderError, parseShopOrderReorder } from "./shopOrderReorder.mjs";
 
 const SHOP_TEST_UI = import.meta.env.VITE_HOWDI_SHOP_TEST_MODE === "1";
 
@@ -56,6 +59,81 @@ function SH06Screen({ go, back, replace, ctx, say, params, sessionScope }) {
   const o = selectOrder(orders, params.orderId);
   const st = o ? stage(o) : 0; const maker = makerOf(o);
   const [receiptBusy, setReceiptBusy] = useState(false), [receiptError, setReceiptError] = useState(""), [receipt, setReceipt] = useState(null);
+  const [reorder, setReorder] = useState({ phase: "idle", result: null, message: "", cartMessage: "", cartChecked: false, cartRefreshing: false, locked: false });
+  const cartSession = useMemo(() => sessionBag(ctx), [ctx]);
+  const reorderBusy = useRef(false);
+  const reorderScopeIsCurrent = (owner) => moduleSessionReady(ctx) && moduleSessionKey(ctx) === sessionScope && bagOwner() === owner;
+  const refreshReorderCart = async (owner) => {
+    if (!reorderScopeIsCurrent(owner)) throw Object.assign(new Error("Your session changed. Open this screen again."), { code: "SESSION_CHANGED" });
+    const refreshed = await cartSession.syncPersistentCart();
+    if (!reorderScopeIsCurrent(owner)) throw Object.assign(new Error("Your session changed. Open this screen again."), { code: "SESSION_CHANGED" });
+    if (!["synced", "reconciled"].includes(refreshed.status)) throw refreshed.error || new Error("Your account bag could not be refreshed.");
+    return refreshed;
+  };
+  const refreshAfterReorder = async () => {
+    if (reorderBusy.current || !ctx.user || !o?.id) return;
+    const owner = bagOwner();
+    if (owner === "guest") return setReorder((s) => ({ ...s, cartMessage: "Your account bag is not ready. Sign in again, then open this order." }));
+    setReorder((s) => ({ ...s, phase: s.phase === "idle" ? "refreshing" : s.phase, cartMessage: "Refreshing your account bag…", cartRefreshing: true }));
+    try {
+      await refreshReorderCart(owner);
+      if (!reorderScopeIsCurrent(owner)) return;
+      setReorder((s) => ({ ...s, cartChecked: true, cartRefreshing: false, cartMessage: "Your account bag was refreshed." }));
+    } catch (e) {
+      if (!reorderScopeIsCurrent(owner)) return;
+      setReorder((s) => ({ ...s, cartChecked: false, cartRefreshing: false, cartMessage: e?.message || "Your account bag could not be refreshed. Try again." }));
+    }
+  };
+  const reorderOrder = async () => {
+    if (reorderBusy.current || reorder.locked || !o?.id) return;
+    if (!ctx.user) { ctx.requireLogin?.(); return; }
+    const owner = bagOwner();
+    if (owner === "guest") { setReorder((s) => ({ ...s, message: "Your account bag is not ready. Sign in again before reordering." })); return; }
+    if (!reorderScopeIsCurrent(owner)) return;
+    reorderBusy.current = true;
+    setReorder({ phase: "posting", result: null, message: "Adding eligible items to your bag…", cartMessage: "", cartChecked: false, cartRefreshing: false, locked: false });
+    try {
+      const prepared = await cartSession.syncPersistentCart();
+      if (!reorderScopeIsCurrent(owner)) return;
+      if (prepared.status === "unresolved") {
+        setReorder({ phase: "uncertain", result: null, message: "An earlier bag update could not be confirmed. Reorder was not sent. Refresh and review your bag first.", cartMessage: prepared.error?.message || "Refresh your account bag before continuing.", cartChecked: false, cartRefreshing: false, locked: true });
+        return;
+      }
+      if (!['synced', 'reconciled'].includes(prepared.status)) {
+        setReorder({ phase: "preflight_error", result: null, message: "Your account bag could not be refreshed, so Reorder was not sent.", cartMessage: prepared.error?.message || "Refresh your account bag before continuing.", cartChecked: false, cartRefreshing: false, locked: false });
+        return;
+      }
+      const response = await ctx.api(`/api/shop/cart/reorder/${encodeURIComponent(o.id)}`, { method: "POST" });
+      if (!reorderScopeIsCurrent(owner)) return;
+      const result = parseShopOrderReorder(response);
+      setReorder({ phase: "confirmed", result, message: "HOWDI confirmed these Reorder results.", cartMessage: "Refreshing your account bag…", cartChecked: false, cartRefreshing: true, locked: true });
+      try {
+        await refreshReorderCart(owner);
+        if (!reorderScopeIsCurrent(owner)) return;
+        setReorder((s) => ({ ...s, phase: "complete", cartRefreshing: false, cartChecked: true, cartMessage: "Your account bag was refreshed." }));
+      } catch (e) {
+        if (!reorderScopeIsCurrent(owner)) return;
+        setReorder((s) => ({ ...s, phase: "confirmed", cartRefreshing: false, cartMessage: e?.message || "Reorder was confirmed, but your account bag could not be refreshed. Refresh it before continuing." }));
+      }
+    } catch (e) {
+      if (!reorderScopeIsCurrent(owner)) return;
+      const issue = describeShopReorderError(e);
+      // A submitted write with no definitive response is never replayed from this screen.
+      setReorder({ phase: issue.kind, result: null, message: issue.message, cartMessage: issue.uncertain ? "Checking your account bag…" : "", cartChecked: false, cartRefreshing: issue.uncertain, locked: issue.uncertain || issue.kind !== "offline" });
+      if (issue.uncertain) {
+        try {
+          await refreshReorderCart(owner);
+          if (!reorderScopeIsCurrent(owner)) return;
+          setReorder((s) => ({ ...s, cartChecked: true, cartRefreshing: false, cartMessage: "Your account bag was refreshed. Check it before deciding what to do next." }));
+        } catch (readError) {
+          if (!reorderScopeIsCurrent(owner)) return;
+          setReorder((s) => ({ ...s, cartChecked: false, cartRefreshing: false, cartMessage: readError?.message || "Your account bag could not be refreshed. Use Refresh account bag before deciding what to do next." }));
+        }
+      }
+    } finally {
+      reorderBusy.current = false;
+    }
+  };
   const currentReceipt = receipt || receiptFromOrderReadModel(o);
   const receiptAllowed = SHOP_TEST_UI && allShipmentsDelivered(o);
   const confirmReceipt = async () => {
@@ -95,6 +173,32 @@ function SH06Screen({ go, back, replace, ctx, say, params, sessionScope }) {
             {receiptError && <ZNote kind="err">{receiptError}</ZNote>}
             <ZBtn disabled={receiptBusy} onClick={confirmReceipt}>{receiptBusy ? "Confirming receipt…" : "Confirm receipt"}</ZBtn>
           </>)}
+        <section className="zk-card" aria-live="polite" aria-label="Reorder this purchase">
+          <b style={{ display: "block", marginBottom: 8 }}>Order again</b>
+          {!ctx.user ? <><ZNote kind="info">Sign in to add eligible items from this purchase to your account bag.</ZNote><ZBtn kind="sec" onClick={() => ctx.requireLogin?.()}>Sign in to reorder</ZBtn></>
+            : <>
+              {reorder.message && <ZNote kind={reorder.phase === "complete" || reorder.phase === "confirmed" ? "ok" : reorder.phase === "posting" || reorder.phase === "refreshing" ? "info" : "err"}>{reorder.message}</ZNote>}
+              {reorder.phase === "idle" && <ZNote kind="info">Add currently available items from this purchase to your bag. This does not place an order.</ZNote>}
+              {reorder.result && <>
+                <div className="zk-list" style={{ margin: "8px 0" }}>
+                  {reorder.result.items.map((item, index) => {
+                    const orderItem = (o.items || []).find((line) => String(line.product_id ?? line.productId ?? "") === item.productId && String(line.variant_id ?? line.variantId ?? "") === String(item.variantId ?? ""))
+                      || (o.items || []).find((line) => String(line.product_id ?? line.productId ?? "") === item.productId);
+                    const labels = { added: "Added to bag", already_in_cart: "Already in bag", unavailable: "Unavailable", cart_full: "Bag full — not added" };
+                    return <ZRow key={`${item.productId}:${item.variantId || ""}:${index}`} title={itemName(orderItem)} sub={`${labels[item.status]} · quantity ${item.quantity}`} tile={false} />;
+                  })}
+                </div>
+                <ZNote kind="info">{reorder.result.summary.added} added · {reorder.result.summary.alreadyInCart} already in bag · {reorder.result.summary.unavailable} unavailable · {reorder.result.summary.cartFull} not added because the bag is full.</ZNote>
+              </>}
+              {reorder.cartMessage && <ZNote kind={reorder.cartChecked ? "ok" : reorder.cartMessage.includes("Refreshing") || reorder.cartMessage.includes("Checking") ? "info" : "warn"}>{reorder.cartMessage}</ZNote>}
+              {(reorder.phase === "idle" || reorder.phase === "offline" || reorder.phase === "preflight_error") && <ZBtn disabled={reorderBusy.current || reorder.phase === "posting"} onClick={reorderOrder}>{reorder.phase === "idle" ? "Reorder" : "Try Reorder again"}</ZBtn>}
+              {reorder.phase === "posting" && <ZBtn disabled>Adding to bag…</ZBtn>}
+              {reorder.phase === "auth" && <ZBtn kind="sec" onClick={() => ctx.requireLogin?.()}>Sign in again</ZBtn>}
+              {reorder.phase === "missing" && <ZBtn kind="sec" onClick={reload}>Refresh orders</ZBtn>}
+              {(reorder.cartMessage && !reorder.cartChecked && !reorder.cartRefreshing && reorder.locked) && <ZBtn kind="sec" onClick={refreshAfterReorder}>Refresh account bag</ZBtn>}
+              {(reorder.result || reorder.phase === "uncertain") && <ZBtn kind="sec" onClick={() => go("SH04")}>View bag</ZBtn>}
+            </>}
+        </section>
         <OrderMakerMessage key={o.id} ctx={ctx} order={o}/>
         <div className="zs-links">
           <ZLink onClick={() => (st === 3 ? go("SH08", { orderId: o.id }) : say("You can rate once it arrives"))}>Rate when it arrives</ZLink>

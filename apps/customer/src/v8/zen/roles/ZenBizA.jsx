@@ -7,6 +7,7 @@ import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessio
 
 import {commerceHandle} from "../shop/commerceHandoffs.mjs";
 import { canFulfilVendorOrder, pendingVendorAction, vendorActionResultConfirmed } from "../shop/shopC29Safety.mjs";
+import { describeProductEditStockError, describeVariantStockError, isValidVariantStock, parseVariantStockReceipt, vendorStockDraft } from "./vendorProductStock.mjs";
 
 const CATS = ["Crochet & Handmade", "Food & snacks", "Fashion", "Home & decor", "Other"];
 
@@ -191,11 +192,22 @@ export function BZ04({ go, back, say, ctx, params }) {
 }
 function Studio({ back, say, ctx, edit }) {
   const [f, setF] = useState({ category: edit?.category || CATS[0], collection: edit?.subcategory || "", video: edit?.videoUrl || "", processingDays: String(edit?.processingDays || 3), personalisationEnabled: edit?.personalisationEnabled === true, personalisationDetails: edit?.personalisationDetails || "", name: edit?.name || "", desc: edit?.description || "", price: edit ? String(edit.price) : "", stock: edit ? String(edit.stock) : "", colors: edit?.variantOptions?.colors || [], mto: false });
+  const startingVariants = Array.isArray(edit?.variantMatrix) ? edit.variantMatrix : [];
+  const [variantRows, setVariantRows] = useState(startingVariants);
+  const [variantStocks, setVariantStocks] = useState(() => vendorStockDraft(startingVariants));
+  const committedVariantStocks = useRef(vendorStockDraft(startingVariants));
   const [newC, setNewC] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState(""); const [ok, setOk] = useState(false);
+  const [detailsSaved, setDetailsSaved] = useState(false); const [stockErr, setStockErr] = useState(""); const [stockNote, setStockNote] = useState("");
+  const [stockBusy, setStockBusy] = useState(false); const [stockReadbackRequired, setStockReadbackRequired] = useState(false);
   const [didPublish, setDidPublish] = useState(false);
   const [adv, setAdv] = useState(!!edit); // proof: Name/Description stay hidden until Edit (or when editing an existing product)
   const [photos, setPhotos] = useState(edit?.imageUrls || []);
   const [uploading, setUploading] = useState(false);
+  const variantHints = (edit?.variantOptions?.colors?.length || edit?.variantOptions?.sizes?.length) && !Array.isArray(edit?.variantMatrix);
+  const variantBacked = Boolean(edit && (variantRows.length > 0 || variantHints));
+  const variantStockDirty = variantRows.some(row => String(variantStocks[String(row.id)] ?? row.stock ?? "0") !== String(committedVariantStocks.current[String(row.id)] ?? row.stock ?? "0"));
+  const activeAggregate = variantRows.filter(row => String(row.status || "active").toLowerCase() === "active")
+    .reduce((sum, row) => sum + (Number(variantStocks[String(row.id)] ?? row.stock) || 0), 0);
   const photoInput = useRef(null);
   const upload = async (event) => {
     const file = event.target.files?.[0]; event.target.value = "";
@@ -208,24 +220,81 @@ function Studio({ back, say, ctx, edit }) {
       const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(new Error("Could not read this image.")); r.readAsDataURL(file); });
       const result = await ctx.api("/api/vendor/product-media", { method: "POST", body: { file: { name: file.name, dataUrl } } });
       if (typeof result.url !== "string" || !/^https?:\/\//i.test(result.url)) throw new Error("The image upload did not return a usable URL.");
-      setPhotos(x => [...x, result.url]);
+      setDetailsSaved(false); setPhotos(x => [...x, result.url]);
     } catch (e) { setErr(e.message || "Could not upload this image. Try again."); } finally { setUploading(false); }
   };
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const initial = useRef(JSON.stringify({f,photos})); useDirtyGuard(!ok && JSON.stringify({f,photos}) !== initial.current); // R3-B R8: unpublished product edits
+  const set = (k) => (e) => { setDetailsSaved(false); setF((x) => ({ ...x, [k]: e.target.value })); };
+  const initial = useRef({ f, photos, variantStocks: vendorStockDraft(startingVariants) });
+  useDirtyGuard(!ok && JSON.stringify({f,photos,variantStocks}) !== JSON.stringify(initial.current)); // R3-B R8: unpublished product edits and variant stock
   const publish = async (publishExisting = false) => {
     if (uploading || busy) return;
-    setErr("");
+    setErr(""); setStockErr(""); setStockNote(""); setDetailsSaved(false);
     if (!f.name.trim()) { setAdv(true); return setErr("Add a product name first."); } const price = Number(f.price); if (!Number.isFinite(price) || !(price > 0)) return setErr("Enter a price.");
     if (f.video && !/^https:\/\//i.test(f.video.trim())) return setErr("Use an HTTPS link for the maker video.");
     if (!Number.isInteger(Number(f.processingDays)) || Number(f.processingDays) < 1 || Number(f.processingDays) > 365) return setErr("Processing time must be between 1 and 365 whole days.");
-    if (!Number.isSafeInteger(Number(f.stock || 0)) || Number(f.stock || 0) < 0) return setErr("Enter a whole, non-negative stock quantity.");
+    if ((!edit || !variantBacked) && (!Number.isSafeInteger(Number(f.stock || 0)) || Number(f.stock || 0) < 0)) return setErr("Enter a whole, non-negative stock quantity.");
+    if (edit && variantBacked && publishExisting && variantStockDirty) return setErr("Save the variant stock changes first, then publish the product details.");
     setBusy(true);
     try {
-      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: "published" } : publishExisting === true ? { status: "published" } : {}), stock: Math.max(0, Math.floor(Number(f.stock || 0))), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: f.category, subcategory: f.collection.trim(), videoUrl: f.video.trim(), processingDays: Number(f.processingDays), personalisationEnabled: f.personalisationEnabled, personalisationDetails: f.personalisationDetails.trim() };
-      if (edit) await ctx.api(`/api/vendor/products/${edit.id}`, { method: "PUT", body: JSON.stringify(body) }); else await ctx.api("/api/vendor/products", { method: "POST", body: JSON.stringify(body) });
-      setDidPublish(!edit || publishExisting === true); setOk(true);
-    } catch (e) { setErr(e.message || "Couldn't publish."); } finally { setBusy(false); }
+      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: "published" } : publishExisting === true ? { status: "published" } : {}), ...(!edit || !variantBacked ? { stock: Math.max(0, Math.floor(Number(f.stock || 0))) } : {}), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: f.category, subcategory: f.collection.trim(), videoUrl: f.video.trim(), processingDays: Number(f.processingDays), personalisationEnabled: f.personalisationEnabled, personalisationDetails: f.personalisationDetails.trim() };
+      if (edit) await ctx.api(`/api/vendor/products/${encodeURIComponent(edit.id)}`, { method: "PUT", body: JSON.stringify(body) }); else await ctx.api("/api/vendor/products", { method: "POST", body: JSON.stringify(body) });
+      setDidPublish(!edit || publishExisting === true);
+      if (edit && variantBacked && !publishExisting) {
+        initial.current = { ...initial.current, f, photos };
+        setDetailsSaved(true);
+      } else setOk(true);
+    } catch (e) {
+      const conflict = describeProductEditStockError(e);
+      setErr(conflict.kind === "other" ? (e.message || "Couldn't publish. No automatic retry was sent.") : conflict.message);
+    } finally { setBusy(false); }
+  };
+  const saveVariantStock = async () => {
+    if (!edit?.id || !variantRows.length || stockBusy || busy || uploading || stockReadbackRequired) return;
+    setErr(""); setStockErr(""); setStockNote("");
+    const changed = variantRows.filter(row => String(variantStocks[String(row.id)] ?? row.stock ?? "0") !== String(committedVariantStocks.current[String(row.id)] ?? row.stock ?? "0"));
+    if (!changed.length) return;
+    const invalid = changed.find(row => !isValidVariantStock(variantStocks[String(row.id)]));
+    if (invalid) return setStockErr(`Enter a whole stock quantity from 0 to 2,147,483,647 for ${[invalid.colour, invalid.size].filter(Boolean).join(" · ") || "this variant"}.`);
+    setStockBusy(true);
+    let savedCount = 0;
+    try {
+      for (const row of changed) {
+        const variantId = String(row.id), stock = Number(variantStocks[variantId]);
+        try {
+          const result = await ctx.api(`/api/vendor/products/${encodeURIComponent(edit.id)}/stock`, { method: "PUT", body: { stock, variantId } });
+          const receipt = parseVariantStockReceipt(result, { variantId, stock });
+          const committed = { ...committedVariantStocks.current, [variantId]: String(stock) };
+          committedVariantStocks.current = committed;
+          initial.current = { ...initial.current, variantStocks: { ...initial.current.variantStocks, [variantId]: String(stock) } };
+          setVariantRows(receipt.matrix);
+          setVariantStocks(current => ({ ...current, [variantId]: String(stock) }));
+          savedCount += 1;
+        } catch (e) {
+          const issue = describeVariantStockError(e, savedCount);
+          setStockErr(issue.message);
+          if (issue.uncertain || issue.kind === "variant_required") setStockReadbackRequired(true);
+          break; // A failed/ambiguous variant stops the sequence; later variants are never sent automatically.
+        }
+      }
+      if (savedCount) setStockNote(`${savedCount} variant stock update${savedCount === 1 ? " was" : "s were"} confirmed by HOWDI.`);
+    } finally { setStockBusy(false); }
+  };
+  const refreshVariantStock = async () => {
+    if (!edit?.id || stockBusy || busy) return;
+    setStockBusy(true); setStockErr(""); setStockNote("Refreshing variant stock from your catalog…");
+    try {
+      const value = await ctx.api("/api/vendor/products");
+      const product = (Array.isArray(value?.products) ? value.products : []).find(row => String(row?.id) === String(edit.id));
+      if (!product || !Array.isArray(product.variantMatrix)) throw new Error("HOWDI did not return this product's variant stock. Try again later.");
+      const remote = vendorStockDraft(product.variantMatrix);
+      committedVariantStocks.current = remote;
+      initial.current = { ...initial.current, variantStocks: remote };
+      setVariantRows(product.variantMatrix);
+      setVariantStocks(remote);
+      setStockReadbackRequired(false);
+      setStockNote("Variant stock refreshed from your catalog.");
+    } catch (e) { setStockNote(""); setStockErr(e.message || "Variant stock could not be refreshed."); }
+    finally { setStockBusy(false); }
   };
   if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{didPublish ? "Published" : "Saved"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">It's in your catalog now.</p></div></ZCard><ZBtn onClick={back}>Back to catalog</ZBtn></>;
   return <>
@@ -234,7 +303,7 @@ function Studio({ back, say, ctx, edit }) {
       <span className="sugg-k">{ZI.spark}SPARK SUGGESTS · FROM YOUR PHOTOS <PreviewTag /></span>
       <b style={{ fontSize: 18 }}>{SUGGEST.name}</b><p className="muted" style={{ fontSize: 14, color: "var(--z-ink2)" }}>{SUGGEST.desc}</p>
       <div className="tagrow">{SUGGEST.tags.map((t) => <span key={t}>{t}</span>)}</div>
-      <div className="pair"><ZBtn onClick={() => setF((x) => ({ ...x, name: SUGGEST.name, desc: SUGGEST.desc }))}>Use</ZBtn><ZBtn kind="sec" onClick={() => { setAdv(true); setTimeout(() => document.getElementById("bz04-name")?.focus(), 0); }} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }}>Edit</ZBtn></div>
+      <div className="pair"><ZBtn onClick={() => { setDetailsSaved(false); setF((x) => ({ ...x, name: SUGGEST.name, desc: SUGGEST.desc })); }}>Use</ZBtn><ZBtn kind="sec" onClick={() => { setAdv(true); setTimeout(() => document.getElementById("bz04-name")?.focus(), 0); }} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }}>Edit</ZBtn></div>
     </div></ZCard>
     <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {adv && <>
@@ -244,21 +313,37 @@ function Studio({ back, say, ctx, edit }) {
         <ZField label="Collection / subcategory" hint="Products with the same name appear together in your catalogue collections."><ZInput value={f.collection} maxLength={120} onChange={set("collection")} /></ZField>
         <ZField label="Maker video (HTTPS URL)"><ZInput type="url" value={f.video} maxLength={1000} onChange={set("video")} /></ZField>
         <ZField label="Processing days"><ZInput inputMode="numeric" value={f.processingDays} onChange={set("processingDays")} /></ZField>
-        <ZToggle label="Allow personalisation" on={f.personalisationEnabled} onChange={v => setF(x => ({...x,personalisationEnabled:v}))}/>{f.personalisationEnabled && <ZField label="Personalisation instructions"><ZArea value={f.personalisationDetails} maxLength={1500} onChange={set("personalisationDetails")} /></ZField>}
+        <ZToggle label="Allow personalisation" on={f.personalisationEnabled} onChange={v => { setDetailsSaved(false); setF(x => ({...x,personalisationEnabled:v})); }}/>{f.personalisationEnabled && <ZField label="Personalisation instructions"><ZArea value={f.personalisationDetails} maxLength={1500} onChange={set("personalisationDetails")} /></ZField>}
         <hr />
       </>}
-      <div className="pair"><ZField label="Price"><ZInput value={f.price} onChange={set("price")} inputMode="numeric" placeholder="₹" /></ZField><ZField label="Stock"><ZInput value={f.stock} onChange={set("stock")} inputMode="numeric" /></ZField></div>
+      <div className="pair"><ZField label="Price"><ZInput value={f.price} onChange={set("price")} inputMode="numeric" placeholder="₹" /></ZField>{!variantBacked && <ZField label="Stock"><ZInput value={f.stock} onChange={set("stock")} inputMode="numeric" /></ZField>}</div>
+      {variantBacked && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <ZNote kind="info">Stock is tracked per variant. The parent quantity is the active variant total ({activeAggregate.toLocaleString("en-IN")}); changing product details will leave variant stock unchanged.</ZNote>
+        {variantRows.length ? <>
+          {variantRows.map((row) => {
+            const label = [row.colour, row.size].filter(Boolean).join(" · ") || row.sku || "Product option";
+            return <ZField key={String(row.id)} label={`Stock · ${label}`} hint={`${String(row.status || "active").replaceAll("_", " ")} · current ${Number(row.stock || 0).toLocaleString("en-IN")}`}>
+              <ZInput aria-label={`Stock for ${label}`} value={variantStocks[String(row.id)] ?? String(row.stock ?? 0)} inputMode="numeric" disabled={stockBusy || busy || uploading || stockReadbackRequired} onChange={(event) => { setStockErr(""); setStockNote(""); setVariantStocks(current => ({ ...current, [String(row.id)]: event.target.value })); }} />
+            </ZField>;
+          })}
+          <ZBtn kind="sec" disabled={stockBusy || busy || uploading || stockReadbackRequired || !variantStockDirty} onClick={saveVariantStock}>{stockBusy ? "Saving variant stock…" : "Save variant stock"}</ZBtn>
+          {stockReadbackRequired && <ZBtn kind="sec" disabled={stockBusy || busy} onClick={refreshVariantStock}>Refresh variant stock</ZBtn>}
+        </> : <><ZNote kind="warn">This product has variant options, but its variant stock rows were not returned. Refresh the catalog before changing stock.</ZNote><ZBtn kind="sec" disabled={stockBusy || busy} onClick={refreshVariantStock}>{stockBusy ? "Refreshing…" : "Refresh variant stock"}</ZBtn></>}
+      </div>}
       <hr />
       <div><b style={{ fontSize: 14 }}>Colour</b><div className="swatch" style={{ marginTop: 8 }}>
-        {f.colors.map((c) => <button key={c} className="on" onClick={() => setF((x) => ({ ...x, colors: x.colors.filter((y) => y !== c) }))} aria-label={`Remove ${c}`}>{c}</button>)}
-        {newC === null ? <button className="plus" aria-label="Add colour" onClick={() => setNewC("")}>{ZI.plus}</button> : <input autoFocus value={newC} placeholder="Colour" onChange={(e) => setNewC(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newC.trim()) { setF((x) => ({ ...x, colors: [...x.colors, newC.trim()] })); setNewC(null); } }} onBlur={() => { if (newC.trim()) setF((x) => ({ ...x, colors: [...x.colors, newC.trim()] })); setNewC(null); }} />}
+        {f.colors.map((c) => <button key={c} className="on" onClick={() => { setDetailsSaved(false); setF((x) => ({ ...x, colors: x.colors.filter((y) => y !== c) })); }} aria-label={`Remove ${c}`}>{c}</button>)}
+        {newC === null ? <button className="plus" aria-label="Add colour" onClick={() => setNewC("")}>{ZI.plus}</button> : <input autoFocus value={newC} placeholder="Colour" onChange={(e) => setNewC(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newC.trim()) { setDetailsSaved(false); setF((x) => ({ ...x, colors: [...x.colors, newC.trim()] })); setNewC(null); } }} onBlur={() => { if (newC.trim()) { setDetailsSaved(false); setF((x) => ({ ...x, colors: [...x.colors, newC.trim()] })); } setNewC(null); }} />}
       </div></div>
       <hr />
       <div className="tog"><span><b>Made to order</b><small>Available stock remains authoritative</small></span><ZToggle on={false} onChange={() => setErr("Ordering past available stock is not supported. Use processing days and personalisation for made-on-request details.")} label="Made to order" /></div>
     </div></ZCard>
+    {detailsSaved && <ZNote kind="ok">Product details saved. Variant stock was left unchanged.</ZNote>}
     {err && <ZNote kind="err">{err}</ZNote>}
-    <ZBtn disabled={busy || uploading} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : "Publish"}</ZBtn>
-    {edit?.status === "draft" && <ZBtn kind="sec" disabled={busy || uploading} onClick={() => publish(true)}>Publish</ZBtn>}
+    {stockErr && <ZNote kind="err">{stockErr}</ZNote>}
+    {stockNote && <ZNote kind={stockNote.startsWith("Refreshing") ? "info" : "ok"}>{stockNote}</ZNote>}
+    <ZBtn disabled={busy || uploading || stockBusy} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : "Publish"}</ZBtn>
+    {edit?.status === "draft" && <ZBtn kind="sec" disabled={busy || uploading || stockBusy} onClick={() => publish(true)}>Publish</ZBtn>}
   </>;
 }
 

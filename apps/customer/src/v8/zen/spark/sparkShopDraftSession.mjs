@@ -32,4 +32,3 @@ export function updateSparkShopDraftStatus(scope, tempId, status) {
   if (!queue.length) return;
   writeSparkShopQueue(scope, queue.map(item => item.tempId === tempId ? { ...item, status } : item));
 }
-

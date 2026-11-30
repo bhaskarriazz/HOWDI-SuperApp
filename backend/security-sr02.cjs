@@ -40,6 +40,8 @@ const ADMIN_GOVERNED = /^\/api\/(admin|v1\/vibes\/admin)(\/|$)/;
 // reachable and documented, and that anything else with money vocabulary is held.
 const R = (method, re, why) => Object.freeze({ method, re, why });
 const REVIEWED_FINANCIAL_ROUTES = Object.freeze([
+  R('POST', /^\/api\/orders\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/simulate-test-payment$/i,
+    'Deterministic owner-bound TEST MODE state only; handler also requires MONEY_DISABLED=true, an explicit sandbox flag and the exact allowlisted disposable Customer database; writes no provider confirmation, paid transaction status, invoice, settlement or ledger entry'),
   R('POST', /^\/api\/v8\/sandbox\/checkout\/orders$/, 'Phase 3 synthetic-only test wallet/order tables; explicit sandbox flags + non-production HOWDI *_preview database + MONEY_DISABLED=true; never production orders, stock or real money'),
   R('POST', /^\/api\/v8\/sandbox\/checkout\/provider-orders$/, 'Synthetic Razorpay Test/Cashfree Sandbox order only; route requires non-production sandbox flags, an allowlisted disposable database, server-priced catalogue items, and MONEY_DISABLED=true; no real-money or fulfillment path'),
   R('POST', /^\/api\/v8\/sandbox\/checkout\/provider-orders\/SCP-[A-F0-9]{24}\/verify$/i, 'Server-verified status for an account-owned synthetic provider order only; exact route is gated to configured non-production provider sandboxes and MONEY_DISABLED=true'),

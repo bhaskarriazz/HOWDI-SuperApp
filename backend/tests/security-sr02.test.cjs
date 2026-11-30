@@ -27,6 +27,10 @@ test('money hold: reviewed routes pass only with their reviewed method', () => {
   assert.equal(sr02.financialWriteDecision('DELETE', '/api/works/customer/bookings/HOWDI-WORK-12/pay', {}).body.code, 'MONEY_WRITES_HELD');
   assert.equal(sr02.financialWriteDecision('POST', '/api/connect/creator-payouts/5/status', {}).body.code, 'MONEY_WRITES_HELD');
   assert.equal(sr02.financialWriteDecision('POST', '/api/shop/v162b/checkout/1/payment-intent', {}), null); // retired by the Shop V16.2 guard
+  const testPayment='/api/orders/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/simulate-test-payment';
+  assert.equal(sr02.financialWriteDecision('POST', testPayment, {}), null); // route itself remains gated by C29 TEST MODE + exact disposable DB
+  assert.equal(sr02.financialWriteDecision('PUT', testPayment, {}).body.code, 'MONEY_WRITES_HELD');
+  assert.equal(sr02.financialWriteDecision('POST', '/api/orders/2e9c01c2-9845-4d2d-a5fc-d57d26f2779b/simulate-payment', {}).body.code, 'MONEY_WRITES_HELD');
   assert.equal(sr02.financialWriteDecision('POST', '/api/shop/v162d/admin/refunds', {}).body.code, 'MONEY_WRITES_HELD');
   for (const r of sr02.REVIEWED_FINANCIAL_ROUTES) assert.ok(typeof r.why === 'string' && r.why.length > 10);
 });

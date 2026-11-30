@@ -75,6 +75,52 @@ const staffActor = (session) => `staff:${session.staff_code || "STF-UNKNOWN"}#${
 
 function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHash, newAdminSessionToken, getAdminSessionFromRequest, authz, env = process.env }) {
   const clean = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
+  // Read-only runtime readiness contract. Normal startup marks this ready only after
+  // ensureSchema() and admin-authz.ensureSchema() both complete. The schema-ready
+  // preview runtime skips DDL, so it must prove the full auth/RBAC shape before any
+  // Admin session lookup or permission decision is attempted.
+  const REQUIRED_BOOTSTRAP = Object.freeze({
+    howdi_staff: ["id", "staff_code", "email", "display_name", "role", "status", "password_hash", "invite_token_hash", "invite_expires_at", "mfa_secret_enc", "mfa_pending_enc", "mfa_enrolled_at", "mfa_last_step", "failed_attempts", "locked_until", "organization_id"],
+    howdi_staff_pending: ["id", "token_hash", "staff_id", "step", "tries", "expires_at", "used"],
+    howdi_staff_audit: ["id", "at", "actor_staff_id", "actor_label", "session_id", "action", "target_staff_id", "organization_id", "ip_address", "metadata"],
+    howdi_staff_recovery_codes: ["id", "staff_id", "code_hash", "key_id", "used_at"],
+    howdi_break_glass_custodians: ["id", "staff_id", "designated_by", "designated_at", "expires_at", "revoked_at", "revoked_by"],
+    howdi_admin_sessions: ["id", "username", "token_hash", "ip_address", "user_agent", "is_active", "created_at", "last_seen_at", "expires_at", "revoked_at", "revoked_reason", "staff_id", "auth_method", "mfa_verified_at"],
+    howdi_admin_security_audit: ["id", "session_id", "username", "action", "method", "path", "ip_address", "metadata", "created_at"],
+    howdi_staff_grants: ["id", "staff_id", "action", "organization_id", "granted_by_staff_id", "granted_by_shared", "granted_at", "revoked_at", "revoked_by_staff_id"],
+    howdi_admin_approvals: ["id", "action", "organization_id", "payload", "payload_hash", "status", "maker_staff_id", "maker_session_id", "checker_staff_id", "checker_session_id", "decided_at", "decision_note", "expires_at", "created_at"],
+  });
+  let bootstrapReady = false;
+  async function checkBootstrapReady() {
+    const tableNames = Object.keys(REQUIRED_BOOTSTRAP);
+    const result = await pool.query(`SELECT table_name,column_name
+      FROM information_schema.columns
+      WHERE table_schema::text = ANY(current_schemas(FALSE)::text[]) AND table_name = ANY($1::text[])`, [tableNames]);
+    const columnsByTable = new Map();
+    for (const row of result.rows || []) {
+      if (!columnsByTable.has(row.table_name)) columnsByTable.set(row.table_name, new Set());
+      columnsByTable.get(row.table_name).add(row.column_name);
+    }
+    const missing = [];
+    for (const [tableName, columns] of Object.entries(REQUIRED_BOOTSTRAP)) {
+      const found = columnsByTable.get(tableName);
+      if (!found) missing.push(`${tableName} (table)`);
+      else for (const column of columns) if (!found.has(column)) missing.push(`${tableName}.${column}`);
+    }
+    if (missing.length) throw new Error(`ADMIN_SCHEMA_INCOMPLETE:${missing.join(",")}`);
+    return true;
+  }
+  async function ensureBootstrapReady(_req, res) {
+    if (bootstrapReady) return true;
+    try {
+      await checkBootstrapReady();
+      bootstrapReady = true;
+      return true;
+    } catch {
+      if (res && !res.headersSent) sendJSON(res, 503, { status: "error", code: "ADMIN_SCHEMA_NOT_READY", message: "Admin sign-in and permissions are temporarily unavailable." });
+      return false;
+    }
+  }
   async function ensureSchema() {
     await pool.query(`CREATE TABLE IF NOT EXISTS howdi_staff (
       id BIGSERIAL PRIMARY KEY, staff_code VARCHAR(20) UNIQUE NOT NULL, email VARCHAR(255) NOT NULL, display_name VARCHAR(120) NOT NULL,
@@ -110,6 +156,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     { const r = keyRing(env); if (r) console.log(`✅ SR-05 staff keys: current ${r.currentId}; previous: ${r.previous.length ? r.previous.map((x) => x.id).join(",") : "none usable"}; ignored ${r.ignored}`); }
     await require('./scripts/founder-recovery.cjs').ensure(pool);
     await authz.ensureSchema();
+    bootstrapReady = true;
   }
   // Recovery codes: 8 per enrolment, 60 random bits each, stored only as HMAC(server key); single use; using one forces re-enrolment of the authenticator.
   const rcHash = (key, code) => crypto.createHmac("sha256", key).update(String(code).toLowerCase().replace(/[^a-z2-7]/g, "")).digest("hex");
@@ -594,6 +641,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
   // returns true when the request was handled
   async function handle(req, res, pathname, session /* verified admin session or null */) {
     if (!pathname.startsWith("/api/admin/staff") && !pathname.startsWith("/api/admin/authz/")) return false;
+    if (!(await ensureBootstrapReady(req, res))) return true;
     const k = `${req.method} ${pathname.replace(/\/$/, "")}`;
     if (PUBLIC.has(k)) { await pub(req, res, pathname.replace(/^\/api\/admin\/staff\//, "").replace(/\/$/, "")); return true; }
     if (!session) { sendJSON(res, 401, { status: "error", code: "ADMIN_SESSION_REQUIRED", message: "Admin session expired or invalid." }); return true; }
@@ -656,7 +704,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     return true;
   }
 
-  return { routeGate, ensureSchema, handle, isPublic, staffEnforced: () => staffEnforced(env) };
+  return { routeGate, ensureSchema, handle, isPublic, ensureBootstrapReady, staffEnforced: () => staffEnforced(env) };
 }
 module.exports = { createAdminStaff, staffActor, staffEnforced, totp, totpMatch, stepNow, b32, unb32, hashPassword, checkPassword, strongPassword, ROLES,
   keyRing, keyId, sealRing, openRing, sealedKeyId, StaffKeyMismatch }; // SR-05 N-3 key ring (used by scripts/staff-key-rotate.cjs)

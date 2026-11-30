@@ -10,6 +10,7 @@ import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZBtn, ZNote, ZField, ZInput, Z
 import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, useStudentPages } from "./SchoolShared.jsx";
 import { today, initials, claimInvite, previewInvite, requestContactCode } from "./schoolApi.js";
+import { ATTENDANCE_OPTIONS, attendanceMarksPayload, parseAttendanceReceipt } from "./schoolAttendance.mjs";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
 
@@ -251,11 +252,19 @@ function Attendance({ api }) {
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
-      const body = { class: sel.class, section: sel.section, date, marks: Object.entries(marks).map(([student, status]) => ({ student, status })) };
+      const submitted = attendanceMarksPayload(marks);
+      const body = { class: sel.class, section: sel.section, date, marks: submitted };
       const out = await api.markAttendance(body);
-      setMsg(`Saved for ${out.saved} student${out.saved === 1 ? "" : "s"}${out.unknown?.length ? ` (${out.unknown.length} not found)` : ""}.`);
+      const receipt = parseAttendanceReceipt(out, submitted);
+      setMsg(`Saved for ${receipt.saved} student${receipt.saved === 1 ? "" : "s"}${receipt.unknown.length ? ` (${receipt.unknown.length} not found)` : ""}.`);
       setMarks({}); roll.reload();
-    } catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+    } catch (e) {
+      if (e?.code === "INVALID_RESPONSE") {
+        setMarks({});
+        setMsg("The attendance response was incomplete. The roll was refreshed; check its latest statuses before marking again.");
+        roll.reload(); // read back the roll; never replay the mutation automatically
+      } else setMsg(reason(e));
+    } finally { setBusy(false); }
   };
 
   if (mine.loading) return <Loading rows={2} />;
@@ -282,9 +291,11 @@ function Attendance({ api }) {
                   return (
                     <div key={st.admission_no} className="zl-rrow">
                       <span className="zk-rt" style={{ flex: 1 }}><b>{st.name}</b><small>{st.admission_no}</small></span>
-                      <div className="zl-pa">
-                        <button type="button" className={v === "present" ? "on" : ""} aria-pressed={v === "present"} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: "present" }))}>Present</button>
-                        <button type="button" className={v === "absent" ? "on abs" : ""} aria-pressed={v === "absent"} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: "absent" }))}>Absent</button>
+                      <div className="zl-pa zl-pa--grid">
+                        {ATTENDANCE_OPTIONS.map(({ value, label }) => (
+                          <button key={value} type="button" className={v === value ? `on${value === "absent" ? " abs" : ""}` : ""}
+                            aria-pressed={v === value} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: value }))}>{label}</button>
+                        ))}
                       </div>
                     </div>
                   );

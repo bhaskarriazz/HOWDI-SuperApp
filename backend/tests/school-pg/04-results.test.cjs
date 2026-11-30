@@ -138,3 +138,56 @@ test('S4.6 the audit trail records every step and still verifies', async () => {
     assert.ok(!/Student \d+ \(example\)|Guardian \d+ \(example\)|98765/.test(blob), 'no names or numbers in the audit trail');
   });
 });
+
+test('S4.7 results retain their stored academic year after a new year becomes active', async () => {
+  const headA = L.as(L.U.correspondent, S.A);
+  const createdYear = await h.call('POST', '/api/v8/school/years', {
+    headers: headA, body: { name: '2028-29', starts_on: '2028-06-01', ends_on: '2029-04-30' },
+  });
+  assert.equal(createdYear.status, 200, JSON.stringify(createdYear.json));
+  const activated = await h.call('POST', '/api/v8/school/years/2028-29/activate', { headers: headA });
+  assert.equal(activated.status, 200, JSON.stringify(activated.json));
+
+  for (const step of [
+    ['POST', '/api/v8/school/classes', { label: 'Class 8', year: '2028-29' }],
+    ['POST', '/api/v8/school/sections', { class: 'Class 8', year: '2028-29', name: 'A', class_teacher: '@kavitha' }],
+    ['POST', '/api/v8/school/subjects', { code: 'MATH', name: 'Mathematics', year: '2028-29' }],
+    ['POST', '/api/v8/school/subjects/teacher', { class: 'Class 8', year: '2028-29', section: 'A', subject: 'MATH', teacher: '@kavitha' }],
+  ]) {
+    const response = await h.call(step[0], step[1], { headers: headA, body: step[2] });
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+  }
+
+  const created = await h.call('POST', '/api/v8/school/assessments', {
+    headers: L.as(L.U.kavitha, S.A),
+    body: { year: '2028-29', class: 'Class 8', section: 'A', subject: 'MATH', name: 'Current-year test', max_marks: 30 },
+  });
+  assert.equal(created.status, 200, JSON.stringify(created.json));
+  assert.equal(created.json.year, '2028-29');
+
+  const listedA = await h.call('GET', '/api/v8/school/assessments', { headers: L.as(L.U.principal, S.A) });
+  assert.equal(listedA.status, 200, JSON.stringify(listedA.json));
+  const previousListRow = listedA.json.assessments.find((row) => row.code === code);
+  const currentListRow = listedA.json.assessments.find((row) => row.code === created.json.code);
+  assert.equal(previousListRow.year, '2027-28');
+  assert.equal(currentListRow.year, '2028-29');
+
+  const previousMarks = await h.call('GET', `/api/v8/school/assessments/${code}/marks`, { headers: L.as(L.U.kavitha, S.A) });
+  const currentMarks = await h.call('GET', `/api/v8/school/assessments/${created.json.code}/marks`, { headers: L.as(L.U.kavitha, S.A) });
+  assert.equal(previousMarks.status, 200, JSON.stringify(previousMarks.json));
+  assert.equal(currentMarks.status, 200, JSON.stringify(currentMarks.json));
+  assert.equal(previousMarks.json.year, '2027-28');
+  assert.equal(currentMarks.json.year, '2028-29');
+  assert.equal(previousMarks.json.marks.length, 3);
+  assert.equal(currentMarks.json.marks.length, 0);
+
+  const foreignSchoolList = await h.call('GET', '/api/v8/school/assessments', { headers: L.as(L.U.otherHead, S.B) });
+  assert.equal(foreignSchoolList.status, 200, JSON.stringify(foreignSchoolList.json));
+  assert.equal(foreignSchoolList.json.assessments.length, 0, 'another school cannot see either assessment');
+
+  for (const dto of [previousListRow, currentListRow, previousMarks.json, currentMarks.json]) {
+    for (const internalField of ['id', 'tenant_id', 'year_id', 'section_id', 'subject_id']) {
+      assert.equal(Object.hasOwn(dto, internalField), false, `${internalField} is not part of the public contract`);
+    }
+  }
+});

@@ -52,3 +52,74 @@ test("EDU016 uses the teacher-owned class fallback and surfaces submitted work b
   assert.match(backend, /C\.need\(ctx, 'homework\.view'\)/);
   assert.match(backend, /C\.need\(ctx, 'homework\.manage'\)/);
 });
+
+// Mounted React regression with a synthetic API; this is not a real browser or signed-in acceptance.
+test("EDU016 clears a code and review panel when the signed-in account changes", async () => {
+  const { installDom, find } = await import("./lib/mini-dom.mjs");
+  const { document } = installDom();
+  document.body.classList = { add() {}, remove() {} };
+  document.querySelector = () => null;
+  const React = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { loadModule } = await import("./lib/load-jsx.mjs");
+  const { EDU016 } = await loadModule("./src/v8/zen/learn/SchoolMore.jsx");
+  const { act, createElement: h } = React;
+  const calls = [];
+  const accountContext = (account) => ({
+    user: { full_name: `Synthetic ${account}` }, sessionBoundary: `homework-session-${account}`, authEpoch: `auth-${account}`,
+    requireLogin() {},
+    api(path, options = {}) {
+      const headers = options.headers || {};
+      calls.push({ account, path, headers, method: options.method || "GET" });
+      if (path === "/api/v8/org/spaces") return Promise.resolve({ spaces: [{ code: `SCH-${account}`, kind: "school", name: `School ${account}` }] });
+      if (path === "/api/v8/org/roles") return Promise.resolve({ effective_capabilities: ["homework.manage"] });
+      if (path === "/api/v8/school/classes") return Promise.reject(Object.assign(new Error("Not allowed"), { status: 403, code: "NOT_ALLOWED" }));
+      if (path === "/api/v8/school/me/classes") return Promise.resolve({ classes: [{ year: account === "A" ? "2026-27" : "2027-28", class: account === "A" ? "Class 8" : "Class 9", section: "A" }], subjects: [] });
+      if (path === "/api/v8/school/homework/HW-ABC234/submissions") return Promise.resolve({
+        homework: "HW-ABC234", title: `Account ${account} assignment`, due_on: "2026-12-01", submitted: 1, students: 1,
+        submissions: [{ admission_no: `ADM-${account}`, name: `Student ${account}`, status: "submitted", late: false,
+          body: `Private answer from account ${account}`, feedback: "", submitted_at: "2026-11-30T10:00:00Z" }],
+      });
+      return Promise.resolve({});
+    },
+  });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const flush = () => act(async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); });
+  const render = async (ctx) => { await act(async () => { root.render(h(EDU016, { ctx, back() {}, go() {} })); }); await flush(); };
+  try {
+    await render(accountContext("A"));
+    const input = find(container, (node) => node.nodeType === 1 && node.tagName === "INPUT" && node.getAttribute("aria-label") === "Homework code");
+    assert.ok(input, "the manager can open the code-based review panel");
+    const setValue = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value").set;
+    const propsKey = Reflect.ownKeys(input).find((key) => typeof key === "string" && key.startsWith("__reactProps$"));
+    assert.ok(propsKey && typeof input[propsKey].onChange === "function", "the mounted code field has its React change handler");
+    await act(async () => { setValue.call(input, "HW-ABC234"); input[propsKey].onChange({ target: input }); });
+    await flush();
+    assert.equal(input.value, "HW-ABC234", "the entered homework code is retained by the controlled field");
+    const seeButton = find(container, (node) => node.nodeType === 1 && node.tagName === "BUTTON" && node.textContent.trim() === "See submissions");
+    assert.ok(seeButton, "the code-based review action is present");
+    assert.equal(seeButton.getAttribute("disabled"), null, `the review action is enabled (attributes: ${seeButton.outerHTML})`);
+    let form = input;
+    while (form && form.tagName !== "FORM") form = form.parentNode;
+    assert.ok(form, "the homework-code form is on screen");
+    const formPropsKey = Reflect.ownKeys(form).find((key) => typeof key === "string" && key.startsWith("__reactProps$"));
+    assert.ok(formPropsKey && typeof form[formPropsKey].onSubmit === "function", "the mounted code form has its React submit handler");
+    await act(async () => { form[formPropsKey].onSubmit({ preventDefault() {}, target: form }); });
+    await flush();
+    assert.equal(calls.filter((call) => call.path.includes("HW-ABC234/submissions")).length, 1, "opening the code triggers exactly one scoped submissions read");
+    assert.match(container.textContent, /Private answer from account A/, "the account A review panel loaded its own submission");
+
+    await render(accountContext("B"));
+    const newInput = find(container, (node) => node.nodeType === 1 && node.tagName === "INPUT" && node.getAttribute("aria-label") === "Homework code");
+    assert.ok(newInput, "the account B homework screen is ready");
+    assert.equal(newInput.value, "", "the account A homework code is cleared after the session boundary changes");
+    assert.doesNotMatch(container.textContent, /Private answer from account A|Account A assignment/, "the account A review panel is removed");
+    assert.equal(calls.some((call) => call.account === "B" && call.path.includes("HW-ABC234")), false, "the previous account's code is never queried in account B");
+    assert.equal(calls.some((call) => call.account === "B" && call.path === "/api/v8/school/homework"), false, "homework.manage alone does not trigger the restricted listing route");
+    assert.ok(calls.filter((call) => call.account === "B" && call.path.startsWith("/api/v8/school/")).every((call) => call.headers["X-HOWDI-Space"] === "SCH-B"), "account B's School calls use its selected School header");
+  } finally {
+    await act(async () => { root.unmount(); document.body.removeChild(container); });
+  }
+});

@@ -1,0 +1,82 @@
+{
+  "results": [
+    {
+      "name": "BZ06 My Store mobile light screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 fifteen-template gallery mobile light screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 editor and preview mobile light screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 rendered storefront preview mobile light captured after scrolling within the production screen",
+      "status": "PASS"
+    },
+    {
+      "name": "BZ06 My Store mobile dark screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 fifteen-template gallery mobile dark screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 editor and preview mobile dark screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 rendered storefront preview mobile dark captured after scrolling within the production screen",
+      "status": "PASS"
+    },
+    {
+      "name": "BZ06 My Store desktop light screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 fifteen-template gallery desktop light screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 editor and preview desktop light screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 rendered storefront preview desktop light captured after scrolling within the production screen",
+      "status": "PASS"
+    },
+    {
+      "name": "BZ06 My Store desktop dark screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 fifteen-template gallery desktop dark screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 editor and preview desktop dark screenshot captured from the production React screens under the labeled synthetic fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 rendered storefront preview desktop dark captured after scrolling within the production screen",
+      "status": "PASS"
+    },
+    {
+      "name": "one-draft-per-account overwrite is warned, cancellable, and requires explicit confirmation",
+      "status": "PASS"
+    },
+    {
+      "name": "unsaved editor changes retain the existing keep-editing/discard guard on navigation",
+      "status": "PASS"
+    },
+    {
+      "name": "synthetic API fixture has no writes or browser/API errors",
+      "status": "PASS"
+    }
+  ],
+  "apiWrites": [],
+  "errors": []
+}

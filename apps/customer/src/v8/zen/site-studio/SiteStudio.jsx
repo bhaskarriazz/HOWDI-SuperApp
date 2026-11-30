@@ -1,7 +1,7 @@
 // Q-012-A Site Studio: WEB-003 template gallery (15 free layouts) and WEB-008 structured editor.
 // Drafts remain validated and device-local. The Organisation API is not used for vendor sites without an approved tenant/permission mapping.
 import { useEffect, useMemo, useState } from "react";
-import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZRow, ZNote, ZSection, ZChips, ZPill, useDirtyGuard } from "../ZenKit.jsx";
+import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZRow, ZNote, ZSection, ZChips, ZPill, ZSheet, useDirtyGuard, zenActiveArea, zenPushInActive } from "../ZenKit.jsx";
 import { Page, Head } from "../home/homeShared.jsx";
 import { VendorGate } from "../roles/rolesShared.jsx";
 import { moduleSessionReady } from "../sessionRequest.mjs";
@@ -84,6 +84,7 @@ function SiteDraftEditor({ back, go, params = {}, ctx, vendor }) {
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [replaceSavedDraft, setReplaceSavedDraft] = useState(false);
   const [addType, setAddType] = useState("text");
   const activeState = editorState.scope === editorScope ? editorState : { scope: editorScope, ...initialEditorDraft(params, ownerRef, storeName) };
   const draft = activeState.draft || createStarterDraft("ST-FREE-001");
@@ -96,7 +97,13 @@ function SiteDraftEditor({ back, go, params = {}, ctx, vendor }) {
     setDirty(false);
     setErr("");
     setSaved("");
+    setReplaceSavedDraft(false);
   }, [editorScope]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const guardedGo = (screen, nextParams = {}) => {
+    const area = zenActiveArea();
+    if (!area || !zenPushInActive(area, screen, nextParams)) go(screen, nextParams);
+  };
 
   const apply = (command) => {
     if (!ownerRef || ownerRefFor(ctx) !== ownerRef || !activeDraft) {
@@ -109,7 +116,7 @@ function SiteDraftEditor({ back, go, params = {}, ctx, vendor }) {
       setErr(""); setSaved(""); setDirty(true);
     } else setErr(result.message);
   };
-  const save = () => {
+  const persistDraft = () => {
     if (!activeDraft) return setErr(activeState.error || "Choose a template before saving.");
     if (!ownerRef || ownerRefFor(ctx) !== ownerRef) return setErr("Your session changed. Reopen My Store before saving this draft.");
     if (!activeDraft.title.trim()) return setErr("Please enter a page title before saving.");
@@ -118,7 +125,21 @@ function SiteDraftEditor({ back, go, params = {}, ctx, vendor }) {
     if (!ok) return setErr("This device cannot keep drafts right now. Copy your text somewhere safe before leaving.");
     if (ownerRefFor(ctx) !== ownerRef) return setErr("Your session changed. Reopen My Store before continuing.");
     setDirty(false);
+    setReplaceSavedDraft(false);
     setSaved("Draft saved on this device under your signed-in account. It is not synced or public.");
+  };
+  const save = () => {
+    if (!activeDraft) return setErr(activeState.error || "Choose a template before saving.");
+    if (!ownerRef || ownerRefFor(ctx) !== ownerRef) return setErr("Your session changed. Reopen My Store before saving this draft.");
+    if (!activeDraft.title.trim()) return setErr("Please enter a page title before saving.");
+    if (activeDraft.sections.some(section => !section.heading.trim())) return setErr("All section headings must have text before saving.");
+    // Selecting a fresh gallery template creates a candidate draft. Keep the current one until the seller explicitly approves replacing it.
+    if (params.template && readDraft(ownerRef)) {
+      setErr("");
+      setReplaceSavedDraft(true);
+      return;
+    }
+    persistDraft();
   };
   const rows = editorRows(draft);
   const preview = useMemo(() => { try { return getPreviewModel(draft); } catch { return null; } }, [draft]);
@@ -172,11 +193,18 @@ function SiteDraftEditor({ back, go, params = {}, ctx, vendor }) {
           </ZSection>
           <div className="site-studio-footer-actions">
             <ZBtn disabled={!effectiveDirty || !ownerRef} onClick={save}>Save draft on this device</ZBtn>
-            <ZBtn kind="sec" onClick={() => go("WEB003", {})}>Choose another template</ZBtn>
-            <ZBtn kind="sec" onClick={() => go("BZ06", {})}>Back to My Store</ZBtn>
+            <ZBtn kind="sec" onClick={() => guardedGo("WEB003", {})}>Choose another template</ZBtn>
+            <ZBtn kind="sec" onClick={() => guardedGo("BZ06", {})}>Back to My Store</ZBtn>
           </div>
         </> : <ZCard><ZNote kind="err">Choose a valid free template to start a website draft.</ZNote><ZBtn onClick={() => go("WEB003", {})}>Choose a template</ZBtn></ZCard>}
       </div>
+      {replaceSavedDraft && <ZSheet title="Replace saved website draft?" sub="This account already has a saved draft on this device." onClose={() => setReplaceSavedDraft(false)}>
+        <ZNote kind="lock">Saving this new template will replace “{readDraft(ownerRef)?.title || "your saved website draft"}”. The saved draft will no longer be available on this device.</ZNote>
+        <div className="zk-confirm">
+          <ZBtn kind="sec" onClick={() => setReplaceSavedDraft(false)}>Keep saved draft</ZBtn>
+          <ZBtn kind="danger" onClick={persistDraft}>Replace saved draft</ZBtn>
+        </div>
+      </ZSheet>}
     </Page>
   );
 }

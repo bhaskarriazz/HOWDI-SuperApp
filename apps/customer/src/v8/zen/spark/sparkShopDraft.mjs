@@ -50,20 +50,60 @@ function optionalLanguageCopy(value) {
   }
   return output;
 }
+function list(value) {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.map(item => text(item,120)).filter(Boolean))].slice(0,20);
+}
+function normalizeVariants(value, images, basePrice) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 250) reject('INVALID_VARIANTS','Use at most 250 product variants.');
+  const seen = new Set();
+  return value.map((item,index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) reject('INVALID_VARIANT','Each variant needs a colour or size and a unique SKU.');
+    const sku = text(item.sku,100).toUpperCase();
+    const colour = text(item.colour ?? item.color,120), size = text(item.size,120);
+    if (!sku || seen.has(sku) || (!colour && !size)) reject('INVALID_VARIANT','Each variant needs a colour or size and a unique SKU.');
+    seen.add(sku);
+    const paise = rupeesToPaise(item.priceRupees ?? item.price ?? basePrice);
+    const price = Number(paise) / 100;
+    const mrpValue = item.mrpRupees ?? item.mrp ?? price;
+    const mrp = mrpValue === '' || mrpValue == null ? price : Number(rupeesToPaise(mrpValue)) / 100;
+    if (mrp > 0 && price > mrp) reject('INVALID_VARIANT_PRICE','Variant selling price cannot exceed MRP.');
+    const quantity = stock(item.stockQuantity ?? item.stock);
+    const status = String(item.status || 'active').toLowerCase();
+    if (!['active','inactive'].includes(status)) reject('INVALID_VARIANT','Variant status must be active or inactive.');
+    return { sku, colour, size, price, mrp, stock: quantity, lowStockThreshold: item.lowStockThreshold == null ? 0 : stock(item.lowStockThreshold), imageUrls: images, status };
+  });
+}
 export function buildSparkShopDraft(input) {
   if (!input || typeof input!=='object' || Array.isArray(input)) reject('INVALID_DRAFT','A product draft is required.');
-  const name=text(input.productName ?? input.name,180);
+  const name=text(input.productName ?? input.name ?? input.languageCopy?.en?.title,180);
   if (!name) reject('MISSING_NAME','Enter a product title.');
   const paise=input.pricePaise === undefined ? rupeesToPaise(input.priceRupees) : input.pricePaise;
-  const price=paiseToRupees(paise), qty=stock(input.stockQuantity ?? input.stockQty);
+  const price=paiseToRupees(paise);
   const category=text(input.category,120);
   if (!category) reject('MISSING_CATEGORY','Choose an existing Shop category.');
   const images=confirmedVendorImages(input.mediaReceipts ?? []);
   if (!images.length) reject('MISSING_IMAGE','Upload a confirmed product photo before continuing.');
+  const variantMatrix=normalizeVariants(input.variantMatrix,images,price);
+  let aggregateStock=variantMatrix.length ? 0 : stock(input.stockQuantity ?? input.stockQty);
+  if (variantMatrix.length) {
+    const active=variantMatrix.filter(row=>row.status==='active').reduce((sum,row)=>sum+row.stock,0);
+    if (!Number.isSafeInteger(active) || active>MAX_STOCK) reject('INVALID_STOCK','Active variant stock must total no more than 2,147,483,647.');
+    aggregateStock=active;
+  }
+  const description=text(input.description ?? input.languageCopy?.en?.description,4000);
+  const translations=optionalLanguageCopy(input.languageCopy);
+  translations.en={title:name,description};
+  const colors=list(input.variantOptions?.colors ?? variantMatrix.map(row=>row.colour));
+  const sizes=list(input.variantOptions?.sizes ?? variantMatrix.map(row=>row.size));
+  const id=text(input.tempId,100);
+  const sku=id ? `SPARK-${id.toUpperCase().replace(/[^A-Z0-9-]/g,'-').slice(0,72)}` : '';
   return Object.freeze({
-    name,description:text(input.description,4000),price,stock:String(qty),category,
+    tempId:id,name,description,price,stock:String(aggregateStock),sku,category,
     collection:text(input.collection,120),imageUrls:Object.freeze(images),
-    translations:Object.freeze(optionalLanguageCopy(input.languageCopy)),
+    variantOptions:Object.freeze({colors:Object.freeze(colors),sizes:Object.freeze(sizes)}),
+    variantMatrix:Object.freeze(variantMatrix),translations:Object.freeze(translations),
     source:'SPARK_STUDIO_DRAFT',requiresVendorReview:true
   });
 }
@@ -77,7 +117,24 @@ export function buildSparkBulkShopDrafts(items) {
     return {tempId:id,index,draft:buildSparkShopDraft(item)};
   }));
 }
-export function toVendorProductStudio(draft) {
+export function toVendorProductStudio(draft, sessionScope = '') {
   if (!draft || draft.source!=='SPARK_STUDIO_DRAFT' || draft.requiresVendorReview!==true) reject('INVALID_HANDOFF','A confirmed Spark draft is required.');
-  return Object.freeze({area:'roles',screen:'BZ04',params:{sparkDraft:draft}});
+  const scope=text(sessionScope,240);
+  return Object.freeze({area:'roles',screen:'BZ04',params:{sparkDraft:draft,...(scope?{sparkDraftSession:scope}:{})}});
+}
+export function sparkProductMatchesExpected(product, expected) {
+  if (!product || !expected || String(product.sku || '').toUpperCase() !== String(expected.sku || '').toUpperCase()
+    || product.name !== expected.name || Number(product.price) !== Number(expected.price) || Number(product.stock) !== Number(expected.stock)
+    || String(product.status || '').toLowerCase() !== String(expected.status || 'published').toLowerCase()) return false;
+  const imageUrls = Array.isArray(product.imageUrls) ? product.imageUrls : [];
+  if (JSON.stringify(imageUrls) !== JSON.stringify(expected.imageUrls || [])) return false;
+  const actual = Array.isArray(product.variantMatrix) ? product.variantMatrix : [];
+  const variants = Array.isArray(expected.variantMatrix) ? expected.variantMatrix : [];
+  if (actual.length !== variants.length) return false;
+  return variants.every(row => {
+    const saved = actual.find(item => String(item.sku || '').toUpperCase() === String(row.sku || '').toUpperCase());
+    return Boolean(saved) && String(saved.colour || '') === String(row.colour || '') && String(saved.size || '') === String(row.size || '')
+      && Number(saved.price) === Number(row.price) && Number(saved.stock) === Number(row.stock)
+      && String(saved.status || 'active').toLowerCase() === String(row.status || 'active').toLowerCase();
+  });
 }

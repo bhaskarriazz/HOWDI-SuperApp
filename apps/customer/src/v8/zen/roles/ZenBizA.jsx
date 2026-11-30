@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { S, useLoad, useVendor, useVendorOrders, useVendorProducts, useVendorOrderReport, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, initial, firstName, dTime, rupee, itemNames, itemCount, RI } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZChips, ZSeg, ZSearch, ZToggle, ZTeal, ZStat, ZPill, ZCheck, ZKeyVal, ZAvatar, ZPhoto, ZSection, ZSheet, useDirtyGuard, useRootBack } from "../ZenKit.jsx";
 import { moduleSessionKey, moduleSessionReady, sessionRequests } from "../sessionRequest.mjs";
+import { updateSparkShopDraftStatus } from "../spark/sparkShopDraftSession.mjs";
+import { sparkProductMatchesExpected } from "../spark/sparkShopDraft.mjs";
 
 import {commerceHandle} from "../shop/commerceHandoffs.mjs";
 import { canFulfilVendorOrder, pendingVendorAction, vendorActionResultConfirmed } from "../shop/shopC29Safety.mjs";
@@ -188,10 +190,16 @@ function Catalog({ go, say, ctx }) {
 // ---- BZ04 Product studio --------------------------------------------------------------------------------------------------
 const SUGGEST = { name: "Hand-crocheted sky blue blanket", desc: "Soft, breathable cotton yarn, crocheted by hand. Machine-wash cold.", tags: ["baby", "handmade", "crochet", "gift"] };
 export function BZ04({ go, back, say, ctx, params }) {
-  return <S id="BZ04" title="Product Studio" onBack={back}><VendorGate ctx={ctx} go={go}>{() => <Studio back={back} say={say} ctx={ctx} edit={params?.product} />}</VendorGate></S>;
+  const scope = moduleSessionKey(ctx);
+  const scoped = useMemo(() => sessionRequests(ctx), [ctx]);
+  const sparkDraft = params?.sparkDraftSession === scope && params?.sparkDraft?.source === "SPARK_STUDIO_DRAFT" && params?.sparkDraft?.requiresVendorReview === true
+    ? params.sparkDraft : null;
+  const apiCtx = sparkDraft ? scoped : ctx;
+  const edit = sparkDraft ? null : params?.product;
+  return <S id="BZ04" title="Product Studio" onBack={back}><VendorGate ctx={apiCtx} go={go}>{() => <Studio key={`${scope}:${edit?.id || sparkDraft?.tempId || "new"}`} back={back} say={say} ctx={apiCtx} edit={edit} sparkDraft={sparkDraft} sparkDraftSession={params?.sparkDraftSession} />}</VendorGate></S>;
 }
-function Studio({ back, say, ctx, edit }) {
-  const [f, setF] = useState({ category: edit?.category || CATS[0], collection: edit?.subcategory || "", video: edit?.videoUrl || "", processingDays: String(edit?.processingDays || 3), personalisationEnabled: edit?.personalisationEnabled === true, personalisationDetails: edit?.personalisationDetails || "", name: edit?.name || "", desc: edit?.description || "", price: edit ? String(edit.price) : "", stock: edit ? String(edit.stock) : "", colors: edit?.variantOptions?.colors || [], mto: false });
+function Studio({ back, say, ctx, edit, sparkDraft, sparkDraftSession }) {
+  const [f, setF] = useState({ category: edit?.category || sparkDraft?.category || CATS[0], collection: edit?.subcategory || sparkDraft?.collection || "", video: edit?.videoUrl || "", processingDays: String(edit?.processingDays || 3), personalisationEnabled: edit?.personalisationEnabled === true, personalisationDetails: edit?.personalisationDetails || "", name: edit?.name || sparkDraft?.name || "", desc: edit?.description || sparkDraft?.description || "", price: edit ? String(edit.price) : sparkDraft?.price || "", stock: edit ? String(edit.stock) : sparkDraft?.stock || "", colors: edit?.variantOptions?.colors || sparkDraft?.variantOptions?.colors || [], sizes: edit?.variantOptions?.sizes || sparkDraft?.variantOptions?.sizes || [], mto: false });
   const startingVariants = Array.isArray(edit?.variantMatrix) ? edit.variantMatrix : [];
   const [variantRows, setVariantRows] = useState(startingVariants);
   const [variantStocks, setVariantStocks] = useState(() => vendorStockDraft(startingVariants));
@@ -200,15 +208,22 @@ function Studio({ back, say, ctx, edit }) {
   const [detailsSaved, setDetailsSaved] = useState(false); const [stockErr, setStockErr] = useState(""); const [stockNote, setStockNote] = useState("");
   const [stockBusy, setStockBusy] = useState(false); const [stockReadbackRequired, setStockReadbackRequired] = useState(false);
   const [didPublish, setDidPublish] = useState(false);
-  const [adv, setAdv] = useState(!!edit); // proof: Name/Description stay hidden until Edit (or when editing an existing product)
-  const [photos, setPhotos] = useState(edit?.imageUrls || []);
+  const [sparkOutcomeUnknown, setSparkOutcomeUnknown] = useState(false);
+  const [sparkSavedDraft, setSparkSavedDraft] = useState(false);
+  const [sparkReadbackBusy, setSparkReadbackBusy] = useState(false);
+  const [sparkReadbackMessage, setSparkReadbackMessage] = useState("");
+  const [adv, setAdv] = useState(Boolean(edit || sparkDraft)); // proof: Name/Description stay hidden until Edit (or when reviewing a Spark draft)
+  const [photos, setPhotos] = useState(edit?.imageUrls || sparkDraft?.imageUrls || []);
   const [uploading, setUploading] = useState(false);
   const variantHints = (edit?.variantOptions?.colors?.length || edit?.variantOptions?.sizes?.length) && !Array.isArray(edit?.variantMatrix);
-  const variantBacked = Boolean(edit && (variantRows.length > 0 || variantHints));
+  const draftVariants = Array.isArray(sparkDraft?.variantMatrix) ? sparkDraft.variantMatrix : [];
+  const variantBacked = Boolean((edit && (variantRows.length > 0 || variantHints)) || draftVariants.length);
   const variantStockDirty = variantRows.some(row => String(variantStocks[String(row.id)] ?? row.stock ?? "0") !== String(committedVariantStocks.current[String(row.id)] ?? row.stock ?? "0"));
-  const activeAggregate = variantRows.filter(row => String(row.status || "active").toLowerCase() === "active")
-    .reduce((sum, row) => sum + (Number(variantStocks[String(row.id)] ?? row.stock) || 0), 0);
+  const activeAggregate = draftVariants.length
+    ? draftVariants.filter(row => String(row.status || "active").toLowerCase() === "active").reduce((sum,row) => sum + (Number(row.stock)||0),0)
+    : variantRows.filter(row => String(row.status || "active").toLowerCase() === "active").reduce((sum, row) => sum + (Number(variantStocks[String(row.id)] ?? row.stock) || 0), 0);
   const photoInput = useRef(null);
+  const sparkExpected = useRef(null);
   const upload = async (event) => {
     const file = event.target.files?.[0]; event.target.value = "";
     if (!file) return;
@@ -226,8 +241,25 @@ function Studio({ back, say, ctx, edit }) {
   const set = (k) => (e) => { setDetailsSaved(false); setF((x) => ({ ...x, [k]: e.target.value })); };
   const initial = useRef({ f, photos, variantStocks: vendorStockDraft(startingVariants) });
   useDirtyGuard(!ok && JSON.stringify({f,photos,variantStocks}) !== JSON.stringify(initial.current)); // R3-B R8: unpublished product edits and variant stock
-  const publish = async (publishExisting = false) => {
-    if (uploading || busy) return;
+  const checkSparkCatalog = async () => {
+    if (!sparkDraft || !sparkOutcomeUnknown || sparkReadbackBusy) return;
+    setSparkReadbackBusy(true); setSparkReadbackMessage("");
+    try {
+      const value = await ctx.api("/api/vendor/products");
+      const product = (Array.isArray(value?.products) ? value.products : []).find(row => String(row?.sku || "").toUpperCase() === String(sparkExpected.current?.sku || "").toUpperCase());
+      if (!product || !sparkProductMatchesExpected(product, sparkExpected.current)) {
+        setSparkReadbackMessage("HOWDI did not return a matching published product. No retry was sent; keep this draft blocked and check the catalog again later.");
+        return;
+      }
+      const savedAsDraft = sparkExpected.current?.status === "draft";
+      updateSparkShopDraftStatus(sparkDraftSession, sparkDraft.tempId, savedAsDraft ? "saved_draft" : "published");
+      setSparkOutcomeUnknown(false); setSparkSavedDraft(savedAsDraft); setDidPublish(!savedAsDraft); setOk(true);
+    } catch (error) {
+      setSparkReadbackMessage(error?.message || "The catalog could not be checked. No retry was sent.");
+    } finally { setSparkReadbackBusy(false); }
+  };
+  const publish = async (publishExisting = false, newProductStatus = "published") => {
+    if (uploading || busy || sparkOutcomeUnknown) return;
     setErr(""); setStockErr(""); setStockNote(""); setDetailsSaved(false);
     if (!f.name.trim()) { setAdv(true); return setErr("Add a product name first."); } const price = Number(f.price); if (!Number.isFinite(price) || !(price > 0)) return setErr("Enter a price.");
     if (f.video && !/^https:\/\//i.test(f.video.trim())) return setErr("Use an HTTPS link for the maker video.");
@@ -236,16 +268,29 @@ function Studio({ back, say, ctx, edit }) {
     if (edit && variantBacked && publishExisting && variantStockDirty) return setErr("Save the variant stock changes first, then publish the product details.");
     setBusy(true);
     try {
-      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: "published" } : publishExisting === true ? { status: "published" } : {}), ...(!edit || !variantBacked ? { stock: Math.max(0, Math.floor(Number(f.stock || 0))) } : {}), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: f.category, subcategory: f.collection.trim(), videoUrl: f.video.trim(), processingDays: Number(f.processingDays), personalisationEnabled: f.personalisationEnabled, personalisationDetails: f.personalisationDetails.trim() };
-      if (edit) await ctx.api(`/api/vendor/products/${encodeURIComponent(edit.id)}`, { method: "PUT", body: JSON.stringify(body) }); else await ctx.api("/api/vendor/products", { method: "POST", body: JSON.stringify(body) });
-      setDidPublish(!edit || publishExisting === true);
+      const body = { name: f.name.trim(), description: f.desc.trim(), price, ...(!edit ? { mrp: price, status: newProductStatus } : publishExisting === true ? { status: "published" } : {}), ...(!edit || !variantBacked ? { stock: Math.max(0, Math.floor(Number(f.stock || 0))) } : {}), variantOptions: { colors: f.colors, sizes: edit?.variantOptions?.sizes || sparkDraft?.variantOptions?.sizes || [] }, imageUrls: photos, sku: edit?.sku || sparkDraft?.sku || `${f.name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString().slice(-5)}`, category: f.category, subcategory: f.collection.trim(), videoUrl: f.video.trim(), processingDays: Number(f.processingDays), personalisationEnabled: f.personalisationEnabled, personalisationDetails: f.personalisationDetails.trim(), ...(!edit && draftVariants.length ? { variantMatrix: draftVariants.map(row => ({ ...row, imageUrls: [...photos] })) } : {}) };
+      if (sparkDraft) sparkExpected.current = { sku: body.sku, name: body.name, price: body.price, stock: body.stock, status: newProductStatus, imageUrls: [...photos], variantMatrix: draftVariants };
+      const receipt = edit
+        ? await ctx.api(`/api/vendor/products/${encodeURIComponent(edit.id)}`, { method: "PUT", body: JSON.stringify(body) })
+        : await ctx.api("/api/vendor/products", { method: "POST", body: JSON.stringify(body) });
+      if (sparkDraft && (receipt?.status !== "success" || !receipt?.product?.id || !sparkProductMatchesExpected(receipt.product, sparkExpected.current))) {
+        const unknown = Object.assign(new Error("The Product Studio did not confirm this product. No retry was sent; check the catalog before taking another action."), { outcomeUnknown: true });
+        throw unknown;
+      }
+      if (sparkDraft) updateSparkShopDraftStatus(sparkDraftSession, sparkDraft.tempId, newProductStatus === "draft" ? "saved_draft" : "published");
+      setSparkSavedDraft(Boolean(sparkDraft && newProductStatus === "draft"));
+      setDidPublish(edit ? publishExisting === true : newProductStatus === "published");
       if (edit && variantBacked && !publishExisting) {
         initial.current = { ...initial.current, f, photos };
         setDetailsSaved(true);
       } else setOk(true);
     } catch (e) {
       const conflict = describeProductEditStockError(e);
-      setErr(conflict.kind === "other" ? (e.message || "Couldn't publish. No automatic retry was sent.") : conflict.message);
+      if (sparkDraft && (e?.outcomeUnknown || e?.sent === true || Number(e?.status) >= 500 || (Number(e?.status) === 409 && e?.code !== "VENDOR_ACTIVATION_REQUIRED"))) {
+        updateSparkShopDraftStatus(sparkDraftSession, sparkDraft.tempId, "outcome_unknown");
+        setSparkOutcomeUnknown(true);
+        setSparkReadbackMessage(e.message || "HOWDI may have received this request. No retry was sent.");
+      } else setErr(conflict.kind === "other" ? (e.message || "Couldn't publish. No automatic retry was sent.") : conflict.message);
     } finally { setBusy(false); }
   };
   const saveVariantStock = async () => {
@@ -296,15 +341,20 @@ function Studio({ back, say, ctx, edit }) {
     } catch (e) { setStockNote(""); setStockErr(e.message || "Variant stock could not be refreshed."); }
     finally { setStockBusy(false); }
   };
-  if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{didPublish ? "Published" : "Saved"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">It's in your catalog now.</p></div></ZCard><ZBtn onClick={back}>Back to catalog</ZBtn></>;
+  if (sparkOutcomeUnknown) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="warn">Publish result not confirmed</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">No second publish request was sent. Check the authenticated vendor catalog for the exact Spark draft SKU before taking another action.</p>{sparkReadbackMessage && <ZNote kind="info">{sparkReadbackMessage}</ZNote>}<ZBtn disabled={sparkReadbackBusy} onClick={checkSparkCatalog}>{sparkReadbackBusy ? "Checking catalog…" : "Check current catalog"}</ZBtn></div></ZCard><ZBtn kind="sec" onClick={back}>Back to Spark drafts</ZBtn></>;
+  if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{didPublish ? "Published" : "Saved"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">{sparkSavedDraft ? "Saved as a Shop draft. It is not published." : "It's in your catalog now."}</p></div></ZCard><ZBtn onClick={back}>{sparkSavedDraft ? "Back to catalog" : "Back to catalog"}</ZBtn></>;
   return <>
+    {sparkDraft && <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><ZPill>Review Spark product draft</ZPill><p className="muted">Check the English listing, confirmed photos, price, stock and variants below. Nothing reaches Shop until you press Publish.</p><ZNote kind="info">English fields are sent to the existing Shop API. Telugu and Hindi remain review-only because the current product API has no translation fields.</ZNote></div></ZCard>}
     <div className="photo-row">{photos.length ? photos.map((src,i) => <div key={`${src}:${i}`} style={{minWidth:0}}><ZPhoto ratio="1" src={src} label={`Photo ${i+1}`} /><button type="button" className="zk-link" style={{aspectRatio:"auto",minHeight:24}} disabled={busy || uploading} aria-label={`Remove photo ${i+1}`} onClick={() => setPhotos(p => p.filter((_,n) => n !== i))}>Remove</button></div>) : [0,1,2].map(i => <ZPhoto key={i} ratio="1" label={`Photo ${i+1}`} />)}<button type="button" className="addtile" disabled={uploading || busy || photos.length >= 12} onClick={() => photoInput.current?.click()}>{ZI.plus}{uploading ? "Uploading…" : "Add"}</button><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" hidden onChange={upload} /></div>
-    <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {!sparkDraft && <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <span className="sugg-k">{ZI.spark}SPARK SUGGESTS · FROM YOUR PHOTOS <PreviewTag /></span>
       <b style={{ fontSize: 18 }}>{SUGGEST.name}</b><p className="muted" style={{ fontSize: 14, color: "var(--z-ink2)" }}>{SUGGEST.desc}</p>
       <div className="tagrow">{SUGGEST.tags.map((t) => <span key={t}>{t}</span>)}</div>
       <div className="pair"><ZBtn onClick={() => { setDetailsSaved(false); setF((x) => ({ ...x, name: SUGGEST.name, desc: SUGGEST.desc })); }}>Use</ZBtn><ZBtn kind="sec" onClick={() => { setAdv(true); setTimeout(() => document.getElementById("bz04-name")?.focus(), 0); }} style={{ color: "var(--z-ink)", borderColor: "var(--z-line2)" }}>Edit</ZBtn></div>
-    </div></ZCard>
+    </div></ZCard>}
+    {sparkDraft && <ZCard><ZSection title="Copy review"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><div><b>English · sent to Shop</b><p>{f.name || "No English title"}</p><p className="muted">{f.desc || "No English description"}</p></div>{[["Telugu",sparkDraft.translations?.te],["Hindi",sparkDraft.translations?.hi]].map(([language,copy])=><div key={language}><b>{language} · review draft only</b><p>{copy?.title || "No title provided"}</p><p className="muted">{copy?.description || "No description provided"}</p></div>)}</div></ZSection>
+      {draftVariants.length > 0 && <ZSection title={`Variants · ${draftVariants.length}`}><div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{draftVariants.map((row,index)=><ZRow key={`${row.sku}-${index}`} title={row.sku} sub={`${[row.colour,row.size].filter(Boolean).join(" · ") || "Variant"} · ${row.status || "active"}`} right={`${rupee(row.price)} · ${Number(row.stock).toLocaleString("en-IN")} stock`} />)}<ZNote kind="info">Available product stock: {draftVariants.filter(row=>String(row.status||"active").toLowerCase()==="active").reduce((sum,row)=>sum+Number(row.stock||0),0).toLocaleString("en-IN")}</ZNote></div></ZSection>}
+    </ZCard>}
     <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {adv && <>
         <ZField label="Name"><ZInput id="bz04-name" value={f.name} onChange={set("name")} /></ZField>
@@ -317,7 +367,7 @@ function Studio({ back, say, ctx, edit }) {
         <hr />
       </>}
       <div className="pair"><ZField label="Price"><ZInput value={f.price} onChange={set("price")} inputMode="numeric" placeholder="₹" /></ZField>{!variantBacked && <ZField label="Stock"><ZInput value={f.stock} onChange={set("stock")} inputMode="numeric" /></ZField>}</div>
-      {variantBacked && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {variantBacked && edit && <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <ZNote kind="info">Stock is tracked per variant. The parent quantity is the active variant total ({activeAggregate.toLocaleString("en-IN")}); changing product details will leave variant stock unchanged.</ZNote>
         {variantRows.length ? <>
           {variantRows.map((row) => {
@@ -342,7 +392,8 @@ function Studio({ back, say, ctx, edit }) {
     {err && <ZNote kind="err">{err}</ZNote>}
     {stockErr && <ZNote kind="err">{stockErr}</ZNote>}
     {stockNote && <ZNote kind={stockNote.startsWith("Refreshing") ? "info" : "ok"}>{stockNote}</ZNote>}
-    <ZBtn disabled={busy || uploading || stockBusy} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : "Publish"}</ZBtn>
+    <ZBtn disabled={busy || uploading || stockBusy || sparkOutcomeUnknown} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : sparkDraft ? "Publish in Shop" : "Publish"}</ZBtn>
+    {sparkDraft && <ZBtn kind="sec" disabled={busy || uploading || stockBusy || sparkOutcomeUnknown} onClick={() => publish(false, "draft")}>{busy ? "Saving…" : "Save as Shop draft"}</ZBtn>}
     {edit?.status === "draft" && <ZBtn kind="sec" disabled={busy || uploading || stockBusy} onClick={() => publish(true)}>Publish</ZBtn>}
   </>;
 }

@@ -53,7 +53,7 @@ export function VendorGate({ ctx, go, children }) {
   if (v.loading) return <Loading />;
   if (v.status === 403 || (!v.err && !v.data)) return <Empty title="You're not a HOWDI seller yet" sub="Apply to sell on HOWDI Shop — it takes about two minutes." action="Apply to sell" onAction={() => go("BZ01")} />;
   if (v.err) return <ErrorBox msg={v.err} onRetry={v.reload} />;
-  if (activation.loading) return <Loading label="Verifying active Vendor capability…" />;
+  if (activation.loading || (ctx.user && v.data && !activation.err && !activation.data)) return <Loading label="Verifying active Vendor capability…" />;
   if (activation.status === 403) return <Empty title="Vendor access is not active" sub="The server has not confirmed an active, verified Vendor capability. Your application may still be under review." />;
   if (activation.err) return <ErrorBox msg={`Vendor access could not be verified. ${activation.err}`} onRetry={activation.reload} />;
   return children(v.data);

@@ -1,0 +1,25 @@
+.spark-shop-page .zk-in { min-width: 0; }
+.spark-shop-queue-head, .spark-shop-product-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; }
+.spark-shop-queue-head > div, .spark-shop-product-heading > div { min-width:0; display:flex; flex-direction:column; gap:4px; }
+.spark-shop-queue-head small, .spark-shop-product-heading p { margin:0; }
+.spark-shop-product-card { display:flex; flex-direction:column; gap:14px; }
+.spark-shop-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.spark-shop-form-grid > :nth-child(3) { grid-column:1 / -1; }
+.spark-shop-photo-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.spark-shop-photo-grid > div { min-width:0; }
+.spark-shop-photo-grid small { display:block; margin-top:4px; color:var(--z-muted); font-size:11px; }
+.spark-shop-upload { min-width:0; aspect-ratio:1; border:1px dashed var(--z-line2); border-radius:18px; background:var(--z-soft); color:var(--z-ink); font:inherit; font-weight:650; cursor:pointer; }
+.spark-shop-upload:disabled { opacity:.55; cursor:not-allowed; }
+.spark-shop-variant-list { display:grid; gap:10px; }
+.spark-shop-variant { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; align-items:end; padding:12px; border:1px solid var(--z-line); border-radius:16px; }
+.spark-shop-variant .zk-link { justify-self:start; }
+.spark-shop-empty-variants { color:var(--z-muted); margin:0; }
+.spark-shop-language { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:12px 0; border-top:1px solid var(--z-line); }
+.spark-shop-language h3 { grid-column:1 / -1; margin:0; font-size:14px; }
+.spark-shop-language > :last-child { grid-column:1 / -1; }
+.spark-shop-links { display:flex; flex-wrap:wrap; gap:10px 18px; }
+@media (max-width:680px) {
+  .spark-shop-form-grid, .spark-shop-variant, .spark-shop-language { grid-template-columns:minmax(0,1fr); }
+  .spark-shop-form-grid > :nth-child(3), .spark-shop-language h3, .spark-shop-language > :last-child { grid-column:auto; }
+  .spark-shop-photo-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

@@ -138,7 +138,7 @@ async function checkResponsiveScreenshots() {
       await page.waitForTimeout(100);
       const shopRect = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
       ok(`SP11 no horizontal overflow at ${width}px`, shopRect.scroll <= shopRect.width + 1, JSON.stringify(shopRect));
-      await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+      await page.evaluate(() => { document.activeElement?.blur(); const zenPage = document.querySelector('.zk-page'); if (zenPage) zenPage.scrollTop = 0; window.scrollTo(0, 0); });
       await labelFixture(page);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `spark-shop-studio-fixture-${width}.png`), fullPage: true });
       await card.getByRole('button', { name: 'Review in Vendor Product Studio' }).click();
@@ -150,7 +150,7 @@ async function checkResponsiveScreenshots() {
       ok(`BZ04 displays three-language review and variant at ${width}px`, copyVisible && nameValue === `Fixture ${width} Product`, JSON.stringify({ copyVisible, nameValue, text: reviewText.slice(0,360) }));
       const studioRect = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
       ok(`BZ04 no horizontal overflow at ${width}px`, studioRect.scroll <= studioRect.width + 1, JSON.stringify(studioRect));
-      await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+      await page.evaluate(() => { document.activeElement?.blur(); const zenPage = document.querySelector('.zk-page'); if (zenPage) zenPage.scrollTop = 0; window.scrollTo(0, 0); });
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `bz04-spark-review-fixture-${width}.png`), fullPage: true });
     } finally { await context.close(); }
   }

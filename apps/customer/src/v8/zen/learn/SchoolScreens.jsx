@@ -8,6 +8,7 @@ import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgre
 import { S, NOT_LIVE, BackLink, Empty, Loading, ErrBox } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, Proposal } from "./SchoolShared.jsx";
 import { today, rupees, initials, MONEY_NOTE } from "./schoolApi.js";
+import { parseSchoolConsentReceipt } from "./schoolConsent.mjs";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
 const pct = (n) => (n == null ? "—" : `${n}%`);
@@ -424,7 +425,10 @@ function ConsentSheet({ api, child, onClose }) {
   const [busy, setBusy] = useState(null);
   const set = async (scope, granted) => {
     setBusy(scope); setErr(null);
-    try { await api.setConsent(child.link, { scope, granted }); setState((s) => ({ ...s, [scope]: granted })); }
+    try {
+      parseSchoolConsentReceipt(await api.setConsent(child.link, { scope, granted }), { link: child.link, scope, granted });
+      setState((s) => ({ ...s, [scope]: granted }));
+    }
     catch (e) { setErr(reason(e)); }
     finally { setBusy(null); }
   };

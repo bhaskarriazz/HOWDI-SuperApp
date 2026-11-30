@@ -99,11 +99,17 @@ function InviteBody({ space, ctx, code, ev }) {
 }
 // ------------------------------------------------------------ EVT006: check-in
 function Checkin({ space, ctx }) {
-  return <Mine space={space} ctx={ctx}>{(code) => <CheckBody key={code} space={space} ctx={ctx} code={code} />}</Mine>;
+  return <Mine space={space} ctx={ctx}>{(code, e) => <CheckBody key={code} space={space} ctx={ctx} code={code} ev={e} />}</Mine>;
 }
-function CheckBody({ space, ctx, code }) {
+// The server checks guests in only for an open or closed event (POST /events/checkin refuses anything else), so the door
+// shows the arrival count from the registrations payload and offers no check-in the server would refuse.
+function CheckBody({ space, ctx, code, ev }) {
   const [s, retry] = useGet(`${E}/registrations?code=${code}`, space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
-  return <><Read st={s} retry={retry} what="registrations">{(d) => { const rows = d.item.people.filter((p) => ["registered", "checked_in"].includes(p.status)); return rows.length ? <ZList>{rows.map((p, i) => <ZRow key={i} icon={ZI.users} title={p.person_handle || "A HOWDI member"} sub={p.status === "checked_in" ? `Checked in ${when(p.checked_in_at)}` : "Registered"} right={p.status === "registered" && p.person_handle ? <Link onClick={() => run(E + "/checkin", { code, handle: p.person_handle }, "Checked in.")}>Check in</Link> : null} />)}</ZList> : <Empty t="No one has registered yet." />; }}</Read>{note}</>;
+  const can = !!ev && ["open", "closed"].includes(ev.status);
+  return <><Read st={s} retry={retry} what="registrations">{(d) => { const rows = d.item.people.filter((p) => ["registered", "checked_in"].includes(p.status)); const x = d.item.counts;
+    return <><ZCard><p>Checked in {x.checked_in} of {x.registered + x.checked_in}{x.waitlisted ? ` · Waitlist ${x.waitlisted}` : ""}</p></ZCard>
+      {rows.length ? <ZList>{rows.map((p, i) => <ZRow key={i} icon={ZI.users} title={p.person_handle || "A HOWDI member"} sub={p.status === "checked_in" ? `Checked in ${when(p.checked_in_at)}` : "Registered"} right={can && p.status === "registered" && p.person_handle ? <Link onClick={() => run(E + "/checkin", { code, handle: p.person_handle }, "Checked in.")}>Check in</Link> : null} />)}</ZList> : <Empty t="No one has registered yet." />}</>; }}</Read>{note}
+    {ev && !can ? <ZNote kind="info" icon={ZI.alert}><span>{ev.status === "cancelled" ? "This event is cancelled. Nobody can be checked in." : "Check-in opens once the event is open for registration."}</span></ZNote> : null}</>;
 }
 // ------------------------------------------------------------ EVT007: organiser dashboard
 function Attendance({ space, ctx, code }) {

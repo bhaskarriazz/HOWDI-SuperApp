@@ -1,7 +1,9 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import path from 'node:path';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
 import {scopedAdminClient} from '../src/shop-learn/scoped-client.mjs';
-const require=createRequire(import.meta.url),sources=require('../../../backend/tests/shop-learn-protected-fixture.cjs')();
-const source=sources[path.resolve('apps/admin/src/live.js')];
+// This suite verifies the current integrated transport. The older patch fixture
+// applied archived server patches to a newer server.js and failed before these
+// assertions could run; read the canonical Admin transport directly instead.
+const source=await readFile(new URL('../src/live.js',import.meta.url),'utf8');
 const live=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 test('actual patched transport: retained A cannot dispatch with B live header',async()=>{let calls=[];globalThis.fetch=async(p,o)=>{calls.push(o);return{ok:true,status:200,json:async()=>({})}};live.setToken('SYNTHETIC-A');const a=scopedAdminClient({call:live.call,boundary:live.adminSessionBoundary});live.setToken('SYNTHETIC-B');assert.equal((await a.call('/decision',{method:'POST'})).ok,false);assert.equal(calls.length,0);const b=scopedAdminClient({call:live.call,boundary:live.adminSessionBoundary});assert.equal((await b.call('/decision',{method:'POST'})).ok,true);assert.equal(calls.length,1);assert.equal(calls[0].headers['x-howdi-admin-token'],'SYNTHETIC-B')});
 test('actual pending logout fences immediately while dispatch uses original session',async()=>{let calls=[],finish;globalThis.fetch=(p,o)=>{calls.push([p,o]);return new Promise(r=>finish=r)};live.setToken('SYNTHETIC-A');const a=scopedAdminClient({call:live.call,boundary:live.adminSessionBoundary});const pending=live.signOutStaff();assert.equal(live.hasToken(),false);assert.equal((await a.call('/decision',{method:'POST'})).ok,false);assert.equal(calls.length,1);assert.equal(calls[0][0],'/api/admin/staff/logout');assert.equal(calls[0][1].headers['x-howdi-admin-token'],'SYNTHETIC-A');finish({ok:true,status:200,json:async()=>({})});await pending});

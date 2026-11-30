@@ -12,7 +12,18 @@ export default function SignIn({ onSignedIn, expired, route }) {
   const [session, setSession] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [useRecovery, setUseRecovery] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const fail = (r, fallback) => { setErr(r.kind === "unavailable" ? (r.message || "The Admin service is temporarily unavailable. Try again shortly.") : (r.message && r.status !== 401 ? r.message : fallback)); setBusy(false); };
+  const fail = (r, fallback) => {
+    const message = r.kind === "unavailable"
+      ? (r.message || "The Admin service is temporarily unavailable. Try again shortly.")
+      : r.status === 401
+        ? fallback
+        : r.message || (r.status === 403
+          ? "Admin access was denied. Contact a HOWDI administrator."
+          : r.status === 429
+            ? "Too many attempts. Please wait before trying again."
+            : fallback);
+    setErr(message); setBusy(false);
+  };
 
   const routeMfa = async (data) => {
     if (!["enroll", "verify"].includes(data.step) || typeof data.pending_token !== "string" || !data.pending_token.trim()) {

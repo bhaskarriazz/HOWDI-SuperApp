@@ -69,11 +69,13 @@ test("SC03 marks readback validates every outcome and state transition receipt",
   assert.throws(() => parseResultsTransitionReceipt({ code: raw.code, state: "draft" }, raw.code, "submitted"), /response was incomplete/i);
 });
 
-test("SC03 UI uses server capabilities and does not guess an assessment year absent from the API", async () => {
+test("SC03 UI uses server capabilities and reads the assessment year from the results API", async () => {
   const ui = await readFile(new URL("../src/v8/zen/learn/SchoolTools.jsx", import.meta.url), "utf8");
   const backend = await readFile(new URL("../../../backend/school/school-academics.cjs", import.meta.url), "utf8");
   assert.match(ui, /effective_capabilities\s*\|\|\s*\[\]/);
   assert.match(ui, /assessment’s year is not included in the results API/i);
-  assert.match(backend, /max_marks: Number\(r\.max_marks\), state: r\.state/);
-  assert.doesNotMatch(backend.match(/assessments: p\.items\.map\([\s\S]*?next_cursor/s)?.[0] || "", /year:/);
+  const listContract = backend.match(/assessments: p\.items\.map\([\s\S]*?next_cursor/s)?.[0] || "";
+  assert.match(listContract, /year: r\.year/);
+  assert.match(backend, /y\.name AS year/);
+  assert.match(backend, /y\.tenant_id = a\.tenant_id/);
 });

@@ -110,3 +110,25 @@ test("EVT006: an open event checks a registered guest in by their @handle", asyn
   assert.deepEqual(sent[0].opts.body, { code: "EVT-ABC234", handle: "meera" }, "it names the guest by their @handle");
   await m.unmount();
 });
+
+test("EVT006: a second press while the first check-in is in flight is not sent again", async () => {
+  const held = deferred();
+  const m = await mount({
+    respond: (path) => {
+      if (path === "/api/v8/org/events/list") return Promise.resolve({ rows: [EV({})] });
+      if (path.startsWith("/api/v8/org/events/registrations")) return Promise.resolve({ item: REGS({}) });
+      if (path === "/api/v8/org/events/checkin") return held.promise;
+      return undefined;
+    },
+  });
+  await m.render(m.EVT006);
+  await m.click("Alpha Org");
+  await m.click("Check in");
+  await m.click("Check in");
+  const sent = m.actions.filter((a) => /\/events\/checkin$/.test(a.path));
+  assert.equal(sent.length, 1, "only the first press reached the server");
+  held.resolve({ code: "EVT-ABC234", status: "checked_in" });
+  await m.flush();
+  assert.match(m.container.textContent, /Checked in\./, "the first press reports success");
+  await m.unmount();
+});

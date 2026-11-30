@@ -72,12 +72,21 @@ export function tryAction(draft, command) {
 
 // Device-only draft store. localStorage may be unavailable (private mode, blocked storage), so every access is guarded and
 // anything read back is re-validated through the model: a corrupted or edited value is discarded, never rendered.
-// Scoped to active accountHandle to prevent cross-account leakage on shared or switched devices (Q-012-A-R1).
+// Device-only drafts are scoped to the immutable active account ID, never a reusable public handle.
 export const DRAFT_KEY = 'howdi.siteStudio.draft.v1';
 
-export function getDraftKey(accountHandle) {
-  const handle = String(accountHandle || '').trim().replace(/^@/, '');
-  return handle ? `${DRAFT_KEY}.${encodeURIComponent(handle)}` : `${DRAFT_KEY}.guest`;
+// A public handle is mutable and may be reused. A live immutable account ID is the
+// owner of signed-in drafts; guests have a separate device-only key.
+export function resolveSiteStudioOwnerRef({ accountId, sessionReady = false, guest = false } = {}) {
+  if (!sessionReady) return null;
+  if (accountId != null && String(accountId).trim()) return `account-${String(accountId).trim()}`;
+  return guest ? 'guest' : null;
+}
+
+export function getDraftKey(ownerRef) {
+  if (ownerRef === undefined) return DRAFT_KEY;
+  const owner = String(ownerRef || '').trim();
+  return owner ? `${DRAFT_KEY}.${encodeURIComponent(owner)}` : `${DRAFT_KEY}.guest`;
 }
 
 export function readStoredDraft(storage, validate, accountHandle) {

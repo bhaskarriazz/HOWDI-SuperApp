@@ -4,7 +4,7 @@ import { createStarterDraft, applyStudioAction } from './studio-model.mjs';
 import {
   filterTemplates, categoryChips, editorRows, tryAction, reasonFor,
   readStoredDraft, writeStoredDraft, clearStoredDraft, getDraftKey,
-  DRAFT_KEY, addSectionOptions
+  resolveSiteStudioOwnerRef, DRAFT_KEY, addSectionOptions
 } from './siteStudioView.mjs';
 import {
   TEMPLATE_ID_MAP, REVERSE_TEMPLATE_ID_MAP, resolveStarterId, resolvePresentationId
@@ -84,7 +84,7 @@ test('device draft store: round-trips a valid draft, discards a tampered value, 
   assert.equal(readStoredDraft(blocked, validate), null);
 });
 
-test('account-scoped draft store: isolates drafts per account and prevents cross-account draft leakage (Q-012-A-R1)', () => {
+test('account-scoped draft store: immutable account IDs isolate drafts even when handles match', () => {
   const memory = new Map();
   const storage = {
     getItem: (k) => (memory.has(k) ? memory.get(k) : null),
@@ -97,24 +97,30 @@ test('account-scoped draft store: isolates drafts per account and prevents cross
   const draftUserB = createStarterDraft('ST-FREE-002', { title: "User B's Shop" });
   const draftGuest = createStarterDraft('ST-FREE-003', { title: "Guest Boutique" });
 
-  // Save drafts for different accounts
-  assert.equal(writeStoredDraft(storage, draftUserA, '@user_a'), true);
-  assert.equal(writeStoredDraft(storage, draftUserB, 'user_b'), true);
-  assert.equal(writeStoredDraft(storage, draftGuest, null), true);
+  // Public handles may match across accounts; only current immutable IDs own drafts.
+  const ownerA = resolveSiteStudioOwnerRef({ accountId: 'user-id-a', publicHandle: 'same-public-handle', sessionReady: true });
+  const ownerB = resolveSiteStudioOwnerRef({ accountId: 'user-id-b', publicHandle: 'same-public-handle', sessionReady: true });
+  const guest = resolveSiteStudioOwnerRef({ sessionReady: true, guest: true });
+  assert.equal(resolveSiteStudioOwnerRef({ accountId: 'user-id-a', sessionReady: false }), null);
+  assert.equal(resolveSiteStudioOwnerRef({ sessionReady: false, guest: true }), null);
+  assert.notEqual(ownerA, ownerB);
+  assert.equal(writeStoredDraft(storage, draftUserA, ownerA), true);
+  assert.equal(writeStoredDraft(storage, draftUserB, ownerB), true);
+  assert.equal(writeStoredDraft(storage, draftGuest, guest), true);
 
   // Read-back verification
-  assert.equal(readStoredDraft(storage, validate, '@user_a')?.title, "User A's Portfolio");
-  assert.equal(readStoredDraft(storage, validate, 'user_b')?.title, "User B's Shop");
-  assert.equal(readStoredDraft(storage, validate, null)?.title, "Guest Boutique");
+  assert.equal(readStoredDraft(storage, validate, ownerA)?.title, "User A's Portfolio");
+  assert.equal(readStoredDraft(storage, validate, ownerB)?.title, "User B's Shop");
+  assert.equal(readStoredDraft(storage, validate, guest)?.title, "Guest Boutique");
 
-  // User A cannot read User B's draft
-  assert.notEqual(readStoredDraft(storage, validate, '@user_a')?.title, readStoredDraft(storage, validate, 'user_b')?.title);
+  // User A cannot read User B's draft, even when the public handle is the same.
+  assert.notEqual(readStoredDraft(storage, validate, ownerA)?.title, readStoredDraft(storage, validate, ownerB)?.title);
 
   // Clearing User A's draft leaves User B's and Guest's draft intact
-  assert.equal(clearStoredDraft(storage, '@user_a'), true);
-  assert.equal(readStoredDraft(storage, validate, '@user_a'), null);
-  assert.equal(readStoredDraft(storage, validate, 'user_b')?.title, "User B's Shop");
-  assert.equal(readStoredDraft(storage, validate, null)?.title, "Guest Boutique");
+  assert.equal(clearStoredDraft(storage, ownerA), true);
+  assert.equal(readStoredDraft(storage, validate, ownerA), null);
+  assert.equal(readStoredDraft(storage, validate, ownerB)?.title, "User B's Shop");
+  assert.equal(readStoredDraft(storage, validate, guest)?.title, "Guest Boutique");
 });
 
 test('add-section options come only from the approved section types', () => {

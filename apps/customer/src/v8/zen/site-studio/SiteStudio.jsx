@@ -1,142 +1,187 @@
-// Q-012-A Site Studio screens. WEB-003 template gallery (free catalogue of 15) and WEB-008 structured page editor.
-// Local-only: drafts are saved on this device (localStorage, validated on read, scoped per account).
-// No server draft, no publishing, no domain, no payment.
-// Every change goes through studio-model.mjs via tryAction(), so an invalid command is refused and shown in plain words.
+// Q-012-A Site Studio: WEB-003 template gallery (15 free layouts) and WEB-008 structured editor.
+// Drafts remain validated and device-local. The Organisation API is not used for vendor sites without an approved tenant/permission mapping.
 import { useEffect, useMemo, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZList, ZRow, ZNote, ZSection, ZChips, ZPill, useDirtyGuard } from "../ZenKit.jsx";
 import { Page, Head } from "../home/homeShared.jsx";
+import { VendorGate } from "../roles/rolesShared.jsx";
+import { moduleSessionReady } from "../sessionRequest.mjs";
+import { CanonicalStudioRenderer, resolveCanonicalRenderer } from "../../studio/CanonicalStudioPreviewRenderers.jsx";
 import { createStarterDraft, getPreviewModel, serializeStudioDraft } from "./studio-model.mjs";
 import {
   filterTemplates, categoryChips, editorRows, addSectionOptions, tryAction, reasonFor,
-  readStoredDraft, writeStoredDraft, clearStoredDraft, getDraftKey, THEME_LABELS, SECTION_LABELS, DRAFT_KEY,
+  readStoredDraft, writeStoredDraft, clearStoredDraft, getDraftKey, resolveSiteStudioOwnerRef,
+  THEME_LABELS, SECTION_LABELS, DRAFT_KEY,
 } from "./siteStudioView.mjs";
+import "./site-studio.css";
 
 const store = () => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
 const validateStored = (v) => { try { return v && typeof v === "object" ? JSON.parse(serializeStudioDraft(v)) : null; } catch { return null; } };
+const ownerRefFor = (ctx) => resolveSiteStudioOwnerRef({
+  accountId: ctx?.user?.id,
+  sessionReady: moduleSessionReady(ctx),
+  guest: !ctx?.user && Boolean(ctx?.isLiveGuest?.()),
+});
+const readDraft = (ownerRef) => ownerRef ? readStoredDraft(store(), validateStored, ownerRef) : null;
+
+function initialEditorDraft(params, ownerRef, storeName) {
+  if (params.template) {
+    try { return { draft: createStarterDraft(params.template, storeName ? { title: storeName } : {}), error: "" }; }
+    catch { return { draft: null, error: "That template is not in the approved free catalogue. Choose another template." }; }
+  }
+  return { draft: readDraft(ownerRef) || createStarterDraft("ST-FREE-001"), error: "" };
+}
 
 // ---------------------------------------------------------------- WEB-003 template gallery
-export const WEB003 = ({ back, go, ctx }) => {
+function TemplateGallery({ back, go, ctx, vendor }) {
   const [category, setCategory] = useState("ALL");
   const [query, setQuery] = useState("");
+  const ownerRef = ownerRefFor(ctx);
   const list = useMemo(() => filterTemplates({ category, query }), [category, query]);
+  const savedDraft = readDraft(ownerRef);
   return (
-    <Page id="WEB003" bare>
-      <Head title="Choose a template" onBack={back} pill={<ZPill>Free</ZPill>} />
-      <ZNote kind="info"><span>These are free starter layouts. Nothing is published until you choose to, and no domain is bought.</span></ZNote>
-      <ZField label="Search templates"><ZInput value={query} maxLength={60} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or category" /></ZField>
-      <ZChips items={categoryChips()} value={category} onChange={setCategory} scroll />
-      {list.length ? (
-        <ZList>{list.map((t) => (
-          <ZRow key={t.id} icon={ZI.doc} title={t.name} sub={`${t.category.toLowerCase()} · ${t.layout.length} sections · free`}
-            right={<ZBtn kind="sec" full={false} onClick={() => go("WEB008", { template: t.id })}>Use</ZBtn>} />
-        ))}</ZList>
-      ) : (
-        <ZCard><p>No template matches “{query}”. Try another word or clear the category.</p>
-          <ZBtn kind="sec" full={false} onClick={() => { setQuery(""); setCategory("ALL"); }}>Clear filters</ZBtn></ZCard>
-      )}
+    <Page id="WEB003" bare className="site-studio-page">
+      <div className="site-studio-workflow">
+        <Head title="Choose a website template" onBack={back} pill={<ZPill>15 free layouts</ZPill>} />
+        <ZNote kind="info"><span>Choose a layout, customize its structure, preview the draft and save it on this device. This does not publish a public website or buy a domain.</span></ZNote>
+        {savedDraft && <ZCard className="site-studio-saved-draft"><div><ZPill kind="ok">Saved on this device</ZPill><h2>{savedDraft.title}</h2><p className="muted">Continue editing this private draft for {vendor.businessName || "your store"}.</p></div><ZBtn full={false} onClick={() => go("WEB008", {})}>Continue saved draft</ZBtn></ZCard>}
+        {!ownerRef && <ZNote kind="lock">Your session is changing. Reopen My Store before loading or saving a website draft.</ZNote>}
+        <ZField label="Search templates"><ZInput value={query} maxLength={60} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or category" /></ZField>
+        <ZChips items={categoryChips()} value={category} onChange={setCategory} scroll />
+        {list.length ? (
+          <ZList>{list.map((t) => (
+            <ZRow key={t.id} icon={ZI.doc} title={t.name} sub={`${t.category.toLowerCase()} · ${t.layout.length} sections · free`}
+              right={<ZBtn kind="sec" full={false} disabled={!ownerRef} onClick={() => go("WEB008", { template: t.id })}>Use template</ZBtn>} />
+          ))}</ZList>
+        ) : (
+          <ZCard><p>No template matches “{query}”. Try another word or clear the category.</p>
+            <ZBtn kind="sec" full={false} onClick={() => { setQuery(""); setCategory("ALL"); }}>Clear filters</ZBtn></ZCard>
+        )}
+      </div>
     </Page>
   );
-};
+}
+
+export const WEB003 = ({ back, go, ctx }) => <VendorGate ctx={ctx} go={go}>{vendor => <TemplateGallery back={back} go={go} ctx={ctx} vendor={vendor} />}</VendorGate>;
+
+function GenericSitePreview({ draft, preview }) {
+  return <article className="site-studio-generic-preview" data-theme={draft.theme} aria-label="Website draft preview">
+    <header><span className="site-studio-preview-brand">{draft.title || "Your store"}</span><span className="site-studio-preview-tag">Preview · not published</span></header>
+    {preview.sections.map((section, index) => <section key={section.id} className={index === 0 ? "site-studio-preview-hero" : ""}>
+      <small>{SECTION_LABELS[section.type] || section.type}</small>
+      <h3>{section.heading || "Section heading"}</h3>
+      <p>{section.type === "productGrid" ? "Your published Shop products can appear here after a website publishing contract is approved." : "Illustrative draft content. Edit the section structure and headings in Site Studio."}</p>
+    </section>)}
+    <footer>{draft.title || "Your store"} · Website draft preview</footer>
+  </article>;
+}
 
 // ---------------------------------------------------------------- WEB-008 structured page editor
-export const WEB008 = ({ back, go, params = {}, ctx }) => {
-  const accountHandle = ctx?.user?.public_username || ctx?.user?.username || params.accountHandle || "";
-  const [draft, setDraft] = useState(() => {
-    if (params.template) { try { return createStarterDraft(params.template); } catch { /* fall through */ } }
-    return readStoredDraft(store(), validateStored, accountHandle) || createStarterDraft("ST-FREE-001");
-  });
+function SiteDraftEditor({ back, go, params = {}, ctx, vendor }) {
+  const ownerRef = ownerRefFor(ctx);
+  const storeName = String(vendor.businessName || "").trim();
+  const editorScope = JSON.stringify([ownerRef, params.template || "saved", storeName]);
+  const [editorState, setEditorState] = useState(() => ({ scope: editorScope, ...initialEditorDraft(params, ownerRef, storeName) }));
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
   const [dirty, setDirty] = useState(false);
   const [addType, setAddType] = useState("text");
-  useDirtyGuard(dirty);
+  const activeState = editorState.scope === editorScope ? editorState : { scope: editorScope, ...initialEditorDraft(params, ownerRef, storeName) };
+  const draft = activeState.draft || createStarterDraft("ST-FREE-001");
+  const activeDraft = activeState.draft;
+  const effectiveDirty = editorState.scope === editorScope && dirty;
+  useDirtyGuard(effectiveDirty);
 
-  // If user account switches, isolate drafts: reset state from newly scoped storage
   useEffect(() => {
-    if (!params.template) {
-      const scoped = readStoredDraft(store(), validateStored, accountHandle) || createStarterDraft("ST-FREE-001");
-      setDraft(scoped);
-      setDirty(false);
-      setErr("");
-      setSaved("");
-    }
-  }, [accountHandle]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => { setSaved(""); }, [draft]);
+    setEditorState({ scope: editorScope, ...initialEditorDraft(params, ownerRef, storeName) });
+    setDirty(false);
+    setErr("");
+    setSaved("");
+  }, [editorScope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = (command) => {
-    const r = tryAction(draft, command);
-    if (r.ok) { setDraft(r.draft); setErr(""); setDirty(true); } else { setErr(r.message); }
+    if (!ownerRef || ownerRefFor(ctx) !== ownerRef || !activeDraft) {
+      setErr("Your session changed. Reopen this page before editing the draft.");
+      return;
+    }
+    const result = tryAction(activeDraft, command);
+    if (result.ok) {
+      setEditorState({ scope: editorScope, draft: result.draft, error: "" });
+      setErr(""); setSaved(""); setDirty(true);
+    } else setErr(result.message);
   };
   const save = () => {
-    if (!draft.title.trim()) {
-      setErr("Please enter a page title before saving.");
-      return;
-    }
-    const emptyHeading = draft.sections.find(s => !s.heading.trim());
-    if (emptyHeading) {
-      setErr("All section headings must have text before saving.");
-      return;
-    }
-    const ok = writeStoredDraft(store(), draft, accountHandle);
-    if (ok) {
-      setDirty(false);
-      const who = accountHandle ? `@${accountHandle.replace(/^@/, '')}` : 'this device';
-      setSaved(`Saved on this device for ${who}. Not yet on your account.`);
-    } else {
-      setErr("This device will not keep drafts right now. Copy your text somewhere safe before leaving.");
-    }
+    if (!activeDraft) return setErr(activeState.error || "Choose a template before saving.");
+    if (!ownerRef || ownerRefFor(ctx) !== ownerRef) return setErr("Your session changed. Reopen My Store before saving this draft.");
+    if (!activeDraft.title.trim()) return setErr("Please enter a page title before saving.");
+    if (activeDraft.sections.some(section => !section.heading.trim())) return setErr("All section headings must have text before saving.");
+    const ok = writeStoredDraft(store(), activeDraft, ownerRef);
+    if (!ok) return setErr("This device cannot keep drafts right now. Copy your text somewhere safe before leaving.");
+    if (ownerRefFor(ctx) !== ownerRef) return setErr("Your session changed. Reopen My Store before continuing.");
+    setDirty(false);
+    setSaved("Draft saved on this device under your signed-in account. It is not synced or public.");
   };
   const rows = editorRows(draft);
   const preview = useMemo(() => { try { return getPreviewModel(draft); } catch { return null; } }, [draft]);
+  const hasCanonicalPreview = Boolean(activeDraft && resolveCanonicalRenderer(activeDraft.templateId) &&
+    activeDraft.title.length <= 80 && activeDraft.sections.every(section => section.heading.length <= 80));
 
   return (
-    <Page id="WEB008" bare>
-      <Head title="Edit your page" onBack={back} pill={<ZPill>Draft</ZPill>} />
-      {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}
-      {saved && !dirty && <ZNote kind="info"><span>{saved}</span></ZNote>}
-      {dirty && <ZNote kind="info"><span>You have unsaved changes.</span></ZNote>}
-      <ZSection title="Page">
-        <ZCard>
-          <ZField label="Page title"><ZInput value={draft.title} maxLength={100} onChange={(e) => apply({ type: "SET_TITLE", value: e.target.value })} /></ZField>
-          <ZField label="Look"><ZChips items={Object.entries(THEME_LABELS)} value={draft.theme} onChange={(v) => apply({ type: "SET_THEME", value: v })} /></ZField>
-        </ZCard>
-      </ZSection>
-      <ZSection title="Sections">
-        <ZList>{rows.map((r, i) => (
-          <div key={r.id} className="zk-row" style={{ display: "grid", gap: 6, padding: 10 }}>
-            <small>{r.typeLabel}{r.visible ? "" : " · hidden"}</small>
-            <ZInput aria-label={`Heading for ${r.typeLabel} section ${i + 1}`} value={r.heading} maxLength={100}
-              onChange={(e) => apply({ type: "SET_SECTION_HEADING", sectionId: r.id, value: e.target.value })} />
-            <span style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <ZBtn kind="sec" full={false} disabled={!r.canUp} onClick={() => apply({ type: "MOVE_SECTION", sectionId: r.id, toIndex: i - 1 })}>Move up</ZBtn>
-              <ZBtn kind="sec" full={false} disabled={!r.canDown} onClick={() => apply({ type: "MOVE_SECTION", sectionId: r.id, toIndex: i + 1 })}>Move down</ZBtn>
-              <ZBtn kind="sec" full={false} onClick={() => apply({ type: "SET_SECTION_VISIBILITY", sectionId: r.id, visible: !r.visible })}>{r.visible ? "Hide" : "Show"}</ZBtn>
-              <ZBtn kind="sec" full={false} disabled={!r.canRemove} onClick={() => apply({ type: "REMOVE_SECTION", sectionId: r.id })}>Remove</ZBtn>
-            </span>
+    <Page id="WEB008" bare className="site-studio-page">
+      <div className="site-studio-workflow">
+        <Head title="Customize your website draft" onBack={back} pill={<ZPill>Draft only</ZPill>} />
+        {activeState.error && <ZNote kind="err" icon={ZI.alert}>{activeState.error}</ZNote>}
+        {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}
+        {saved && !effectiveDirty && <ZNote kind="info"><span>{saved}</span></ZNote>}
+        {effectiveDirty && <ZNote kind="info"><span>You have unsaved changes.</span></ZNote>}
+        <ZNote kind="info">This draft is separate from your Shop product inventory and the shared storefront presentation. Nothing here publishes, configures a domain, or enables checkout.</ZNote>
+        {activeDraft ? <>
+          <ZSection title="Page">
+            <ZCard>
+              <ZField label="Page title"><ZInput value={draft.title} maxLength={100} onChange={(e) => apply({ type: "SET_TITLE", value: e.target.value })} /></ZField>
+              <ZField label="Look"><ZChips items={Object.entries(THEME_LABELS)} value={draft.theme} onChange={(v) => apply({ type: "SET_THEME", value: v })} /></ZField>
+            </ZCard>
+          </ZSection>
+          <ZSection title="Sections">
+            <ZList>{rows.map((row, index) => (
+              <div key={row.id} className="zk-row site-studio-section-editor">
+                <small>{row.typeLabel}{row.visible ? "" : " · hidden"}</small>
+                <ZInput aria-label={`Heading for ${row.typeLabel} section ${index + 1}`} value={row.heading} maxLength={100}
+                  onChange={(e) => apply({ type: "SET_SECTION_HEADING", sectionId: row.id, value: e.target.value })} />
+                <span className="site-studio-section-actions">
+                  <ZBtn kind="sec" full={false} disabled={!row.canUp} onClick={() => apply({ type: "MOVE_SECTION", sectionId: row.id, toIndex: index - 1 })}>Move up</ZBtn>
+                  <ZBtn kind="sec" full={false} disabled={!row.canDown} onClick={() => apply({ type: "MOVE_SECTION", sectionId: row.id, toIndex: index + 1 })}>Move down</ZBtn>
+                  <ZBtn kind="sec" full={false} onClick={() => apply({ type: "SET_SECTION_VISIBILITY", sectionId: row.id, visible: !row.visible })}>{row.visible ? "Hide" : "Show"}</ZBtn>
+                  <ZBtn kind="sec" full={false} disabled={!row.canRemove} onClick={() => apply({ type: "REMOVE_SECTION", sectionId: row.id })}>Remove</ZBtn>
+                </span>
+              </div>
+            ))}</ZList>
+            <ZCard>
+              <ZField label="Add a section">
+                <select aria-label="Add a section" value={addType} onChange={(e) => setAddType(e.target.value)} className="zk-input">
+                  {addSectionOptions().map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </ZField>
+              <ZBtn kind="sec" onClick={() => apply({ type: "ADD_SECTION", sectionType: addType })}>Add section</ZBtn>
+            </ZCard>
+          </ZSection>
+          <ZSection title="Website preview · visible sections only">
+            <ZNote kind="info">Preview copy is illustrative. It is not a published site or live checkout.</ZNote>
+            {preview && hasCanonicalPreview
+              ? <CanonicalStudioRenderer draft={draft} />
+              : preview ? <GenericSitePreview draft={draft} preview={preview} /> : <ZCard><p>Preview is unavailable until this draft is valid.</p></ZCard>}
+          </ZSection>
+          <div className="site-studio-footer-actions">
+            <ZBtn disabled={!effectiveDirty || !ownerRef} onClick={save}>Save draft on this device</ZBtn>
+            <ZBtn kind="sec" onClick={() => go("WEB003", {})}>Choose another template</ZBtn>
+            <ZBtn kind="sec" onClick={() => go("BZ06", {})}>Back to My Store</ZBtn>
           </div>
-        ))}</ZList>
-        <ZCard>
-          <ZField label="Add a section">
-            <select aria-label="Add a section" value={addType} onChange={(e) => setAddType(e.target.value)} className="zk-input">
-              {addSectionOptions().map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-          </ZField>
-          <ZBtn kind="sec" onClick={() => apply({ type: "ADD_SECTION", sectionType: addType })}>Add section</ZBtn>
-        </ZCard>
-      </ZSection>
-      <ZSection title="Preview (visible sections only)">
-        <ZCard>
-          {preview && preview.sections.length ? preview.sections.map((s) => (
-            <p key={s.id}><b>{s.heading}</b> <small>· {SECTION_LABELS[s.type] || s.type}</small></p>
-          )) : <p>Nothing is visible. Show a section to preview it.</p>}
-        </ZCard>
-      </ZSection>
-      <ZBtn disabled={!dirty} onClick={save}>Save draft on this device</ZBtn>
-      <ZBtn kind="sec" onClick={() => go("WEB003", {})}>Choose another template</ZBtn>
+        </> : <ZCard><ZNote kind="err">Choose a valid free template to start a website draft.</ZNote><ZBtn onClick={() => go("WEB003", {})}>Choose a template</ZBtn></ZCard>}
+      </div>
     </Page>
   );
-};
+}
+
+export const WEB008 = ({ back, go, params = {}, ctx }) => <VendorGate ctx={ctx} go={go}>{vendor => <SiteDraftEditor back={back} go={go} params={params} ctx={ctx} vendor={vendor} />}</VendorGate>;
 
 export const SITE_STUDIO_SCREENS = { WEB003, WEB008 };
 export const SITE_STUDIO_KEY = DRAFT_KEY;

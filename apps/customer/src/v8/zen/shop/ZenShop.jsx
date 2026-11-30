@@ -12,9 +12,10 @@ import { SH09, SH10 } from "./ShopStore.jsx";
 import { SH11, SH12 } from "./ShopGrocery.jsx";
 import { SCREENS as STATES } from "./states.jsx";
 import { syncPersistentCart } from "./sessionBag.mjs";
+import { SITE_STUDIO_SCREENS } from "../site-studio/SiteStudio.jsx";
 
 const READ_ONLY_POSTS = Object.freeze(["/api/shop/cart/validate"]);
-const SCREENS = { BZ13, BZ14, SH01, SH02, SH03, SH04, SH05, SH06, SH07, SH08, SH09, SH10, SH11, SH12, SH13, BZ01, BZ02, BZ03, BZ04, BZ05, BZ06, BZ07, BZ08, BZ09, BZ10, BZ11, BZ12, BZD1, BZD2, ...STATES };
+const SCREENS = { BZ13, BZ14, SH01, SH02, SH03, SH04, SH05, SH06, SH07, SH08, SH09, SH10, SH11, SH12, SH13, BZ01, BZ02, BZ03, BZ04, BZ05, BZ06, BZ07, BZ08, BZ09, BZ10, BZ11, BZ12, BZD1, BZD2, ...SITE_STUDIO_SCREENS, ...STATES };
 export default function ZenShop({ ctx }) {
   useEffect(() => {
     syncPersistentCart(ctx).catch(() => { /* session changes and unavailable persistence are retryable */ });

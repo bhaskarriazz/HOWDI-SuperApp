@@ -234,7 +234,7 @@ function Storefront({ v, go, back, say, ctx }) {
     setNavError(""); go("SH09", { username: handle.toLowerCase() });
   };
   const ini = String(v.businessName || "S").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  return <><div style={{ padding: "0 0 10px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><button className="zk-ib" aria-label="Back" onClick={back}>{ZI.back}</button><ZPreviewBanner>Preview of your storefront as buyers will see it — not published.</ZPreviewBanner></div>
+  return <><div style={{ padding: "0 0 10px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><button className="zk-ib" aria-label="Back" onClick={back}>{ZI.back}</button><ZPreviewBanner>Preview of your storefront as buyers will see it — not published.</ZPreviewBanner><span style={{ flex: 1 }} /><ZBtn kind="sec" full={false} onClick={() => go("BZ06")}>Store presentation</ZBtn><ZBtn full={false} onClick={() => go("WEB003", { storeName: v.businessName })}>Choose website template</ZBtn></div>
     {navError && <ZNote kind="err">{navError}</ZNote>}
     <div className="zr-shop">
       <header><span className="lg">{ini}</span><b className="nm">{v.businessName}</b><nav>{SHOP_NAV.map((l) => <span key={l}>{l}</span>)}</nav><span aria-hidden="true">{ZI.search}</span><span aria-hidden="true">{ZI.bag}</span><button type="button" className="mbtn" aria-expanded={mnav} onClick={() => setMnav((x) => !x)}>Menu {ZI.down}</button></header>

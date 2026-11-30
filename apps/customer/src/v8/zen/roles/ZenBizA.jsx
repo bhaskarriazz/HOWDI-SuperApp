@@ -1,5 +1,5 @@
 // Business OS screens BZ01–BZ06 (Zen V2 approved). Real data: /api/vendor/me, /api/vendor/products, /api/vendor/orders (+PUT status),
-// /api/onboarding/vendor/draft + /submit. Store design is local preview (no storefront-settings API for sellers).
+// /api/onboarding/vendor/draft + /submit. BZ06 manages the existing shared storefront presentation; website drafts remain in Site Studio.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { S, useLoad, useVendor, useVendorOrders, useVendorProducts, useVendorOrderReport, VendorGate, Loading, ErrorBox, Empty, PreviewTag, ZPreviewBanner, PREVIEW_MSG, orderStage, initial, firstName, dTime, rupee, itemNames, itemCount, RI } from "./rolesShared.jsx";
 import { ZI, ZCard, ZList, ZRow, ZBtn, ZSteps, ZField, ZInput, ZArea, ZNote, ZChips, ZSeg, ZSearch, ZToggle, ZTeal, ZStat, ZPill, ZCheck, ZKeyVal, ZAvatar, ZPhoto, ZSection, ZSheet, useDirtyGuard, useRootBack } from "../ZenKit.jsx";
@@ -126,7 +126,7 @@ function Home({ v, go, say, ctx }) {
   const list = o.data || [];
   const newN = list.filter((x) => orderStage(x) === "new").length;
   const pack = list.filter((x) => (x.items || []).some((i) => String(i.status).toUpperCase() === "ACCEPTED")).length;
-  const rows = [[ZI.store, "Seller profile", "BZ13"], [RI.truck, "Delivery settings", "BZ14"], [ZI.plus, "Add product", "BZ04"], [RI.box, "Orders", "BZ05"], [ZI.store, "Store design", "BZ06"], [RI.tag, "Offers", "BZ08"], [RI.chart, "Analytics", "BZ10"]];
+  const rows = [[ZI.store, "Seller profile", "BZ13"], [RI.truck, "Delivery settings", "BZ14"], [ZI.plus, "Add product", "BZ04"], [RI.box, "Orders", "BZ05"], [ZI.store, "My Store", "BZ06"], [RI.tag, "Offers", "BZ08"], [RI.chart, "Analytics", "BZ10"]];
   return <>
     <div><span className="kick">BUSINESS OS</span><h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.02em", margin: "4px 0 10px" }}>{v.businessName}</h1><span className="live">Store {String(v.storeStatus || v.status || "—").toLowerCase()}</span></div>
     {o.err && <ErrorBox msg={o.err} onRetry={o.reload} />}
@@ -148,10 +148,14 @@ function Home({ v, go, say, ctx }) {
     </ZSection>
     <ZTeal kick="NEXT PAYOUT" value="—" sub="Payouts to HPay aren't connected yet" onClick={() => say("Payouts — preview, not connected yet")} />
     <ZSection title="Run your store">
-      <ZList>{rows.map(([ic, t, to]) => <ZRow key={t} icon={ic} title={t} chev onClick={() => (to === "BZ13" || to === "BZ14") && ctx.area !== "shop" ? ctx.openZen?.("shop",to) : go(to)} />)}</ZList>
+      <ZList>{rows.map(([ic, t, to]) => <ZRow key={t} icon={ic} title={t} sub={t === "My Store" ? "Store presentation and website drafts" : undefined} chev onClick={() => (to === "BZ13" || to === "BZ14") && ctx.area !== "shop" ? ctx.openZen?.("shop",to) : go(to)} />)}</ZList>
     </ZSection>
     <ZSection title="More">
       <ZList>
+        <ZRow icon={ZI.spark} title="Prepare product photos in Spark" sub="Review your photo draft in Shop Product Studio" chev onClick={() => {
+          if (!moduleSessionReady(ctx)) { say("Your session changed. Reopen Business OS before continuing."); return; }
+          ctx.openZen?.("spark", "SP11");
+        }} />
         <ZRow icon={ZI.bag} title="Catalog" sub="All your products" chev onClick={() => go("BZ03")} />
         <ZRow icon={ZI.users} title="Customers & reviews" chev onClick={() => go("BZ09")} />
         <ZRow icon={ZI.user} title="Staff" chev onClick={() => go("BZ11")} />
@@ -479,7 +483,7 @@ function printPackingSlip(order) {
 export function BZ06({ go, back, say, ctx }) {
   return <S id="BZ06" title="Store design" onBack={back} right={<button className="zk-link" onClick={() => go("BZ07")}>Domain</button>}><VendorGate ctx={ctx} go={go}>{(v) => <Design v={v} go={go} say={say} ctx={ctx} />}</VendorGate></S>;
 }
-function Design({ v, ctx }) {
+function Design({ v, go, ctx }) {
   const r=useLoad(ctx,"/api/v1/vibes/storefront/settings",d=>d.settings || {});
   const [theme,setTheme]=useState("Calm"),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(null);
   useDirtyGuard(draft!==null);
@@ -502,7 +506,8 @@ function Design({ v, ctx }) {
     }catch(e){setMessage({bad:true,text:e.message || "Your storefront presentation could not be saved."});}finally{setBusy(false);}
   };
   return <>
-    <ZNote>Publishes the existing shared creator/storefront presentation: headline, story, cover and supported sections. Theme previews stay on this device; no custom domain or new storefront model is created.</ZNote>
+    <ZCard><div style={{ display: "grid", gap: 10 }}><div><b style={{ fontSize: 16 }}>Website template studio</b><p className="muted" style={{ marginTop: 4 }}>Choose a free layout, customize the page, preview it, and save a draft on this device.</p></div><ZNote kind="info">This website draft is separate from your Shop presentation. Saving it does not publish a website, change inventory, or configure a domain.</ZNote><ZBtn kind="sec" onClick={() => go("WEB003")}>Choose a website template</ZBtn></div></ZCard>
+    <ZNote>Updates below affect the existing shared creator/storefront presentation: headline, story, cover and supported sections. Theme previews stay on this device; no custom domain or new public website is created.</ZNote>
     <div className="storecard"><div className="cover">{f.coverUrl?<img src={f.coverUrl} alt="Store cover" style={{width:"100%",height:"100%",objectFit:"cover"}}/>:"[Cover photo]"}</div><div className="id"><ZAvatar name={v.businessName} size={34}/><span><b>{v.businessName}</b><small>{f.headline || "Your tagline"}</small></span><em>PREVIEW</em></div><div className="sk"><i/><i/><i/></div></div>
     <div className="themes">{["Calm","Classic","Bold"].map(t=><button key={t} disabled={busy} className={theme===t?"on":""} onClick={()=>setTheme(t)}><i><s/><s/><s/></i>{t}</button>)}</div>
     <ZCard><div style={{display:"grid",gap:12}}><ZField label="Store headline"><ZInput value={f.headline} maxLength={120} disabled={busy} onChange={e=>change("headline",e.target.value)} placeholder="Handmade in your town"/></ZField><ZField label="Maker story"><ZArea value={f.bio} maxLength={280} disabled={busy} onChange={e=>change("bio",e.target.value)}/></ZField><ZField label="Cover image URL"><ZInput type="url" value={f.coverUrl} maxLength={1000} disabled={busy} onChange={e=>change("coverUrl",e.target.value)}/></ZField><ZToggle label="Public storefront enabled" on={f.enabled} onChange={on=>!busy&&change("enabled",on)}/></div></ZCard>

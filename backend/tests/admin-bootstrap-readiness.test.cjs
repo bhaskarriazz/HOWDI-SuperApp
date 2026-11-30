@@ -96,3 +96,15 @@ test('server checks Admin schema readiness before session lookup for every Admin
   const pathDefinition = source.lastIndexOf('const adminSurfacePath =', readiness);
   assert.ok(pathDefinition >= 0 && pathDefinition < readiness, 'login and protected routes share the preflight path classification');
 });
+
+test('app-route Admin dispatcher checks schema readiness before its separate session lookup', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const start = source.indexOf('async function howdiDispatchAppRouteR2(req,res){');
+  const end = source.indexOf('    // SERVER', start);
+  assert.ok(start >= 0 && end > start, 'app-route dispatcher is located');
+  const dispatcher = source.slice(start, end);
+  const readiness = dispatcher.indexOf('adminStaffInst.ensureBootstrapReady(req,res)');
+  const sessionLookup = dispatcher.indexOf('getAdminSessionFromRequest(req)');
+  assert.ok(readiness >= 0, 'R2 Admin routes run schema readiness');
+  assert.ok(sessionLookup > readiness, 'R2 Admin readiness runs before authentication');
+});

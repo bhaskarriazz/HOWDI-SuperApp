@@ -21794,6 +21794,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!route) return false;
 
       if(requiresAdminSessionForAppRouteR2(req.method,pathname)){
+        if(adminStaffInst && !(await adminStaffInst.ensureBootstrapReady(req,res))) return true;
         let session=null;
         try{session=await getAdminSessionFromRequest(req);}catch{}
         if(!session){

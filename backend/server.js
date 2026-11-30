@@ -31192,6 +31192,19 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       }catch(error){console.error('❌ Shop cart remove error:',error);return sendJSON(res,500,{status:'error',message:'Unable to update your cart'});}
     }
     // ---- end persisted Shop S2 cart (CB-01 B) ----
+    if (req.method === "POST" && /^\/api\/shop\/cart\/reorder\//i.test(pathname)) {
+      const shopS2OrderReorder = require("./shop-order-reorder.cjs").createShopOrderReorder({
+        pool,
+        getSessionUserFromRequest: requireCustomerSessionV152X,
+        sendJSON,
+        loadPurchasable: shopS2LoadPurchasable,
+        resolve: shopS2Resolve,
+        maxCartLines: SHOP_S2_MAX_CART_LINES,
+        maxQuantity: SHOP_S2_MAX_QTY,
+      });
+      if (await shopS2OrderReorder.handle(req,res,pathname,url)) return;
+    }
+
     if(req.method==="GET" && pathname==="/api/shop/products"){
       try{
         const q=clean(url.searchParams.get("q"));

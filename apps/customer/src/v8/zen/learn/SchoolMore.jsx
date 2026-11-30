@@ -1,9 +1,10 @@
 // School domain tools reuse the current School API and its tenant/role checks.
 // Existing records drive connected screens; unsupported workflow families retain precise unavailable states.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZCard, ZNote, ZList, ZRow, ZSection, ZPill, ZBtn, ZField, ZInput, ZChips, ZArea } from "../ZenKit.jsx";
 import { S, Empty } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, useStudentPages } from "./SchoolShared.jsx";
+import { isHomeworkCode, parseHomeworkCreateReceipt, parseHomeworkReviewReceipt, parseHomeworkSubmissions, parseHomeworkSubmitReceipt } from "./schoolHomework.mjs";
 
 const D = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""; };
 const human = (s) => { const t = String(s || "").replace(/_/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
@@ -174,30 +175,112 @@ function Subjects({ api }) {
 export const EDU005 = (p) => <Screen id="EDU005" title="School subject catalogue" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Subjects api={api} />}</Screen>;
 
 function Homework({ api }) {
-  const cl = useAsk(() => api.classes(), [api]); const sb = useAsk(() => api.subjects(), [api]);
+  const directory = useAsk(() => homeworkDirectory(api), [api.space]);
+  const access = useAsk(() => api.roles(), [api.space]);
   const [pick, setPick] = useState(null);
-  const flat = (cl.data?.classes || []).flatMap((c) => c.sections.map((x) => [`${c.label}|${x.name}`, `${c.label} ${x.name}`]));
-  const cur = pick || flat[0]?.[0] || null; const [klass, section] = cur ? cur.split("|") : [];
-  const hw = useAsk(() => api.homework({ class: klass, section }), [api, cur], { enabled: Boolean(cur) });
-  if (cl.loading || sb.loading) return <Rows st={{ loading: true }}>{() => null}</Rows>;
-  if (cl.err) return <ZNote kind="err" icon={ZI.alert}>{reason(cl.err)}</ZNote>;
-  if (!flat.length) return <ZCard><p>Set up a class and section first (Class and section setup).</p></ZCard>;
+  const [created, setCreated] = useState(null);
+  const capabilities = new Set(access.data?.effective_capabilities || []);
+  const canManage = capabilities.has("homework.manage");
+  const canView = capabilities.has("homework.view");
+  const choices = canManage ? (directory.data?.mine?.classes || []).map((row) => ({
+    value: `${row.year}|${row.class}|${row.section}`, year: row.year, class: row.class, section: row.section,
+    label: `${row.class} ${row.section}${(directory.data?.mine?.classes || []).some((other) => other.year !== row.year && other.class === row.class && other.section === row.section) ? ` · ${row.year}` : ""}`,
+  })) : (directory.data?.catalog?.classes || []).flatMap((c) => (c.sections || []).map((x) => ({
+    value: `${directory.data.catalog.year}|${c.label}|${x.name}`, year: directory.data.catalog.year, class: c.label, section: x.name, label: `${c.label} ${x.name}`,
+  })));
+  const cur = choices.some((row) => row.value === pick) ? pick : choices[0]?.value || null;
+  const selected = choices.find((row) => row.value === cur) || null;
+  const year = selected?.year, klass = selected?.class, section = selected?.section;
+  const sb = useAsk(() => api.subjects(year), [api.space, year], { enabled: Boolean(year && capabilities.has("members.view")) });
+  const hw = useAsk(() => api.homework({ year, class: klass, section }), [api.space, cur], { enabled: Boolean(cur && canView) });
+  const ownSubjects = (directory.data?.mine?.subjects || []).filter((row) => row.class === klass && row.section === section).map((row) => row.subject);
+  const subjectCodes = sb.data?.subjects?.length ? sb.data.subjects.map((row) => row.code) : [...new Set(ownSubjects)];
+  if (directory.loading || access.loading || sb.loading) return <Rows st={{ loading: true }}>{() => null}</Rows>;
+  if (directory.err) return <><ZNote kind="err" icon={ZI.alert}>{reason(directory.err)}</ZNote><ZBtn kind="sec" onClick={directory.reload}>Try again</ZBtn></>;
+  if (access.err) return <><ZNote kind="err" icon={ZI.alert}>Homework permissions could not be confirmed. {reason(access.err)}</ZNote><ZBtn kind="sec" onClick={access.reload}>Retry permissions</ZBtn></>;
+  if (!choices.length) return <ZCard><p>{canManage ? "No class or section is assigned to your account." : canView ? "No class or section is available." : "Your school role does not include homework access."}</p></ZCard>;
   return <>
-    <ZChips items={flat} value={cur} onChange={setPick} scroll />
-    <Rows st={hw}>{(d) => d.homework?.length ? <ZList>{d.homework.map((h, i) => <ZRow key={i} icon={ZI.book} title={h.title} sub={`${h.code ? h.code + " · " : ""}${h.subject_name || h.subject} · due ${D(h.due_on)}`} />)}</ZList> : <ZCard><p>No homework set for this section.</p></ZCard>}</Rows>
-    <HWCODE api={api} />
-    <Make title={`Set homework for ${klass} ${section}`} ok="Homework set." done={hw.reload} send={(v) => api.setHomework({ class: klass, section, subject: v.subject.trim(), title: v.title.trim(), details: (v.details || "").trim(), due_on: v.due_on })}
-      fields={[{ k: "subject", label: `Subject code${sb.data?.subjects?.length ? ` (${sb.data.subjects.map((x) => x.code).join(", ")})` : ""}`, max: 16 }, { k: "title", label: "Title", max: 120 }, { k: "details", label: "Details (optional)", opt: true, max: 2000 }, { k: "due_on", label: "Due on", type: "date" }]} />
+    <ZChips items={choices.map((row) => [row.value, row.label])} value={cur} onChange={setPick} scroll />
+    {canView ? <Rows st={hw}>{(d) => (d.homework?.length
+      ? <ZList>{d.homework.map((h) => <ZRow key={h.code} icon={ZI.book} title={h.title} sub={`${h.code} · ${h.subject_name || h.subject} · due ${D(h.due_on)}`} />)}</ZList>
+      : <ZCard><p>No homework set for this section.</p></ZCard>)}</Rows>
+      : <ZNote kind="info" icon={ZI.info}>Your role can set and review work for assigned sections. This endpoint only lists homework for roles with homework.view; a new homework code is shown after it is created.</ZNote>}
+    {canManage ? <HWCODE api={api} initialCode={created?.code} /> : null}
+    {canManage ? <HomeworkCreate api={api} year={year} klass={klass} section={section} subjectCodes={subjectCodes} onCreated={(out) => { setCreated(out); if (canView) hw.reload(); }} /> : null}
   </>;
 }
-function Submissions({ api, code }) {
-  const st = useAsk(() => api.submissions(code), [api, code]); const [msg, setMsg] = useState(null);
-  const rv = async (adm, decision, feedback) => { setMsg(null); try { await api.reviewHomework(code, { student: adm, decision, feedback }); st.reload?.(); setMsg({ ok: true, t: "Saved." }); } catch (e) { setMsg({ ok: false, t: reason(e) }); } };
-  return <Rows st={st}>{(d) => <><ZCard><p>{d.title} · {d.submitted} of {d.students} submitted</p></ZCard>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}
-    <ZList>{(d.rows || d.submissions || []).map((r, i) => <ZRow key={i} icon={ZI.book} title={r.name || r.admission_no} sub={`${r.status ? human(r.status) : "Not submitted"}${r.late ? " · late" : ""}`}
-      right={r.status === "submitted" ? <span><button type="button" className="zk-link" onClick={() => rv(r.admission_no, "reviewed")}>Mark reviewed</button><button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={() => { const f = window.prompt("What should the student fix?"); if (f) rv(r.admission_no, "returned", f); }}>Return</button></span> : null} />)}</ZList></>}</Rows>;
+
+async function homeworkDirectory(api) {
+  let catalog = null;
+  try { catalog = await api.classes(); } catch (e) { if (e.status !== 403) throw e; }
+  const mine = await api.myClasses();
+  return { catalog, mine };
 }
-const HWCODE = ({ api }) => { const [c, setC] = useState(""); const [go, setGo] = useState(null); return <><ZCard><form onSubmit={(e) => { e.preventDefault(); setGo(c.trim().toUpperCase()); }} style={{ display: "grid", gap: 8 }}><ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} /></ZField><ZBtn type="submit" disabled={!c.trim()}>See submissions</ZBtn></form></ZCard>{go && <Submissions api={api} code={go} />}</>; };
+
+function HomeworkCreate({ api, year, klass, section, subjectCodes, onCreated }) {
+  const empty = { subject: "", title: "", details: "", due_on: "" };
+  const [form, setForm] = useState(empty);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [uncertain, setUncertain] = useState(null);
+  const busyRef = useRef(false);
+  const normalized = { subject: form.subject.trim().toUpperCase(), title: form.title.trim().replace(/\s+/g, " "),
+    details: form.details.trim(), due_on: form.due_on };
+  const signature = JSON.stringify({ year, class: klass, section, ...normalized });
+  const valid = /^[A-Z][A-Z0-9_]{0,15}$/.test(normalized.subject) && normalized.title.length >= 2 && normalized.title.length <= 120
+    && normalized.details.length <= 2000 && /^\d{4}-\d{2}-\d{2}$/.test(normalized.due_on) && !busy && uncertain !== signature;
+  const create = async (event) => {
+    event.preventDefault();
+    if (!valid || busyRef.current) return;
+    busyRef.current = true; setBusy(true); setMsg(null);
+    const expected = { year, class: klass, section, ...normalized };
+    try {
+      const receipt = parseHomeworkCreateReceipt(await api.setHomework(expected), expected);
+      setForm(empty); setUncertain(null); setMsg({ ok: true, text: `Homework set. Code: ${receipt.code}` }); onCreated(receipt);
+    } catch (error) {
+      const ambiguous = !error?.status || error.status >= 500 || error.code === "INVALID_RESPONSE";
+      if (ambiguous) setUncertain(signature);
+      setMsg({ ok: false, text: ambiguous
+        ? "HOWDI may have saved this homework, but its response did not confirm the code. Check before trying the same details again."
+        : reason(error) });
+    } finally { busyRef.current = false; setBusy(false); }
+  };
+  const update = (key, value) => { const next = { ...form, [key]: value }; setForm(next); if (uncertain && JSON.stringify({ year, class: klass, section, subject: next.subject.trim().toUpperCase(), title: next.title.trim().replace(/\s+/g, " "), details: next.details.trim(), due_on: next.due_on }) !== uncertain) setUncertain(null); };
+  return <ZCard><form onSubmit={create} style={{ display: "grid", gap: 10 }}>
+    <b>Set homework for {klass} {section} · {year}</b>
+    <ZField label={`Subject code${subjectCodes.length ? ` (${subjectCodes.join(", ")})` : " (enter an existing code you teach)"}`}><ZInput disabled={busy} value={form.subject} maxLength={16} onChange={(e) => update("subject", e.target.value)} /></ZField>
+    <ZField label="Title"><ZInput disabled={busy} value={form.title} maxLength={120} onChange={(e) => update("title", e.target.value)} /></ZField>
+    <ZField label="Details (optional)"><ZArea disabled={busy} value={form.details} maxLength={2000} rows={3} onChange={(e) => update("details", e.target.value)} /></ZField>
+    <ZField label="Due on"><ZInput disabled={busy} type="date" value={form.due_on} onChange={(e) => update("due_on", e.target.value)} /></ZField>
+    <ZBtn type="submit" disabled={!valid}>{busy ? "Saving…" : "Set homework"}</ZBtn>
+    {msg ? <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? ZI.check : ZI.alert}>{msg.text}</ZNote> : null}
+  </form></ZCard>;
+}
+
+function Submissions({ api, code }) {
+  const st = useAsk(async () => parseHomeworkSubmissions(await api.submissions(code), code), [api.space, code]);
+  const [msg, setMsg] = useState(null), [busy, setBusy] = useState(false), [returning, setReturning] = useState(null), [feedback, setFeedback] = useState("");
+  const busyRef = useRef(false);
+  const rv = async (adm, decision, note = "") => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setMsg(null);
+    try { parseHomeworkReviewReceipt(await api.reviewHomework(code, { student: adm, decision, feedback: note.trim() }), code, adm, decision); setMsg({ ok: true, t: "Saved." }); st.reload(); }
+    catch (e) { setMsg({ ok: false, t: e.code === "INVALID_RESPONSE" ? "The review response did not confirm the change. Submissions were refreshed; check the latest status before trying again." : `${reason(e)} Submissions were refreshed; check the latest status before trying again.` }); st.reload(); }
+    finally { setReturning(null); setFeedback(""); busyRef.current = false; setBusy(false); }
+  };
+  return <Rows st={st}>{(d) => <><ZCard><p>{d.title} · {d.submitted} of {d.students} submitted</p><small>Due {D(d.due_on)}</small></ZCard>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}
+    <ZList>{d.submissions.map((r) => <ZRow key={r.admission_no} icon={ZI.book} title={r.name}
+      sub={<><span>{human(r.status)}{r.late ? " · late" : ""}</span>{r.body != null ? <span style={{ display: "block", whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 5 }}><b>Student work:</b> {r.body}</span> : null}
+        {r.feedback ? <span style={{ display: "block", whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 5 }}><b>{r.status === "submitted" ? "Previous teacher feedback:" : "Teacher feedback:"}</b> {r.feedback}</span> : null}</>}
+      right={r.status === "submitted" ? <span><button type="button" className="zk-link" disabled={busy} onClick={() => rv(r.admission_no, "reviewed")}>Mark reviewed</button>
+        <button type="button" className="zk-link" style={{ marginLeft: 6 }} disabled={busy} onClick={() => { setReturning({ admission_no: r.admission_no, name: r.name }); setFeedback(""); }}>Return</button></span> : null} />)}</ZList>
+    {returning ? <ZCard><ZField label={`What should ${returning.name} fix?`}><ZArea rows={3} maxLength={500} value={feedback} disabled={busy} onChange={(e) => setFeedback(e.target.value)} /></ZField>
+      <div className="zl-two2"><ZBtn kind="sec" disabled={busy} onClick={() => { setReturning(null); setFeedback(""); }}>Cancel</ZBtn><ZBtn disabled={busy || !feedback.trim()} onClick={() => rv(returning.admission_no, "returned", feedback)}>Return for correction</ZBtn></div>
+    </ZCard> : null}</>}</Rows>;
+}
+const HWCODE = ({ api, initialCode }) => { const [c, setC] = useState(initialCode || ""); const [go, setGo] = useState(null);
+  useEffect(() => { if (initialCode) { setC(initialCode); setGo(initialCode); } }, [initialCode]);
+  return <><ZCard><form onSubmit={(e) => { e.preventDefault(); const code = c.trim().toUpperCase(); if (isHomeworkCode(code)) setGo(code); }} style={{ display: "grid", gap: 8 }}><ZField label="Homework code (HW-XXXXXX)"><ZInput aria-label="Homework code" value={c} onChange={(e) => setC(e.target.value)} maxLength={12} /></ZField><ZBtn type="submit" disabled={!isHomeworkCode(c.trim().toUpperCase())}>See submissions</ZBtn></form></ZCard>{go && <Submissions key={go} api={api} code={go} />}</>; };
 export const EDU016 = (p) => <Screen id="EDU016" title="Homework and assignments" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Homework api={api} />}</Screen>;
 
 function StudentRecords({ api }) {
@@ -248,10 +331,10 @@ function Submit({ api, params, back }) {
   const [c, setC] = useState(params?.code || ""); const [t, setT] = useState(""); const [msg, setMsg] = useState(null); const [busy, setBusy] = useState(false);
   return <ZCard>
     {params?.title && <p style={{ margin: "0 0 8px 0", color: "var(--z-muted)", fontSize: 13 }}>For: <b>{params.subject ? `${params.subject} · ` : ""}{params.title}</b></p>}
-    <form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); setMsg(null); setBusy(true); try { const r = await api.submitHomework(c.trim().toUpperCase(), { body: t.trim() }); setMsg({ ok: true, t: r.late ? "Submitted (late)." : "Submitted successfully." }); setT(""); if (back) setTimeout(back, 1200); } catch (er) { setMsg({ ok: false, t: reason(er) }); } finally { setBusy(false); } }}>
+    <form style={{ display: "grid", gap: 8 }} onSubmit={async (e) => { e.preventDefault(); const code = c.trim().toUpperCase(); if (busy || !isHomeworkCode(code)) return; setMsg(null); setBusy(true); try { const r = parseHomeworkSubmitReceipt(await api.submitHomework(code, { body: t.trim() }), code); setMsg({ ok: true, t: r.late ? "Submitted (late)." : "Submitted successfully." }); setT(""); if (back) setTimeout(back, 1200); } catch (er) { setMsg({ ok: false, t: er.code === "INVALID_RESPONSE" ? "HOWDI did not confirm the submission. Check today’s homework before trying again; the request was not replayed." : reason(er) }); } finally { setBusy(false); } }}>
     <ZField label="Homework code (HW-XXXXXX)"><ZInput value={c} onChange={(e) => setC(e.target.value)} maxLength={12} placeholder="e.g. HW-ABC123" /></ZField>
-    <ZField label="Your answer or submission notes"><ZInput value={t} onChange={(e) => setT(e.target.value)} maxLength={4000} placeholder="Type your answer or paste link to completed assignment" /></ZField>
-    <ZBtn type="submit" disabled={busy || !c.trim() || !t.trim()}>{busy ? "Submitting…" : "Submit"}</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}</form></ZCard>;
+    <ZField label="Your answer or submission notes"><ZInput value={t} onChange={(e) => setT(e.target.value)} maxLength={2000} placeholder="Type your answer or paste link to completed assignment" /></ZField>
+    <ZBtn type="submit" disabled={busy || !isHomeworkCode(c.trim().toUpperCase()) || !t.trim()}>{busy ? "Submitting…" : "Submit"}</ZBtn>{msg && <ZNote kind={msg.ok ? "info" : "err"}>{msg.t}</ZNote>}</form></ZCard>;
 }
 export const STU002 = (p) => <Screen id="STU002" title="Assignment submission" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Submit api={api} params={p.params} back={p.back} />}</Screen>;
 function Reports({ api }) {

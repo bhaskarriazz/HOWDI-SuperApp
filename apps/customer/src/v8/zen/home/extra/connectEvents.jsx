@@ -54,13 +54,30 @@ function OrgEvents({ space, ctx }) {
     right={<span><Link onClick={() => setSch(sch === e.code ? null : e.code)}>Schedule</Link>{e.status !== "open" ? null : ["registered", "waitlisted", "checked_in"].includes(e.my_status) ? (e.my_status === "checked_in" ? null : <Link onClick={() => run(E + "/cancel", { code: e.code }, "Registration cancelled.")}>Cancel</Link>) : <Link onClick={() => run(E + "/register", { code: e.code }, "Registered. It's free.")}>Register</Link>}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{sch && <Schedule space={space} ctx={ctx} code={sch} />}{note}</>;
 }
 // ------------------------------------------------------------ EVT002: create
+// An event you run can be corrected with the backend's own POST /events/update, which tells every registered and
+// invited person when the time or place changes. The server refuses a cancelled event and a capacity below the people
+// already registered, and its refusal is shown in words.
+const local5 = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t + 198e5).toISOString().slice(0, 16) : ""; };
+function Editor({ space, ctx, e, run }) {
+  const [v, setV] = useScopedState(orgScopeOf(ctx, space.code), { t: e.title || "", v: e.venue || "", s: local5(e.starts_at), e: local5(e.ends_at), c: e.capacity ? String(e.capacity) : "", vis: e.visibility === "code" ? "code" : "members" });
+  const submit = (x) => { x.preventDefault(); run(E + "/update", { code: e.code, title: v.t.trim(), venue: v.v.trim(), starts_at: ist(v.s), ends_at: ist(v.e), capacity: v.c ? Number(v.c) : null, visibility: v.vis }, "Saved. When the time or place changes, registered and invited people are told."); };
+  return <ZCard><form onSubmit={submit} style={{ display: "grid", gap: 10 }}><b>Edit {e.code}</b>
+    <ZField label="Title"><ZInput value={v.t} maxLength={120} onChange={(x) => setV((p) => ({ ...p, t: x.target.value }))} /></ZField>
+    <ZField label="Venue (optional)"><ZInput value={v.v} maxLength={160} onChange={(x) => setV((p) => ({ ...p, v: x.target.value }))} /></ZField>
+    <ZField label="Starts (India time)"><ZInput type="datetime-local" value={v.s} onChange={(x) => setV((p) => ({ ...p, s: x.target.value }))} /></ZField>
+    <ZField label="Ends (India time)"><ZInput type="datetime-local" value={v.e} onChange={(x) => setV((p) => ({ ...p, e: x.target.value }))} /></ZField>
+    <ZField label="Seats (optional)"><ZInput type="number" value={v.c} onChange={(x) => setV((p) => ({ ...p, c: x.target.value }))} /></ZField>
+    <ZField label="Who can find it"><select className="zk-input" value={v.vis} onChange={(x) => setV((p) => ({ ...p, vis: x.target.value }))}><option value="members">Members of this organisation only</option><option value="code">Members, plus anyone with the event code</option></select></ZField>
+    <ZBtn type="submit" disabled={v.t.trim().length < 3 || !v.s || !v.e}>Save changes</ZBtn></form></ZCard>;
+}
 function Create({ space, ctx }) {
-  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
+  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [ed, setEd] = useScopedState(orgScopeOf(ctx, space.code), null);
   return <><Make title="Create an event (saved as a draft)" ok="Draft created. Open it from the organiser dashboard when ready." done={retry}
     run={(v) => send(ctx, space.code, E + "/create", { title: v.t.trim(), details: (v.d || "").trim() || undefined, venue: (v.v || "").trim() || undefined, starts_at: ist(v.s), ends_at: ist(v.e), capacity: v.c ? Number(v.c) : undefined, visibility: v.vis })}
     fields={[{ k: "t", label: "Title", max: 120 }, { k: "d", label: "Details (optional)", max: 2000, opt: true }, { k: "v", label: "Venue (optional)", max: 160, opt: true }, { k: "s", label: "Starts (India time)", type: "datetime-local" }, { k: "e", label: "Ends (India time)", type: "datetime-local" }, { k: "c", label: "Seats (optional)", type: "number", opt: true },
       { k: "vis", label: "Who can find it", options: [["members", "Members of this organisation only"], ["code", "Members, plus anyone with the event code"]] }]} />{note}
-    <ZSection title="Your drafts and events"><Read st={s} retry={retry} what="events">{(d) => d.rows.some((e) => e.can_run) ? <ZList>{d.rows.filter((e) => e.can_run).map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)}`} />)}</ZList> : <Empty t="You aren't running any events yet." />}</Read></ZSection>
+    <ZSection title="Your drafts and events"><Read st={s} retry={retry} what="events">{(d) => d.rows.some((e) => e.can_run) ? <>{<ZList>{d.rows.filter((e) => e.can_run).map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)}`} right={e.status === "cancelled" ? null : <Link onClick={() => setEd(ed === e.code ? null : e.code)}>Edit</Link>} />)}</ZList>}
+      {d.rows.some((e) => e.can_run && e.code === ed) && <Editor key={`${space.code}:${ed}:${accountScopeOf(ctx)}`} space={space} ctx={ctx} e={d.rows.find((e) => e.code === ed)} run={run} />}</> : <Empty t="You aren't running any events yet." />}</Read></ZSection>
     <ZNote kind="info"><span>Only roles that can manage events may create one. Free registration only; no tickets or payments.</span></ZNote></>;
 }
 // ------------------------------------------------------------ pick one of the events you run
@@ -71,13 +88,14 @@ function Mine({ space, ctx, children }) {
 }
 // ------------------------------------------------------------ EVT005: invitations and registrations
 function Invites({ space, ctx }) {
-  return <Mine space={space} ctx={ctx}>{(code) => <InviteBody key={code} space={space} ctx={ctx} code={code} />}</Mine>;
+  return <Mine space={space} ctx={ctx}>{(code, e) => <InviteBody key={code} space={space} ctx={ctx} code={code} ev={e} />}</Mine>;
 }
-function InviteBody({ space, ctx, code }) {
+function InviteBody({ space, ctx, code, ev }) {
   const [s, retry] = useGet(`${E}/registrations?code=${code}`, space.code, { ctx });
-  return <><Read st={s} retry={retry} what="registrations">{(d) => <><ZCard><p>Invited {d.item.counts.invited} · Going {d.item.counts.registered} · Waitlist {d.item.counts.waitlisted} · Checked in {d.item.counts.checked_in}{d.item.capacity ? ` · Seats ${d.item.capacity}` : ""}</p></ZCard>
+  return <><Read st={s} retry={retry} what="registrations">{(d) => <><ZCard><p>Invited {d.item.counts.invited} · Going {d.item.counts.registered} · Waitlist {d.item.counts.waitlisted} · Declined {d.item.counts.declined || 0} · Cancelled {d.item.counts.cancelled || 0} · Checked in {d.item.counts.checked_in}{d.item.capacity ? ` · Seats ${d.item.capacity}` : ""}</p></ZCard>
     <ZList>{d.item.people.map((p, i) => <ZRow key={i} icon={ZI.users} title={p.person_handle || "A HOWDI member"} sub={`${st(p.status)} · ${when(p.at)}`} />)}</ZList></>}</Read>
-    <Make title="Invite someone by @handle" ok="Invitation sent. Only they can accept it." done={retry} run={(v) => send(ctx, space.code, E + "/invite", { code, handle: v.h.trim() })} fields={[{ k: "h", label: "Their @handle", max: 40, ph: "@name" }]} /></>;
+    {ev && ev.status === "cancelled" ? <ZNote kind="info" icon={ZI.alert}><span>This event is cancelled. Invitations can't be sent.</span></ZNote>
+      : <Make title="Invite someone by @handle" ok="Invitation sent. Only they can accept it." done={retry} run={(v) => send(ctx, space.code, E + "/invite", { code, handle: v.h.trim() })} fields={[{ k: "h", label: "Their @handle", max: 40, ph: "@name" }]} />}</>;
 }
 // ------------------------------------------------------------ EVT006: check-in
 function Checkin({ space, ctx }) {

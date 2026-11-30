@@ -1,0 +1,66 @@
+{
+  "results": [
+    {
+      "name": "WEB003 mobile light: 15 distinct cards; 9 exact Product Studio mappings, 5 canonical previews, 1 labeled generic fallback",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 mobile light: contextual editing layout, unmistakable light selection, explicit generic-preview boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 mobile dark: 15 distinct cards; 9 exact Product Studio mappings, 5 canonical previews, 1 labeled generic fallback",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 mobile dark: contextual editing layout, unmistakable dark selection, explicit generic-preview boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 desktop light: 15 distinct cards; 9 exact Product Studio mappings, 5 canonical previews, 1 labeled generic fallback",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 desktop light: contextual editing layout, unmistakable light selection, explicit generic-preview boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB003 desktop dark: 15 distinct cards; 9 exact Product Studio mappings, 5 canonical previews, 1 labeled generic fallback",
+      "status": "PASS"
+    },
+    {
+      "name": "WEB008 desktop dark: contextual editing layout, unmistakable dark selection, explicit generic-preview boundary",
+      "status": "PASS"
+    },
+    {
+      "name": "ST-FREE-006 canonical renderer remains active in WEB008",
+      "status": "PASS"
+    },
+    {
+      "name": "ST-FREE-010 canonical renderer remains active in WEB008",
+      "status": "PASS"
+    },
+    {
+      "name": "ST-FREE-012 canonical renderer remains active in WEB008",
+      "status": "PASS"
+    },
+    {
+      "name": "ST-FREE-013 canonical renderer remains active in WEB008",
+      "status": "PASS"
+    },
+    {
+      "name": "ST-FREE-014 canonical renderer remains active in WEB008",
+      "status": "PASS"
+    },
+    {
+      "name": "unmatched ST-FREE-003 remains clearly generic in WEB008",
+      "status": "PASS"
+    },
+    {
+      "name": "no API writes or browser/API errors",
+      "status": "PASS"
+    }
+  ],
+  "apiWrites": [],
+  "browserErrors": []
+}

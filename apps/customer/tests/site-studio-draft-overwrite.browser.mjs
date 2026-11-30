@@ -91,7 +91,7 @@ try {
       assert.match(await page.locator("[data-testid='WEB003']").first().innerText(), /on this device/i);
       await capture(page, `WEB003 fifteen-template gallery ${layout} ${theme}`, `web003-${layout}-${theme}.png`);
 
-      await page.locator(".zk-row").filter({ hasText: "Local Shop" }).first().getByRole("button", { name: "Use template", exact: true }).click();
+      await page.locator(".site-studio-template-card").filter({ hasText: "Local Shop" }).first().getByRole("button", { name: "Use template", exact: true }).click();
       await page.locator("[data-testid='WEB008']").first().waitFor();
       const lookChoice = page.locator(".site-studio-workflow [role='radiogroup'] button").nth(theme === "dark" ? 1 : 0);
       await lookChoice.click();
@@ -99,7 +99,7 @@ try {
       assert.match(await page.locator("[data-testid='WEB008']").first().innerText(), /on this device/i);
       assert.match(await page.locator("[data-testid='WEB008']").first().innerText(), /Nothing here publishes|not a published site/i);
       assert.match(await page.locator("[data-testid='WEB008']").first().innerText(), /domain|checkout/i);
-      await page.getByRole("heading", { name: "Website preview · visible sections only" }).waitFor();
+      await page.getByRole("heading", { name: "Website canvas · visible sections only" }).waitFor();
       await capture(page, `WEB008 editor and preview ${layout} ${theme}`, `web008-${layout}-${theme}.png`);
       await page.locator(".site-studio-generic-preview").scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(OUT, `web008-preview-${layout}-${theme}.png`) });
@@ -119,7 +119,7 @@ try {
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await openMyStore(page);
   await page.getByRole("button", { name: "Choose a website template", exact: true }).click();
-  await page.locator(".zk-row").filter({ hasText: "Local Shop" }).first().getByRole("button", { name: "Use template", exact: true }).click();
+  await page.locator(".site-studio-template-card").filter({ hasText: "Local Shop" }).first().getByRole("button", { name: "Use template", exact: true }).click();
   await page.getByLabel("Page title").fill("Account A existing draft");
   await page.getByRole("button", { name: "Save draft on this device", exact: true }).click();
   await page.getByText("Draft saved on this device under your signed-in account. It is not synced or public.", { exact: true }).waitFor();
@@ -127,7 +127,7 @@ try {
   assert.equal((await readDraft())?.title, "Account A existing draft");
 
   await page.getByRole("button", { name: "Choose another template", exact: true }).click();
-  await page.locator(".zk-row").filter({ hasText: "Handmade Boutique" }).first().getByRole("button", { name: "Use template", exact: true }).click();
+  await page.locator(".site-studio-template-card").filter({ hasText: "Handmade Boutique" }).first().getByRole("button", { name: "Use template", exact: true }).click();
   await page.getByLabel("Page title").fill("Account A new template draft");
   await page.getByRole("button", { name: "Save draft on this device", exact: true }).click();
   await page.getByRole("dialog", { name: "Replace saved website draft?" }).waitFor();

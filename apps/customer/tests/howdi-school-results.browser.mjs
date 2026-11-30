@@ -25,7 +25,7 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {SC03} from '${root}/apps/customer/src/v8/zen/learn/SchoolTools.jsx';
-window.calls=[]; window.actor='teacher'; window.assessment=null; window.latestMarks={}; window.markVersions={}; window.writeCount={create:0,enter:0,submit:0,review:0,approve:0,publish:0};
+window.calls=[]; window.actor='teacher'; window.sessionVersion=0; window.assessment=null; window.detailYears=[]; window.latestMarks={}; window.markVersions={}; window.writeCount={create:0,enter:0,submit:0,review:0,approve:0,publish:0};
 const caps={teacher:['members.view','marks.enter'],hod:['members.view','marks.enter','marks.review'],principal:['members.view','marks.enter','marks.approve','marks.publish']};
 const roster=[{admission_no:'ADM-101',name:'Student One',class:'Class 8',section:'A',status:'active'},{admission_no:'ADM-102',name:'Student Two',class:'Class 8',section:'A',status:'roster'}];
 function body(route,options){return options?.body||{};}
@@ -38,10 +38,10 @@ function api(route,options={}){
  if(p==='/api/v8/school/me/classes')return Promise.resolve({classes:[{year:'2026-27',class:'Class 8',section:'A',is_class_teacher:true,students:2}],subjects:[]});
  if(p==='/api/v8/school/subjects')return Promise.resolve({year:'2026-27',subjects:[{code:'MATH',name:'Mathematics'}]});
  if(p==='/api/v8/school/students')return Promise.resolve({students:roster,next_cursor:null});
- if(p==='/api/v8/school/assessments'&&method==='GET')return Promise.resolve({assessments:window.assessment?[{code:window.assessment.code,class:window.assessment.class,section:window.assessment.section,subject:window.assessment.subject,name:window.assessment.name,max_marks:window.assessment.max_marks,state:window.assessment.state,published_at:window.assessment.state==='published'?'2026-11-30T00:00:00Z':null}]:[],next_cursor:null});
+ if(p==='/api/v8/school/assessments'&&method==='GET')return Promise.resolve({assessments:window.assessment?[{code:window.assessment.code,year:window.assessment.year,class:window.assessment.class,section:window.assessment.section,subject:window.assessment.subject,name:window.assessment.name,max_marks:window.assessment.max_marks,state:window.assessment.state,published_at:window.assessment.state==='published'?'2026-11-30T00:00:00Z':null}]:[],next_cursor:null});
  if(p==='/api/v8/school/assessments'&&method==='POST'){window.writeCount.create++;window.assessment={...b,code:'ASM-ABC234',state:'draft'};return Promise.resolve(window.assessment);}
  const marks=p.match(new RegExp('^/api/v8/school/assessments/(ASM-[A-Z2-7]{6})/marks$'));
- if(marks&&method==='GET')return Promise.resolve({code:window.assessment.code,name:window.assessment.name,max_marks:window.assessment.max_marks,state:window.assessment.state,marks:Object.entries(window.latestMarks).map(([admission_no,value])=>({admission_no,name:roster.find(s=>s.admission_no===admission_no)?.name||'Student',score:value.score,version:value.version}))});
+ if(marks&&method==='GET')return Promise.resolve({code:window.assessment.code,year:window.detailYears.length?window.detailYears.shift():window.assessment.year,name:window.assessment.name,max_marks:window.assessment.max_marks,state:window.assessment.state,marks:Object.entries(window.latestMarks).map(([admission_no,value])=>({admission_no,name:roster.find(s=>s.admission_no===admission_no)?.name||'Student',score:value.score,version:value.version}))});
  if(marks&&method==='POST'){window.writeCount.enter++;const unknown=[];let saved=0;for(const mark of b.marks||[]){const student=roster.find(row=>row.admission_no===mark.student);if(!student){unknown.push(mark.student);continue;}const version=(window.markVersions[mark.student]||0)+1;window.markVersions[mark.student]=version;window.latestMarks[mark.student]={score:mark.score,version};saved++;}if(window.assessment.state==='returned'||window.assessment.state==='published')window.assessment.state='draft';return Promise.resolve({code:window.assessment.code,saved,unknown,state:window.assessment.state});}
  const submit=p.match(new RegExp('^/api/v8/school/assessments/(ASM-[A-Z2-7]{6})/submit$'));
  if(submit&&method==='POST'){window.writeCount.submit++;window.assessment.state='submitted';return Promise.resolve({code:window.assessment.code,state:'submitted'});}
@@ -53,11 +53,11 @@ function api(route,options={}){
  if(publish&&method==='POST'){window.writeCount.publish++;window.assessment.state='published';return Promise.resolve({code:window.assessment.code,state:'published'});}
  return Promise.reject(Object.assign(new Error('Unexpected synthetic route '+method+' '+p),{status:500,code:'FIXTURE_UNEXPECTED'}));
 }
-function context(actor){return {user:{full_name:'Synthetic '+actor},sessionBoundary:'fixture-'+actor,authEpoch:actor,api,requireLogin:()=>{},openArea:()=>{},openZen:()=>{}};}
+function context(actor){return {user:{full_name:'Synthetic '+actor},sessionBoundary:'fixture-'+actor,authEpoch:actor+'-'+window.sessionVersion,api,requireLogin:()=>{},openArea:()=>{},openZen:()=>{}};}
 let ctx=context(window.actor);const app=createRoot(document.getElementById('root'));
 function render(){flushSync(()=>app.render(<SC03 ctx={ctx} back={()=>{}} go={()=>{}}/>));}
-window.switchActor=(actor)=>{window.actor=actor;ctx=context(actor);render();};
-window.fixtureData=()=>({calls:window.calls,writeCount:window.writeCount,assessment:window.assessment,marks:window.latestMarks});
+window.switchActor=(actor)=>{window.actor=actor;window.sessionVersion++;ctx=context(actor);render();};
+window.fixtureData=()=>({calls:window.calls,writeCount:window.writeCount,assessment:window.assessment,marks:window.latestMarks,detailYears:window.detailYears});
 window.addEventListener('error',e=>{window.fixtureError=e.message;});render();window.fixtureReady=true;
 `);
 
@@ -110,18 +110,68 @@ try {
   const final = await page.evaluate(() => window.fixtureData());
   assert.deepEqual(final.writeCount, { create: 1, enter: 1, submit: 1, review: 1, approve: 1, publish: 1 });
   assert.ok(final.calls.filter((call) => call.path.startsWith("/api/v8/school/")).every((call) => call.headers["X-HOWDI-Space"] === "SCH-FIXTURE"), "all School API calls retain the selected-space header");
-  const rosterReadsBeforeLegacy = final.calls.filter((call) => call.path === "/api/v8/school/students").length;
+  await page.evaluate(() => { window.detailYears=["2026-27","2025-26"];window.switchActor("teacher"); });
+  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Enter or correct marks" }).waitFor();
+  const beforeDetailMismatch = await page.evaluate(() => window.fixtureData().calls.filter((call) => call.path === "/api/v8/school/students").length);
+  await page.getByRole("button", { name: "Enter or correct marks" }).click();
+  await page.getByText("assessment year in the results list and marks details does not match", { exact: false }).waitFor();
+  assert.equal(await page.getByLabel("Score for Student One").count(), 0, "entry reloads and checks detail again before showing a roster-bound editor");
+  assert.equal((await page.evaluate(() => window.fixtureData())).calls.filter((call) => call.path === "/api/v8/school/students").length, beforeDetailMismatch,
+    "a year change between result detail and editor prevents any roster read");
+  await page.getByLabel("Close").click();
+
   await page.evaluate(() => window.switchActor("teacher"));
   await page.getByRole("button", { name: "Open" }).click();
-  assert.equal(await page.getByRole("button", { name: "Enter or correct marks" }).count(), 0, "a new session does not reuse another session's assessment year");
-  assert.match(await page.locator("body").innerText(), /year is not included in the results API/i);
-  assert.equal((await page.evaluate(() => window.fixtureData())).calls.filter((call) => call.path === "/api/v8/school/students").length, rosterReadsBeforeLegacy, "missing year does not trigger a guessed roster read");
+  await page.getByRole("button", { name: "Enter or correct marks" }).waitFor();
+  const currentYearReads = await page.evaluate(() => window.fixtureData().calls.filter((call) => call.path === "/api/v8/school/students").length);
+  await page.getByRole("button", { name: "Enter or correct marks" }).click();
+  await page.getByLabel("Score for Student One").waitFor();
+  let yearCalls = await page.evaluate(() => window.fixtureData().calls.filter((call) => call.path === "/api/v8/school/students").map((call) => call.search));
+  assert.equal(yearCalls.length, currentYearReads + 1);
+  assert.match(yearCalls.at(-1), /year=2026-27/, "current-year editing reads the roster for the server-listed year");
+  await page.getByLabel("Close").click();
+
+  await page.evaluate(() => {
+    window.assessment={...window.assessment,code:'ASM-HIS234',year:'2024-25',name:'Historical test',max_marks:50,state:'returned'};
+    window.latestMarks={};window.switchActor('teacher');
+  });
+  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Enter or correct marks" }).waitFor();
+  const historicalRosterCount = await page.evaluate(() => window.fixtureData().calls.filter((call) => call.path === "/api/v8/school/students").length);
+  await page.getByRole("button", { name: "Enter or correct marks" }).click();
+  await page.getByLabel("Score for Student One").waitFor();
+  yearCalls = await page.evaluate(() => window.fixtureData().calls.filter((call) => call.path === "/api/v8/school/students").map((call) => call.search));
+  assert.equal(yearCalls.length, historicalRosterCount + 1);
+  assert.match(yearCalls.at(-1), /year=2024-25/, "historical editing uses the assessment's stored year");
+  await page.getByLabel("Close").click();
+
+  await page.evaluate(() => { window.detailYears=['2023-24'];window.switchActor('teacher'); });
+  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByText("assessment year in the results list and marks details does not match", { exact: false }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Enter or correct marks" }).count(), 0, "a list/detail year mismatch keeps roster-bound editing locked");
+  const rosterReadsBeforeMismatchEdit = await page.evaluate(() => window.fixtureData().calls.filter((call) => call.path === "/api/v8/school/students").length);
+  await page.getByLabel("Close").click();
+
+  await page.evaluate(() => {
+    window.assessment={...window.assessment,state:'submitted'};
+    window.detailYears=['2023-24'];window.switchActor('hod');
+  });
+  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Approve as HOD" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Enter or correct marks" }).count(), 0);
+  assert.equal((await page.evaluate(() => window.fixtureData())).calls.filter((call) => call.path === "/api/v8/school/students").length, rosterReadsBeforeMismatchEdit,
+    "a year mismatch does not read a roster or block the HOD's valid review action");
+  await page.getByRole("button", { name: "Approve as HOD" }).click();
+  await page.waitForFunction(() => window.fixtureData().assessment.state === "hod_approved");
+  const mismatchReviewed = await page.evaluate(() => window.fixtureData());
+  assert.equal(mismatchReviewed.writeCount.review, 2, "HOD review proceeds even when the year labels disagree");
   assert.deepEqual(pageErrors, []);
   for (const width of [390, 768, 1280]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width}px page has no horizontal overflow`);
   }
-  console.log("PASS SC03 synthetic browser journey: create, roster marks, readback, submit, HOD review, principal approval and publication; one request per write; year isolation and 390/768/1280px overflow checks passed. Not authenticated PostgreSQL acceptance.");
+  console.log("PASS SC03 synthetic browser journey: create, roster marks, readback, submit, HOD review, principal approval and publication; current/historical year entry, mismatch lock before roster reads, HOD review under mismatch, one request per write, and 390/768/1280px overflow checks passed. Not authenticated PostgreSQL acceptance.");
 } finally {
   await browser?.close();
   await server.close();

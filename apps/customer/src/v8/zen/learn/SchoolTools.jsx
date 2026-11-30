@@ -11,7 +11,7 @@ import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, useStudentPages } from "./SchoolShared.jsx";
 import { today, initials, claimInvite, previewInvite, requestContactCode } from "./schoolApi.js";
 import { ATTENDANCE_OPTIONS, attendanceMarksPayload, parseAttendanceReceipt } from "./schoolAttendance.mjs";
-import { changedMarksPayload, marksSnapshotMatches, parseAssessmentCreateReceipt, parseEnteredMarksReceipt, parseMarksSnapshot, parseResultsTransitionReceipt } from "./schoolResults.mjs";
+import { assessmentYearMatches, changedMarksPayload, marksSnapshotMatches, parseAssessments, parseAssessmentCreateReceipt, parseEnteredMarksReceipt, parseMarksSnapshot, parseResultsTransitionReceipt } from "./schoolResults.mjs";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
 
@@ -329,13 +329,12 @@ function Results({ api }) {
   const [tab, setTab] = useState("all");
   const [open, setOpen] = useState(null);
   const [entry, setEntry] = useState(null);
-  const [knownYears, setKnownYears] = useState({});
   const [creating, setCreating] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const access = useAsk(() => api.roles(), [api.space]);
-  const list = useAsk(() => api.assessments(tab === "all" ? {} : { state: tab }), [api.space, tab]);
+  const list = useAsk(async () => parseAssessments(await api.assessments(tab === "all" ? {} : { state: tab })), [api.space, tab]);
   const capabilities = new Set(access.data?.effective_capabilities || []);
   const canEnter = capabilities.has("marks.enter");
   const act = async (fn, code, state, refresh) => {
@@ -373,10 +372,9 @@ function Results({ api }) {
               right={<Btn disabled={busy} onClick={() => { setActionError(null); setOpen(a); }}>Open</Btn>} />
           ))}</ZList>}
       <p className="zl-sub">Results always take two people: whoever entered them cannot review or approve them.</p>
-      {creating ? <CreateAssessmentSheet api={api} onClose={() => setCreating(false)} onCreated={(a) => { setCreating(false); setKnownYears((old) => ({ ...old, [a.code]: a.year })); setEntry(a); list.reload(); }} onUncertain={() => list.reload()} /> : null}
+      {creating ? <CreateAssessmentSheet api={api} onClose={() => setCreating(false)} onCreated={(a) => { setCreating(false); setEntry(a); list.reload(); }} onUncertain={() => list.reload()} /> : null}
       {open ? <ResultSheet api={api} a={list.data?.assessments?.find((row) => row.code === open.code) || open} capabilities={capabilities} busy={busy} error={actionError} act={act}
-        entryYear={knownYears[open.code]}
-        onEdit={(year) => { setEntry({ ...open, ...(year ? { year } : {}) }); setOpen(null); }}
+        onEdit={() => { setEntry({ ...open }); setOpen(null); }}
         onClose={() => { setOpen(null); setActionError(null); list.reload(); }} /> : null}
       {entry ? <MarksEntrySheet api={api} a={entry} onClose={() => { setEntry(null); list.reload(); }} onSubmit={async (fn, code, refresh) => {
         const ok = await act(fn, code, "submitted", refresh);
@@ -387,11 +385,13 @@ function Results({ api }) {
   );
 }
 
-function ResultSheet({ api, a, capabilities, act, busy, error, entryYear, onEdit, onClose }) {
-  const sheet = useAsk(() => api.marks(a.code), [api.space, a.code]);
+function ResultSheet({ api, a, capabilities, act, busy, error, onEdit, onClose }) {
+  const sheet = useAsk(async () => parseMarksSnapshot(await api.marks(a.code), { code: a.code, name: a.name, max_marks: a.max_marks }), [api.space, a.code, a.name, a.max_marks]);
   const canSee = !sheet.err || sheet.err.code !== "NOT_ALLOWED";
   const state = sheet.data?.state || a.state;
   const canEnter = capabilities.has("marks.enter");
+  const yearMatches = assessmentYearMatches(a, sheet.data);
+  const canEditRoster = yearMatches && !sheet.loading && !sheet.err;
   const run = async (fn, next) => { if (await act(fn, a.code, next, sheet.reload)) onClose(); };
   return (
     <ZSheet title={`${a.subject} · ${a.name}`} sub={`${a.class} ${a.section} · ${STATE_WORD[state] || state}`} onClose={onClose}>
@@ -402,7 +402,7 @@ function ResultSheet({ api, a, capabilities, act, busy, error, entryYear, onEdit
             <div key={m.admission_no} className="zl-hw"><span>{m.name}</span><span className="zl-muted">{m.score == null ? "absent" : `${m.score} / ${sheet.data.max_marks}`}</span></div>
           ))}</ZCard>}
       <div className="zl-two2">
-        {canEnter && ["draft", "returned", "published"].includes(state) && entryYear ? <ZBtn kind="sec" disabled={busy || Boolean(error) || sheet.loading} onClick={() => onEdit(entryYear)}>Enter or correct marks</ZBtn> : null}
+        {canEnter && ["draft", "returned", "published"].includes(state) && canEditRoster ? <ZBtn kind="sec" disabled={busy || Boolean(error)} onClick={onEdit}>Enter or correct marks</ZBtn> : null}
         {state === "submitted" && capabilities.has("marks.review") ? <>
           <ZBtn kind="sec" disabled={busy || Boolean(error)} onClick={() => run(() => api.reviewMarks(a.code, "return"), "returned")}>Return</ZBtn>
           <ZBtn disabled={busy || Boolean(error)} onClick={() => run(() => api.reviewMarks(a.code, "approve"), "hod_approved")}>Approve as HOD</ZBtn>
@@ -413,8 +413,8 @@ function ResultSheet({ api, a, capabilities, act, busy, error, entryYear, onEdit
       </div>
       {state === "submitted" && !capabilities.has("marks.review") || state === "hod_approved" && !capabilities.has("marks.approve") || state === "principal_approved" && !capabilities.has("marks.publish")
         ? <ZNote kind="info">Your role does not include the next approval step.</ZNote> : null}
-      {canEnter && ["draft", "returned", "published"].includes(state) && !entryYear
-        ? <ZNote kind="info">This assessment’s year is not included in the results API. It can’t be safely matched to a roster here. Assessments created in this session retain their year for entry and correction.</ZNote> : null}
+      {canEnter && ["draft", "returned", "published"].includes(state) && !sheet.loading && !sheet.err && !yearMatches
+        ? <ZNote kind="info">The assessment year in the results list and marks details does not match. Marks remain locked until both responses agree.</ZNote> : null}
       {error ? <ZNote kind="info">Close and reopen this assessment to act on the latest status.</ZNote> : null}
     </ZSheet>
   );
@@ -494,8 +494,10 @@ function MarksEntrySheet({ api, a, onClose, onSubmit }) {
   const busyRef = useRef(false);
   const readbackPending = useRef(false);
   const data = useAsk(async () => {
+    if (!a.year) return { yearUnavailable: true };
+    const snapshot = parseMarksSnapshot(await api.marks(a.code), { code: a.code, name: a.name, max_marks: a.max_marks });
+    if (!assessmentYearMatches(a, snapshot)) return { yearMismatch: true };
     const year = a.year;
-    if (!year) return { yearUnavailable: true };
     const roster = [];
     let cursor = null;
     const cursors = new Set();
@@ -507,8 +509,7 @@ function MarksEntrySheet({ api, a, onClose, onSubmit }) {
       roster.push(...page.students.filter((student) => student.status !== "left"));
       cursor = page.next_cursor || null;
     } while (cursor);
-    const [rawMarks, rawRoster] = await Promise.all([api.marks(a.code), Promise.resolve(roster)]);
-    const snapshot = parseMarksSnapshot(rawMarks, { code: a.code, name: a.name, max_marks: a.max_marks });
+    const rawRoster = roster;
     const seen = new Set();
     for (const student of rawRoster) {
       if (!student || typeof student.admission_no !== "string" || !student.admission_no.trim() || typeof student.name !== "string" || !student.name.trim()
@@ -535,7 +536,7 @@ function MarksEntrySheet({ api, a, onClose, onSubmit }) {
       setNotice("Latest marks were read back from the school. Check the rows before continuing.");
     }
   }, [data.data]);
-  const loaded = data.data && !data.data.yearUnavailable;
+  const loaded = data.data && !data.data.yearUnavailable && !data.data.yearMismatch;
   const editable = loaded && ["draft", "returned", "published"].includes(data.data.snapshot.state);
   const complete = Boolean(loaded && data.data.roster.length && data.data.roster.every((student) => Object.prototype.hasOwnProperty.call(data.data.saved, student.admission_no)));
   const currentEqualsSaved = (student) => {
@@ -557,6 +558,7 @@ function MarksEntrySheet({ api, a, onClose, onSubmit }) {
       const expectedState = data.data.snapshot.state === "returned" || data.data.snapshot.state === "published" ? "draft" : data.data.snapshot.state;
       parseEnteredMarksReceipt(await api.enterMarks(a.code, { marks: submitted }), a.code, submitted, expectedState, a.max_marks);
       const snapshot = parseMarksSnapshot(await api.marks(a.code), { code: a.code, name: a.name, max_marks: a.max_marks });
+      if (!assessmentYearMatches(a, snapshot)) throw new Error("The assessment year changed between the results list and marks details. Refresh before continuing.");
       if (!marksSnapshotMatches(snapshot, submitted, expectedState)) throw new Error("Marks were saved but the readback did not match. Refresh the latest marks before submitting for review.");
       setNotice(`Saved ${submitted.length} mark${submitted.length === 1 ? "" : "s"}. The latest marks were read back from the school.`);
       data.reload();
@@ -582,7 +584,8 @@ function MarksEntrySheet({ api, a, onClose, onSubmit }) {
     {error ? <ZNote kind="err" icon={ZI.alert}>{error}</ZNote> : null}
     {notice ? <ZNote kind="info" icon={ZI.check}>{notice}</ZNote> : null}
     {data.loading ? <Loading rows={3} /> : data.err ? <ErrBox msg={reason(data.err)} onRetry={data.reload} r={{ key: "serverError" }} />
-      : data.data?.yearUnavailable ? <ZNote kind="info" icon={ZI.info}>This assessment’s academic year is missing from the results API. It can’t be matched safely to a class roster, so marks remain locked. Create an assessment in this session to enter marks against the confirmed active year.</ZNote>
+      : data.data?.yearMismatch ? <ZNote kind="info" icon={ZI.info}>The assessment year in the results list and marks details does not match. Marks remain locked until both responses agree.</ZNote>
+        : data.data?.yearUnavailable ? <ZNote kind="info" icon={ZI.info}>The assessment year could not be confirmed from the results responses, so marks remain locked until it is available.</ZNote>
         : !editable ? <ZNote kind="info" icon={ZI.info}>These marks are currently {STATE_WORD[data.data.snapshot.state] || data.data.snapshot.state}. The backend only allows entry for draft, returned or published assessments.</ZNote>
           : !data.data.roster.length ? <ZNote kind="info" icon={ZI.info}>This class has no active students in the selected academic year.</ZNote>
             : <>

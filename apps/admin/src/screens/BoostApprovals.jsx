@@ -1,21 +1,22 @@
 import React, { useState } from "react";
-import { useLive, PageHead, stateView, EmptyState, Unavailable, useAct, Msg, when } from "../core.jsx";
+import { useLive, PageHead, stateView, EmptyState, useAct, Msg, when } from "../core.jsx";
 import { adminSessionBoundary, holds } from "../live.js";
 
 const decisionStates = { approve: "approved", request_changes: "changes_requested", reject: "rejected" };
 
 export default function BoostApprovals({ grants, search = "" }) {
-  const st = useLive("/api/admin/boosts");
-  const act = useAct(st.reload);
   const [filter, setFilter] = useState("pending");
+  const st = useLive(filter === "changes" ? "/api/admin/boosts?view=changes" : "/api/admin/boosts");
+  const act = useAct(st.reload);
   const [selId, setSelId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [actionCode, setActionCode] = useState(null);
   const canReview = holds(grants, "boost.review");
   const boundary = adminSessionBoundary();
   const head = <PageHead kicker="BOOST · REVIEW QUEUE" title="Boost approvals" />;
+  const expectedStatus = filter === "changes" ? "changes_requested" : "pending";
   const valid = Array.isArray(st.data?.items) && ["pending", "flagged", "changes"].every((key) => Number.isSafeInteger(st.data.counts?.[key]) && st.data.counts[key] >= 0)
-    && st.data.items.every((item) => item && /^BST-\d{1,8}$/.test(item.code) && item.status === "pending"
+    && st.data.items.every((item) => item && /^BST-\d{1,8}$/.test(item.code) && item.status === expectedStatus
       && [item.name, item.owner, item.type, item.budget].every((value) => typeof value === "string")
       && Array.isArray(item.flags) && item.flags.every((flag) => typeof flag === "string"));
   const state = st.kind === "ok" && !valid ? { kind: "error", message: "The Admin service returned an unexpected approval queue." } : st;
@@ -49,10 +50,8 @@ export default function BoostApprovals({ grants, search = "" }) {
       </PageHead>
       {act.msg?.tone === "ok" && <Msg m={act.msg} />}
       {filter !== "changes" && (needle || items.length === 200) && <p className="hint">Search filters the latest {items.length} loaded {items.length === 1 ? "request" : "requests"}.</p>}
-      {filter === "changes" ? (counts.changes > 0
-        ? <Unavailable what="Requests awaiting changes" detail="The Admin service reports a total. The individual requests are unavailable in this queue." />
-        : <EmptyState what="requests awaiting changes" />)
-        : items.length === 0 ? <EmptyState what="campaigns awaiting review" hint="The queue is clear. New boost requests will appear here." /> : (
+      {items.length === 0 ? <EmptyState what={filter === "changes" ? "requests awaiting applicant changes" : "campaigns awaiting review"}
+        hint={filter === "changes" ? "Requests awaiting an applicant update will appear here." : "The queue is clear. New boost requests will appear here."} /> : (
         <div className="split">
           <div className="card" style={{ overflowX: "auto" }}>
             <table className="tbl stackm" aria-label="Boost approval queue">
@@ -81,16 +80,22 @@ export default function BoostApprovals({ grants, search = "" }) {
                 {typeof sel.creative?.sub === "string" && sel.creative.sub && <div className="tsub">{sel.creative.sub}</div>}
                 <Audience preferences={sel.creative?.prefs} />
               </div>
-              {!canReview && <p className="hint">Your access to this queue is read only.</p>}
-              <label className="fieldlbl" htmlFor="boost-reason">Reason (required to reject, ask for changes, or approve a flagged request)</label>
-              <input id="boost-reason" className="input" value={reason} onChange={(e) => setDraft({ code: sel.code, reason: e.target.value })} disabled={!canReview || act.busy} maxLength={400} placeholder="e.g. Support or remove the claim." />
-              <Msg m={actionCode === sel.code && act.msg?.tone === "bad" ? act.msg : null} />
-              <div className="btnrow" style={{ marginTop: 16 }}>
-                <button className="btn primary" style={{ flex: "1 1 0" }} disabled={!canReview || act.busy} onClick={() => decide("approve")}>Approve</button>
-                <button className="btn" style={{ flex: "1.3 1 0" }} disabled={!canReview || act.busy} onClick={() => decide("request_changes")}>Ask for changes</button>
-                <button className="btn danger" style={{ flex: "1 1 0" }} disabled={!canReview || act.busy} onClick={() => decide("reject")}>Reject</button>
-              </div>
-              {typeof sel.decided_by === "string" && sel.decided_by && <p className="auditline" style={{ marginTop: 14 }}>{sel.status.replace("_", " ")} · {sel.decided_by} · {when(sel.decided_at)}{typeof sel.reason === "string" && sel.reason ? ` · "${sel.reason}"` : ""}</p>}
+              {filter === "changes" ? <>
+                <p className="auditline" style={{ marginTop: 14 }}>Changes requested{sel.decided_by ? ` · ${sel.decided_by}` : ""}{sel.decided_at ? ` · ${when(sel.decided_at)}` : ""}</p>
+                <p className="hint"><b>Reviewer reason:</b> {sel.reason || "No reason was recorded."}</p>
+                <p className="hint">Waiting for the applicant to resubmit. An updated request returns to Pending for review.</p>
+              </> : <>
+                {!canReview && <p className="hint">Your access to this queue is read only.</p>}
+                <label className="fieldlbl" htmlFor="boost-reason">Reason (required to reject, ask for changes, or approve a flagged request)</label>
+                <input id="boost-reason" className="input" value={reason} onChange={(e) => setDraft({ code: sel.code, reason: e.target.value })} disabled={!canReview || act.busy} maxLength={400} placeholder="e.g. Support or remove the claim." />
+                <Msg m={actionCode === sel.code && act.msg?.tone === "bad" ? act.msg : null} />
+                <div className="btnrow" style={{ marginTop: 16 }}>
+                  <button className="btn primary" style={{ flex: "1 1 0" }} disabled={!canReview || act.busy} onClick={() => decide("approve")}>Approve</button>
+                  <button className="btn" style={{ flex: "1.3 1 0" }} disabled={!canReview || act.busy} onClick={() => decide("request_changes")}>Ask for changes</button>
+                  <button className="btn danger" style={{ flex: "1 1 0" }} disabled={!canReview || act.busy} onClick={() => decide("reject")}>Reject</button>
+                </div>
+                {typeof sel.decided_by === "string" && sel.decided_by && <p className="auditline" style={{ marginTop: 14 }}>{sel.status.replace("_", " ")} · {sel.decided_by} · {when(sel.decided_at)}{typeof sel.reason === "string" && sel.reason ? ` · "${sel.reason}"` : ""}</p>}
+              </>}
             </div></div>
           ) : <EmptyState what="campaigns in this filter" hint="Pick another filter to continue reviewing." />}
         </div>

@@ -39,6 +39,9 @@ async function runGate({ method, path, action, grants = [], role = 'operations',
 }
 
 const platformRoutes = [
+  ['GET', '/api/admin/boosts', 'boost.read'],
+  ['POST', '/api/admin/boosts/BST-42/decide', 'boost.review'],
+  ['POST', '/api/admin/boosts/BST-42/state', 'boost.manage'],
   ['GET', '/api/admin/categories', 'catalog.read'],
   ['POST', '/api/admin/subcategories', 'catalog.write'],
   ['PUT', '/api/admin/products/example', 'catalog.write'],

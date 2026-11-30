@@ -196,7 +196,7 @@ export function BZ04({ go, back, say, ctx, params }) {
     ? params.sparkDraft : null;
   const apiCtx = sparkDraft ? scoped : ctx;
   const edit = sparkDraft ? null : params?.product;
-  return <S id="BZ04" title="Product Studio" onBack={back}><VendorGate ctx={apiCtx} go={go}>{() => <Studio key={`${scope}:${edit?.id || sparkDraft?.tempId || "new"}`} back={back} say={say} ctx={apiCtx} edit={edit} sparkDraft={sparkDraft} sparkDraftSession={params?.sparkDraftSession} />}</VendorGate></S>;
+  return <S id="BZ04" title="Product Studio" onBack={back} className={sparkDraft ? "bz04-spark-page" : undefined}><VendorGate ctx={apiCtx} go={go}>{() => <Studio key={`${scope}:${edit?.id || sparkDraft?.tempId || "new"}`} back={back} say={say} ctx={apiCtx} edit={edit} sparkDraft={sparkDraft} sparkDraftSession={params?.sparkDraftSession} />}</VendorGate></S>;
 }
 function Studio({ back, say, ctx, edit, sparkDraft, sparkDraftSession }) {
   const [f, setF] = useState({ category: edit?.category || sparkDraft?.category || CATS[0], collection: edit?.subcategory || sparkDraft?.collection || "", video: edit?.videoUrl || "", processingDays: String(edit?.processingDays || 3), personalisationEnabled: edit?.personalisationEnabled === true, personalisationDetails: edit?.personalisationDetails || "", name: edit?.name || sparkDraft?.name || "", desc: edit?.description || sparkDraft?.description || "", price: edit ? String(edit.price) : sparkDraft?.price || "", stock: edit ? String(edit.stock) : sparkDraft?.stock || "", colors: edit?.variantOptions?.colors || sparkDraft?.variantOptions?.colors || [], sizes: edit?.variantOptions?.sizes || sparkDraft?.variantOptions?.sizes || [], mto: false });
@@ -344,7 +344,9 @@ function Studio({ back, say, ctx, edit, sparkDraft, sparkDraftSession }) {
   if (sparkOutcomeUnknown) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="warn">Publish result not confirmed</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">No second publish request was sent. Check the authenticated vendor catalog for the exact Spark draft SKU before taking another action.</p>{sparkReadbackMessage && <ZNote kind="info">{sparkReadbackMessage}</ZNote>}<ZBtn disabled={sparkReadbackBusy} onClick={checkSparkCatalog}>{sparkReadbackBusy ? "Checking catalog…" : "Check current catalog"}</ZBtn></div></ZCard><ZBtn kind="sec" onClick={back}>Back to Spark drafts</ZBtn></>;
   if (ok) return <><ZCard><div style={{ display: "flex", flexDirection: "column", gap: 8 }}><ZPill kind="ok">{didPublish ? "Published" : "Saved"}</ZPill><h2 className="sub-h">{f.name}</h2><p className="muted">{sparkSavedDraft ? "Saved as a Shop draft. It is not published." : "It's in your catalog now."}</p></div></ZCard><ZBtn onClick={back}>{sparkSavedDraft ? "Back to catalog" : "Back to catalog"}</ZBtn></>;
   return <>
-    {sparkDraft && <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><ZPill>Review Spark product draft</ZPill><p className="muted">Check the English listing, confirmed photos, price, stock and variants below. Nothing reaches Shop until you press Publish.</p><ZNote kind="info">English fields are sent to the existing Shop API. Telugu and Hindi remain review-only because the current product API has no translation fields.</ZNote></div></ZCard>}
+    {sparkDraft && <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><ZPill>Review Spark product draft</ZPill><p className="muted">Reviewing a Spark draft creates no Shop product. Save as Shop draft sends an unpublished product through the existing Shop API. Publish to Shop is a separate seller-confirmed action.</p><ZNote kind="info">English fields are persisted by the existing Shop API. Telugu and Hindi remain review-only until an approved translation contract is available.</ZNote></div></ZCard>}
+    <div className={sparkDraft ? "bz04-spark-review-layout" : "bz04-spark-review-layout bz04-ordinary-product-layout"}>
+    <div className="bz04-spark-media-column">
     <div className="photo-row">{photos.length ? photos.map((src,i) => <div key={`${src}:${i}`} style={{minWidth:0}}><ZPhoto ratio="1" src={src} label={`Photo ${i+1}`} /><button type="button" className="zk-link" style={{aspectRatio:"auto",minHeight:24}} disabled={busy || uploading} aria-label={`Remove photo ${i+1}`} onClick={() => setPhotos(p => p.filter((_,n) => n !== i))}>Remove</button></div>) : [0,1,2].map(i => <ZPhoto key={i} ratio="1" label={`Photo ${i+1}`} />)}<button type="button" className="addtile" disabled={uploading || busy || photos.length >= 12} onClick={() => photoInput.current?.click()}>{ZI.plus}{uploading ? "Uploading…" : "Add"}</button><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Product photo" hidden onChange={upload} /></div>
     {!sparkDraft && <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <span className="sugg-k">{ZI.spark}SPARK SUGGESTS · FROM YOUR PHOTOS <PreviewTag /></span>
@@ -355,6 +357,8 @@ function Studio({ back, say, ctx, edit, sparkDraft, sparkDraftSession }) {
     {sparkDraft && <ZCard><ZSection title="Copy review"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><div><b>English · sent to Shop</b><p>{f.name || "No English title"}</p><p className="muted">{f.desc || "No English description"}</p></div>{[["Telugu",sparkDraft.translations?.te],["Hindi",sparkDraft.translations?.hi]].map(([language,copy])=><div key={language}><b>{language} · review draft only</b><p>{copy?.title || "No title provided"}</p><p className="muted">{copy?.description || "No description provided"}</p></div>)}</div></ZSection>
       {draftVariants.length > 0 && <ZSection title={`Variants · ${draftVariants.length}`}><div style={{ display: "flex", flexDirection: "column", gap: 8 }}>{draftVariants.map((row,index)=><ZRow key={`${row.sku}-${index}`} title={row.sku} sub={`${[row.colour,row.size].filter(Boolean).join(" · ") || "Variant"} · ${row.status || "active"}`} right={`${rupee(row.price)} · ${Number(row.stock).toLocaleString("en-IN")} stock`} />)}<ZNote kind="info">Available product stock: {draftVariants.filter(row=>String(row.status||"active").toLowerCase()==="active").reduce((sum,row)=>sum+Number(row.stock||0),0).toLocaleString("en-IN")}</ZNote></div></ZSection>}
     </ZCard>}
+    </div>
+    <div className="bz04-spark-details-column">
     <ZCard><div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {adv && <>
         <ZField label="Name"><ZInput id="bz04-name" value={f.name} onChange={set("name")} /></ZField>
@@ -392,9 +396,11 @@ function Studio({ back, say, ctx, edit, sparkDraft, sparkDraftSession }) {
     {err && <ZNote kind="err">{err}</ZNote>}
     {stockErr && <ZNote kind="err">{stockErr}</ZNote>}
     {stockNote && <ZNote kind={stockNote.startsWith("Refreshing") ? "info" : "ok"}>{stockNote}</ZNote>}
-    <ZBtn disabled={busy || uploading || stockBusy || sparkOutcomeUnknown} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : sparkDraft ? "Publish in Shop" : "Publish"}</ZBtn>
+    <ZBtn disabled={busy || uploading || stockBusy || sparkOutcomeUnknown} onClick={() => publish(false)}>{busy ? "Saving…" : edit ? "Save changes" : sparkDraft ? "Publish to Shop" : "Publish"}</ZBtn>
     {sparkDraft && <ZBtn kind="sec" disabled={busy || uploading || stockBusy || sparkOutcomeUnknown} onClick={() => publish(false, "draft")}>{busy ? "Saving…" : "Save as Shop draft"}</ZBtn>}
     {edit?.status === "draft" && <ZBtn kind="sec" disabled={busy || uploading || stockBusy} onClick={() => publish(true)}>Publish</ZBtn>}
+    </div>
+    </div>
   </>;
 }
 

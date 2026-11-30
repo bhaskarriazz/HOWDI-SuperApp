@@ -110,7 +110,7 @@ function SparkAuroraSession({ go, ctx, back, depth }) {
     <summary>{ZI.dots}<span>Spark tools</span>{ZI.down}</summary>
     <div className="spark-work-tool-list">
       {[
-        ["News", "SP07"], ["Learn & research", "SP08"], ["Weather & Kisan", "SP09"], ["Utilities", "SP10"], ["Vendor photo studio", "SP11"],
+        ["News", "SP07"], ["Learn & research", "SP08"], ["Weather & Kisan", "SP09"], ["Utilities", "SP10"], ["Product Photo Studio", "SP11"],
         ["Open SmartView", "SV01"], ["Voice conversation preview", "SP03"], ["Snap preview", "SP04"], ["Sample plan", "SP05"], ["Your privacy", "SP06"],
       ].map(([label, screen]) => <button key={screen} type="button" onClick={() => go(screen)}>{label}</button>)}
       <button type="button" onClick={() => prepare("connect", "")}>Music & video in Connect</button>

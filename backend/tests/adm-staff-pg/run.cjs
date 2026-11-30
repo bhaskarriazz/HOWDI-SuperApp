@@ -13,6 +13,13 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
   const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_staff_${process.pid}_preview`;
   await admin.query(`CREATE DATABASE "${db}"`);
   const orgDb=db.replace(/_preview$/,'')+'_org';const orgPool0=await require('../_org-fixture.cjs').setupOrgDb(admin,withDb,orgDb,[{id:7},{id:8},{id:11},{id:9,status:'suspended'}]);const pool=new Pool({connectionString:withDb(db)});
+  // SR-02 provisions this runtime table outside application bootstrap. Create
+  // its minimal contract only in this disposable *_preview DB; no migration runs.
+  await pool.query(`CREATE TABLE howdi_auth_throttle(
+    scope TEXT NOT NULL,key_hash CHAR(64) NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,
+    window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),locked_until TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(scope,key_hash)
+  )`);
   const AU='staff-test-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex'),KEY=crypto.randomBytes(32).toString('hex');
   const procs=[];
   const boot=async(extra)=>{const port=await freePort();let log='';const srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env:{...process.env,DATABASE_URL:withDb(db),PORT:String(port),HOST:'127.0.0.1',ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP,NODE_ENV:'test',HOWDI_ORG_DATABASE_URL:withDb(orgDb),...extra},stdio:['ignore','pipe','pipe']});srv.stdout.on('data',(d)=>{log+=d;});srv.stderr.on('data',(d)=>{log+=d;});procs.push(srv);const base='http://127.0.0.1:'+port;let up=false;for(let i=0;i<120&&srv.exitCode===null;i++){await sleep(1000);try{if((await fetch(base+'/api/health')).ok){await sleep(3000);up=true;break;}}catch{}}return {base,srv,up,log:()=>log};};
@@ -69,6 +76,19 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     await sleep(31000);const c2=codeNow(SEC);
     r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P3,code:c2}});t('fresh code verifies → session',r.status===200&&r.json.token,r.status);const S2=r.json.token;
     r=await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P3,code:c2}});t('pending token is single-use',r.status===401,r.status);
+    // Exercise the real HTTP step-up and central route gate on this HTTP-created MFA session.
+    // Making only its verification timestamp stale simulates an aged session; no session is inserted or token forged.
+    const S2Hash=crypto.createHash('sha256').update(S2).digest('hex');
+    await pool.query(`UPDATE howdi_admin_sessions SET mfa_verified_at=NOW()-INTERVAL '10 minutes' WHERE token_hash=$1`,[S2Hash]);
+    r=await api('GET','/api/admin/staff/me',{tok:S2});t('stale MFA session may still read its own identity',r.status===200,r.status);
+    r=await api('POST','/api/admin/staff',{tok:S2,body:{}});t('stale MFA session is blocked from a write before validation (STEP_UP_REQUIRED)',r.status===403&&r.json.code==='STEP_UP_REQUIRED',r.text.slice(0,120));
+    r=await api('POST','/api/admin/staff/me/step-up',{tok:S2,body:{code:'000000'}});t('step-up rejects an invalid authenticator code',r.status===401,r.status);
+    await sleep(31000);const stepCode=codeNow(SEC);
+    r=await api('POST','/api/admin/staff/me/step-up',{tok:S2,body:{code:stepCode}});t('fresh authenticator code completes step-up over HTTP',r.status===200&&r.json.status==='success'&&r.json.step_up_valid_seconds===300,r.text.slice(0,120));
+    const stepRow=(await pool.query(`SELECT mfa_verified_at FROM howdi_admin_sessions WHERE token_hash=$1`,[S2Hash])).rows[0];
+    t('HTTP step-up refreshes only the issued session MFA timestamp',stepRow&&Date.now()-new Date(stepRow.mfa_verified_at).getTime()<5000,stepRow);
+    r=await api('POST','/api/admin/staff',{tok:S2,body:{}});t('fresh step-up passes the write gate and reaches input validation',r.status===400&&r.json.code!=='STEP_UP_REQUIRED',r.text.slice(0,120));
+    r=await api('POST','/api/admin/staff/me/step-up',{tok:S2,body:{code:stepCode}});t('step-up authenticator code cannot be replayed',r.status===401,r.status);
     // pending attempt cap
     r=await api('POST','/api/admin/staff/login',{body:{email:'founder@example.test',password:PW}});const P4=r.json.pending_token;
     for(let i=0;i<5;i++)await api('POST','/api/admin/staff/mfa/verify',{body:{pending_token:P4,code:'111111'}});

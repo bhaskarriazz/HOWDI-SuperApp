@@ -39,6 +39,9 @@ async function runGate({ method, path, action, grants = [], role = 'operations',
 }
 
 const platformRoutes = [
+  ['GET', '/api/admin/boosts', 'boost.read'],
+  ['POST', '/api/admin/boosts/BST-42/decide', 'boost.review'],
+  ['POST', '/api/admin/boosts/BST-42/state', 'boost.manage'],
   ['GET', '/api/admin/categories', 'catalog.read'],
   ['POST', '/api/admin/subcategories', 'catalog.write'],
   ['PUT', '/api/admin/products/example', 'catalog.write'],
@@ -82,4 +85,13 @@ test('platform catalogue writes still require recent MFA and production refuses 
     grants: [{ action, organization_id: null }], stepUp: false });
   assert.equal(result.code, 'STEP_UP_REQUIRED');
   assert.equal(staffEnforced({ NODE_ENV: 'production', HOWDI_ADMIN_SHARED_ALLOWED: '1' }), true);
+});
+
+test('organization authorization validates the authoritative tenant schema before reading grants and fails closed when unavailable', async () => {
+  const mainQueries = [];
+  const pool = { async query(sql) { mainQueries.push(sql); assert.fail('grant table must not be queried before scope validation'); } };
+  const authz = createAdminAuthz({ pool, getOrgPool: () => ({ async query() { throw new Error('relation howdi_org.howdi_org_tenants does not exist'); } }) });
+  const result = await authz.can({ id: 's', staff_id: 3, auth_method: 'staff' }, 'catalog.read', { organizationId: 42 });
+  assert.deepEqual(result, { allowed: false, reason: 'ORG_VALIDATION_UNAVAILABLE' });
+  assert.deepEqual(mainQueries, []);
 });

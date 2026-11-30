@@ -3,7 +3,7 @@
 // Approved frames: CA04 console, CA05 admissions, CA06 fees, CA07 guardian, CA08 student, CA09 set-up, CAD1 desktop console.
 // What each screen shows is what the server returns for the signed-in person's role; what it cannot do yet says so in plain words
 // rather than showing a sample. Money is records only everywhere — the payment gateway is not connected.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgress, ZSheet, ZCheck, ZNote, ZField, ZInput, ZSeg, ZChips } from "../ZenKit.jsx";
 import { S, NOT_LIVE, BackLink, Empty, Loading, ErrBox } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, Proposal } from "./SchoolShared.jsx";
@@ -453,12 +453,12 @@ export function CA08({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA08" kicker="MY SCHOOL" title="Today" sub="Only your teachers and classmates can message you." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} back={back} depth={depth} go={go} />}
     </SchoolGate>
   );
 }
 
-function StudentDay({ api, back, depth }) {
+function StudentDay({ api, back, depth, go }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   const [done, setDone] = useState({});
   if (r.loading) return <Loading rows={3} />;
@@ -497,7 +497,10 @@ function StudentDay({ api, back, depth }) {
               <ZCheck checked={!!done[i]} onChange={(v) => setDone((x) => ({ ...x, [i]: v }))}>{hw.subject} · {hw.title}</ZCheck>
               <div className="rowf" style={{ gap: 8 }}>
                 <span className="zl-muted">{hw.due_on}</span>
-                {hw.code && <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={() => go("STU002", { code: hw.code, subject: hw.subject, title: hw.title })}>Submit</button>}
+                {hw.submission === "submitted" && <ZPill>Submitted · awaiting review</ZPill>}
+                {hw.submission === "reviewed" && <ZPill>Reviewed</ZPill>}
+                {hw.submission === "returned" && <ZPill>Returned · resubmit</ZPill>}
+                {hw.code && (!hw.submission || hw.submission === "returned") && <button type="button" className="zk-link" style={{ fontSize: 13, fontWeight: 700 }} onClick={() => go("STU002", { code: hw.code, subject: hw.subject, title: hw.title })}>{hw.submission === "returned" ? "Resubmit" : "Submit"}</button>}
               </div>
             </div>
           ))}
@@ -527,7 +530,7 @@ export function CA01({ back, depth, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA01" kicker="CAMPUS" title="Today" sub="Your timetable, homework and notes from your school." s={s} ctx={ctx} go={go} back={back}>
-      {({ api }) => <StudentDay api={api} back={back} depth={depth} />}
+      {({ api }) => <StudentDay api={api} back={back} depth={depth} go={go} />}
     </SchoolGate>
   );
 }

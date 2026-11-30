@@ -31,8 +31,9 @@ const RULES = [
   // Provider capability records are sensitive platform configuration. The registry view is read-only; every mutation remains fail-closed.
   R(/^\/api\/admin\/logistics\/providers(?:\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   // ---- Batch 5 admin services (staff sessions only: the legacy shared session is never extended to new surfaces)
-  R(/^\/api\/admin\/boosts\/BST-\d+\/state$/, { kind: "action", action: "boost.manage", readAction: "boost.read", staffOnly: true }),
-  R(/^\/api\/admin\/boosts(\/|$)/, { kind: "action", action: "boost.review", readAction: "boost.read", staffOnly: true }),
+  // Boost rows have no organisation key and the Admin service returns a platform-wide queue.
+  R(/^\/api\/admin\/boosts\/BST-\d+\/state$/, { kind: "action", action: "boost.manage", readAction: "boost.read", staffOnly: true, platformOnly: true }),
+  R(/^\/api\/admin\/boosts(\/|$)/, { kind: "action", action: "boost.review", readAction: "boost.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/subscriptions(\/|$)/, { kind: "action", action: "subscriptions.change.initiate", readAction: "subscriptions.read", staffOnly: true }),
   R(/^\/api\/admin\/smartview(\/|$)/, { kind: "action", action: "safety.manage", readAction: "safety.read", staffOnly: true }),
   R(/^\/api\/admin\/moderation\/reports\/MOD-\d+\/assign$/, { kind: "action", action: "moderation.assign", readAction: "moderation.read", staffOnly: true }),
@@ -82,6 +83,8 @@ const RULES = [
   R(/^\/api\/admin\/support-cases(\/|$)/, { kind: "action", action: "support.case.update", readAction: "support.case.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/verification(\/|$)/, { kind: "action", action: "verification.review", readAction: "verification.review" }),
   R(/^\/api\/admin\/v165c\/audit(\/|$)/, { kind: "action", action: "audit.read", readAction: "audit.read", staffOnly: true, platformOnly: true }),
+  // Aggregate-only Admin notification activity is a platform configuration read; the API returns counts, never user rows.
+  R(/^\/api\/admin\/notifications\/summary$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/admin\/v165c\/(module-controls|feature-flags|control-center|capabilities)(\/|$)/, { kind: "action", action: "platform.config.write", readAction: "platform.config.read", staffOnly: true, platformOnly: true }),
   R(/^\/api\/howdi\/v165a\/integration-health$/, { kind: "action", action: "platform.config.read", readAction: "platform.config.read" }),
   // Vibe admin (ADM-S0) — the six commerce routes keep their session check and now also need these actions

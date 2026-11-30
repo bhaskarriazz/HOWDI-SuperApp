@@ -20,40 +20,63 @@
 //   ORG014  Service catalog / ORG015 Operating hours / ORG016 Subscription and billing / ORG018 Closure and offboarding: pending states
 // ORG-012 Workspace switch is G24 (clear match). Every call carries X-HOWDI-Space as a selector only; the server re-checks membership,
 // role and capability. Nothing here changes data, and nothing is shown that the server did not return.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZField, ZInput, ZLink, ZNote, ZPill, ZSection } from "../../ZenKit.jsx";
 import { Page, Head, Skel, signedIn, lsGet } from "../homeShared.jsx";
+import { useScopedFlag, useScopedState } from "../../../connect/connect-scoped-state.mjs";
+import { accountScopeOf, accountSettle, orgGuard, orgLive, orgScopeOf, orgSettle } from "./accountScope.mjs";
+import { OrgAccountScope, orgAccountScopeValue } from "./orgAccountContext.js";
 
 export const human = (s) => { const t = String(s || "").toLowerCase().replace(/[._]/g, " ").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
 export const when = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
 const STATUS = { active: "Active", invited: "Invited", suspended: "Paused" };
 
+const GET_IDLE = { status: "idle", data: null, error: null };
+
+// Liveness fence for one organisation screen: the mounted instance, the account boundary and the organisation the
+// picker has selected right now. `scope` is the key its private state is stamped with; `live()` and `guard()` are the
+// read and write fences. Outside Frame (untracked) the fence falls back to the screen's own organisation, so nothing
+// can be written without a selected organisation either way.
+export function useOrgFence(ctx, org) {
+  const tracked = useContext(OrgAccountScope);
+  const sel = useRef({ picker: null, org: null });
+  sel.current = { picker: tracked && typeof tracked === "object" ? tracked.currentOrg : null, org };
+  const currentOrg = useCallback(() => (sel.current.picker ? sel.current.picker() : sel.current.org), []);
+  const live = useCallback(() => orgLive(ctx, org, currentOrg), [ctx, org, currentOrg]);
+  const guard = useCallback(() => orgGuard(ctx, org, currentOrg), [ctx, org, currentOrg]);
+  return { scope: orgScopeOf(ctx, org), currentOrg, live, guard };
+}
+
 export function useGet(path, space, deps) {
-  const [st, setSt] = useState({ status: "idle", data: null, error: null });
+  const ctx = deps.ctx;
+  const { scope, currentOrg } = useOrgFence(ctx, space);
+  const [st, setSt] = useScopedState(scope, GET_IDLE);
   const [tick, setTick] = useState(0);
-  const ref = useRef(null); ref.current = { path, space };
   useEffect(() => {
-    if (!space) return undefined;
+    if (!space || !scope) return undefined;
     let live = true; setSt({ status: "loading", data: null, error: null });
-    deps.ctx.api(path, { headers: { "X-HOWDI-Space": space } }).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
+    orgSettle(ctx, space, currentOrg, Promise.resolve().then(() => ctx.api(path, { headers: { "X-HOWDI-Space": space } }))).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
     return () => { live = false; };
-  }, [path, space, tick, deps.ctx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, space, tick, ctx, scope, setSt, currentOrg]);
   return [st, () => setTick((n) => n + 1)];
 }
 
 // Which organisation: the one chosen on G24 (device-local), else the only one, else a picker.
+const SP_IDLE = { status: "idle", spaces: [] };
+
 function useSpace(ctx, params) {
-  const user = signedIn(ctx);
-  const [sp, setSp] = useState({ status: user ? "loading" : "idle", spaces: [] });
-  const [code, setCode] = useState(params?.space || null);
+  const user = signedIn(ctx); const scope = accountScopeOf(ctx);
+  const [sp, setSp] = useScopedState(scope, SP_IDLE);
+  const [code, setCode] = useScopedState(scope, params?.space || null);
   useEffect(() => {
-    if (!user) return undefined; let live = true;
-    ctx.api("/api/v8/org/spaces").then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ status: "ready", spaces }); setCode((c) => c || (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })()); },
+    if (!user) return undefined; let live = true; setSp({ status: "loading", spaces: [] });
+    accountSettle(ctx, Promise.resolve().then(() => ctx.api("/api/v8/org/spaces"))).then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ status: "ready", spaces }); setCode((c) => c || (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })()); },
       (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "none" : "error", spaces: [] }));
     return () => { live = false; };
-  }, [ctx, user]);
+  }, [ctx, user, scope, setSp, setCode]);
   const space = sp.spaces.find((s) => s.code === code) || null;
-  return { user, sp, space, code, setCode };
+  const codeRef = useRef(code); codeRef.current = code;
+  return { user, sp, space, code, codeRef, setCode };
 }
 
 export function Frame({ id, title, ctx, params, back, children, proposal = "Proposal", footer = "New Zen V2 proposal — awaiting final visual acceptance." }) {
@@ -67,7 +90,7 @@ export function Frame({ id, title, ctx, params, back, children, proposal = "Prop
   else if (S.sp.status === "error") body = <ZNote kind="err" icon={ZI.alert}><span>Your organisations didn't load. <ZLink onClick={() => window.location.reload()}>Try again</ZLink></span></ZNote>;
   else if (S.sp.status === "none" || !S.sp.spaces.length) body = <ZCard><p>You don't belong to an organisation yet. Organisations you join or create appear here.</p></ZCard>;
   else if (!S.space) body = <ZNote kind="info"><span>Choose an organisation above.</span></ZNote>;
-  else body = children(S.space);
+  else body = <OrgAccountScope.Provider value={orgAccountScopeValue(ctx, S.space.code, () => S.codeRef.current, orgScopeOf(ctx, S.space.code))}>{children(S.space)}</OrgAccountScope.Provider>;
   return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>{proposal}</ZPill>} />{picker}{body}
     <p className="zv-foot" style={{ textAlign: "center", fontSize: 12, opacity: 0.7 }}>{footer}</p></Page>;
 }
@@ -97,11 +120,12 @@ export function MemberRows({ members, act }) {
 // Invite by @handle into a role of this organisation's kind. Nothing is shown as done unless the server said so.
 function InviteForm({ space, ctx, onDone }) {
   const [roles] = useGet("/api/v8/org/roles", space.code, { ctx });
-  const [h, setH] = useState(""); const [role, setRole] = useState(""); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(null);
+  const { scope, currentOrg, guard } = useOrgFence(ctx, space.code);
+  const [h, setH] = useScopedState(scope, ""); const [role, setRole] = useScopedState(scope, ""); const [busy, setBusy] = useScopedFlag(scope); const [msg, setMsg] = useScopedState(scope, null);
   const list = roles.data?.roles || []; const pick = role || list.find((r) => r.code !== "owner")?.code || "";
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null);
-    try { await send(ctx, space.code, "/api/v8/org/members", { handle: h.trim(), role: pick }); setH(""); setMsg({ ok: true, t: "Invitation recorded. The person still has to accept it." }); onDone(); }
+    try { guard(); await orgSettle(ctx, space.code, currentOrg, send(ctx, space.code, "/api/v8/org/members", { handle: h.trim(), role: pick })); setH(""); setMsg({ ok: true, t: "Invitation recorded. The person still has to accept it." }); onDone(); }
     catch (er) { setMsg({ ok: false, t: say(er) }); }
     setBusy(false);
   };
@@ -112,10 +136,11 @@ function InviteForm({ space, ctx, onDone }) {
     {msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>}</form></ZCard>;
 }
 function useActions(space, ctx, reload) {
-  const [msg, setMsg] = useState(null);
+  const { scope, currentOrg, guard } = useOrgFence(ctx, space.code);
+  const [msg, setMsg] = useScopedState(scope, null);
   const act = async (m, to) => {
     setMsg(null);
-    try { await send(ctx, space.code, "/api/v8/org/members/status", { handle: m.handle, role: m.role, to }); setMsg({ ok: true, t: "Done." }); reload(); }
+    try { guard(); await orgSettle(ctx, space.code, currentOrg, send(ctx, space.code, "/api/v8/org/members/status", { handle: m.handle, role: m.role, to })); setMsg({ ok: true, t: "Done." }); reload(); }
     catch (er) { setMsg({ ok: false, t: say(er) }); }
   };
   return [act, msg && <ZNote kind={msg.ok ? "info" : "err"} icon={msg.ok ? undefined : ZI.alert}><span>{msg.t}</span></ZNote>];
@@ -138,7 +163,7 @@ function Members({ space, ctx, go }) {
       <button type="button" className="zk-row" onClick={() => go("ORG011", { space: space.code })}><span className="zk-ric tile">{ZI.shield}</span><span className="zk-rt"><b>Permission matrix</b><small>What each role can do</small></span><span className="zk-rch">{ZI.chev}</span></button>
       <button type="button" className="zk-row" onClick={() => go("ORG017", { space: space.code })}><span className="zk-ric tile">{ZI.doc}</span><span className="zk-rt"><b>Audit activity</b><small>Who changed what</small></span><span className="zk-rch">{ZI.chev}</span></button>
     </div>
-    <div className="zk-card zk-list">{[["ORG008", "Team invitations", "Who has been invited", ZI.users], ["ORG006", "Branch setup", "Branches", ZI.store], ["ORG007", "Department setup", "Departments", ZI.users], ["OAD005", "Org reports", "Counts from your member list", ZI.doc], ["OAD004", "Billing & plan", "Plan and billing", ZI.wallet], ["OAD008", "Org settings", "Name, type and your role", ZI.shield]].map(([id, t, sub, ic]) => (
+    <div className="zk-card zk-list">{[['ORG008', 'Team invitations', 'Who has been invited', ZI.users], ['ORG006', 'Branch setup', 'Branches', ZI.store], ['ORG007', 'Department setup', 'Departments', ZI.users], ['OAD005', 'Org reports', 'Counts from your member list', ZI.doc], ['OAD004', 'Billing & plan', 'Plan and billing', ZI.wallet], ['OAD008', 'Org settings', 'Name, type and your role', ZI.shield]].map(([id, t, sub, ic]) => (
       <button key={id} type="button" className="zk-row" onClick={() => go(id, { space: space.code })}><span className="zk-ric tile">{ic}</span><span className="zk-rt"><b>{t}</b><small>{sub}</small></span><span className="zk-rch">{ZI.chev}</span></button>))}</div>
     <ZNote kind="info"><span>Changing someone's role isn't available yet. Only the invited person can accept an invitation.</span></ZNote>
   </>;
@@ -282,13 +307,13 @@ export const ORG018 = Pend("ORG018", "Organization closure and offboarding", "Cl
 
 // Your organisations (the only organisations the server will tell you about). Discovering other organisations has no backend yet.
 function Mine({ id, title, back, ctx, go }) {
-  const user = signedIn(ctx);
-  const [sp, setSp] = useState({ status: user ? "loading" : "idle", spaces: [] });
+  const user = signedIn(ctx); const scope = accountScopeOf(ctx);
+  const [sp, setSp] = useScopedState(scope, SP_IDLE);
   useEffect(() => {
-    if (!user) return undefined; let live = true;
-    ctx.api("/api/v8/org/spaces").then((d) => live && setSp({ status: "ready", spaces: Array.isArray(d?.spaces) ? d.spaces : [] }), (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "ready" : "error", spaces: [] }));
+    if (!user) return undefined; let live = true; setSp({ status: "loading", spaces: [] });
+    accountSettle(ctx, Promise.resolve().then(() => ctx.api("/api/v8/org/spaces"))).then((d) => live && setSp({ status: "ready", spaces: Array.isArray(d?.spaces) ? d.spaces : [] }), (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "ready" : "error", spaces: [] }));
     return () => { live = false; };
-  }, [ctx, user]);
+  }, [ctx, user, scope, setSp]);
   return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} />
     {!user && <div className="zh-center"><div className="zh-ico-c">{ZI.lock}</div><h2>Sign in to see your organisations</h2><button type="button" className="zk-btn" onClick={() => ctx.requireLogin()}>Sign in</button></div>}
     {user && sp.status === "loading" && <div className="zk-card zk-list" aria-hidden="true"><div className="zk-row"><Skel w={40} h={40} r={13} /><Skel w="60%" /></div></div>}

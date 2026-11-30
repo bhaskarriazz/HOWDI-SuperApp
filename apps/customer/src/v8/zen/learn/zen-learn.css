@@ -56,6 +56,7 @@
 .zl .zl-qr-live{display:grid;grid-template-columns:150px 1fr;gap:14px;margin-top:10px}.zl .zl-qr-live .box{background:var(--z-tile);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--z-ctext);font-size:11px;font-weight:700;padding:10px}.zl .zl-qr-live .box svg{width:80px;height:80px}
 .zl .zl-qr-live .cnt{display:flex;flex-direction:column;gap:6px}.zl .zl-qr-live .cnt b{font-size:28px;font-weight:800;line-height:1}.zl .zl-qr-live .cnt small{color:var(--z-muted);font-size:12px}
 .zl .zl-pa{display:flex;gap:8px;flex:none}.zl .zl-pa button{border:1px solid var(--z-line2);background:var(--z-card);border-radius:999px;padding:9px 0;width:76px;font-weight:700;font-size:13.5px}
+.zl .zl-pa--grid{display:grid;grid-template-columns:repeat(2,76px);gap:6px}
 .zl .zl-pa button.on{background:var(--z-cobalt);border-color:var(--z-cobalt);color:#fff}.zl .zl-pa button.on.abs{background:var(--z-soft);color:var(--z-ctext)}
 .zl .zl-rrow{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--z-line)}
 .zl .zl-rbtn{border:1px solid var(--z-line2);background:var(--z-card);border-radius:999px;padding:9px 16px;font-weight:700;font-size:13.5px;flex:none}

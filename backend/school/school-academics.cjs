@@ -280,8 +280,9 @@ async function listAssessments(db, ctx, { state, cursor } = {}) {
   return db.asTenant(ctx, async (q) => {
     const after = C.cursorAfter(cursor);
     const rows = (await q.query(
-      `SELECT a.id, a.public_code, a.name, a.max_marks, a.state, a.published_at, s.code AS subject, sec.name AS section, c.label AS class
+      `SELECT a.id, a.public_code, a.name, a.max_marks, a.state, a.published_at, y.name AS year, s.code AS subject, sec.name AS section, c.label AS class
        FROM howdi_org.howdi_school_assessments a
+       JOIN howdi_org.howdi_school_years y ON y.id = a.year_id AND y.tenant_id = a.tenant_id
        JOIN howdi_org.howdi_school_subjects s ON s.id = a.subject_id
        JOIN howdi_org.howdi_school_sections sec ON sec.id = a.section_id
        JOIN howdi_org.howdi_school_classes c ON c.id = sec.class_id
@@ -289,7 +290,7 @@ async function listAssessments(db, ctx, { state, cursor } = {}) {
        ORDER BY a.id LIMIT ${C.PAGE + 1}`, [ctx.tenantId, want, after])).rows;
     const p = C.page(rows);
     return {
-      assessments: p.items.map((r) => ({ code: r.public_code, class: r.class, section: r.section, subject: r.subject,
+      assessments: p.items.map((r) => ({ code: r.public_code, year: r.year, class: r.class, section: r.section, subject: r.subject,
         name: r.name, max_marks: Number(r.max_marks), state: r.state, published_at: r.published_at ? new Date(r.published_at).toISOString() : null })),
       next_cursor: p.next,
     };
@@ -306,7 +307,7 @@ async function assessmentMarks(db, ctx, code) {
        WHERE m.tenant_id = $1 AND m.assessment_id = $2
        ORDER BY m.student_id, m.version DESC`, [ctx.tenantId, a.id])).rows;
     return {
-      code: a.public_code, name: a.name, max_marks: Number(a.max_marks), state: a.state,
+      code: a.public_code, year: a.year, name: a.name, max_marks: Number(a.max_marks), state: a.state,
       marks: rows.map((r) => ({ admission_no: r.admission_no, name: r.full_name, score: r.score === null ? null : Number(r.score), version: r.version })),
     };
   });
@@ -540,8 +541,11 @@ async function needsSection(q, ctx, sectionId) {
 async function assessment(q, ctx, code) {
   if (!C.isCode(C.PREFIX.assessment, code)) throw new OrgError(404, 'NOT_FOUND', 'That assessment was not found.');
   const a = (await q.query(
-    `SELECT id, public_code, section_id, name, max_marks, state, entered_by_user_id, reviewed_by_user_id, approved_by_user_id
-     FROM howdi_org.howdi_school_assessments WHERE tenant_id = $1 AND public_code = $2`, [ctx.tenantId, code])).rows[0];
+    `SELECT a.id, a.public_code, a.section_id, y.name AS year, a.name, a.max_marks, a.state,
+            a.entered_by_user_id, a.reviewed_by_user_id, a.approved_by_user_id
+     FROM howdi_org.howdi_school_assessments a
+     JOIN howdi_org.howdi_school_years y ON y.id = a.year_id AND y.tenant_id = a.tenant_id
+     WHERE a.tenant_id = $1 AND a.public_code = $2`, [ctx.tenantId, code])).rows[0];
   if (!a) throw new OrgError(404, 'NOT_FOUND', 'That assessment was not found.');
   return a;
 }

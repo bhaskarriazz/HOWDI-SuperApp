@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
+const {isVendorCatalogueEligible}=require('../vendor-catalogue-eligibility.cjs');
 const source=fs.readFileSync(path.join(__dirname,'../server.js'),'utf8').replace(/\r\n/g,'\n');
 const read=(p)=>fs.readFileSync(path.join(__dirname,p),'utf8').replace(/\r\n/g,'\n');
 const app=read('../../apps/customer/src/App.jsx');
@@ -25,12 +26,15 @@ const guardSrc=between('    const SHOP_V162_PUBLIC_READS=[','    async function 
 
 const lib=vm.runInNewContext(
   ['const SHOP_S2_MAX_CART_LINES=30,SHOP_S2_MAX_QTY=99,SHOP_S2_ID=/^\\d{1,18}$/;',helpersSrc,offerSrc,modelSrc,resolverSrc,parserSrc,
-   '({shopS2Resolve,shopS1Model,shopS1RowVisible,parseShopCartValidate,activeVendorOfferForCustomer})'].join('\n'),{Date,Math,Number,String,Array,Object,Set,Map,JSON,RegExp,Boolean});
+   '({shopS2Resolve,shopS1Model,shopS1RowVisible,parseShopCartValidate,activeVendorOfferForCustomer})'].join('\n'),
+  {Date,Math,Number,String,Array,Object,Set,Map,JSON,RegExp,Boolean,require:(name)=>name==='./vendor-catalogue-eligibility.cjs'?{isVendorCatalogueEligible}:(()=>{throw new Error(`Unexpected require ${name}`)})()});
 
 const NOW=Date.now();
 const iso=(ms)=>new Date(NOW+ms).toISOString();
 function row(over={}){
-  return {id:1,name:'Tote',status:'published',archived_at:null,vendor_status:'active',published_at:iso(-86400000),moderation_status:null,
+  return {id:1,name:'Tote',status:'published',archived_at:null,vendor_status:'active',profile_status:'active',profile_kyc_status:'verified',
+    application_status:'approved',business_status:'active',business_kyc_status:'verified',business_active:true,catalogue_access:true,
+    document_kyc_status:'verified',account_active:true,capability_active:true,published_at:iso(-86400000),moderation_status:null,
     price:1000,mrp:0,stock:5,low_stock_threshold:5,vendor_offer_enabled:false,vendor_offer_type:null,vendor_offer_value:null,vendor_offer_start:null,vendor_offer_end:null,
     variant_options:{},image_urls:[],materials:[],highlights:[],specifications:{},size_chart:[],business_name:'Studio',creator_public_username:'asha',...over};
 }

@@ -22214,7 +22214,11 @@ async function ensureVibeReleaseReadinessV140LSchema(){
 
           // Every /api/admin route is a human product operation and requires the
           // persistent admin session. A customer Bearer token is never an admin credential.
-          if((securityBatch1.isAdminApiPath(pathname) || /^\/api\/v1\/vibes\/admin(\/|$)/.test(pathname)) && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
+          const adminSurfacePath = securityBatch1.isAdminApiPath(pathname) || /^\/api\/v1\/vibes\/admin(\/|$)/.test(pathname);
+          // Readiness must precede session lookup: a skipped/partial Admin schema is
+          // an unavailable service (503), never a misleading 401 or a partial RBAC run.
+          if (adminSurfacePath && adminStaffInst && !(await adminStaffInst.ensureBootstrapReady(req, res))) return;
+          if(adminSurfacePath && !securityBatch1.isAdminLoginRequest(req.method,pathname) && !(adminStaffInst&&adminStaffInst.isPublic(req.method,pathname))){
             let adminSession=null;
             try{adminSession=await getAdminSessionFromRequest(req);}catch{}
             if(!adminSession){

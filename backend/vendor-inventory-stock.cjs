@@ -18,6 +18,12 @@ function parseStock(value) {
   return Number.isInteger(stock) && stock >= 0 && stock <= MAX_INTEGER_STOCK ? stock : null;
 }
 
+function productEditRequestsInventoryChange(body, existing, { stock, lowStock } = {}) {
+  return (body?.stock !== undefined && body.stock !== null && stock !== Number(existing?.stock || 0))
+    || (body?.lowStockThreshold !== undefined && body.lowStockThreshold !== null && lowStock !== Number(existing?.low_stock_threshold || 0))
+    || body?.variantMatrix !== undefined;
+}
+
 function stableProductPayload(row, productPayload) {
   const payload = productPayload(row);
   return payload && typeof payload === 'object' ? { ...payload, id: String(row.id) } : payload;
@@ -70,9 +76,23 @@ async function reconcileProductEditStock(client, {
   return { ok: true, mode: 'variant_aggregate', stock: aggregateStock };
 }
 
-function createVendorInventoryStock({ pool, getSessionUserFromRequest, getVendorForUser, getBody, sendJSON, productPayload }) {
+async function requireActiveVendorOperationAccess(db, loadVendorOperationAccess, { vendorProfileId, userId } = {}) {
+  let access;
+  try {
+    access = await loadVendorOperationAccess(db, { vendorProfileId, userId, lock: true });
+  } catch {
+    return { ok: false, status: 503, code: 'VENDOR_CAPABILITY_UNAVAILABLE', message: 'Vendor access could not be verified.' };
+  }
+  if (!access?.eligible) {
+    return { ok: false, status: 403, code: 'VENDOR_CAPABILITY_INACTIVE', message: 'An active, verified Vendor capability is required.' };
+  }
+  return { ok: true };
+}
+
+function createVendorInventoryStock({ pool, getSessionUserFromRequest, getVendorForUser, getBody, sendJSON, productPayload, loadVendorOperationAccess }) {
   if (!pool || typeof getSessionUserFromRequest !== 'function' || typeof getVendorForUser !== 'function'
-      || typeof getBody !== 'function' || typeof sendJSON !== 'function' || typeof productPayload !== 'function') {
+      || typeof getBody !== 'function' || typeof sendJSON !== 'function' || typeof productPayload !== 'function'
+      || typeof loadVendorOperationAccess !== 'function') {
     throw new TypeError('Vendor inventory stock dependencies are required');
   }
 
@@ -138,6 +158,17 @@ function createVendorInventoryStock({ pool, getSessionUserFromRequest, getVendor
       client = await pool.connect();
       await client.query('BEGIN');
       transactionOpen = true;
+
+      const operationAccess = await requireActiveVendorOperationAccess(client, loadVendorOperationAccess, {
+        vendorProfileId: vendor.id,
+        userId: user.id,
+      });
+      if (!operationAccess.ok) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
+        sendJSON(res, operationAccess.status, { status: 'error', code: operationAccess.code, message: operationAccess.message });
+        return true;
+      }
 
       const product = (await client.query(
         `SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 AND status<>'archived' FOR UPDATE`,
@@ -248,6 +279,8 @@ module.exports = {
   createVendorInventoryStock,
   normalizeBigintId,
   parseStock,
+  productEditRequestsInventoryChange,
+  requireActiveVendorOperationAccess,
   reconcileProductEditStock,
   PRODUCT_STOCK_ROUTE,
 };

@@ -48,6 +48,22 @@ test('mutating Vendor authorization locks account, capability, latest applicatio
   assert.deepEqual(calls.at(-1).values, [71, 11]);
 });
 
+test('pending, suspended, unverified and revoked Vendor operation states all fail closed', async () => {
+  const deniedStates = [
+    ['pending application', { application_status: 'pending' }],
+    ['suspended Vendor profile', { profile_status: 'suspended' }],
+    ['suspended business', { business_status: 'suspended' }],
+    ['revoked Vendor role', { capability_active: false }],
+    ['unverified documents', { documents_verified: false }],
+  ];
+  for (const [label, change] of deniedStates) {
+    const result = await access.loadVendorOperationAccess({
+      query: async () => ({ rows: [{ ...eligibleActivation, ...change }] }),
+    }, { vendorProfileId: 71, userId: 11 });
+    assert.equal(result.eligible, false, label);
+  }
+});
+
 test('TEST COD is eligible only as an amount-bound pending COD attempt in exact test mode', () => {
   const cod = { payment_method: 'COD', payment_status: 'PENDING', confirmation_state: 'CONFIRMED_COD', test_cod_attempt_verified: true };
   assert.equal(access.isTestCarrierEligibleOrder(cod, { testMode: true }), true);

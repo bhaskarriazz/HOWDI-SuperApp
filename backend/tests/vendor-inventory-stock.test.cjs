@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createVendorInventoryStock, reconcileProductEditStock } = require('../vendor-inventory-stock.cjs');
+const { createVendorInventoryStock, productEditRequestsInventoryChange, reconcileProductEditStock } = require('../vendor-inventory-stock.cjs');
 
 function fixture({
   user = { id: '50' },
@@ -12,8 +12,10 @@ function fixture({
   product = { id: '81', vendor_profile_id: '70', status: 'published', stock: 4 },
   variants = [],
   body = { stock: 9 },
+  operationAccess = { eligible: true },
+  operationAccessError = null,
 } = {}) {
-  const state = { product: { ...product }, variants: variants.map(row => ({ ...row })), calls: [], connects: 0, releases: 0 };
+  const state = { product: { ...product }, variants: variants.map(row => ({ ...row })), calls: [], accessCalls: [], connects: 0, releases: 0 };
   let snapshot = null;
   let response = null;
   const client = {
@@ -67,6 +69,7 @@ function fixture({
     },
     release() { state.releases += 1; },
   };
+  state.client = client;
   const api = createVendorInventoryStock({
     pool: { connect: async () => { state.connects += 1; return client; } },
     getSessionUserFromRequest: async () => user,
@@ -74,6 +77,11 @@ function fixture({
     getBody: async () => body,
     sendJSON: (_res, status, payload) => { response = { status, payload }; },
     productPayload: row => ({ id: String(row.id), stock: Number(row.stock), variantMatrix: row.variant_matrix || [] }),
+    loadVendorOperationAccess: async (db, identity) => {
+      state.accessCalls.push({ db, identity, queryCountAtCheck: state.calls.length });
+      if (operationAccessError) throw operationAccessError;
+      return operationAccess;
+    },
   });
   const res = { headers: {}, setHeader(key, value) { this.headers[key] = value; } };
   return {
@@ -91,6 +99,12 @@ test('simple product stock updates remain owner-scoped and transactional', async
   assert.equal(f.response.payload.mode, 'product');
   assert.equal(f.response.payload.product.stock, 9);
   assert.equal(f.state.product.stock, 9);
+  assert.equal(f.state.accessCalls.length, 1);
+  assert.equal(f.state.accessCalls[0].db, f.state.client);
+  assert.deepEqual(f.state.accessCalls[0].identity, { vendorProfileId: '70', userId: '50', lock: true });
+  assert.equal(f.state.accessCalls[0].queryCountAtCheck, 1);
+  assert.equal(f.state.calls[0].sql, 'BEGIN');
+  assert.ok(f.state.calls.findIndex(call => call.sql === 'BEGIN') < f.state.calls.findIndex(call => call.sql.startsWith('SELECT * FROM vendor_products')));
   assert.ok(f.state.calls.some(call => call.sql === 'COMMIT'));
   assert.equal(f.state.releases, 1);
 });
@@ -187,6 +201,47 @@ test('unauthenticated writes stop before body or database access', async () => {
   await f.run();
   assert.equal(f.response.status, 401);
   assert.equal(f.state.connects, 0);
+  assert.equal(f.state.accessCalls.length, 0);
+});
+
+test('inactive and revoked Vendor capabilities are refused before inventory writes', async () => {
+  for (const [label, activation] of [
+    ['suspended profile', { eligible: false, activation: { profile_status: 'suspended' } }],
+    ['revoked Vendor role', { eligible: false, activation: { capability_active: false } }],
+  ]) {
+    const f = fixture({
+      variants: [{ id: '11', product_id: '81', vendor_profile_id: '70', status: 'active', stock: 4 }],
+      body: { stock: 9, variantId: '11' },
+      operationAccess: activation,
+    });
+    await f.run();
+    assert.equal(f.response.status, 403, label);
+    assert.equal(f.response.payload.code, 'VENDOR_CAPABILITY_INACTIVE', label);
+    assert.equal(f.state.product.stock, 4, label);
+    assert.equal(f.state.variants[0].stock, 4, label);
+    assert.ok(f.state.calls.some(call => call.sql === 'ROLLBACK'), label);
+    assert.equal(f.state.calls.some(call => call.sql.startsWith('UPDATE ')), false, label);
+    assert.deepEqual(f.state.accessCalls[0].identity, { vendorProfileId: '70', userId: '50', lock: true }, label);
+  }
+});
+
+test('capability verification outage fails closed without inventory writes', async () => {
+  const f = fixture({ operationAccessError: new Error('synthetic access database outage') });
+  await f.run();
+  assert.equal(f.response.status, 503);
+  assert.equal(f.response.payload.code, 'VENDOR_CAPABILITY_UNAVAILABLE');
+  assert.equal(f.state.product.stock, 4);
+  assert.ok(f.state.calls.some(call => call.sql === 'ROLLBACK'));
+  assert.equal(f.state.calls.some(call => call.sql.startsWith('UPDATE ')), false);
+});
+
+test('authorized foreign Vendor is refused by product ownership before any stock write', async () => {
+  const f = fixture({ vendor: { id: '99' }, body: { stock: 9 } });
+  await f.run();
+  assert.equal(f.response.status, 404);
+  assert.equal(f.state.product.stock, 4);
+  assert.ok(f.state.calls.some(call => call.sql === 'ROLLBACK'));
+  assert.equal(f.state.calls.some(call => call.sql.startsWith('UPDATE ')), false);
 });
 
 function editStockClient({ variants = [], productExists = true } = {}) {
@@ -246,6 +301,16 @@ test('full product edit stops when the locked product is outside the vendor scop
   assert.equal(client.calls.some(call => call.sql.startsWith('UPDATE vendor_products')), false);
 });
 
+test('draft metadata edits do not require an active inventory capability unless stock configuration changes', () => {
+  const existing = { stock: 4, low_stock_threshold: 5 };
+  assert.equal(productEditRequestsInventoryChange({ description: 'draft metadata' }, existing, { stock: 4, lowStock: 5 }), false);
+  assert.equal(productEditRequestsInventoryChange({ description: 'draft metadata', stock: 4 }, existing, { stock: 4, lowStock: 5 }), false);
+  assert.equal(productEditRequestsInventoryChange({ stock: null, lowStockThreshold: null }, existing, { stock: 4, lowStock: 5 }), false);
+  assert.equal(productEditRequestsInventoryChange({ stock: 6 }, existing, { stock: 6, lowStock: 5 }), true);
+  assert.equal(productEditRequestsInventoryChange({ lowStockThreshold: 2 }, existing, { stock: 4, lowStock: 2 }), true);
+  assert.equal(productEditRequestsInventoryChange({ variantMatrix: [] }, existing, { stock: 4, lowStock: 5 }), true);
+});
+
 test('full product edit accepts the active aggregate and preserves simple-product stock semantics', async () => {
   const variantClient = editStockClient({ variants: [
     { id: '11', status: 'active', stock: 2 },
@@ -286,4 +351,19 @@ test('server mounts the focused stock handler on the existing Vendor product rou
   const reconcileStock = source.indexOf('inventoryStock(client,{', replaceMatrix);
   const commitProduct = source.indexOf("await client.query('COMMIT')", reconcileStock);
   assert.ok(replaceMatrix >= 0 && reconcileStock > replaceMatrix && commitProduct > reconcileStock);
+
+  const editStart = source.indexOf('if(vendorProductId && (req.method==="PUT" || req.method==="PATCH"))');
+  const editEnd = source.indexOf('if(vendorProductId && req.method==="DELETE")', editStart);
+  const editRoute = source.slice(editStart, editEnd);
+  const inventoryIntent = editRoute.indexOf('const inventoryMutationRequested=');
+  const activeGate = editRoute.indexOf('requireVendorOperationAccess(client,vendorOrderAccess.loadVendorOperationAccess');
+  const lockedProduct = editRoute.indexOf('SELECT id,stock,low_stock_threshold FROM vendor_products');
+  const transactionBegin = editRoute.indexOf("await client.query('BEGIN')");
+  const productWrite = editRoute.indexOf('UPDATE vendor_products SET name=');
+  assert.ok(activeGate > transactionBegin && lockedProduct > activeGate && inventoryIntent > lockedProduct && productWrite > inventoryIntent);
+  assert.match(editRoute, /if\(inventoryMutationRequested&&!operationAccess\.ok\)/);
+  assert.match(editRoute, /productEditRequestsInventoryChange\(body,lockedExisting/);
+  assert.match(editRoute, /requireActiveVendorOperationAccess/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'vendor-inventory-stock.cjs'), 'utf8'), /code: 'VENDOR_CAPABILITY_INACTIVE'/);
+  assert.match(editRoute, /if\(inventoryMutationRequested&&!operationAccess\.ok\)\{await client\.query\('ROLLBACK'\)/);
 });

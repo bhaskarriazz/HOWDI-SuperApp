@@ -34116,14 +34116,20 @@ async function ensureVibeReleaseReadinessV140LSchema(){
           const activation=await loadVendorCatalogueActivation(client,vendor.id,{lock:true});
           if(!isVendorCatalogueEligible(activation)){await client.query('ROLLBACK');return sendJSON(res,409,{status:'error',code:'VENDOR_ACTIVATION_REQUIRED',message:'Vendor application, document KYC, active Vendor capability and catalogue authorization must all be complete before publishing.'});}
         }
-        const q=await client.query(`UPDATE vendor_products SET name=$1,sku=$2,category=$3,subcategory=$4,description=$5,mrp=$6,price=$7,stock=$8,low_stock_threshold=$9,variant_options=$10::jsonb,image_urls=$11::jsonb,video_url=$12,status=$13::varchar,published_at=CASE WHEN $13::varchar='published' THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$14 AND vendor_profile_id=$15 RETURNING *`,[name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status,vendorProductId,vendor.id]);
+        const requireVendorOperationAccess=require("./vendor-inventory-stock.cjs").requireActiveVendorOperationAccess;
+        const operationAccess=await requireVendorOperationAccess(client,vendorOrderAccess.loadVendorOperationAccess,{vendorProfileId:vendor.id,userId:user.id});
+        const lockedExisting=(await client.query(`SELECT id,stock,low_stock_threshold FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 FOR UPDATE`,[vendorProductId,vendor.id])).rows[0];
+        if(!lockedExisting){await client.query('ROLLBACK');return sendJSON(res,404,{status:"error",message:"Product not found"});}
+        const inventoryMutationRequested=require("./vendor-inventory-stock.cjs").productEditRequestsInventoryChange(body,lockedExisting,{stock,lowStock});
+        if(inventoryMutationRequested&&!operationAccess.ok){await client.query('ROLLBACK');return sendJSON(res,operationAccess.status,{status:'error',code:operationAccess.code,message:operationAccess.message});}
+        const q=await client.query(`UPDATE vendor_products SET name=$1,sku=$2,category=$3,subcategory=$4,description=$5,mrp=$6,price=$7,stock=CASE WHEN $16::boolean THEN $8 ELSE stock END,low_stock_threshold=CASE WHEN $17::boolean THEN $9 ELSE low_stock_threshold END,variant_options=$10::jsonb,image_urls=$11::jsonb,video_url=$12,status=$13::varchar,published_at=CASE WHEN $13::varchar='published' THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$14 AND vendor_profile_id=$15 RETURNING *`,[name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status,vendorProductId,vendor.id,body.stock!==undefined&&body.stock!==null,body.lowStockThreshold!==undefined&&body.lowStockThreshold!==null]);
         await saveVendorStudioFields(vendorProductId,vendor.id,body,client);
         await replaceVendorVariantMatrix(client,vendorProductId,vendor.id,body);
         const inventoryStock=require("./vendor-inventory-stock.cjs").reconcileProductEditStock;
         const stockReconciliation=await inventoryStock(client,{
           productId:vendorProductId,vendorId:vendor.id,
-          requestedStock:body.stock===undefined?null:stock,
-          previousStock:Number(existing.stock||0),
+          requestedStock:body.stock===undefined||body.stock===null?null:stock,
+          previousStock:Number(lockedExisting.stock||0),
           variantMatrixProvided:body.variantMatrix!==undefined,
         });
         if(!stockReconciliation.ok){await client.query('ROLLBACK');return sendJSON(res,stockReconciliation.status,{status:"error",code:stockReconciliation.code,message:stockReconciliation.message});}
@@ -34141,6 +34147,7 @@ async function ensureVibeReleaseReadinessV140LSchema(){
     if(/^\/api\/vendor\/products\/\d+\/stock\/?$/.test(pathname)){
       const vendorInventoryStock=require("./vendor-inventory-stock.cjs").createVendorInventoryStock({
         pool,getSessionUserFromRequest,getVendorForUser,getBody,sendJSON,productPayload:vendorProductPayload,
+        loadVendorOperationAccess:vendorOrderAccess.loadVendorOperationAccess,
       });
       if(await vendorInventoryStock.handle(req,res,pathname))return;
     }

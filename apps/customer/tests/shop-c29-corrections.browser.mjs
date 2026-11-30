@@ -104,7 +104,7 @@ async function open(width = 390, colorScheme = "light") {
     }
     if (path === "/api/shop/catalogue/products/987654") return json({ status: "success", product });
     if (path === "/api/shop/cart/validate") {
-      const body = request.postDataJSON(); return json({ status: "success", lines: (body.items || []).map(() => ({ status: "ok", unitPrice: 100 })) });
+      const body = request.postDataJSON(); return json({ status: "success", lines: (body.items || []).map(() => ({ status: "ok", unitPrice: 100, maxQuantity: 99 })) });
     }
     if (path === "/api/shop/cart") return json({ status: "success", lines: cartByAccount[account], checkout_enabled: false });
     if (path === "/api/shop/cart/items" && ["POST", "PUT"].includes(request.method())) {

@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+
+const backendSource = readFileSync(new URL('../../../backend/server.js', import.meta.url), 'utf8');
+const maxMatch = backendSource.match(/const SHOP_S2_MAX_QTY\s*=\s*(\d+)\s*;/);
+assert.ok(maxMatch, 'persistent cart maximum remains source-defined by the backend');
+const backendMaxQuantity = Number(maxMatch[1]);
 
 const storage = new Map();
 const localStorage = {
@@ -33,7 +39,9 @@ function fixture(name, initial = []) {
         const body = options.body;
         assert.deepEqual(Object.keys(body).sort(), ['productId', 'quantity', 'variantId']);
         const prior = state.lines.find(line => line.productId === body.productId && line.variantId === body.variantId);
+        if (method === 'PUT' && body.quantity > backendMaxQuantity) throw Object.assign(new Error(`Quantity must be between 1 and ${backendMaxQuantity}`), { status: 400, sent: false });
         const quantity = method === 'POST' ? (prior?.quantity || 0) + body.quantity : body.quantity;
+        if (quantity > backendMaxQuantity) throw Object.assign(new Error(`Only ${backendMaxQuantity} can be added`), { status: 409, sent: false });
         if (prior) prior.quantity = quantity; else state.lines.push(item(body.productId, body.variantId, quantity));
       } else if (method === 'DELETE') {
         const url = new URL(path, 'http://fixture');
@@ -77,6 +85,27 @@ test('backend-approved quantities above ten survive account readback and absolut
   await cart.setQty('12:21', 13);
   assert.deepEqual(writes(state)[0].body, { productId: '12', variantId: '21', quantity: 13 });
   assert.equal(bag.get().lines[0].quantity, 13);
+});
+test('persistent cart accepts 11 and the backend maximum, then surfaces one rejection beyond it', async () => {
+  const { ctx, cart, state } = fixture('cart-backend-maximum', [item('12', '21', 11)]);
+  await syncPersistentCart(ctx);
+  await cart.setQty('12:21', backendMaxQuantity);
+  assert.equal(state.lines[0].quantity, backendMaxQuantity);
+  assert.equal(bag.get().lines[0].quantity, backendMaxQuantity, 'readback confirms the backend-accepted maximum');
+  const beforeRejectedUpdate = writes(state).length;
+  await assert.rejects(cart.setQty('12:21', backendMaxQuantity + 1), error => error.status === 400);
+  assert.equal(writes(state).length, beforeRejectedUpdate + 1, 'one user action sends one rejected absolute update');
+  assert.equal(writes(state).filter(call => call.body?.quantity === backendMaxQuantity + 1).length, 1, 'the rejected update is never automatically duplicated');
+  assert.equal(state.lines[0].quantity, backendMaxQuantity, 'a rejected update leaves server cart unchanged');
+  assert.equal(bag.get().lines[0].quantity, backendMaxQuantity, 'the local account bag keeps its last confirmed readback');
+});
+test('an add that would exceed the backend maximum is rejected once without incrementing or retrying', async () => {
+  const { ctx, cart, state } = fixture('cart-add-over-maximum', [item('12', null, backendMaxQuantity)]);
+  await syncPersistentCart(ctx);
+  await assert.rejects(cart.add(localItem()), error => error.status === 409);
+  assert.equal(writes(state).length, 1, 'the rejected increment is sent once');
+  assert.equal(state.lines[0].quantity, backendMaxQuantity, 'the server cart stays at its prior confirmed value');
+  assert.equal(bag.get().lines[0].quantity, backendMaxQuantity, 'the local bag keeps the confirmed readback');
 });
 test('add queues behind pending initial hydration; its result cannot be overwritten by that GET', async () => {
   const { ctx, cart, state } = fixture('cart-hydration');

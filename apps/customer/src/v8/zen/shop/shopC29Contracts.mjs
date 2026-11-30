@@ -49,6 +49,14 @@ export function orderItemsFromBag(lines) {
   });
 }
 
+/** Allow another cart step only below the server-reported, stock-aware line limit. */
+export function canIncreaseCartQuantity(quantity, validation) {
+  const current = Number(quantity);
+  const maximum = validation?.maxQuantity;
+  return validation?.status === "ok" && Number.isSafeInteger(current) && current > 0 &&
+    Number.isSafeInteger(maximum) && maximum >= current && current < maximum;
+}
+
 /** Treat quote totals as authoritative only when returned with a fresh server token. */
 export function parseOrderQuote(value) {
   const quote = value?.quote || value;

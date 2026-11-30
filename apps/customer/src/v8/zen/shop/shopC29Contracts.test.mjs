@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   allShipmentsDelivered,
+  canIncreaseCartQuantity,
   orderItemsFromBag,
   parseCreatedOrder,
   parseOrderQuote,
@@ -41,10 +42,23 @@ test("checkout payload contains only valid authenticated bag product references 
     { product_id: "42", variant_id: "8", quantity: 2 },
   ]);
   assert.throws(() => orderItemsFromBag([{ productId: "", quantity: 1 }]), /invalid/);
-  assert.deepEqual(orderItemsFromBag([{ productId: "2", quantity: 12 }]), [
-    { product_id: "2", variant_id: null, quantity: 12 },
+  assert.deepEqual(orderItemsFromBag([{ productId: "2", quantity: 11 }, { productId: "3", quantity: 99 }]), [
+    { product_id: "2", variant_id: null, quantity: 11 },
+    { product_id: "3", variant_id: null, quantity: 99 },
   ]);
   assert.throws(() => orderItemsFromBag([{ productId: "2", quantity: 0 }]), /invalid/);
+});
+
+test("cart increase follows the server's validated stock-aware maximum", () => {
+  const available = { status: "ok", maxQuantity: 99 };
+  assert.equal(canIncreaseCartQuantity(10, available), true);
+  assert.equal(canIncreaseCartQuantity(11, available), true);
+  assert.equal(canIncreaseCartQuantity(98, available), true);
+  assert.equal(canIncreaseCartQuantity(99, available), false);
+  assert.equal(canIncreaseCartQuantity(100, available), false);
+  assert.equal(canIncreaseCartQuantity(10, { status: "ok", maxQuantity: 10 }), false);
+  assert.equal(canIncreaseCartQuantity(9, { status: "insufficient_stock", available: 20 }), false);
+  assert.equal(canIncreaseCartQuantity(1, { status: "ok" }), false);
 });
 
 test("quote must include an unexpired server token and authoritative totals", () => {

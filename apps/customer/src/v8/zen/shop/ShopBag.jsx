@@ -4,6 +4,7 @@ import { ZI, ZPhoto, ZBtn, ZToggle, ZInput, ZCard, ZNote, money } from "../ZenKi
 import { Screen, Loading, ErrorBox, Empty } from "./shared.jsx";
 import { useBag, bagCount, bagSubtotal } from "./bag.js";
 import { sessionBag } from "./sessionBag.mjs";
+import { canIncreaseCartQuantity } from "./shopC29Contracts.mjs";
 import ShopSandboxCheckout from './ShopSandboxCheckout.jsx';
 import ShopOrderCheckout from './ShopOrderCheckout.jsx';
 
@@ -32,7 +33,7 @@ export function SH04({ go, back, ctx, say }) {
     ctx.api("/api/shop/cart/validate", { method: "POST", body: { items: b.lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity })) } })
       .then((d) => {
         if (!live) return;
-        if (!Array.isArray(d?.lines) || d.lines.length !== b.lines.length || d.lines.some(r => !r || typeof r.status !== "string" || (r.status === "ok" && (!Number.isFinite(Number(r.unitPrice)) || r.unitPrice == null || Number(r.unitPrice) < 0)))) throw new Error("Couldn't confirm every item in your bag. Try again.");
+        if (!Array.isArray(d?.lines) || d.lines.length !== b.lines.length || d.lines.some((r, i) => !r || typeof r.status !== "string" || (r.status === "ok" && (!Number.isFinite(Number(r.unitPrice)) || r.unitPrice == null || Number(r.unitPrice) < 0 || !Number.isSafeInteger(r.maxQuantity) || r.maxQuantity < b.lines[i].quantity)))) throw new Error("Couldn't confirm every item in your bag. Try again.");
         const c = {};
         d.lines.forEach((r, i) => { const l = b.lines[i]; c[bag.key(l)] = r; if (r.status === "ok") bag.setPrice(bag.key(l), Number(r.unitPrice)); });
         setChecks(c); setValidation({ sig, status: "ready" });
@@ -63,7 +64,7 @@ export function SH04({ go, back, ctx, say }) {
               {c && c.status !== "ok" && <small style={{ color: "var(--z-red)" }}>{c.message || (c.status === "insufficient_stock" ? `Only ${c.available} left` : "No longer available")}</small>}</span>
             <span className="zs-stepper" role="group" aria-label={`Quantity for ${l.name}`}>
               <button type="button" aria-label="Decrease" disabled={cartBusy} onClick={() => changeQuantity(k, l.quantity - 1)}>{ZI.minus}</button><span>{l.quantity}</span>
-              <button type="button" aria-label="Increase" disabled={cartBusy} onClick={() => changeQuantity(k, l.quantity + 1)}>{ZI.plus}</button></span>
+              <button type="button" aria-label="Increase" disabled={cartBusy || !canIncreaseCartQuantity(l.quantity, c)} onClick={() => changeQuantity(k, l.quantity + 1)}>{ZI.plus}</button></span>
           </div>); })}</div>
         {/* A1 SH04: display-only add-on; do not advertise an unconfigured price. */}
         <div className="zs-savings"><span className="zk-rt" style={{ flex: 1, minWidth: 0 }}><span className="zs-kick2">SAVINGS CORNER</span><small style={{ color: "var(--z-ink2)", fontSize: 13.5 }}>Handwritten card add-on is not available yet</small></span><button type="button" className="zk-link" style={{ flex: "none" }} disabled aria-label="Card add-on is not supported by the current order service">Not available</button></div>

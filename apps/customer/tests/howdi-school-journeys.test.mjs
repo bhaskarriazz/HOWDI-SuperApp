@@ -2,7 +2,9 @@
 //   node --test apps/customer/tests/howdi-school-journeys.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { readSpace, writeSpace } from "../src/v8/zen/learn/schoolApi.js";
+import { ATTENDANCE_OPTIONS, attendanceMarksPayload, parseAttendanceReceipt } from "../src/v8/zen/learn/schoolAttendance.mjs";
 import { loadModule } from "./lib/load-jsx.mjs";
 
 const { reason } = await loadModule("./src/v8/zen/learn/SchoolShared.jsx");
@@ -48,6 +50,37 @@ test("School OS error classification: reason() maps domain error codes to honest
   assert.match(reason({ status: 503 }), /school features aren’t switched on/i);
   assert.match(reason({ message: "Network timeout" }), /Network timeout/i);
   assert.match(reason(null), /Something went wrong/i);
+});
+
+test("Teacher attendance accepts only backend statuses and validates complete mutation receipts", async () => {
+  const backend = await readFile(new URL("../../../backend/school/school-academics.cjs", import.meta.url), "utf8");
+  const contract = backend.match(/const MARK_STATUS = \[([^\]]+)\];/);
+  assert.ok(contract, "backend attendance status contract is present");
+  const backendStatuses = [...contract[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  assert.deepEqual(ATTENDANCE_OPTIONS.map(({ value }) => value), backendStatuses);
+
+  const submitted = attendanceMarksPayload({
+    "ADM-101": "present",
+    "ADM-102": "absent",
+    "ADM-103": "late",
+    "ADM-104": "excused",
+  });
+  assert.deepEqual(submitted, [
+    { student: "ADM-101", status: "present" },
+    { student: "ADM-102", status: "absent" },
+    { student: "ADM-103", status: "late" },
+    { student: "ADM-104", status: "excused" },
+  ]);
+  assert.deepEqual(parseAttendanceReceipt({ saved: 3, unknown: ["ADM-104"] }, submitted), { saved: 3, unknown: ["ADM-104"] });
+  assert.deepEqual(parseAttendanceReceipt({ saved: 4, unknown: [] }, submitted), { saved: 4, unknown: [] });
+
+  assert.throws(() => attendanceMarksPayload({ "ADM-101": "holiday" }), /Attendance response is incomplete/);
+  assert.throws(() => attendanceMarksPayload({ "": "present" }), /Attendance response is incomplete/);
+  assert.throws(() => attendanceMarksPayload({}), /Attendance response is incomplete/);
+  assert.throws(() => parseAttendanceReceipt({ saved: 2, unknown: [] }, submitted), /Attendance response is incomplete/);
+  assert.throws(() => parseAttendanceReceipt({ saved: 3, unknown: ["ADM-999"] }, submitted), /Attendance response is incomplete/);
+  assert.throws(() => parseAttendanceReceipt({ saved: 2, unknown: ["ADM-104", "ADM-104"] }, submitted), /Attendance response is incomplete/);
+  assert.throws(() => parseAttendanceReceipt({ saved: 4 }, submitted), /Attendance response is incomplete/);
 });
 
 test("School OS client: school() adapter binds X-HOWDI-Space header and constructs canonical routes", async () => {
@@ -117,7 +150,7 @@ test("Teacher Attendance client: myClasses, attendance query, and markAttendance
         };
       }
       if (url === "/api/v8/school/attendance" && opts.method === "POST") {
-        return { year: "2026-27", class: "Class 8", section: "A", date: "2026-11-10", period: 0, saved: 2, unknown: [] };
+        return { year: "2026-27", class: "Class 8", section: "A", date: "2026-11-10", period: 0, saved: 3, unknown: ["ADM-104"] };
       }
       return {};
     },
@@ -144,19 +177,24 @@ test("Teacher Attendance client: myClasses, attendance query, and markAttendance
     date: "2026-11-10",
     marks: [
       { student: "ADM-101", status: "present" },
-      { student: "ADM-102", status: "absent" }
+      { student: "ADM-102", status: "absent" },
+      { student: "ADM-103", status: "late" },
+      { student: "ADM-104", status: "excused" },
     ]
   });
   assert.equal(calls[2].url, "/api/v8/school/attendance");
   assert.equal(calls[2].opts.method, "POST");
   assert.equal(calls[2].opts.headers["X-HOWDI-Space"], "SCH-WARANGAL-01");
-  assert.equal(markRes.saved, 2);
+  assert.equal(markRes.saved, 3);
+  assert.deepEqual(markRes.unknown, ["ADM-104"]);
 
   // Privacy check on mark payload: marks array MUST use admission numbers, never database user IDs
   const sentMarks = calls[2].opts.body.marks;
   assert.deepEqual(sentMarks, [
     { student: "ADM-101", status: "present" },
-    { student: "ADM-102", status: "absent" }
+    { student: "ADM-102", status: "absent" },
+    { student: "ADM-103", status: "late" },
+    { student: "ADM-104", status: "excused" },
   ]);
   assert.doesNotMatch(JSON.stringify(calls[2].opts.body), /user_id|master_id/, "Mark payload has no internal IDs");
 });

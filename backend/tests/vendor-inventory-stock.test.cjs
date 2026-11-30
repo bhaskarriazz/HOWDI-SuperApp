@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createVendorInventoryStock } = require('../vendor-inventory-stock.cjs');
+const { createVendorInventoryStock, reconcileProductEditStock } = require('../vendor-inventory-stock.cjs');
 
 function fixture({
   user = { id: '50' },
@@ -189,8 +189,101 @@ test('unauthenticated writes stop before body or database access', async () => {
   assert.equal(f.state.connects, 0);
 });
 
+function editStockClient({ variants = [], productExists = true } = {}) {
+  const calls = [];
+  return {
+    calls,
+    async query(sql, params = []) {
+      const statement = String(sql).trim().replace(/\s+/g, ' ');
+      calls.push({ sql: statement, params });
+      if (statement.startsWith('SELECT id FROM vendor_products WHERE id=$1')) {
+        return { rows: productExists ? [{ id: params[0] }] : [] };
+      }
+      if (statement.startsWith('SELECT id,status,stock FROM vendor_product_variants')) return { rows: variants.map(row => ({ ...row })) };
+      if (statement.startsWith('UPDATE vendor_products SET stock=$1')) return { rows: [{ id: params[1], stock: params[0] }] };
+      throw new Error('Unexpected SQL in edit stock fixture: ' + statement);
+    },
+  };
+}
+
+test('full product edit repairs a stale parent aggregate while preserving active variant stock', async () => {
+  const client = editStockClient({ variants: [
+    { id: '11', status: 'active', stock: 2 },
+    { id: '12', status: 'active', stock: 3 },
+    { id: '13', status: 'inactive', stock: 100 },
+  ] });
+  const result = await reconcileProductEditStock(client, {
+    productId: '81', vendorId: '70', requestedStock: 8, previousStock: 8,
+  });
+  assert.deepEqual(result, { ok: true, mode: 'variant_aggregate', stock: 5 });
+  assert.deepEqual(client.calls.find(call => call.sql.startsWith('UPDATE vendor_products')).params, [5, '81', '70']);
+  assert.match(client.calls[0].sql, /vendor_profile_id=\$2.*FOR UPDATE/);
+  assert.ok(client.calls[1].sql.endsWith('FOR UPDATE'));
+});
+
+test('full product edit rejects a new parent-only stock value that disagrees with active variants', async () => {
+  const client = editStockClient({ variants: [
+    { id: '11', status: 'active', stock: 2 },
+    { id: '12', status: 'active', stock: 3 },
+  ] });
+  const result = await reconcileProductEditStock(client, {
+    productId: '81', vendorId: '70', requestedStock: 9, previousStock: 8,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 409);
+  assert.equal(result.code, 'VARIANT_ID_REQUIRED');
+  assert.equal(client.calls.some(call => call.sql.startsWith('UPDATE vendor_products')), false);
+});
+
+test('full product edit stops when the locked product is outside the vendor scope', async () => {
+  const client = editStockClient({ productExists: false, variants: [{ id: '11', status: 'active', stock: 2 }] });
+  const result = await reconcileProductEditStock(client, {
+    productId: '81', vendorId: '99', requestedStock: 2, previousStock: 2,
+  });
+  assert.deepEqual(result, { ok: false, status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+  assert.equal(client.calls.length, 1);
+  assert.match(client.calls[0].sql, /vendor_profile_id=\$2.*FOR UPDATE/);
+  assert.equal(client.calls.some(call => call.sql.startsWith('UPDATE vendor_products')), false);
+});
+
+test('full product edit accepts the active aggregate and preserves simple-product stock semantics', async () => {
+  const variantClient = editStockClient({ variants: [
+    { id: '11', status: 'active', stock: 2 },
+    { id: '12', status: 'active', stock: 3 },
+  ] });
+  const variantResult = await reconcileProductEditStock(variantClient, {
+    productId: '81', vendorId: '70', requestedStock: 5, previousStock: 8,
+  });
+  assert.deepEqual(variantResult, { ok: true, mode: 'variant_aggregate', stock: 5 });
+
+  const simpleClient = editStockClient();
+  const simpleResult = await reconcileProductEditStock(simpleClient, {
+    productId: '81', vendorId: '70', requestedStock: 7, previousStock: 5,
+  });
+  assert.deepEqual(simpleResult, { ok: true, mode: 'product', stock: 7 });
+  assert.equal(simpleClient.calls.some(call => call.sql.startsWith('UPDATE vendor_products')), false);
+});
+
+test('full product edit aggregates replacement variants and rolls back on aggregate overflow', async () => {
+  const client = editStockClient({ variants: [
+    { id: '11', status: 'active', stock: 2147483647 },
+    { id: '12', status: 'active', stock: 1 },
+  ] });
+  const result = await reconcileProductEditStock(client, {
+    productId: '81', vendorId: '70', requestedStock: 0, previousStock: 5, variantMatrixProvided: true,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 409);
+  assert.equal(result.code, 'AGGREGATE_STOCK_LIMIT');
+  assert.equal(client.calls.some(call => call.sql.startsWith('UPDATE vendor_products')), false);
+});
+
 test('server mounts the focused stock handler on the existing Vendor product route', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(source, /vendor-inventory-stock\.cjs/);
   assert.match(source, /vendorInventoryStock\.handle\(req,res,pathname\)/);
+  const replaceMatrix = source.indexOf('await replaceVendorVariantMatrix(client,vendorProductId,vendor.id,body)');
+  const reconcileStock = source.indexOf('inventoryStock(client,{', replaceMatrix);
+  const commitProduct = source.indexOf("await client.query('COMMIT')", reconcileStock);
+  assert.ok(replaceMatrix >= 0 && reconcileStock > replaceMatrix && commitProduct > reconcileStock);
 });

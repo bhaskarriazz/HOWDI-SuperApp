@@ -9,18 +9,24 @@ K.run('Vendor atomic catalogue mutation',async()=>{
  const created=await K.api('POST','/api/vendor/products',{token:a.token,body:base});check('product and two variants created together',created.status===201,created.text);const id=created.json.product?.id;if(!id)return;
  const variants=()=>pool.query('SELECT sku,stock FROM vendor_product_variants WHERE product_id=$1 ORDER BY sku',[id]);
  check('both variant rows persist',(await variants()).rowCount===2);
- const update=await K.api('PUT',`/api/vendor/products/${id}`,{token:a.token,body:{description:'Edited product',imageUrls:['https://example.test/synthetic.png'],stock:8}});check('ordinary product edit succeeds',update.status===200,update.text);
+ await pool.query('UPDATE vendor_products SET stock=8 WHERE id=$1',[id]); // Simulate a parent aggregate left stale by the former edit path.
+ const update=await K.api('PUT',`/api/vendor/products/${id}`,{token:a.token,body:{description:'Edited product',imageUrls:['https://example.test/synthetic.png']}});check('ordinary metadata edit succeeds without a stock field',update.status===200,update.text);
+ check('metadata edit restores the parent to active variant stock',Number((await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[id])).rows[0].stock)===5);
  const studio=(await pool.query('SELECT materials,care_instructions,processing_days,highlights FROM vendor_products WHERE id=$1',[id])).rows[0];
  check('ordinary edit preserves omitted Studio materials/care/timing/highlights',JSON.stringify(studio.materials)==='["Cotton"]'&&studio.care_instructions==='Hand wash'&&studio.processing_days===7&&JSON.stringify(studio.highlights)==='["Handmade"]');
  check('ordinary edit preserves both variant inventories',JSON.stringify((await variants()).rows)===JSON.stringify([{sku:'CW2-BLUE',stock:2},{sku:'CW2-RED',stock:3}]));
+ const conflict=await K.api('PUT',`/api/vendor/products/${id}`,{token:a.token,body:{description:'Must roll back',stock:8}});check('variant product parent-only stock change returns 409',conflict.status===409&&conflict.json.code==='VARIANT_ID_REQUIRED',conflict.text);
+ const conflictState=(await pool.query('SELECT description,stock FROM vendor_products WHERE id=$1',[id])).rows[0];check('stock conflict rolls metadata and parent changes back',conflictState.description==='Edited product'&&Number(conflictState.stock)===5);
+ const overflow=await K.api('PUT',`/api/vendor/products/${id}`,{token:a.token,body:{description:'Overflow must roll back',variantMatrix:[{sku:'CW2-HUGE-A',stock:2147483647,price:100},{sku:'CW2-HUGE-B',stock:1,price:100}]}});check('active variant aggregate overflow returns 409',overflow.status===409&&overflow.json.code==='AGGREGATE_STOCK_LIMIT',overflow.text);
+ const overflowState=(await pool.query('SELECT description,stock FROM vendor_products WHERE id=$1',[id])).rows[0];check('aggregate overflow restores prior product state and variants',overflowState.description==='Edited product'&&Number(overflowState.stock)===5&&JSON.stringify((await variants()).rows)===JSON.stringify([{sku:'CW2-BLUE',stock:2},{sku:'CW2-RED',stock:3}]));
  for(const body of [{stock:-1},{stock:1.5},{stock:'invalid'},{price:-10},{variantMatrix:[{sku:'DUP',stock:1},{sku:'dup',stock:2}]}]){
   const r=await K.api('PUT',`/api/vendor/products/${id}`,{token:a.token,body});check('invalid mutation rejected before writes: '+JSON.stringify(body),r.status===400,r.text);
  }
- check('invalid mutations preserve product and variants',Number((await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[id])).rows[0].stock)===8&&(await variants()).rowCount===2);
+ check('invalid mutations preserve product and variants',Number((await pool.query('SELECT stock FROM vendor_products WHERE id=$1',[id])).rows[0].stock)===5&&(await variants()).rowCount===2);
  await pool.query(`CREATE FUNCTION cw2_fail_variant_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.sku='CW2-FAULT' THEN RAISE EXCEPTION 'CW2 synthetic variant insert fault'; END IF; RETURN NEW; END $$`);
  await pool.query('CREATE TRIGGER cw2_fail_variant_insert BEFORE INSERT ON vendor_product_variants FOR EACH ROW EXECUTE FUNCTION cw2_fail_variant_insert()');
  const fail=await K.api('PUT',`/api/vendor/products/${id}`,{token:a.token,body:{name:'Should rollback',stock:0,variantMatrix:[{sku:'CW2-FAULT',stock:1,price:100}]}});check('injected variant failure returns error',fail.status===500,fail.text);
- const rollback=(await pool.query('SELECT name,stock FROM vendor_products WHERE id=$1',[id])).rows[0];check('product fields rollback with failed variant write',rollback.name===base.name&&rollback.stock===8);
+ const rollback=(await pool.query('SELECT name,stock FROM vendor_products WHERE id=$1',[id])).rows[0];check('product fields rollback with failed variant write',rollback.name===base.name&&Number(rollback.stock)===5);
  check('deleted variants restored by rollback',(await variants()).rowCount===2);
  const createFail=await K.api('POST','/api/vendor/products',{token:a.token,body:{...base,sku:'CW2-FAILED-CREATE',variantMatrix:[{sku:'CW2-FAULT',stock:1}]}});check('failed create returns error',createFail.status===500);
  check('failed create leaves no product row',(await pool.query("SELECT 1 FROM vendor_products WHERE sku='CW2-FAILED-CREATE'")).rowCount===0);

@@ -23,6 +23,53 @@ function stableProductPayload(row, productPayload) {
   return payload && typeof payload === 'object' ? { ...payload, id: String(row.id) } : payload;
 }
 
+async function reconcileProductEditStock(client, {
+  productId,
+  vendorId,
+  requestedStock = null,
+  previousStock = null,
+  variantMatrixProvided = false,
+}) {
+  const owner = (await client.query(
+    `SELECT id FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2 AND status<>'archived' FOR UPDATE`,
+    [productId, vendorId],
+  )).rows[0];
+  if (!owner) return { ok: false, status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' };
+
+  const variants = (await client.query(
+    `SELECT id,status,stock FROM vendor_product_variants WHERE product_id=$1 AND vendor_profile_id=$2 ORDER BY id FOR UPDATE`,
+    [productId, vendorId],
+  )).rows;
+  if (!variants.length) return { ok: true, mode: 'product', stock: requestedStock ?? previousStock };
+
+  let activeTotal = 0n;
+  for (const row of variants) {
+    if (String(row.status || 'active').trim().toLowerCase() === 'active') activeTotal += BigInt(row.stock);
+  }
+  if (activeTotal > BigInt(MAX_INTEGER_STOCK)) {
+    return { ok: false, status: 409, code: 'AGGREGATE_STOCK_LIMIT', message: 'Active variant stock exceeds the product stock limit. Nothing was changed.' };
+  }
+
+  const aggregateStock = Number(activeTotal);
+  if (!variantMatrixProvided && requestedStock !== null && requestedStock !== undefined
+      && requestedStock !== previousStock && requestedStock !== aggregateStock) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'VARIANT_ID_REQUIRED',
+      message: 'Variant products use per-variant stock. Update a specific variant or keep the current aggregate.',
+    };
+  }
+
+  const updated = (await client.query(
+    `UPDATE vendor_products SET stock=$1,updated_at=NOW()
+     WHERE id=$2 AND vendor_profile_id=$3 AND status<>'archived' RETURNING id,stock`,
+    [aggregateStock, productId, vendorId],
+  )).rows[0];
+  if (!updated) return { ok: false, status: 404, code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' };
+  return { ok: true, mode: 'variant_aggregate', stock: aggregateStock };
+}
+
 function createVendorInventoryStock({ pool, getSessionUserFromRequest, getVendorForUser, getBody, sendJSON, productPayload }) {
   if (!pool || typeof getSessionUserFromRequest !== 'function' || typeof getVendorForUser !== 'function'
       || typeof getBody !== 'function' || typeof sendJSON !== 'function' || typeof productPayload !== 'function') {
@@ -197,4 +244,10 @@ function createVendorInventoryStock({ pool, getSessionUserFromRequest, getVendor
   return { handle };
 }
 
-module.exports = { createVendorInventoryStock, normalizeBigintId, parseStock, PRODUCT_STOCK_ROUTE };
+module.exports = {
+  createVendorInventoryStock,
+  normalizeBigintId,
+  parseStock,
+  reconcileProductEditStock,
+  PRODUCT_STOCK_ROUTE,
+};

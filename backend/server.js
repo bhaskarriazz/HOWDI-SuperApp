@@ -34119,6 +34119,14 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const q=await client.query(`UPDATE vendor_products SET name=$1,sku=$2,category=$3,subcategory=$4,description=$5,mrp=$6,price=$7,stock=$8,low_stock_threshold=$9,variant_options=$10::jsonb,image_urls=$11::jsonb,video_url=$12,status=$13::varchar,published_at=CASE WHEN $13::varchar='published' THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$14 AND vendor_profile_id=$15 RETURNING *`,[name,sku,category,subcategory||null,description||null,mrp,price,stock,lowStock,JSON.stringify({colors,sizes}),JSON.stringify(imageUrls),videoUrl||null,status,vendorProductId,vendor.id]);
         await saveVendorStudioFields(vendorProductId,vendor.id,body,client);
         await replaceVendorVariantMatrix(client,vendorProductId,vendor.id,body);
+        const inventoryStock=require("./vendor-inventory-stock.cjs").reconcileProductEditStock;
+        const stockReconciliation=await inventoryStock(client,{
+          productId:vendorProductId,vendorId:vendor.id,
+          requestedStock:body.stock===undefined?null:stock,
+          previousStock:Number(existing.stock||0),
+          variantMatrixProvided:body.variantMatrix!==undefined,
+        });
+        if(!stockReconciliation.ok){await client.query('ROLLBACK');return sendJSON(res,stockReconciliation.status,{status:"error",code:stockReconciliation.code,message:stockReconciliation.message});}
         updated=(await client.query(`SELECT * FROM vendor_products WHERE id=$1 AND vendor_profile_id=$2`,[vendorProductId,vendor.id])).rows[0];
           await client.query('COMMIT');
         }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}

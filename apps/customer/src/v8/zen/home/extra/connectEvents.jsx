@@ -48,10 +48,21 @@ function Schedule({ space, ctx, code }) {
   const [s] = useGet(`${E}/sessions?code=${code}`, space.code, { ctx });
   return <Read st={s} what="the schedule">{(d) => d.rows.length ? <ZList>{d.rows.map((x) => <ZRow key={x.code} icon={ZI.calendar} title={x.title} sub={`${when(x.starts_at)} – ${when(x.ends_at)}${x.room ? " · " + x.room : ""}${x.host_note ? " · " + x.host_note : ""}`} />)}</ZList> : <Empty t="No schedule has been published for this event yet." />}</Read>;
 }
+// The list row is only a summary. The server's GET /events/detail returns the full record for one event: its
+// description, the complete time window, seats taken, your own status, the reason an organiser cancelled it and, for an
+// organiser, who runs it (@handles, never internal IDs). This panel shows exactly that and nothing invented.
+function EventDetail({ space, ctx, code }) {
+  const [s, retry] = useGet(`${E}/detail?code=${code}`, space.code, { ctx });
+  return <Read st={s} retry={retry} what="this event">{(d) => { const x = d.item; const who = (x.organisers || []).map((o) => o.organiser_handle).filter(Boolean);
+    return <><ZCard><b>{x.title} ({x.code})</b><p>{x.details || "No description was added."}</p>
+      <p>{when(x.starts_at)} – {when(x.ends_at)}{x.venue ? " · " + x.venue : ""} · {st(x.status)} · {x.going}{x.capacity ? ` of ${x.capacity}` : ""} going{x.my_status ? " · you: " + st(x.my_status) : ""}</p>
+      {who.length ? <p>Organised by {who.map((h) => `@${h}`).join(", ")}</p> : null}</ZCard>
+      {x.status === "cancelled" && x.cancel_reason ? <ZNote kind="info" icon={ZI.alert}><span>Cancelled: {x.cancel_reason}</span></ZNote> : null}</>; }}</Read>;
+}
 function OrgEvents({ space, ctx }) {
-  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [sch, setSch] = useScopedState(orgScopeOf(ctx, space.code), null);
+  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [sch, setSch] = useScopedState(orgScopeOf(ctx, space.code), null); const [det, setDet] = useScopedState(orgScopeOf(ctx, space.code), null);
   return <><Read st={s} retry={retry} what="events">{(d) => d.rows.length ? <ZList>{d.rows.map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)}${e.venue ? " · " + e.venue : ""} · ${e.going}${e.capacity ? "/" + e.capacity : ""} going${e.my_status ? " · you: " + st(e.my_status) : ""}`}
-    right={<span><Link onClick={() => setSch(sch === e.code ? null : e.code)}>Schedule</Link>{e.status !== "open" ? null : ["registered", "waitlisted", "checked_in"].includes(e.my_status) ? (e.my_status === "checked_in" ? null : <Link onClick={() => run(E + "/cancel", { code: e.code }, "Registration cancelled.")}>Cancel</Link>) : <Link onClick={() => run(E + "/register", { code: e.code }, "Registered. It's free.")}>Register</Link>}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{sch && <Schedule space={space} ctx={ctx} code={sch} />}{note}</>;
+    right={<span><Link onClick={() => setDet(det === e.code ? null : e.code)}>Details</Link><Link onClick={() => setSch(sch === e.code ? null : e.code)}>Schedule</Link>{e.status !== "open" ? null : ["registered", "waitlisted", "checked_in"].includes(e.my_status) ? (e.my_status === "checked_in" ? null : <Link onClick={() => run(E + "/cancel", { code: e.code }, "Registration cancelled.")}>Cancel</Link>) : <Link onClick={() => run(E + "/register", { code: e.code }, "Registered. It's free.")}>Register</Link>}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{det && <EventDetail space={space} ctx={ctx} code={det} />}{sch && <Schedule space={space} ctx={ctx} code={sch} />}{note}</>;
 }
 // ------------------------------------------------------------ EVT002: create
 // An event you run can be corrected with the backend's own POST /events/update, which tells every registered and
@@ -106,9 +117,13 @@ function Checkin({ space, ctx }) {
 function CheckBody({ space, ctx, code, ev }) {
   const [s, retry] = useGet(`${E}/registrations?code=${code}`, space.code, { ctx }); const [run, note] = useDo(space, ctx, retry);
   const can = !!ev && ["open", "closed"].includes(ev.status);
+  // One press sends one check-in: a second press while the first is still being answered is ignored, so a double tap at
+  // the door cannot send the same guest twice.
+  const sending = useRef(false);
+  const check = async (handle) => { if (sending.current) return; sending.current = true; try { await run(E + "/checkin", { code, handle }, "Checked in."); } finally { sending.current = false; } };
   return <><Read st={s} retry={retry} what="registrations">{(d) => { const rows = d.item.people.filter((p) => ["registered", "checked_in"].includes(p.status)); const x = d.item.counts;
     return <><ZCard><p>Checked in {x.checked_in} of {x.registered + x.checked_in}{x.waitlisted ? ` · Waitlist ${x.waitlisted}` : ""}</p></ZCard>
-      {rows.length ? <ZList>{rows.map((p, i) => <ZRow key={i} icon={ZI.users} title={p.person_handle || "A HOWDI member"} sub={p.status === "checked_in" ? `Checked in ${when(p.checked_in_at)}` : "Registered"} right={can && p.status === "registered" && p.person_handle ? <Link onClick={() => run(E + "/checkin", { code, handle: p.person_handle }, "Checked in.")}>Check in</Link> : null} />)}</ZList> : <Empty t="No one has registered yet." />}</>; }}</Read>{note}
+      {rows.length ? <ZList>{rows.map((p, i) => <ZRow key={i} icon={ZI.users} title={p.person_handle || "A HOWDI member"} sub={p.status === "checked_in" ? `Checked in ${when(p.checked_in_at)}` : "Registered"} right={can && p.status === "registered" && p.person_handle ? <Link onClick={() => check(p.person_handle)}>Check in</Link> : null} />)}</ZList> : <Empty t="No one has registered yet." />}</>; }}</Read>{note}
     {ev && !can ? <ZNote kind="info" icon={ZI.alert}><span>{ev.status === "cancelled" ? "This event is cancelled. Nobody can be checked in." : "Check-in opens once the event is open for registration."}</span></ZNote> : null}</>;
 }
 // ------------------------------------------------------------ EVT007: organiser dashboard

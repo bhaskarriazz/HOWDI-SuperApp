@@ -36,6 +36,18 @@ export function accountSettle(ctx, promise) {
   );
 }
 
+// One screen's own reads (EVT001 discovery by code): the account fence above settles a response across accounts, but two
+// reads in the SAME account still arrive in whatever order the network returns them. A screen takes one of these per read
+// slot, asks for the newest token before each read and writes only what the newest token still owns, so a slow lookup or a
+// late rejection from an earlier read can never replace the event the screen is showing now.
+export function requestSeq() {
+  let issued = 0;
+  return Object.freeze({
+    next: () => (issued += 1),
+    current: (token) => token === issued,
+  });
+}
+
 // Organisation screens (ORG006-ORG007, HRM009, HRM011, EMP002-EMP005): one account may open several organisations, so
 // private rows, drafts and messages are keyed by the account boundary AND the organisation selected in the picker. A
 // same-account switch from Organisation A to B is therefore a scope change, not just a prop change.

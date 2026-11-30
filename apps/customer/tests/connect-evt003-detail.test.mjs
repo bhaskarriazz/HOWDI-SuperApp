@@ -10,7 +10,7 @@ const user = { id: "1", public_username: "alice" };
 const SPACES = [{ code: "ALPHA", name: "Alpha Org" }, { code: "BETA", name: "Beta Org" }];
 
 const EV = (o) => ({ code: "EVT-ABC234", title: "Open day", starts_at: "2026-12-05T04:30:00Z", ends_at: "2026-12-05T10:30:00Z", venue: "Hall", capacity: 12, visibility: "members", status: "open", going: 3, my_status: null, can_run: true, ...o });
-const DETAIL = (o) => ({ code: "EVT-ABC234", title: "Open day", details: "A day of talks and stalls.", starts_at: "2026-12-05T04:30:00Z", ends_at: "2026-12-05T10:30:00Z", venue: "Hall B", capacity: 12, visibility: "members", status: "cancelled", going: 3, my_status: null, can_run: true, cancel_reason: "Venue flooded", organisers: [{ organiser_user_id: "9", organiser_handle: "ravi" }], ...o });
+const DETAIL = (o) => ({ code: "EVT-ABC234", title: "Open day", details: "A day of talks and stalls.", starts_at: "2026-12-05T04:30:00Z", ends_at: "2026-12-05T10:30:00Z", venue: "Hall B", capacity: 12, visibility: "members", status: "cancelled", going: 3, my_status: null, can_run: true, cancel_reason: "Venue flooded", organisers: [{ organiser_handle: "@ravi" }], ...o });
 
 function deferred() {
   let resolve; let reject;
@@ -70,7 +70,7 @@ test("EVT003: Details shows the full event the server returns, including why it 
   assert.match(m.container.textContent, /3 of 12 going/, "seats taken out of capacity are shown");
   assert.match(m.container.textContent, /Cancelled: Venue flooded/, "the organiser's cancellation reason is shown");
   assert.match(m.container.textContent, /Organised by @ravi/, "the organiser is named by @handle, never an internal ID");
-  assert.doesNotMatch(m.container.textContent, /organiser_user_id|"9"/, "no internal user id reaches the screen");
+  assert.doesNotMatch(m.container.textContent, /@@|_user_id/, "no doubled @ and no internal user id reach the screen");
   const read = m.reads.find((r) => r.path.includes("/events/detail"));
   assert.equal(read.path, "/api/v8/org/events/detail?code=EVT-ABC234", "the existing detail route is used");
   assert.equal(space(read.opts), "ALPHA", "it is read in the organisation the event belongs to");

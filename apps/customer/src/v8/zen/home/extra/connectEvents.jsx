@@ -56,7 +56,7 @@ function EventDetail({ space, ctx, code }) {
   return <Read st={s} retry={retry} what="this event">{(d) => { const x = d.item; const who = (x.organisers || []).map((o) => o.organiser_handle).filter(Boolean);
     return <><ZCard><b>{x.title} ({x.code})</b><p>{x.details || "No description was added."}</p>
       <p>{when(x.starts_at)} – {when(x.ends_at)}{x.venue ? " · " + x.venue : ""} · {st(x.status)} · {x.going}{x.capacity ? ` of ${x.capacity}` : ""} going{x.my_status ? " · you: " + st(x.my_status) : ""}</p>
-      {who.length ? <p>Organised by {who.map((h) => `@${h}`).join(", ")}</p> : null}</ZCard>
+      {who.length ? <p>Organised by {who.map((h) => (h.startsWith("@") ? h : `@${h}`)).join(", ")}</p> : null}</ZCard>
       {x.status === "cancelled" && x.cancel_reason ? <ZNote kind="info" icon={ZI.alert}><span>Cancelled: {x.cancel_reason}</span></ZNote> : null}</>; }}</Read>;
 }
 function OrgEvents({ space, ctx }) {

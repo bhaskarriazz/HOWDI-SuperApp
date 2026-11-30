@@ -33743,8 +33743,8 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       return sendJSON(res,200,{status:"success",events:q.rows.map((e)=>({...e,note:String(e.note||"").replace(/\s*\[provider_record:\d+\]/g,"")}))});
     }
 
-    async function getVendorEffectiveReturnAddress(vendorProfileId){
-      const row=(await pool.query(`SELECT * FROM vendor_shipping_profiles WHERE vendor_profile_id=$1`,[vendorProfileId])).rows[0];
+    async function getVendorEffectiveReturnAddress(vendorProfileId,db=pool){
+      const row=(await db.query(`SELECT * FROM vendor_shipping_profiles WHERE vendor_profile_id=$1`,[vendorProfileId])).rows[0];
       if(!row)return null;
       if(row.return_same_as_pickup!==false){
         return {source:"pickup",contactName:row.contact_name,phone:row.phone,addressLine1:row.address_line1,addressLine2:row.address_line2,
@@ -33760,6 +33760,10 @@ async function ensureVibeReleaseReadinessV140LSchema(){
       if(!user)return sendJSON(res,401,{status:"error",message:"Vendor session is missing or expired"});
       const vendor=await getVendorForUser(user.id);
       if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
+      let vendorAccess;
+      try{vendorAccess=await vendorOrderAccess.loadVendorOperationAccess(pool,{vendorProfileId:vendor.id,userId:user.id});}
+      catch{return sendJSON(res,503,{status:"error",code:"VENDOR_CAPABILITY_UNAVAILABLE",message:"Vendor access could not be verified."});}
+      if(!vendorAccess.eligible)return sendJSON(res,403,{status:"error",code:"VENDOR_CAPABILITY_INACTIVE",message:"An active, verified Vendor capability is required."});
       const q=await pool.query(`SELECT r.*,o.order_number,s.awb_code AS forward_awb
         FROM order_returns r JOIN orders o ON o.id=r.order_id
         LEFT JOIN order_shipments s ON s.id=r.shipment_id
@@ -33775,16 +33779,30 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         const vendor=await getVendorForUser(user.id);
         if(!vendor)return sendJSON(res,403,{status:"error",message:"Vendor profile not found"});
         const orderId=createVendorReturnMatch[1],b=await getBody(req);
-        const owned=(await pool.query(`SELECT 1 FROM order_items WHERE order_id=$1 AND vendor_profile_id=$2 LIMIT 1`,[orderId,vendor.id])).rows[0];
-        if(!owned)return sendJSON(res,404,{status:"error",message:"Vendor order not found"});
-        const shipment=(await pool.query(`SELECT s.* FROM order_shipments s
-          WHERE s.order_id=$1 AND s.vendor_profile_id=$2 ORDER BY s.created_at DESC LIMIT 1`,[orderId,vendor.id])).rows[0]||null;
-        const ret=await getVendorEffectiveReturnAddress(vendor.id);
-        if(!ret||!ret.addressLine1||!ret.pincode)return sendJSON(res,400,{status:"error",message:"Configure a valid return address first"});
-        const q=await pool.query(`INSERT INTO order_returns(order_id,shipment_id,vendor_profile_id,return_type,reason_code,reason_text,status,return_address_source)
+        const client=await pool.connect();
+        try{
+          await client.query("BEGIN");
+          let vendorAccess;
+          try{vendorAccess=await vendorOrderAccess.loadVendorOperationAccess(client,{vendorProfileId:vendor.id,userId:user.id,lock:true});}
+          catch{await client.query("ROLLBACK");return sendJSON(res,503,{status:"error",code:"VENDOR_CAPABILITY_UNAVAILABLE",message:"Vendor access could not be verified."});}
+          if(!vendorAccess.eligible){await client.query("ROLLBACK");return sendJSON(res,403,{status:"error",code:"VENDOR_CAPABILITY_INACTIVE",message:"An active, verified Vendor capability is required."});}
+          const order=(await client.query(`SELECT o.id FROM orders o WHERE o.id=$1 AND EXISTS(
+            SELECT 1 FROM order_items oi WHERE oi.order_id=o.id AND oi.vendor_profile_id=$2)
+            FOR UPDATE OF o`,[orderId,vendor.id])).rows[0];
+          if(!order){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Vendor order not found"});}
+          const ownedItems=(await client.query(`SELECT id FROM order_items WHERE order_id=$1 AND vendor_profile_id=$2 ORDER BY id FOR UPDATE`,[orderId,vendor.id])).rows;
+          if(!ownedItems.length){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Vendor order not found"});}
+          const shipment=(await client.query(`SELECT s.* FROM order_shipments s
+            WHERE s.order_id=$1 AND s.vendor_profile_id=$2 ORDER BY s.created_at DESC LIMIT 1 FOR UPDATE OF s`,[orderId,vendor.id])).rows[0]||null;
+          const ret=await getVendorEffectiveReturnAddress(vendor.id,client);
+          if(!ret||!ret.addressLine1||!ret.pincode){await client.query("ROLLBACK");return sendJSON(res,400,{status:"error",message:"Configure a valid return address first"});}
+          const q=await client.query(`INSERT INTO order_returns(order_id,shipment_id,vendor_profile_id,return_type,reason_code,reason_text,status,return_address_source)
           VALUES($1,$2,$3,$4,$5,$6,'REQUESTED',$7) RETURNING *`,
           [orderId,shipment?.id||null,vendor.id,clean(b.returnType)||"customer_return",clean(b.reasonCode),clean(b.reasonText),ret.source]);
-        return sendJSON(res,201,{status:"success",message:"Return request created",return:q.rows[0],returnAddress:ret});
+          await client.query("COMMIT");
+          return sendJSON(res,201,{status:"success",message:"Return request created",return:q.rows[0],returnAddress:ret});
+        }catch(error){try{await client.query("ROLLBACK");}catch{}throw error;}
+        finally{client.release();}
       }catch(error){return sendJSON(res,400,{status:"error",message:error.message||"Unable to create return"});}
     }
 

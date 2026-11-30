@@ -130,10 +130,18 @@ test('settled-payment guard takes precedence over a replayed cancellation; unpai
 
 test('sensitive Vendor routes use server authorization and expose action grants only on the session-owned queue', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const vendorReturns = source.slice(source.indexOf('const vendorReturnsMatch='), source.indexOf('// HOWDI V13 — VENDOR ORDER QUEUE'));
+  const vendorReturnsCreate = vendorReturns.slice(vendorReturns.indexOf('const createVendorReturnMatch='));
   const queue = source.slice(source.indexOf('if(req.method==="GET" && pathname==="/api/vendor/orders")'), source.indexOf('const vendorTestCarrierEventMatch='));
   const carrier = source.slice(source.indexOf('const vendorTestCarrierEventMatch='), source.indexOf('const vendorOrderStatusMatch='));
   const status = source.slice(source.indexOf('const vendorOrderStatusMatch='), source.indexOf('if(req.method==="GET" && pathname==="/api/vendor/products")'));
-  for (const block of [queue, carrier, status]) assert.match(block, /loadVendorOperationAccess/);
+  for (const block of [vendorReturns, queue, carrier, status]) assert.match(block, /loadVendorOperationAccess/);
+  assert.match(vendorReturns, /WHERE r\.vendor_profile_id=\$1/);
+  assert.match(vendorReturnsCreate, /loadVendorOperationAccess\(client,\{vendorProfileId:vendor\.id,userId:user\.id,lock:true\}\)/);
+  assert.match(vendorReturnsCreate, /FROM order_items WHERE order_id=\$1 AND vendor_profile_id=\$2 ORDER BY id FOR UPDATE/);
+  assert.match(vendorReturnsCreate, /FOR UPDATE OF o/);
+  assert.ok(vendorReturnsCreate.indexOf('loadVendorOperationAccess') < vendorReturnsCreate.indexOf('INSERT INTO order_returns'), 'return creation checks active capability before writing');
+  assert.ok(vendorReturnsCreate.indexOf('FOR UPDATE OF o') < vendorReturnsCreate.indexOf('INSERT INTO order_returns'), 'return creation locks the owned order before writing');
   assert.match(queue, /vendorOrderCapabilities[\s\S]*can_accept|vendorOrderCapabilities/);
   assert.match(queue, /o\.confirmation_state/);
   assert.match(carrier, /oi\.vendor_profile_id=\$2/);

@@ -33960,8 +33960,6 @@ async function ensureVibeReleaseReadinessV140LSchema(){
         if(!scopedOrder){await client.query("ROLLBACK");return sendJSON(res,404,{status:"error",message:"Vendor order not found"});}
         scopedOrder.test_cod_attempt_verified=scopedOrder.test_cod_attempt_verified===true;
         scopedOrder.test_payment_attempt_verified=scopedOrder.test_payment_attempt_verified===true;
-        const paymentConfirmed=vendorOrderAccess.isVendorFulfillmentConfirmed(scopedOrder,{testMode});
-        if(!paymentConfirmed){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:"ORDER_PAYMENT_NOT_CONFIRMED",message:"The order cannot enter vendor fulfilment before payment or COD confirmation."});}
         const vendorItems=(await client.query(`SELECT id,fulfillment_status FROM order_items WHERE order_id=$1 AND vendor_profile_id=$2 ORDER BY id FOR UPDATE`,[orderId,vendor.id])).rows;
         const transition=vendorOrderAccess.transitionDecision(scopedOrder,vendorItems,requested,{testMode});
         if(!transition.ok){await client.query("ROLLBACK");return sendJSON(res,409,{status:"error",code:transition.code,message:transition.message||"The requested Vendor action is not valid for the current order state."});}

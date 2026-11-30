@@ -89,6 +89,11 @@ test('vendor status transitions are forward-only, idempotent on replay, and prev
   assert.equal(access.transitionDecision(order, [{ status: 'PACKED' }], 'ACCEPTED', { testMode: true }).code, 'ORDER_ACTION_NOT_ALLOWED');
   assert.equal(access.transitionDecision(order, [{ status: 'SHIPPED' }], 'CANCELLED', { testMode: true }).code, 'ORDER_STATE_CONFLICT');
   assert.equal(access.transitionDecision(order, [{ status: 'DELIVERED' }], 'SHIPPED', { testMode: true }).code, 'ORDER_STATE_CONFLICT');
+  const unconfirmed = access.transitionDecision({
+    order_status: 'PLACED', payment_method: 'UPI', payment_status: 'PENDING', confirmation_state: 'PENDING',
+  }, [{ status: 'NEW' }], 'ACCEPTED');
+  assert.equal(unconfirmed.code, 'ORDER_PAYMENT_NOT_CONFIRMED');
+  assert.equal(unconfirmed.message, 'The order cannot enter vendor fulfilment before payment or COD confirmation.');
 });
 
 test('Vendor cannot cancel a settled or refund-in-flight order outside the cancellation/refund workflow', () => {
@@ -107,6 +112,20 @@ test('Vendor cancellation still permits confirmed COD because confirmation does 
   assert.deepEqual(access.transitionDecision(cod, [{ status: 'ACCEPTED' }], 'CANCELLED'), { ok: true, idempotent: false });
   const testCod = { ...cod, payment_status: 'PENDING', test_cod_attempt_verified: true };
   assert.deepEqual(access.transitionDecision(testCod, [{ status: 'ACCEPTED' }], 'CANCELLED', { testMode: true }), { ok: true, idempotent: false });
+});
+
+test('settled-payment guard takes precedence over a replayed cancellation; unpaid replay stays idempotent', () => {
+  for (const payment_status of ['PAID', 'PARTIALLY_REFUNDED', 'REFUND_PENDING', 'REFUNDED']) {
+    const result = access.transitionDecision({
+      order_status: 'CANCELLED', payment_method: 'UPI', payment_status, confirmation_state: 'CONFIRMED_PAID',
+    }, [{ status: 'CANCELLED' }], 'CANCELLED');
+    assert.equal(result.ok, false, `${payment_status} cancellation replay must be refused`);
+    assert.equal(result.code, 'PAID_ORDER_REQUIRES_REFUND_WORKFLOW');
+  }
+  const unpaid = access.transitionDecision({
+    order_status: 'CANCELLED', payment_method: 'COD', payment_status: 'COD_CONFIRMED', confirmation_state: 'CONFIRMED_COD',
+  }, [{ status: 'CANCELLED' }], 'CANCELLED');
+  assert.deepEqual(unpaid, { ok: true, idempotent: true });
 });
 
 test('sensitive Vendor routes use server authorization and expose action grants only on the session-owned queue', () => {

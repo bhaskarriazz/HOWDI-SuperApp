@@ -140,14 +140,21 @@ function transitionDecision(order, items, requested, options = {}) {
   const states = normalizedItemStates(items);
   if (!states.length) return { ok: false, code: 'VENDOR_ORDER_NOT_FOUND' };
   const orderStatus = String(order?.order_status ?? order?.status ?? '').toUpperCase();
-  if (orderStatus === 'CANCELLED' && target === 'CANCELLED' && states.every(state => state === 'CANCELLED')) return { ok: true, idempotent: true };
+  // Apply the financial guard before the no-op shortcut; an older cancelled row must not hide settled payment.
   if (target === 'CANCELLED') {
     const cancellation = refundStatePolicy.orderStatusDecision({
       current: orderStatus, paymentStatus: order?.payment_status, requested: target,
     });
     if (!cancellation.ok) return { ok: false, code: cancellation.code, message: cancellation.message };
   }
-  if (!isVendorFulfillmentConfirmed(order, options)) return { ok: false, code: 'ORDER_PAYMENT_NOT_CONFIRMED' };
+  if (orderStatus === 'CANCELLED' && target === 'CANCELLED' && states.every(state => state === 'CANCELLED')) return { ok: true, idempotent: true };
+  if (!isVendorFulfillmentConfirmed(order, options)) {
+    return {
+      ok: false,
+      code: 'ORDER_PAYMENT_NOT_CONFIRMED',
+      message: 'The order cannot enter vendor fulfilment before payment or COD confirmation.',
+    };
+  }
   if (!['PLACED', 'PROCESSING', 'CONFIRMED', 'PACKED'].includes(orderStatus)) return { ok: false, code: 'ORDER_STATE_CONFLICT' };
   if (states.every(state => state === target)) return { ok: true, idempotent: true };
   const capabilities = vendorOrderCapabilities(order, items, options);

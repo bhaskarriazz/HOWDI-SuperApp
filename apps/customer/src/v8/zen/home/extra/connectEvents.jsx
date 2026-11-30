@@ -49,7 +49,7 @@ function Schedule({ space, ctx, code }) {
   return <Read st={s} what="the schedule">{(d) => d.rows.length ? <ZList>{d.rows.map((x) => <ZRow key={x.code} icon={ZI.calendar} title={x.title} sub={`${when(x.starts_at)} – ${when(x.ends_at)}${x.room ? " · " + x.room : ""}${x.host_note ? " · " + x.host_note : ""}`} />)}</ZList> : <Empty t="No schedule has been published for this event yet." />}</Read>;
 }
 function OrgEvents({ space, ctx }) {
-  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [sch, setSch] = useState(null);
+  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [sch, setSch] = useScopedState(orgScopeOf(ctx, space.code), null);
   return <><Read st={s} retry={retry} what="events">{(d) => d.rows.length ? <ZList>{d.rows.map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)}${e.venue ? " · " + e.venue : ""} · ${e.going}${e.capacity ? "/" + e.capacity : ""} going${e.my_status ? " · you: " + st(e.my_status) : ""}`}
     right={<span><Link onClick={() => setSch(sch === e.code ? null : e.code)}>Schedule</Link>{e.status !== "open" ? null : ["registered", "waitlisted", "checked_in"].includes(e.my_status) ? (e.my_status === "checked_in" ? null : <Link onClick={() => run(E + "/cancel", { code: e.code }, "Registration cancelled.")}>Cancel</Link>) : <Link onClick={() => run(E + "/register", { code: e.code }, "Registered. It's free.")}>Register</Link>}</span>} />)}</ZList> : <Empty t="No events yet." />}</Read>{sch && <Schedule space={space} ctx={ctx} code={sch} />}{note}</>;
 }
@@ -65,7 +65,7 @@ function Create({ space, ctx }) {
 }
 // ------------------------------------------------------------ pick one of the events you run
 function Mine({ space, ctx, children }) {
-  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [pick, setPick] = useState(null);
+  const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [pick, setPick] = useScopedState(orgScopeOf(ctx, space.code), null);
   return <Read st={s} retry={retry} what="events">{(d) => { const mine = d.rows.filter((e) => e.can_run); if (!mine.length) return <Empty t="You aren't running any events in this organisation." />; const cur = pick || mine[0].code;
     return <><ZChips items={mine.map((e) => [e.code, e.title])} value={cur} onChange={setPick} scroll />{children(cur, mine.find((e) => e.code === cur), retry)}</>; }}</Read>;
 }
@@ -94,7 +94,7 @@ function Attendance({ space, ctx, code }) {
     <p>{x.attendance_rate != null ? `Attendance ${x.attendance_rate}%` : "Attendance is worked out after the event ends."} · {x.sessions} session{x.sessions === 1 ? "" : "s"} · Volunteers: signed up {x.volunteers.signed_up || 0}, attended {x.volunteers.attended || 0}</p></ZCard>; }}</Read>;
 }
 function Dash({ space, ctx }) {
-  const [s, retry] = useGet(E + "/report", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [att, setAtt] = useState(null);
+  const [s, retry] = useGet(E + "/report", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [att, setAtt] = useScopedState(orgScopeOf(ctx, space.code), null);
   const NEXT = { draft: [["open", "Open registration"], ["cancelled", "Cancel"]], open: [["closed", "Close"], ["cancelled", "Cancel"]], closed: [["open", "Reopen"], ["cancelled", "Cancel"]], cancelled: [] };
   const ask = (code, to) => { if (to !== "cancelled") return run(E + "/status", { code, to }, "Updated."); const reason = window.prompt("Why is it cancelled? This is recorded."); if (reason) run(E + "/status", { code, to, reason }, "Event cancelled."); };
   return <><Read st={s} retry={retry} what="the events dashboard">{(d) => d.rows.length ? <ZList>{d.rows.map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)} · going ${e.registered} · checked in ${e.checked_in} · waitlist ${e.waitlisted} · invited ${e.invited}${e.capacity ? " · seats " + e.capacity : ""}`}

@@ -8,7 +8,7 @@ import { Page, Head, signedIn } from "../homeShared.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
 import { useScopedState } from "../../../connect/connect-scoped-state.mjs";
-import { accountScopeOf, accountSettle, requestSeq } from "./accountScope.mjs";
+import { accountScopeOf, accountSettle, orgScopeOf, requestSeq } from "./accountScope.mjs";
 
 const O = "/api/v8/org", E = O + "/events", C = O + "/community";
 const MINE_IDLE = { status: "idle" };
@@ -116,7 +116,7 @@ function History({ space, ctx }) {
   return <Read st={s} what="your history">{(d) => { const x = d.item.totals; return <ZCard><p>Your posts {x.posts} · comments {x.comments} · poll votes {x.votes} · events attended {x.events_attended} · volunteer shifts attended {x.volunteer_attended}</p><p style={{ fontSize: 12, opacity: 0.7 }}>Only you can see this summary.</p></ZCard>; }}</Read>;
 }
 function Board({ space, ctx }) {
-  const [s, retry] = useGet(C + "/posts", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [cm, setCm] = useState(null);
+  const [s, retry] = useGet(C + "/posts", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [cm, setCm] = useScopedState(orgScopeOf(ctx, space.code), null);
   const report = (code) => { const reason = window.prompt("What is wrong with this post?"); if (reason) run(C + "/posts/report", { code, reason }, "Reported. A moderator will look."); };
   return <><Read st={s} retry={retry} what="the board">{(d) => d.rows.length ? <ZList>{d.rows.map((p) => <ZRow key={p.code} icon={ZI.users} title={p.body} sub={`${p.author_handle || "A member"} · ${when(p.created_at)}${p.status === "hidden" ? " · hidden" : ""}${p.kind === "poll" ? (p.closed ? " · poll closed" : " · poll") : ""}`}
     right={<span><Link onClick={() => setCm(cm === p.code ? null : p.code)}>Comments</Link>{p.kind === "poll" && !p.closed && !p.my_vote && p.options.map((o) => <Link key={o.option} onClick={() => run(C + "/posts/vote", { code: p.code, option: o.option }, "Vote recorded.")}>{o.label}</Link>)}
@@ -130,7 +130,7 @@ function Board({ space, ctx }) {
 }
 // ------------------------------------------------------------ CIV007: volunteering
 function Volunteer({ space, ctx }) {
-  const [s, retry] = useGet(C + "/volunteer", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [open, setOpen] = useState(null);
+  const [s, retry] = useGet(C + "/volunteer", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [open, setOpen] = useScopedState(orgScopeOf(ctx, space.code), null);
   return <><Read st={s} retry={retry} what="volunteer opportunities">{(d) => d.rows.length ? <ZList>{d.rows.map((o) => <ZRow key={o.code} icon={ZI.users} title={`${o.title} (${o.code})`} sub={`${st(o.status)} · ${when(o.starts_at)}${o.event ? " · for " + o.event : ""} · ${o.signed_up}/${o.slots} volunteers${o.my_status ? " · you: " + human(o.my_status) : ""}`}
     right={<span>{o.status === "open" && (o.my_status === "signed_up" ? <Link onClick={() => run(C + "/volunteer/withdraw", { code: o.code }, "You withdrew.")}>Withdraw</Link> : <Link onClick={() => run(C + "/volunteer/signup", { code: o.code }, "You're signed up.")}>Sign up</Link>)}
       <Link onClick={() => setOpen(open === o.code ? null : o.code)}>Volunteers</Link>{o.status === "open" && <Link onClick={() => run(C + "/volunteer/status", { code: o.code, to: "closed" }, "Closed.")}>Close</Link>}</span>} />)}</ZList> : <Empty t="No volunteer opportunities yet." />}</Read>

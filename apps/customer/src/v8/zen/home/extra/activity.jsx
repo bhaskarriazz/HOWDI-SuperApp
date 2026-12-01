@@ -8,6 +8,7 @@
 // Nothing here invents data: every row is a record the signed-in person already has; empty data gets an honest empty state.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ZI, ZBtn, ZCard, ZChips, ZField, ZInput, ZKeyVal, ZLink, ZList, ZNote, ZPill, ZProgress, ZRow, ZSection, ZSheet, ZToggle, money, useDirtyGuard } from "../../ZenKit.jsx";
+import { moduleSessionKey, sessionRequests } from "../../sessionRequest.mjs";
 import { Page, Head, Skel, signedIn, lsGet, lsSet, clock } from "../homeShared.jsx";
 import "./activity.css";
 
@@ -506,7 +507,18 @@ function AddressSheet({ ctx, addr, onClose, onDone, say }) {
   );
 }
 
-export function ADR1({ back, ctx, say }) {
+const addressSessionScope = (ctx) => JSON.stringify([
+  moduleSessionKey(ctx),
+  ctx?.user?.id ?? ctx?.user?.public_username ?? ctx?.user?.username ?? "guest",
+]);
+
+export function ADR1(props) {
+  const scope = addressSessionScope(props.ctx);
+  const accountCtx = useMemo(() => sessionRequests(props.ctx), [props.ctx]);
+  return <ADR1Screen key={scope} {...props} ctx={accountCtx} />;
+}
+
+function ADR1Screen({ back, ctx, say }) {
   const user = signedIn(ctx);
   const [st, reload] = useLoad(() => (user ? ctx.api("/api/addresses/me") : null), [ctx, user]);
   const [sheet, setSheet] = useState(null); // null | "new" | address

@@ -34,26 +34,62 @@ async function setupDom() {
   return { act, h, root, container, find, dispatch, flush, unmount, CONNECT_EVENTS, SCREENS };
 }
 
+function measureScheduled(fn) {
+  let scheduled = 0;
+  const origResolve = Promise.resolve.bind(Promise);
+  Promise.resolve = (...args) => {
+    const p = origResolve(...args);
+    if (args.length === 0) {
+      const origThen = p.then.bind(p);
+      p.then = (...thenArgs) => {
+        scheduled += 1;
+        return origThen(...thenArgs);
+      };
+    }
+    return p;
+  };
+  try {
+    fn();
+  } finally {
+    Promise.resolve = origResolve;
+  }
+  return scheduled;
+}
+
 test("mounted EVT001: Account A -> B before deferred /mine dispatch issues zero stale Account A requests", async () => {
   const m = await setupDom();
   let current = A;
   const calls = [];
+  const boundaryChecks = [];
   const makeCtx = (boundary) => ({
     user,
     sessionBoundary: boundary,
     requireLogin() {},
     isLiveInstance: () => true,
-    isCurrentBoundary: (b) => b === current,
+    isCurrentBoundary: (b) => {
+      boundaryChecks.push(b);
+      return b === current;
+    },
     api: (path) => {
       calls.push({ boundary, path });
       return Promise.resolve({ rows: [{ code: `EVT-${boundary.slice(8, 11)}`, title: `${boundary === A ? "Alpha" : "Beta"} event`, status: "registered", organisation: "Org", starts_at: "2026-12-05T10:00" }] });
     },
   });
 
-  // Render Account A, then synchronously switch to Account B before microtasks run.
+  // Commit Account A in its own act() while instrumenting Promise.resolve() to prove A's deferred request was scheduled.
+  const scheduledForA = measureScheduled(() => {
+    m.act(() => {
+      m.root.render(m.h(m.CONNECT_EVENTS.EVT001, { ctx: makeCtx(A), params: {}, back() {}, go() {} }));
+    });
+  });
+
+  assert.equal(scheduledForA, 1, "Account A's useEffect committed and scheduled its deferred request");
+  assert.ok(boundaryChecks.includes(A), "Account A's pre-dispatch boundary check ran");
+  assert.equal(calls.length, 0, "Account A's ctx.api has not dispatched yet");
+
+  // Switch to Account B before flushing microtasks.
+  current = B;
   m.act(() => {
-    m.root.render(m.h(m.CONNECT_EVENTS.EVT001, { ctx: makeCtx(A), params: {}, back() {}, go() {} }));
-    current = B;
     m.root.render(m.h(m.CONNECT_EVENTS.EVT001, { ctx: makeCtx(B), params: {}, back() {}, go() {} }));
   });
   await m.flush();
@@ -69,21 +105,34 @@ test("mounted ORG001: Account A -> B before deferred /spaces dispatch issues zer
   const m = await setupDom();
   let current = A;
   const calls = [];
+  const boundaryChecks = [];
   const makeCtx = (boundary) => ({
     user,
     sessionBoundary: boundary,
     requireLogin() {},
     isLiveInstance: () => true,
-    isCurrentBoundary: (b) => b === current,
+    isCurrentBoundary: (b) => {
+      boundaryChecks.push(b);
+      return b === current;
+    },
     api: (path) => {
       calls.push({ boundary, path });
       return Promise.resolve({ spaces: [{ code: boundary === A ? "ALPHA" : "BETA", name: boundary === A ? "Alpha Org" : "Beta Org", kind: "other", role: "member" }] });
     },
   });
 
+  const scheduledForA = measureScheduled(() => {
+    m.act(() => {
+      m.root.render(m.h(m.SCREENS.ORG001, { ctx: makeCtx(A), params: {}, back() {}, go() {} }));
+    });
+  });
+
+  assert.equal(scheduledForA, 1, "Account A's useEffect committed and scheduled its deferred /spaces request");
+  assert.ok(boundaryChecks.includes(A), "Account A's pre-dispatch boundary check ran");
+  assert.equal(calls.length, 0, "Account A's ctx.api has not dispatched yet");
+
+  current = B;
   m.act(() => {
-    m.root.render(m.h(m.SCREENS.ORG001, { ctx: makeCtx(A), params: {}, back() {}, go() {} }));
-    current = B;
     m.root.render(m.h(m.SCREENS.ORG001, { ctx: makeCtx(B), params: {}, back() {}, go() {} }));
   });
   await m.flush();
@@ -124,9 +173,16 @@ test("mounted EVT003: Organisation A -> B before deferred useGet dispatch issues
   const chip = (name) => m.find(m.container, (n) => n.nodeType === 1 && n.tagName === "BUTTON" && n.textContent.trim() === name);
   assert.ok(chip("Alpha Org") && chip("Beta Org"), "both organisations are rendered");
 
-  // Click Alpha Org, then immediately click Beta Org before microtasks flush.
+  // Commit Alpha Org in its own act() so useGet schedules ALPHA's deferred request, then switch to Beta Org before flushing.
+  const scheduledForAlpha = measureScheduled(() => {
+    m.act(() => {
+      m.dispatch(m.container, chip("Alpha Org"), "click");
+    });
+  });
+  assert.equal(scheduledForAlpha, 1, "Alpha Org's useGet committed and scheduled its deferred request");
+  assert.equal(calls.filter((c) => c.space === "ALPHA").length, 0, "ALPHA's ctx.api has not dispatched yet");
+
   m.act(() => {
-    m.dispatch(m.container, chip("Alpha Org"), "click");
     m.dispatch(m.container, chip("Beta Org"), "click");
   });
   await m.flush();

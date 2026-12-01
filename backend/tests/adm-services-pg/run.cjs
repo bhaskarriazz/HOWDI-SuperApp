@@ -8,17 +8,25 @@ const base0=process.env.SERVICES_PG_URL;if(!base0){console.error('SERVICES_PG_UR
 const withDb=(n)=>{const u=new URL(base0);u.pathname='/'+n;return u.toString();};
 const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));
 const freePort=()=>new Promise((ok,bad)=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>ok(p));});s.on('error',bad);});
-let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300));}};
+let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,3000));}};
 (async()=>{
   const admin=new Pool({connectionString:withDb('postgres')});const db=`howdi_services_${process.pid}_preview`;
   await admin.query(`CREATE DATABASE "${db}"`);
   const orgDb=db.replace(/_preview$/,'')+'_org';const orgPool0=await require('../_org-fixture.cjs').setupOrgDb(admin,withDb,orgDb,[{id:7},{id:8},{id:11},{id:9,status:'suspended'}]);const pool=new Pool({connectionString:withDb(db)});
+  // SR-02 provisions this runtime table outside the application bootstrap. Add
+  // its minimal contract only to this disposable *_preview database so the
+  // real server can start; this does not run or alter a production migration.
+  await pool.query(`CREATE TABLE howdi_auth_throttle(
+    scope TEXT NOT NULL,key_hash CHAR(64) NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,
+    window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),locked_until TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(scope,key_hash)
+  )`);
   const port=await freePort();const base='http://127.0.0.1:'+port;let log='';
   const AU='svc-shared',AP='shared-pw-'+crypto.randomBytes(6).toString('hex');
   const srv=spawn(process.execPath,[path.join(__dirname,'../../server.js')],{cwd:path.join(__dirname,'../..'),env:{...process.env,DATABASE_URL:withDb(db),PORT:String(port),HOST:'127.0.0.1',HOWDI_ADMIN_SHARED_ALLOWED: '1', ADMIN_USERNAME:AU,ADMIN_PASSWORD:AP,NODE_ENV:'test',HOWDI_ORG_DATABASE_URL:withDb(orgDb),HOWDI_STAFF_SECRET_KEY:crypto.randomBytes(32).toString('hex')},stdio:['ignore','pipe','pipe']});
   srv.stdout.on('data',(d)=>{log+=d;});srv.stderr.on('data',(d)=>{log+=d;});
   let up=false;for(let i=0;i<120&&srv.exitCode===null;i++){await sleep(1000);try{if((await fetch(base+'/api/health')).ok){await sleep(3000);up=true;break;}}catch{}}
-  t('server up',up,log.slice(-300));
+  t('server up',up,log.slice(-3000));
   const api=async(m,p,{tok,body}={})=>{const h={'content-type':'application/json'};if(tok)h['x-howdi-admin-token']=tok;const r=await fetch(base+p,{method:m,headers:h,body:m==='GET'?undefined:JSON.stringify(body||{})});const x=await r.text();let j=null;try{j=JSON.parse(x)}catch{}return {status:r.status,json:j,text:x};};
   const sha=(s)=>crypto.createHash('sha256').update(s).digest('hex');
   const session=async(staffId)=>{const raw='howdi-admin-'+crypto.randomBytes(16).toString('hex');const r=await pool.query(`INSERT INTO howdi_admin_sessions(username,token_hash,expires_at,staff_id,auth_method,mfa_verified_at) VALUES('x',$1,NOW()+INTERVAL '1 hour',$2,'staff',NOW()) RETURNING id`,[sha(raw),staffId]);return {tok:raw,id:r.rows[0].id};};
@@ -48,6 +56,8 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     const mk=async(name,flags=[],type='Post')=>(await pool.query(`INSERT INTO howdi_boost_requests(name,owner_label,boost_type,flags,creative) VALUES($1,'Lakshmi',$2,$3,'{"kicker":"SPONSORED"}'::jsonb) RETURNING code`,[name,type,flags])).rows[0].code;
     const B1=await mk('Winter blankets'),B2=await mk('Admissions open',['Minors'],'Profile'),B3=await mk('Hiring designers'),B4=await mk('Teaser',[],'Vibe'),B5=await mk('Tractor on rent',[],'Store');
     r=await api('GET','/api/admin/boosts',{tok:F.tok});t('boost queue lists pending requests with flag counts, no price',r.json.items.length===5&&r.json.counts.pending===5&&r.json.counts.flagged===1&&r.json.items.every((x)=>x.budget==='[PRICE TBD]'),r.text.slice(0,200));
+    r=await api('GET','/api/admin/boosts?organization_id=7',{tok:OPS7.tok});t('organisation-scoped staff cannot read the unscoped platform queue, even when naming their organisation',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
+    r=await api('POST',`/api/admin/boosts/${B1}/decide`,{tok:OPS7.tok,body:{decision:'request_changes',reason:'Scope boundary test',organization_id:7}});t('organisation-scoped staff cannot decide a platform request by naming their organisation',r.status===403&&code(r)==='FORBIDDEN',[r.status,code(r)]);
     r=await api('POST',`/api/admin/boosts/${B1}/decide`,{tok:RO.tok,body:{decision:'approve'}});t('read-only holder cannot decide',r.status===403,r.status);
     r=await api('POST',`/api/admin/boosts/${B1}/decide`,{tok:F.tok,body:{decision:'approve',decided_by:'EVIL',actor:'EVIL'}});t('approve unflagged without a reason → approved',r.status===200&&r.json.item.status==='approved',r.text.slice(0,120));
     const row=(await pool.query(`SELECT decided_by FROM howdi_boost_requests WHERE code=$1`,[B1])).rows[0];t('decision attributed to the individual, client actor ignored',new RegExp('^staff:STF-[0-9A-F]{8}#[0-9a-f]{8}$').test(row.decided_by),row);
@@ -55,6 +65,7 @@ let pass=0,fail=0;const t=(n,c,x)=>{if(c){pass++;}else{fail++;console.log('FAIL'
     r=await api('POST',`/api/admin/boosts/${B2}/decide`,{tok:F.tok,body:{decision:'approve',reason:'Checked school registration and wording'}});t('flagged creative approved with reason',r.status===200,r.status);
     r=await api('POST',`/api/admin/boosts/${B3}/decide`,{tok:F.tok,body:{decision:'request_changes'}});t('request changes needs a reason',r.status===400,r.status);
     r=await api('POST',`/api/admin/boosts/${B3}/decide`,{tok:F.tok,body:{decision:'request_changes',reason:'Remove salary claim'}});t('changes requested',r.json.item.status==='changes_requested');
+    r=await api('GET','/api/admin/boosts?view=changes',{tok:F.tok});t('Changes asked returns the real request and reviewer reason',r.status===200&&r.json.view==='changes'&&r.json.items.length===1&&r.json.items[0].code===B3&&r.json.items[0].reason==='Remove salary claim',r.text.slice(0,200));
     r=await api('POST',`/api/admin/boosts/${B4}/decide`,{tok:F.tok,body:{decision:'reject',reason:'Copyrighted footage'}});t('rejected with reason',r.json.item.status==='rejected');
     r=await api('POST',`/api/admin/boosts/${B4}/decide`,{tok:F.tok,body:{decision:'approve'}});t('a decided request cannot be decided again (409)',r.status===409,r.status);
     r=await api('POST',`/api/admin/boosts/${B1}/decide`,{tok:F.tok,body:{decision:'maybe'}});t('invalid decision → 400',r.status===400,r.status);

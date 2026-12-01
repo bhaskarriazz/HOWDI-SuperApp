@@ -12,6 +12,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
+const {isVendorCatalogueEligible}=require('../vendor-catalogue-eligibility.cjs');
 const source=fs.readFileSync(path.join(__dirname,'../server.js'),'utf8').replace(/\r\n/g,'\n');
 const jsx=fs.readFileSync(path.join(__dirname,'../../apps/customer/src/components/ShopCatalogue.jsx'),'utf8').replace(/\r\n/g,'\n');
 const css=fs.readFileSync(path.join(__dirname,'../../apps/customer/src/components/ShopCatalogue.css'),'utf8').replace(/\r\n/g,'\n');
@@ -43,7 +44,9 @@ function product(id,name,over={}){
     status:'published',archived_at:null,published_at:day(id),updated_at:day(id),
     // internal columns a careless SELECT * could return — none of these may ever reach the browser
     vendor_profile_id:9191917,vendor_code:'HOWDI-VND-000777',user_id:4242427,owner_id:8181818,howdi_id:'HOW-SECRET-V',
-    creator_full_name:'Secret Owner Fullname',vendor_status:'active',vendor_city:'Warangal',vendor_state:'TS',vendor_rating:'4.50',vendor_kyc_status:'verified',
+    creator_full_name:'Secret Owner Fullname',vendor_status:'active',profile_status:'active',profile_kyc_status:'verified',
+    application_status:'approved',business_status:'active',business_kyc_status:'verified',business_active:true,catalogue_access:true,
+    document_kyc_status:'verified',account_active:true,capability_active:true,vendor_city:'Warangal',vendor_state:'TS',vendor_rating:'4.50',vendor_kyc_status:'verified',
     moderation_status:null,
     ...ASHA,creator_public_username:ASHA.public_username,creator_avatar:ASHA.avatar,
     ...over
@@ -67,7 +70,9 @@ function seed(){
     product(10,'Inactive Variants Blanket',{category:'Home',subcategory:'Blankets',price:2200,mrp:2200,stock:50,...creatorOf(BINA)}),
     product(11,'Sold Out Throw',{category:'Home',subcategory:'Blankets',price:2500,mrp:2500,stock:0,materials:['Wool'],...creatorOf(BINA),creator_avatar:'data:image/png;base64,'+'A'.repeat(40000)}),
     product(12,'Offer Bag',{category:'Bags',subcategory:'Totes',price:1000,mrp:1000,stock:6,vendor_offer_enabled:true,vendor_offer_type:'percentage',vendor_offer_value:10,...creatorOf(BINA),creator_avatar:'javascript:alert(1)'}),
-    product(13,'Approved Pouch',{category:'Bags',subcategory:'Pouches',price:350,mrp:350,stock:9,moderation_status:'approved'})
+    product(13,'Approved Pouch',{category:'Bags',subcategory:'Pouches',price:350,mrp:350,stock:9,moderation_status:'approved'}),
+    product(14,'Unactivated Vendor Product',{category:'Bags',application_status:'in_review',capability_active:false}),
+    product(15,'KYC Pending Product',{category:'Bags',vendor_kyc_status:'pending',profile_kyc_status:'pending',business_kyc_status:'pending',document_kyc_status:'submitted'})
   ];
   const variants=[
     variant(101,1,'Red','M',999,1199,5,'active',0),
@@ -80,7 +85,7 @@ function seed(){
   return {products,variants,moderationTable:true,failWith:null};
 }
 const VISIBLE_NAMES=['Approved Pouch','Cream Clutch','Inactive Variants Blanket','Offer Bag','Sold Out Throw','Tote Bag'];
-const HIDDEN={3:'Draft Basket',4:'Archived Hat',5:'Hidden Scarf',6:'Rejected Rug',7:'Pending Pouch',8:'Suspended Toy',9:'Scheduled Shawl'};
+const HIDDEN={3:'Draft Basket',4:'Archived Hat',5:'Hidden Scarf',6:'Rejected Rug',7:'Pending Pouch',8:'Suspended Toy',9:'Scheduled Shawl',14:'Unactivated Vendor Product',15:'KYC Pending Product'};
 
 // ---------- harness ----------
 async function call(route,{db=seed(),refs={}}={}){
@@ -107,7 +112,9 @@ async function call(route,{db=seed(),refs={}}={}){
     console:{error:(...a)=>logged.push(a.map(String).join(' ')),log(){},warn(){}},
     clean:x=>String(x??'').trim(),sendJSON:(_res,status,data)=>({status,data}),
     // K5B: PRD- public codes resolve through the K5A howdi_public_refs resolver (double keyed by code).
-    connectHomeK5A:{_internal:{resolveRef:async(code,types)=>{refLookups.push({code,types});const r=refs[code];return r&&types.includes(r.entity_type)?r:null;}}}};
+    connectHomeK5A:{_internal:{resolveRef:async(code,types)=>{refLookups.push({code,types});const r=refs[code];return r&&types.includes(r.entity_type)?r:null;}}},
+    isVendorCatalogueEligible,
+    require:name=>name==='./vendor-catalogue-eligibility.cjs'?{isVendorCatalogueEligible}:(()=>{throw new Error(`Unexpected require ${name}`)})()};
   const out=await vm.runInNewContext(attachSrc+'\n(async()=>{'+shopSrc+'})()',context);
   return {status:out&&out.status,data:out&&JSON.parse(JSON.stringify(out.data)),queries,logged,refLookups,handled:Boolean(out)};
 }
@@ -135,6 +142,13 @@ test('moderation status is case-insensitive: APPROVED/approved visible, REJECTED
   const all=await listNames('limit=48');
   assert.ok(all.includes('Approved Pouch'));
   assert.ok(!all.includes('Rejected Rug'));assert.ok(!all.includes('Pending Pouch'));
+});
+test('catalogue and order-availability gate require approved application, verified KYC, and active Vendor catalogue capability',async()=>{
+  const result=await list('limit=48');
+  const visible=names(result);
+  assert.ok(!visible.includes('Unactivated Vendor Product'));
+  assert.ok(!visible.includes('KYC Pending Product'));
+  assert.ok(result.queries.some(q=>q.sql.includes("vendor_activation.capability_active IS TRUE")));
 });
 test('search never surfaces hidden products, even when their text matches',async()=>{
   for(const word of ['draft','archived','hidden','rejected','pending','suspended','scheduled']){
@@ -416,7 +430,7 @@ test('every S1 response is JSON only and only GET routes exist under /api/shop/c
   assert.ok(!/(POST|PUT|PATCH|DELETE)[^\n]{0,80}\/api\/shop\/catalogue/.test(source),'catalogue must be read-only');
   for(const method of ['POST','DELETE']){
     const u=new URL('/api/shop/catalogue/products','http://shop.test');
-    const out=await vm.runInNewContext(attachSrc+'\n(async()=>{'+shopSrc+'})()',{pool:{query:async()=>{throw new Error('db touched')}},req:{method,headers:{}},res:{},url:u,pathname:u.pathname,URL,Buffer,console,clean:x=>String(x??'').trim(),sendJSON:(_r,status,data)=>({status,data})});
+    const out=await vm.runInNewContext(attachSrc+'\n(async()=>{'+shopSrc+'})()',{pool:{query:async()=>{throw new Error('db touched')}},req:{method,headers:{}},res:{},url:u,pathname:u.pathname,URL,Buffer,console,clean:x=>String(x??'').trim(),sendJSON:(_r,status,data)=>({status,data}),isVendorCatalogueEligible,require:name=>name==='./vendor-catalogue-eligibility.cjs'?{isVendorCatalogueEligible}:(()=>{throw new Error(`Unexpected require ${name}`)})()});
     assert.equal(out,undefined,method+' must not be handled by the catalogue');
   }
 });

@@ -5,11 +5,13 @@
 //
 // These tools use the existing Zen V2 composition and current Founder implementation authorization.
 // School membership and operation permissions remain server-authoritative.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZBtn, ZNote, ZField, ZInput, ZArea, ZSeg, ZSearch, ZSheet, ZRadio } from "../ZenKit.jsx";
 import { S, Empty, Loading, ErrBox, BackLink } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, useStudentPages } from "./SchoolShared.jsx";
 import { today, initials, claimInvite, previewInvite, requestContactCode } from "./schoolApi.js";
+import { ATTENDANCE_OPTIONS, attendanceMarksPayload, parseAttendanceReceipt } from "./schoolAttendance.mjs";
+import { assessmentYearMatches, changedMarksPayload, marksSnapshotMatches, parseAssessments, parseAssessmentCreateReceipt, parseEnteredMarksReceipt, parseMarksSnapshot, parseResultsTransitionReceipt } from "./schoolResults.mjs";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
 
@@ -251,11 +253,19 @@ function Attendance({ api }) {
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
-      const body = { class: sel.class, section: sel.section, date, marks: Object.entries(marks).map(([student, status]) => ({ student, status })) };
+      const submitted = attendanceMarksPayload(marks);
+      const body = { class: sel.class, section: sel.section, date, marks: submitted };
       const out = await api.markAttendance(body);
-      setMsg(`Saved for ${out.saved} student${out.saved === 1 ? "" : "s"}${out.unknown?.length ? ` (${out.unknown.length} not found)` : ""}.`);
+      const receipt = parseAttendanceReceipt(out, submitted);
+      setMsg(`Saved for ${receipt.saved} student${receipt.saved === 1 ? "" : "s"}${receipt.unknown.length ? ` (${receipt.unknown.length} not found)` : ""}.`);
       setMarks({}); roll.reload();
-    } catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+    } catch (e) {
+      if (e?.code === "INVALID_RESPONSE") {
+        setMarks({});
+        setMsg("The attendance response was incomplete. The roll was refreshed; check its latest statuses before marking again.");
+        roll.reload(); // read back the roll; never replay the mutation automatically
+      } else setMsg(reason(e));
+    } finally { setBusy(false); }
   };
 
   if (mine.loading) return <Loading rows={2} />;
@@ -282,9 +292,11 @@ function Attendance({ api }) {
                   return (
                     <div key={st.admission_no} className="zl-rrow">
                       <span className="zk-rt" style={{ flex: 1 }}><b>{st.name}</b><small>{st.admission_no}</small></span>
-                      <div className="zl-pa">
-                        <button type="button" className={v === "present" ? "on" : ""} aria-pressed={v === "present"} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: "present" }))}>Present</button>
-                        <button type="button" className={v === "absent" ? "on abs" : ""} aria-pressed={v === "absent"} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: "absent" }))}>Absent</button>
+                      <div className="zl-pa zl-pa--grid">
+                        {ATTENDANCE_OPTIONS.map(({ value, label }) => (
+                          <button key={value} type="button" className={v === value ? `on${value === "absent" ? " abs" : ""}` : ""}
+                            aria-pressed={v === value} onClick={() => setMarks((m) => ({ ...m, [st.admission_no]: value }))}>{label}</button>
+                        ))}
                       </div>
                     </div>
                   );
@@ -316,58 +328,287 @@ const STATE_WORD = { draft: "being entered", submitted: "waiting for review", re
 function Results({ api }) {
   const [tab, setTab] = useState("all");
   const [open, setOpen] = useState(null);
-  const [msg, setMsg] = useState(null);
+  const [entry, setEntry] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [actionError, setActionError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const list = useAsk(() => api.assessments(tab === "all" ? {} : { state: tab }), [api.space, tab]);
-  const act = async (fn) => {
-    setBusy(true); setMsg(null);
-    try { await fn(); list.reload(); }
-    catch (e) { setMsg(reason(e)); } finally { setBusy(false); }
+  const busyRef = useRef(false);
+  const access = useAsk(() => api.roles(), [api.space]);
+  const list = useAsk(async () => parseAssessments(await api.assessments(tab === "all" ? {} : { state: tab })), [api.space, tab]);
+  const capabilities = new Set(access.data?.effective_capabilities || []);
+  const canEnter = capabilities.has("marks.enter");
+  const act = async (fn, code, state, refresh) => {
+    if (busyRef.current) return false;
+    busyRef.current = true; setBusy(true); setActionError(null);
+    try {
+      parseResultsTransitionReceipt(await fn(), code, state);
+      list.reload();
+      return true;
+    } catch (e) {
+      setActionError(e?.message?.startsWith("The results response")
+        ? "The action response could not confirm the change. Results have been refreshed; check the latest status before trying again."
+        : `${reason(e)} If the request may have reached the server, check the latest status before trying again.`);
+      list.reload(); refresh?.(); // read only; never replay a workflow action automatically
+      return false;
+    } finally { busyRef.current = false; setBusy(false); }
   };
 
   useEffect(() => {
     setOpen(null);
-    setMsg(null);
+    setEntry(null);
+    setCreating(false);
+    setActionError(null);
   }, [api.space]);
   return (
     <>
       <ZSeg items={[["all", "All"], ["submitted", "To review"], ["hod_approved", "To approve"], ["principal_approved", "To publish"]]} value={tab} onChange={setTab} />
-      {msg ? <ZNote kind="err" icon={ZI.alert}>{msg}</ZNote> : null}
+      {canEnter ? <ZBtn kind="sec" icon={ZI.plus} onClick={() => { setActionError(null); setCreating(true); }}>Create an assessment</ZBtn> : null}
+      {access.err ? <ZNote kind="err" icon={ZI.alert}>Result permissions could not be confirmed. {reason(access.err)} <button type="button" className="zk-link" onClick={access.reload}>Retry permissions</button></ZNote> : null}
       {list.loading ? <Loading rows={3} /> : list.err ? <ErrBox msg={reason(list.err)} onRetry={list.reload} r={{ key: "serverError" }} />
         : !list.data.assessments.length ? <Empty icon={ZI.award} title="Nothing here" text={tab === "all" ? "No assessment has been created yet. A teacher starts one from their class." : "Nothing is waiting at this step."} />
           : <ZList>{list.data.assessments.map((a) => (
             <ZRow key={a.code} icon={ZI.award} title={`${a.class} ${a.section} · ${a.subject} · ${a.name}`}
               sub={`out of ${a.max_marks} · ${STATE_WORD[a.state] || a.state}`}
-              right={<Btn disabled={busy} onClick={() => setOpen(a)}>Open</Btn>} />
+              right={<Btn disabled={busy} onClick={() => { setActionError(null); setOpen(a); }}>Open</Btn>} />
           ))}</ZList>}
       <p className="zl-sub">Results always take two people: whoever entered them cannot review or approve them.</p>
-      {open ? <ResultSheet api={api} a={open} busy={busy} act={act} onClose={() => { setOpen(null); list.reload(); }} /> : null}
+      {creating ? <CreateAssessmentSheet api={api} onClose={() => setCreating(false)} onCreated={(a) => { setCreating(false); setEntry(a); list.reload(); }} onUncertain={() => list.reload()} /> : null}
+      {open ? <ResultSheet api={api} a={list.data?.assessments?.find((row) => row.code === open.code) || open} capabilities={capabilities} busy={busy} error={actionError} act={act}
+        onEdit={() => { setEntry({ ...open }); setOpen(null); }}
+        onClose={() => { setOpen(null); setActionError(null); list.reload(); }} /> : null}
+      {entry ? <MarksEntrySheet api={api} a={entry} onClose={() => { setEntry(null); list.reload(); }} onSubmit={async (fn, code, refresh) => {
+        const ok = await act(fn, code, "submitted", refresh);
+        if (ok) { setEntry(null); list.reload(); }
+        return ok;
+      }} /> : null}
     </>
   );
 }
 
-function ResultSheet({ api, a, act, busy, onClose }) {
-  const sheet = useAsk(() => api.marks(a.code), [api.space, a.code]);
+function ResultSheet({ api, a, capabilities, act, busy, error, onEdit, onClose }) {
+  const sheet = useAsk(async () => parseMarksSnapshot(await api.marks(a.code), { code: a.code, name: a.name, max_marks: a.max_marks }), [api.space, a.code, a.name, a.max_marks]);
   const canSee = !sheet.err || sheet.err.code !== "NOT_ALLOWED";
+  const state = sheet.data?.state || a.state;
+  const canEnter = capabilities.has("marks.enter");
+  const yearMatches = assessmentYearMatches(a, sheet.data);
+  const canEditRoster = yearMatches && !sheet.loading && !sheet.err;
+  const run = async (fn, next) => { if (await act(fn, a.code, next, sheet.reload)) onClose(); };
   return (
-    <ZSheet title={`${a.subject} · ${a.name}`} sub={`${a.class} ${a.section} · ${STATE_WORD[a.state] || a.state}`} onClose={onClose}>
+    <ZSheet title={`${a.subject} · ${a.name}`} sub={`${a.class} ${a.section} · ${STATE_WORD[state] || state}`} onClose={onClose}>
+      {error ? <ZNote kind="err" icon={ZI.alert}>{error}</ZNote> : null}
       {sheet.loading ? <Loading rows={2} /> : !canSee ? <ZNote kind="info" icon={ZI.info}>You can act on this, but only the teachers of this class see the marks themselves.</ZNote>
         : sheet.err ? <ErrBox msg={reason(sheet.err)} onRetry={sheet.reload} r={{ key: "serverError" }} />
           : <ZCard pad={false}>{sheet.data.marks.map((m) => (
             <div key={m.admission_no} className="zl-hw"><span>{m.name}</span><span className="zl-muted">{m.score == null ? "absent" : `${m.score} / ${sheet.data.max_marks}`}</span></div>
           ))}</ZCard>}
       <div className="zl-two2">
-        {a.state === "draft" || a.state === "returned" ? <ZBtn disabled={busy} onClick={() => act(() => api.submitMarks(a.code)).then(onClose)}>Submit for review</ZBtn> : null}
-        {a.state === "submitted" ? <>
-          <ZBtn kind="sec" disabled={busy} onClick={() => act(() => api.reviewMarks(a.code, "return")).then(onClose)}>Return</ZBtn>
-          <ZBtn disabled={busy} onClick={() => act(() => api.reviewMarks(a.code, "approve")).then(onClose)}>Approve as HOD</ZBtn>
+        {canEnter && ["draft", "returned", "published"].includes(state) && canEditRoster ? <ZBtn kind="sec" disabled={busy || Boolean(error)} onClick={onEdit}>Enter or correct marks</ZBtn> : null}
+        {state === "submitted" && capabilities.has("marks.review") ? <>
+          <ZBtn kind="sec" disabled={busy || Boolean(error)} onClick={() => run(() => api.reviewMarks(a.code, "return"), "returned")}>Return</ZBtn>
+          <ZBtn disabled={busy || Boolean(error)} onClick={() => run(() => api.reviewMarks(a.code, "approve"), "hod_approved")}>Approve as HOD</ZBtn>
         </> : null}
-        {a.state === "hod_approved" ? <ZBtn disabled={busy} onClick={() => act(() => api.approveMarks(a.code)).then(onClose)}>Approve as principal</ZBtn> : null}
-        {a.state === "principal_approved" ? <ZBtn disabled={busy} onClick={() => act(() => api.publishMarks(a.code)).then(onClose)}>Publish to families</ZBtn> : null}
-        {a.state === "published" ? <ZNote kind="info" icon={ZI.info}>Published. A correction now would unpublish it and go through review again — the earlier figure is kept.</ZNote> : null}
+        {state === "hod_approved" && capabilities.has("marks.approve") ? <ZBtn disabled={busy || Boolean(error)} onClick={() => run(() => api.approveMarks(a.code), "principal_approved")}>Approve as principal</ZBtn> : null}
+        {state === "principal_approved" && capabilities.has("marks.publish") ? <ZBtn disabled={busy || Boolean(error)} onClick={() => run(() => api.publishMarks(a.code), "published")}>Publish to families</ZBtn> : null}
+        {state === "published" ? <ZNote kind="info" icon={ZI.info}>Published. A correction now would unpublish it and go through review again — the earlier figure is kept.</ZNote> : null}
       </div>
+      {state === "submitted" && !capabilities.has("marks.review") || state === "hod_approved" && !capabilities.has("marks.approve") || state === "principal_approved" && !capabilities.has("marks.publish")
+        ? <ZNote kind="info">Your role does not include the next approval step.</ZNote> : null}
+      {canEnter && ["draft", "returned", "published"].includes(state) && !sheet.loading && !sheet.err && !yearMatches
+        ? <ZNote kind="info">The assessment year in the results list and marks details does not match. Marks remain locked until both responses agree.</ZNote> : null}
+      {error ? <ZNote kind="info">Close and reopen this assessment to act on the latest status.</ZNote> : null}
     </ZSheet>
   );
+}
+
+function CreateAssessmentSheet({ api, onClose, onCreated, onUncertain }) {
+  const years = useAsk(() => api.years(), [api.space]);
+  const mine = useAsk(() => api.myClasses(), [api.space]);
+  const [selected, setSelected] = useState("");
+  const [subject, setSubject] = useState("");
+  const [name, setName] = useState("");
+  const [maxMarks, setMaxMarks] = useState("100");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [uncertainName, setUncertainName] = useState(null);
+  const busyRef = useRef(false);
+  const activeYear = years.data?.years?.find((year) => year.status === "active") || null;
+  const classes = (mine.data?.classes || []).filter((row) => row.year === activeYear?.name);
+  const selectedClass = classes.find((row) => `${row.class}|${row.section}` === selected) || null;
+  const subjects = useAsk(() => api.subjects(activeYear?.name), [api.space, activeYear?.name], { enabled: Boolean(activeYear?.name && selectedClass) });
+  useEffect(() => {
+    if (classes.length && !classes.some((row) => `${row.class}|${row.section}` === selected)) setSelected(`${classes[0].class}|${classes[0].section}`);
+  }, [classes, selected]);
+  useEffect(() => { setSubject(""); }, [selected, activeYear?.name]);
+  const availableSubjects = (subjects.data?.subjects || []).filter((row) => selectedClass?.is_class_teacher
+    || (mine.data?.subjects || []).some((own) => own.class === selectedClass?.class && own.section === selectedClass?.section && own.subject === row.code));
+  const selectedSubject = availableSubjects.find((row) => row.code === subject) || null;
+  const max = Number(maxMarks);
+  const validMax = Number.isFinite(max) && max > 0 && max <= 1000 && Math.round(max * 100) / 100 === max;
+  const normalizedName = name.trim().replace(/\s+/g, " ");
+  const canCreate = normalizedName.length >= 2 && normalizedName.length <= 60 && validMax && selectedClass && selectedSubject && !busy
+    && !(uncertainName && uncertainName === normalizedName);
+  const create = async () => {
+    if (!canCreate || busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError(null);
+    const expected = { year: activeYear.name, class: selectedClass.class, section: selectedClass.section,
+      subject: selectedSubject.code, name: normalizedName, max_marks: max };
+    try {
+      const out = parseAssessmentCreateReceipt(await api.createAssessment(expected), expected);
+      onCreated(out);
+    } catch (e) {
+      const ambiguous = !e?.status || e.status >= 500 || e?.message?.startsWith("The results response");
+      if (ambiguous) { setUncertainName(expected.name); onUncertain?.(); }
+      setError(ambiguous
+        ? "HOWDI could not confirm whether the assessment was created. The list was refreshed. Do not submit it again with the same name until you have checked the list."
+        : reason(e));
+    } finally { busyRef.current = false; setBusy(false); }
+  };
+  return <ZSheet title="Create an assessment" sub="Choose a class, subject and maximum. Your school’s active academic year is used." onClose={onClose}>
+    {error ? <ZNote kind="err" icon={ZI.alert}>{error}</ZNote> : null}
+    {years.loading || mine.loading ? <Loading rows={2} /> : years.err || mine.err
+      ? <ErrBox msg={reason(years.err || mine.err)} onRetry={() => { years.reload(); mine.reload(); }} r={{ key: "serverError" }} />
+      : !activeYear ? <ZNote kind="info" icon={ZI.info}>There is no active academic year. Ask the school administrator to activate a year before creating an assessment.</ZNote>
+        : !classes.length ? <ZNote kind="info" icon={ZI.info}>You are not assigned to a class or subject in the active academic year.</ZNote> : <>
+          <ZField label="Class and section"><select aria-label="Class and section" className="zk-input" disabled={busy} value={selected} onChange={(e) => setSelected(e.target.value)}>
+            <option value="">Choose a class</option>{classes.map((row) => <option key={`${row.class}|${row.section}`} value={`${row.class}|${row.section}`}>{row.class} {row.section}</option>)}
+          </select></ZField>
+          {selectedClass && <ZField label="Subject">{subjects.loading ? <Loading rows={1} /> : subjects.err ? <ErrBox msg={reason(subjects.err)} onRetry={subjects.reload} r={{ key: "serverError" }} />
+            : !availableSubjects.length ? <ZNote kind="info">No subject assignment is available for this class.</ZNote>
+              : <select aria-label="Subject" className="zk-input" disabled={busy} value={subject} onChange={(e) => setSubject(e.target.value)}>
+                <option value="">Choose a subject</option>{availableSubjects.map((row) => <option key={row.code} value={row.code}>{row.name || row.code}</option>)}
+              </select>}</ZField>}
+          <ZField label="Assessment name" hint="2 to 60 characters. The name must be unique for this class, section and subject.">
+            <ZInput disabled={busy} maxLength={60} value={name} onChange={(e) => { setName(e.target.value); if (e.target.value.trim().replace(/\s+/g, " ") !== uncertainName) setUncertainName(null); }} placeholder="Unit test 1" />
+          </ZField>
+          <ZField label="Maximum marks"><ZInput disabled={busy} type="number" min="1" max="1000" step="0.01" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} /></ZField>
+          <ZBtn disabled={!canCreate} onClick={create}>{busy ? "Creating…" : "Create and enter marks"}</ZBtn>
+        </>}
+  </ZSheet>;
+}
+
+function MarksEntrySheet({ api, a, onClose, onSubmit }) {
+  const [edited, setEdited] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const busyRef = useRef(false);
+  const readbackPending = useRef(false);
+  const data = useAsk(async () => {
+    if (!a.year) return { yearUnavailable: true };
+    const snapshot = parseMarksSnapshot(await api.marks(a.code), { code: a.code, name: a.name, max_marks: a.max_marks });
+    if (!assessmentYearMatches(a, snapshot)) return { yearMismatch: true };
+    const year = a.year;
+    const roster = [];
+    let cursor = null;
+    const cursors = new Set();
+    do {
+      if (cursor !== null && cursors.has(cursor)) throw new Error("The class roster pages repeated. Refresh the roster before entering marks.");
+      if (cursor !== null) cursors.add(cursor);
+      const page = await api.students({ year, class: a.class, section: a.section, cursor });
+      if (!page || !Array.isArray(page.students) || !(page.next_cursor == null || typeof page.next_cursor === "string")) throw new Error("The class roster response was incomplete. Refresh results before entering marks.");
+      roster.push(...page.students.filter((student) => student.status !== "left"));
+      cursor = page.next_cursor || null;
+    } while (cursor);
+    const rawRoster = roster;
+    const seen = new Set();
+    for (const student of rawRoster) {
+      if (!student || typeof student.admission_no !== "string" || !student.admission_no.trim() || typeof student.name !== "string" || !student.name.trim()
+        || !["roster", "invited", "active"].includes(student.status)
+        || seen.has(student.admission_no) || student.class !== a.class || student.section !== a.section) {
+        throw new Error("The class roster could not be matched to this assessment. Refresh the roster before entering marks.");
+      }
+      seen.add(student.admission_no);
+    }
+    const saved = Object.fromEntries(snapshot.marks.map((mark) => [mark.admission_no, { score: mark.score, name: mark.name }]));
+    const initial = Object.fromEntries(rawRoster.map((student) => [student.admission_no,
+      Object.prototype.hasOwnProperty.call(saved, student.admission_no)
+        ? saved[student.admission_no].score === null ? { mode: "absent", value: "" } : { mode: "score", value: String(saved[student.admission_no].score) }
+        : { mode: "blank", value: "" }]));
+    return { year, roster: rawRoster, saved, snapshot, initial };
+  }, [api.space, a.code, a.year, a.class, a.section, a.name, a.max_marks]);
+  const initialized = useRef(false);
+  useEffect(() => {
+    if (!data.data?.initial) return;
+    if (!initialized.current) { setEdited(data.data.initial); initialized.current = true; }
+    else if (readbackPending.current) {
+      readbackPending.current = false;
+      setError(null);
+      setNotice("Latest marks were read back from the school. Check the rows before continuing.");
+    }
+  }, [data.data]);
+  const loaded = data.data && !data.data.yearUnavailable && !data.data.yearMismatch;
+  const editable = loaded && ["draft", "returned", "published"].includes(data.data.snapshot.state);
+  const complete = Boolean(loaded && data.data.roster.length && data.data.roster.every((student) => Object.prototype.hasOwnProperty.call(data.data.saved, student.admission_no)));
+  const currentEqualsSaved = (student) => {
+    const row = edited[student.admission_no];
+    const old = data.data?.saved?.[student.admission_no];
+    if (!row || row.mode === "blank") return !old;
+    const value = row.mode === "absent" ? null : row.mode === "score" ? Number(row.value) : NaN;
+    return old ? old.score === value : false;
+  };
+  const hasChanges = Boolean(loaded && data.data.roster.some((student) => !currentEqualsSaved(student)));
+  const setRow = (no, row) => setEdited((old) => ({ ...old, [no]: row }));
+  const save = async () => {
+    if (!editable || busyRef.current) return;
+    let submitted;
+    try { submitted = changedMarksPayload(data.data.roster, edited, data.data.saved, a.max_marks); }
+    catch (e) { setError(e.message); return; }
+    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    try {
+      const expectedState = data.data.snapshot.state === "returned" || data.data.snapshot.state === "published" ? "draft" : data.data.snapshot.state;
+      parseEnteredMarksReceipt(await api.enterMarks(a.code, { marks: submitted }), a.code, submitted, expectedState, a.max_marks);
+      const snapshot = parseMarksSnapshot(await api.marks(a.code), { code: a.code, name: a.name, max_marks: a.max_marks });
+      if (!assessmentYearMatches(a, snapshot)) throw new Error("The assessment year changed between the results list and marks details. Refresh before continuing.");
+      if (!marksSnapshotMatches(snapshot, submitted, expectedState)) throw new Error("Marks were saved but the readback did not match. Refresh the latest marks before submitting for review.");
+      setNotice(`Saved ${submitted.length} mark${submitted.length === 1 ? "" : "s"}. The latest marks were read back from the school.`);
+      data.reload();
+    } catch (e) {
+      setError(e?.message?.startsWith("The results response")
+        ? "The marks receipt was incomplete. The roster and latest marks are being read back. Do not resend until you have checked them."
+        : `${reason(e)} The latest marks are being read back; do not resend until you have checked them.`);
+      readbackPending.current = true;
+      data.reload(); // a POST may have succeeded even if its response was lost; read only, never replay it
+    } finally { busyRef.current = false; setBusy(false); }
+  };
+  const submit = async () => {
+    if (busyRef.current || !editable || !complete || hasChanges || data.data.snapshot.state !== "draft") return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice(null);
+    try {
+      readbackPending.current = true;
+      const ok = await onSubmit(() => api.submitMarks(a.code), a.code, data.reload);
+      if (!ok) setError("Submission could not be confirmed. Results were refreshed; check the latest status before trying again.");
+    } catch (e) { setError(`${reason(e)} Check the latest status before trying again.`); readbackPending.current = true; data.reload(); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+  return <ZSheet title={`Enter marks · ${a.name}`} sub={`${a.class} ${a.section} · ${a.subject} · ${a.year || data.data?.year || "academic year"}`} onClose={onClose}>
+    {error ? <ZNote kind="err" icon={ZI.alert}>{error}</ZNote> : null}
+    {notice ? <ZNote kind="info" icon={ZI.check}>{notice}</ZNote> : null}
+    {data.loading ? <Loading rows={3} /> : data.err ? <ErrBox msg={reason(data.err)} onRetry={data.reload} r={{ key: "serverError" }} />
+      : data.data?.yearMismatch ? <ZNote kind="info" icon={ZI.info}>The assessment year in the results list and marks details does not match. Marks remain locked until both responses agree.</ZNote>
+        : data.data?.yearUnavailable ? <ZNote kind="info" icon={ZI.info}>The assessment year could not be confirmed from the results responses, so marks remain locked until it is available.</ZNote>
+        : !editable ? <ZNote kind="info" icon={ZI.info}>These marks are currently {STATE_WORD[data.data.snapshot.state] || data.data.snapshot.state}. The backend only allows entry for draft, returned or published assessments.</ZNote>
+          : !data.data.roster.length ? <ZNote kind="info" icon={ZI.info}>This class has no active students in the selected academic year.</ZNote>
+            : <>
+              <ZNote kind="info" icon={ZI.info}>Enter a score for each student or mark them absent. A blank means not entered. Saved marks keep a version history.</ZNote>
+              <ZCard pad={false}>{data.data.roster.map((student) => {
+                const row = edited[student.admission_no] || { mode: "blank", value: "" };
+                return <div key={student.admission_no} className="zl-rrow" style={{ alignItems: "center" }}>
+                  <span className="zk-rt" style={{ flex: 1, minWidth: 100 }}><b>{student.name}</b><small>{student.admission_no}</small></span>
+                  <ZInput aria-label={`Score for ${student.name}`} disabled={busy} type="number" min="0" max={a.max_marks} step="0.01"
+                    value={row.mode === "score" ? row.value : ""} placeholder="Score" onChange={(e) => { setError(null); setNotice(null); setRow(student.admission_no, { mode: e.target.value === "" ? "blank" : "score", value: e.target.value }); }} />
+                  <button type="button" className="zl-rbtn" aria-label={`${row.mode === "absent" ? "Unmark" : "Mark"} ${student.name} absent`}
+                    disabled={busy || (row.mode === "absent" && data.data.saved[student.admission_no]?.score === null)}
+                    onClick={() => { setError(null); setNotice(null); setRow(student.admission_no, { mode: row.mode === "absent" ? "blank" : "absent", value: "" }); }}>{row.mode === "absent" ? "Absent ✓" : "Absent"}</button>
+                </div>;
+              })}</ZCard>
+              {complete ? <p className="zl-sub">All active students have a score or an absent mark saved.</p>
+                : <p className="zl-sub">Every active student needs a saved score or absent mark before submitting for review.</p>}
+              <div className="zl-two2">
+                <ZBtn kind="sec" disabled={busy || !hasChanges} onClick={save}>{busy ? "Saving…" : "Save marks"}</ZBtn>
+                <ZBtn disabled={busy || !complete || hasChanges || data.data.snapshot.state !== "draft"} onClick={submit}>Submit for review</ZBtn>
+              </div>
+            </>}
+  </ZSheet>;
 }
 
 // ---- SC04 Notices — existing school composer, permitted roles and server-authoritative publication -----------------------------------

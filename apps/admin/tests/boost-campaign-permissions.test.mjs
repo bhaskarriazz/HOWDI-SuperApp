@@ -15,6 +15,8 @@ for (const { screen, path, permission, gate } of cases) {
     const action = policy.classify("POST", path);
     assert.equal(action.action, permission);
     assert.equal(action.staffOnly, true);
+    assert.equal(action.platformOnly, true);
+    assert.equal(policy.classify("GET", "/api/admin/boosts").platformOnly, true);
     assert.equal(holds([{ action: "boost.read", scope: "global" }], permission), false);
     assert.equal(holds([{ action: permission, scope: "org:7" }], permission), false);
     assert.equal(holds([{ action: permission, scope: "global" }], permission), true);

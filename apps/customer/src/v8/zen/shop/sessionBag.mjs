@@ -1,5 +1,6 @@
 import { bag, bagOwner, BAG_KEY_PREFIX } from "./bag.js";
 import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
+import { parseShopCartSnapshot } from "./shopOrderReorder.mjs";
 
 const carts = new Map();
 // Survives a module/page reload and is cleared by the existing account-cache
@@ -13,12 +14,7 @@ function rememberRemote(owner) {
   try { window.localStorage.setItem(remoteKey(owner), "1"); } catch { /* checked below */ }
   if (!remoteKnown(owner)) throw new Error("Your browser could not save cart sync information. Allow local storage before changing your account bag.");
 }
-const currentPayload = (value) => value?.payload && typeof value.payload === "object" ? value.payload : value;
-const readLines = (value) => {
-  const payload = currentPayload(value);
-  if (!payload || !Array.isArray(payload.lines)) throw new Error("Persistent cart returned an invalid snapshot");
-  return payload.lines;
-};
+const readLines = (value) => parseShopCartSnapshot(value);
 const isSameScope = (ctx, scope, owner) => moduleSessionReady(ctx) && moduleSessionKey(ctx) === scope && bagOwner() === owner;
 const abortError = () => Object.assign(new Error("Your session changed. Open this screen again before continuing."), { code: "SESSION_CHANGED" });
 const pendingError = (reconciled = false) => Object.assign(new Error(reconciled
@@ -69,10 +65,12 @@ async function hydrate(ctx, scope, owner, state) {
     rememberRemote(owner);
     if (importLocal) {
       for (const line of local.lines) {
+          const quantity = Number(line.quantity);
+          if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error("Your local bag has an invalid quantity. Refresh it before syncing.");
         assertScope(ctx, scope, owner); writeAttempted = true;
         await ctx.api("/api/shop/cart/items", { method: "POST", body: {
           productId: String(line.productId), variantId: line.variantId == null ? null : String(line.variantId),
-          quantity: Math.max(1, Math.min(10, Number(line.quantity) || 1)),
+          quantity,
         } });
       }
       lines = await snapshot(ctx, scope, owner);
@@ -113,8 +111,10 @@ async function mutate(ctx, scope, owner, operation, args) {
     assertScope(ctx, scope, owner);
     const line = operation === "add" ? args[0] : bag.get().lines.find((item) => bag.key(item) === args[0]);
     if (!line) throw new Error("Your bag changed. Open it again before changing this item.");
-    const quantity = operation === "add" ? (line.quantity || 1) : args[1];
+    const requestedQuantity = operation === "add" ? (line.quantity || 1) : args[1];
+    const quantity = Number(requestedQuantity);
     const removing = operation === "setQty" && quantity <= 0;
+    if (!removing && (!Number.isSafeInteger(quantity) || quantity < 1)) throw new Error("Enter a valid whole quantity before changing your bag.");
     const path = removing ? `/api/shop/cart/items/${encodeURIComponent(line.productId)}${line.variantId == null ? "" : `?variantId=${encodeURIComponent(line.variantId)}`}` : "/api/shop/cart/items";
     let acknowledged = false;
     try {

@@ -8,7 +8,7 @@ const page=await browser.newPage({viewport:{width:390,height:844}});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const carts=new Map(),writes=[];
 const product={id:'101',name:'Synthetic handmade tote',description:'Synthetic fixture',price:{current:450},availability:{state:'in_stock'},variants:[],images:[],creator:{public_username:'synthetic.maker'}};
-const line=q=>({productId:'101',variantId:null,quantity:q,name:product.name,unitPrice:450,status:'ok',creator:product.creator});
+const line=q=>({productId:'101',variantId:null,quantity:q,name:product.name,unitPrice:450,status:'ok',maxQuantity:99,creator:product.creator});
 await page.route('**/api/**',async route=>{
   const req=route.request(),url=new URL(req.url()),p=url.pathname,method=req.method();
   const account=(req.headers().authorization || '').replace('Bearer SYNTHETIC-','');

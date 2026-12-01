@@ -11,6 +11,8 @@ Source: Master Tracker workbook, `Beta Feature Inventory` tab. The rows below ar
 | Tracker ID / row | Existing HOWDI screen | F1 status in this batch |
 | --- | --- | --- |
 | `JOURNEY-CUSTOMER` / 664 | Sign-up → Home → Shop | Existing customer/product/cart/order reads preserved; no end-to-end authenticated acceptance claimed. |
+| `G06` / 54 | My HOWDI | Existing session identity, role/application summary reads (`GET /api/my-howdi/roles`, plus the legacy rider application read), role routes and sign-out preserved. G06 has no separate account-edit API contract; profile editing remains on its existing G05 route. This batch adds no account persistence. |
+| `ADR1` / 52 | Address book | Existing `GET /api/addresses/me`, `POST /api/addresses`, `PUT /api/addresses/:id`, and `DELETE /api/addresses/:id` flow preserved; successful edits close and reload the account-scoped address list. Address ownership remains server-side. Historical Tracker visual status is still pending and is not upgraded here. |
 | `SH02` / 100, `SH03` / 101 | Product discovery and detail | Existing catalogue reads and product actions preserved. |
 | `SH04` / 102 | Bag | Existing account-scoped persistent cart and cart validation preserved. |
 | `SH05` / 103 | Checkout | Quote and order controls disabled while the server’s C29 S3 write gate returns `404 SHOP_FEATURE_DISABLED`. |

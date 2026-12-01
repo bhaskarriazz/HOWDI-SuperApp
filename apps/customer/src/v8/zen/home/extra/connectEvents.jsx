@@ -15,6 +15,32 @@ const MINE_IDLE = { status: "idle" };
 const Link = ({ onClick, children }) => <button type="button" className="zk-link" style={{ marginLeft: 6 }} onClick={onClick}>{children}</button>;
 const Empty = ({ t }) => <ZCard><p>{t}</p></ZCard>;
 const ist = (v) => new Date(`${v}:00+05:30`).toISOString(); // a datetime-local value is India time
+const parseIst = (v) => {
+  const s = typeof v === "string" ? v.trim() : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if (!m) return null;
+  const iso = m[6] ? `${s}+05:30` : `${s}:00+05:30`;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  const check = new Date(ms + 198e5).toISOString().slice(0, m[6] ? 19 : 16);
+  return check === s ? new Date(ms).toISOString() : null;
+};
+
+const validateEventInput = (v, { emptyCapacity }) => {
+  const starts_at = parseIst(v?.s);
+  if (!starts_at) return { error: "Enter a valid start date and time." };
+  const ends_at = parseIst(v?.e);
+  if (!ends_at) return { error: "Enter a valid end date and time." };
+  if (Date.parse(ends_at) <= Date.parse(starts_at)) return { error: "The event must end after it starts." };
+  const rawCap = v?.c == null ? "" : String(v.c).trim();
+  let capacity = emptyCapacity;
+  if (rawCap !== "") {
+    const n = Number(rawCap);
+    if (!Number.isInteger(n) || n < 1 || n > 5000) return { error: "Check the capacity (1 to 5,000, or leave it empty)." };
+    capacity = n;
+  }
+  return { starts_at, ends_at, capacity };
+};
 const post = (ctx, path, body) => ctx.api(path, { method: "POST", body });
 const STATUS = { registered: "Going", waitlisted: "On the waitlist", invited: "Invited", cancelled: "Cancelled", declined: "Declined", checked_in: "Checked in", draft: "Draft", open: "Open", closed: "Closed" };
 const st = (s) => STATUS[s] || human(s);
@@ -70,8 +96,16 @@ function OrgEvents({ space, ctx }) {
 // already registered, and its refusal is shown in words.
 const local5 = (iso) => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? new Date(t + 198e5).toISOString().slice(0, 16) : ""; };
 function Editor({ space, ctx, e, run }) {
-  const [v, setV] = useScopedState(orgScopeOf(ctx, space.code), { t: e.title || "", v: e.venue || "", s: local5(e.starts_at), e: local5(e.ends_at), c: e.capacity ? String(e.capacity) : "", vis: e.visibility === "code" ? "code" : "members" });
-  const submit = (x) => { x.preventDefault(); run(E + "/update", { code: e.code, title: v.t.trim(), venue: v.v.trim(), starts_at: ist(v.s), ends_at: ist(v.e), capacity: v.c ? Number(v.c) : null, visibility: v.vis }, "Saved. When the time or place changes, registered and invited people are told."); };
+  const scope = orgScopeOf(ctx, space.code);
+  const [v, setV] = useScopedState(scope, { t: e.title || "", v: e.venue || "", s: local5(e.starts_at), e: local5(e.ends_at), c: e.capacity ? String(e.capacity) : "", vis: e.visibility === "code" ? "code" : "members" });
+  const [err, setErr] = useScopedState(scope, null);
+  const submit = (x) => {
+    x.preventDefault();
+    const check = validateEventInput(v, { emptyCapacity: null });
+    if (check.error) { setErr(check.error); return; }
+    setErr(null);
+    run(E + "/update", { code: e.code, title: v.t.trim(), venue: v.v.trim(), starts_at: check.starts_at, ends_at: check.ends_at, capacity: check.capacity, visibility: v.vis }, "Saved. When the time or place changes, registered and invited people are told.");
+  };
   return <ZCard><form onSubmit={submit} style={{ display: "grid", gap: 10 }}><b>Edit {e.code}</b>
     <ZField label="Title"><ZInput value={v.t} maxLength={120} onChange={(x) => setV((p) => ({ ...p, t: x.target.value }))} /></ZField>
     <ZField label="Venue (optional)"><ZInput value={v.v} maxLength={160} onChange={(x) => setV((p) => ({ ...p, v: x.target.value }))} /></ZField>
@@ -79,12 +113,17 @@ function Editor({ space, ctx, e, run }) {
     <ZField label="Ends (India time)"><ZInput type="datetime-local" value={v.e} onChange={(x) => setV((p) => ({ ...p, e: x.target.value }))} /></ZField>
     <ZField label="Seats (optional)"><ZInput type="number" value={v.c} onChange={(x) => setV((p) => ({ ...p, c: x.target.value }))} /></ZField>
     <ZField label="Who can find it"><select className="zk-input" value={v.vis} onChange={(x) => setV((p) => ({ ...p, vis: x.target.value }))}><option value="members">Members of this organisation only</option><option value="code">Members, plus anyone with the event code</option></select></ZField>
-    <ZBtn type="submit" disabled={v.t.trim().length < 3 || !v.s || !v.e}>Save changes</ZBtn></form></ZCard>;
+    <ZBtn type="submit" disabled={v.t.trim().length < 3 || !v.s || !v.e}>Save changes</ZBtn>
+    {err && <ZNote kind="err" icon={ZI.alert}><span>{err}</span></ZNote>}</form></ZCard>;
 }
 function Create({ space, ctx }) {
   const [s, retry] = useGet(E + "/list", space.code, { ctx }); const [run, note] = useDo(space, ctx, retry); const [ed, setEd] = useScopedState(orgScopeOf(ctx, space.code), null);
   return <><Make title="Create an event (saved as a draft)" ok="Draft created. Open it from the organiser dashboard when ready." done={retry}
-    run={(v) => send(ctx, space.code, E + "/create", { title: v.t.trim(), details: (v.d || "").trim() || undefined, venue: (v.v || "").trim() || undefined, starts_at: ist(v.s), ends_at: ist(v.e), capacity: v.c ? Number(v.c) : undefined, visibility: v.vis })}
+    run={(v) => {
+      const check = validateEventInput(v, { emptyCapacity: undefined });
+      if (check.error) throw new Error(check.error);
+      return send(ctx, space.code, E + "/create", { title: v.t.trim(), details: (v.d || "").trim() || undefined, venue: (v.v || "").trim() || undefined, starts_at: check.starts_at, ends_at: check.ends_at, capacity: check.capacity, visibility: v.vis });
+    }}
     fields={[{ k: "t", label: "Title", max: 120 }, { k: "d", label: "Details (optional)", max: 2000, opt: true }, { k: "v", label: "Venue (optional)", max: 160, opt: true }, { k: "s", label: "Starts (India time)", type: "datetime-local" }, { k: "e", label: "Ends (India time)", type: "datetime-local" }, { k: "c", label: "Seats (optional)", type: "number", opt: true },
       { k: "vis", label: "Who can find it", options: [["members", "Members of this organisation only"], ["code", "Members, plus anyone with the event code"]] }]} />{note}
     <ZSection title="Your drafts and events"><Read st={s} retry={retry} what="events">{(d) => d.rows.some((e) => e.can_run) ? <>{<ZList>{d.rows.filter((e) => e.can_run).map((e) => <ZRow key={e.code} icon={ZI.calendar} title={`${e.title} (${e.code})`} sub={`${st(e.status)} · ${when(e.starts_at)}`} right={e.status === "cancelled" ? null : <Link onClick={() => setEd(ed === e.code ? null : e.code)}>Edit</Link>} />)}</ZList>}

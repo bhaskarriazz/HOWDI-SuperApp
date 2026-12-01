@@ -56,27 +56,33 @@ async function mount(opts = {}) {
     while (n && n.tagName !== "FORM") n = n.parentNode;
     return n || null;
   };
-  const control = (labelText) => {
-    const form = formWith("Save changes");
-    assert.ok(form, "the edit form is on screen");
+  const control = (labelText, submitText = "Save changes") => {
+    const form = formWith(submitText);
+    assert.ok(form, `the "${submitText}" form is on screen`);
     const lab = find(form, (n) => n.nodeType === 1 && n.tagName === "LABEL" && n.textContent.trim().startsWith(labelText));
     return lab ? find(lab, (n) => n.nodeType === 1 && (n.tagName === "INPUT" || n.tagName === "SELECT")) : null;
   };
-  const fill = async (labelText, value) => {
-    const c = control(labelText);
+  const fill = async (labelText, value, submitText = "Save changes") => {
+    const c = control(labelText, submitText);
     assert.ok(c, `a "${labelText}" field is on screen`);
-    const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c), "value").set;
-    await act(async () => { set.call(c, value); dispatch(container, c, "input"); if (c.tagName === "SELECT") dispatch(container, c, "change"); });
+    const key = Object.keys(c).find((k) => k.startsWith("__reactProps"));
+    if (key && typeof c[key]?.onChange === "function") {
+      await act(async () => { c[key].onChange({ target: { value } }); });
+    } else {
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(c), "value").set;
+      await act(async () => { set.call(c, value); dispatch(container, c, "input"); if (c.tagName === "SELECT") dispatch(container, c, "change"); });
+    }
     await flush();
   };
-  const save = async () => {
-    const form = formWith("Save changes");
-    assert.ok(form, "the edit form is on screen");
+  const submitForm = async (submitText = "Save changes") => {
+    const form = formWith(submitText);
+    assert.ok(form, `the "${submitText}" form is on screen`);
     await act(async () => { dispatch(container, form, "submit"); });
     await flush();
   };
+  const save = () => submitForm("Save changes");
   const unmount = async () => { await act(async () => { root.unmount(); document.body.removeChild(container); }); };
-  return { act, container, reads, actions, flush, render, click, button, control, fill, save, unmount, EVT002: CONNECT_EVENTS.EVT002, EVT005: CONNECT_EVENTS.EVT005 };
+  return { act, container, reads, actions, flush, render, click, button, control, fill, submitForm, save, unmount, EVT002: CONNECT_EVENTS.EVT002, EVT005: CONNECT_EVENTS.EVT005 };
 }
 
 const space = (o) => o.headers["X-HOWDI-Space"];
@@ -185,5 +191,106 @@ test("EVT005: a cancelled event offers no invitation the server would always ref
   await m.click("Alpha Org");
   assert.match(m.container.textContent, /This event is cancelled/, "the reason is on screen");
   assert.doesNotMatch(m.container.textContent, /Invite someone by @handle/, "no invitation form is offered");
+  await m.unmount();
+});
+
+test("EVT002 create: rejects invalid/missing datetimes, equal or reversed times, and out-of-range capacity with zero API mutations", async () => {
+  const m = await mount({
+    respond: (path) => {
+      if (path === "/api/v8/org/events/list") return Promise.resolve({ rows: [] });
+      if (path === "/api/v8/org/events/create") return Promise.resolve({ code: "EVT-NEW1" });
+      return undefined;
+    },
+  });
+  await m.render(m.EVT002, A);
+  await m.click("Alpha Org");
+
+  // 1. Invalid calendar datetime
+  await m.fill("Title", "Winter fair", "Save");
+  await m.fill("Starts (India time)", "2026-02-30T10:00", "Save");
+  await m.fill("Ends (India time)", "2026-03-01T12:00", "Save");
+  await m.submitForm("Save");
+  assert.equal(m.actions.length, 0, "invalid datetime sends zero API requests");
+  assert.match(m.container.textContent, /Enter a valid start date and time/);
+
+  // 2. Equal start and end times
+  await m.fill("Starts (India time)", "2026-12-05T10:00", "Save");
+  await m.fill("Ends (India time)", "2026-12-05T10:00", "Save");
+  await m.submitForm("Save");
+  assert.equal(m.actions.length, 0, "equal start/end sends zero API requests");
+  assert.match(m.container.textContent, /The event must end after it starts/);
+
+  // 3. End time preceding start
+  await m.fill("Ends (India time)", "2026-12-05T09:00", "Save");
+  await m.submitForm("Save");
+  assert.equal(m.actions.length, 0, "end before start sends zero API requests");
+  assert.match(m.container.textContent, /The event must end after it starts/);
+
+  // 4. Capacity outside 1..5000 or non-integer
+  await m.fill("Ends (India time)", "2026-12-05T16:00", "Save");
+  for (const badCap of ["0", "5001", "2.5"]) {
+    await m.fill("Seats (optional)", badCap, "Save");
+    await m.submitForm("Save");
+    assert.equal(m.actions.length, 0, `capacity "${badCap}" sends zero API requests`);
+    assert.match(m.container.textContent, /Check the capacity \(1 to 5,000, or leave it empty\)/);
+  }
+
+  // 5. Valid create converts Asia/Kolkata to UTC and accepts capacity 5000
+  await m.fill("Seats (optional)", "5000", "Save");
+  await m.submitForm("Save");
+  const created = m.actions.filter((a) => /\/events\/create$/.test(a.path));
+  assert.equal(created.length, 1, "valid create dispatches once");
+  assert.equal(created[0].opts.body.starts_at, "2026-12-05T04:30:00.000Z");
+  assert.equal(created[0].opts.body.ends_at, "2026-12-05T10:30:00.000Z");
+  assert.equal(created[0].opts.body.capacity, 5000);
+  await m.unmount();
+});
+
+test("EVT002 edit: rejects invalid/missing datetimes, equal or reversed times, and invalid capacity with zero API mutations", async () => {
+  const m = await mount({
+    respond: (path) => {
+      if (path === "/api/v8/org/events/list") return Promise.resolve({ rows: [EV({})] });
+      if (path === "/api/v8/org/events/update") return Promise.resolve({ code: "EVT-ABC234", updated: true });
+      return undefined;
+    },
+  });
+  await m.render(m.EVT002, A);
+  await m.click("Alpha Org");
+  await m.click("Edit");
+
+  // 1. Missing/invalid datetime via programmatic submit
+  await m.fill("Starts (India time)", "not-a-date");
+  await m.save();
+  assert.equal(m.actions.length, 0, "invalid datetime edit sends zero API requests");
+  assert.match(m.container.textContent, /Enter a valid start date and time/);
+
+  // 2. Equal start/end
+  await m.fill("Starts (India time)", "2026-12-05T10:00");
+  await m.fill("Ends (India time)", "2026-12-05T10:00");
+  await m.save();
+  assert.equal(m.actions.length, 0, "equal start/end edit sends zero API requests");
+  assert.match(m.container.textContent, /The event must end after it starts/);
+
+  // 3. End before start
+  await m.fill("Ends (India time)", "2026-12-05T08:00");
+  await m.save();
+  assert.equal(m.actions.length, 0, "reversed time edit sends zero API requests");
+  assert.match(m.container.textContent, /The event must end after it starts/);
+
+  // 4. Out-of-range capacity
+  await m.fill("Ends (India time)", "2026-12-05T16:00");
+  await m.fill("Seats (optional)", "0");
+  await m.save();
+  assert.equal(m.actions.length, 0, "zero capacity edit sends zero API requests");
+  assert.match(m.container.textContent, /Check the capacity \(1 to 5,000, or leave it empty\)/);
+
+  // 5. Valid edit with optional empty capacity sends null and converts IST->UTC
+  await m.fill("Seats (optional)", "");
+  await m.save();
+  const updated = m.actions.filter((a) => /\/events\/update$/.test(a.path));
+  assert.equal(updated.length, 1, "valid edit dispatches once");
+  assert.equal(updated[0].opts.body.starts_at, "2026-12-05T04:30:00.000Z");
+  assert.equal(updated[0].opts.body.ends_at, "2026-12-05T10:30:00.000Z");
+  assert.equal(updated[0].opts.body.capacity, null);
   await m.unmount();
 });

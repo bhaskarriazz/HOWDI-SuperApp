@@ -294,6 +294,14 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     await audit(req, session, "AUTHZ_DENIED", extra.target || null, { action, organization_id: org, reason: d.reason });
     deny(res, 403, "Not allowed.", "FORBIDDEN"); return false;
   }
+  async function needFounderAction(req, res, session) {
+    if (session.auth_method !== "staff" || session.staff_role !== "founder") {
+      await audit(req, session, "AUTHZ_DENIED", null, { action: "staff.manage.founder", reason: "FOUNDER_SESSION_REQUIRED" });
+      sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Founder session required." });
+      return false;
+    }
+    return need(req, res, session, "staff.manage.founder", null);
+  }
   async function sessionHasFreshMfa(client, session) {
     if (!session || session.auth_method !== "staff" || !session.staff_id) return false;
     const row = (await client.query(`SELECT s.mfa_verified_at,st.role,st.status FROM howdi_admin_sessions s
@@ -351,13 +359,13 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     {
       const revoke = pathname.match(/^\/api\/admin\/staff\/break-glass\/custodians\/(\d+)\/revoke\/?$/);
       if (pathname === "/api/admin/staff/break-glass/custodians" && m === "GET") {
-        if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Founder session required." });
+        if (!(await needFounderAction(req, res, session))) return;
         const rows = (await pool.query(`SELECT c.id, c.staff_id, st.staff_code, c.designated_at, c.expires_at, c.revoked_at FROM howdi_break_glass_custodians c JOIN howdi_staff st ON st.id=c.staff_id ORDER BY c.id DESC LIMIT 200`)).rows;
         return sendJSON(res, 200, { status: "success", custodians: rows });
       }
       if ((m === "POST" && pathname === "/api/admin/staff/break-glass/custodians") || (m === "POST" && revoke)) {
+        if (!(await needFounderAction(req, res, session))) return;
         const sv = (await pool.query(`SELECT mfa_verified_at FROM howdi_admin_sessions WHERE id=$1::uuid`, [session.id])).rows[0];
-        if (session.auth_method !== "staff" || session.staff_role !== "founder") return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_FOUNDER_ONLY", message: "Founder session required." });
         const stepAge = sv && sv.mfa_verified_at ? Date.now() - new Date(sv.mfa_verified_at).getTime() : Infinity;
         if (!(stepAge >= 0 && stepAge <= STEP_UP_MS)) return sendJSON(res, 403, { status: "error", code: "STEP_UP_REQUIRED", message: "Confirm with your authenticator code first." });
         if (revoke) {
@@ -397,6 +405,7 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
     {
       const bg = pathname.match(/^\/api\/admin\/staff\/(\d+)\/break-glass\/?$/);
       if (m === "POST" && bg) {
+        if (!(await needFounderAction(req, res, session))) return;
         if (session.auth_method !== "staff" || !(await custodianActive(session.staff_id))) return sendJSON(res, 403, { status: "error", code: "BREAK_GLASS_CUSTODIAN_ONLY", message: "Break-glass needs a designated custodian session." });
         const b = await getBody(req); const reason = clean(b.reason, 300);
         if (reason.length < 10) return sendJSON(res, 400, { status: "error", code: "REASON_REQUIRED", message: "Give a reason of at least 10 characters." });
@@ -405,8 +414,12 @@ function createAdminStaff({ pool, sendJSON, getBody, getRequestIp, adminTokenHas
             WHERE s.token_hash=$1 AND s.is_active=TRUE AND s.expires_at>NOW() AND s.auth_method='staff' AND st.status='active' LIMIT 1`, [adminTokenHash(approverRaw)])).rows[0] : null;
         const approverAge = ap && ap.mfa_verified_at ? Date.now() - new Date(ap.mfa_verified_at).getTime() : Infinity;
         const fresh = approverAge >= 0 && approverAge <= STEP_UP_MS;
-        if (!ap || !(await custodianActive(ap.staff_id)) || !fresh || String(ap.staff_id) === String(session.staff_id)) {
-          await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason: !ap ? "no_approver" : !(await custodianActive(ap.staff_id)) ? "approver_not_custodian" : !fresh ? "approver_not_fresh" : "same_person" });
+        const approverSession = ap && { id: ap.session_id, staff_id: ap.staff_id, auth_method: "staff", staff_role: ap.role, staff_code: ap.staff_code, mfa_verified_at: ap.mfa_verified_at };
+        const approverGrant = approverSession ? await authz.can(approverSession, "staff.manage.founder", { organizationId: null }) : { allowed: false, reason: "NO_SESSION" };
+        const approverCustodian = ap ? await custodianActive(ap.staff_id) : false;
+        if (!ap || ap.role !== "founder" || !approverGrant.allowed || !approverCustodian || !fresh || String(ap.staff_id) === String(session.staff_id)) {
+          const reason = !ap ? "no_approver" : ap.role !== "founder" ? "approver_not_founder" : !approverGrant.allowed ? "approver_missing_founder_grant" : !approverCustodian ? "approver_not_custodian" : !fresh ? "approver_not_fresh" : "same_person";
+          await audit(req, session, "BREAK_GLASS_REFUSED", Number(bg[1]), { reason });
           return sendJSON(res, 403, { status: "error", code: "SECOND_CUSTODIAN_REQUIRED", message: "A different designated custodian must approve with a fresh session." });
         }
         const target = await loadStaff(Number(bg[1])); if (!target) return sendJSON(res, 404, { status: "error", code: "NOT_FOUND", message: "Staff not found." });

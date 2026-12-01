@@ -217,3 +217,43 @@ test("rapid status changes with inverted responses keep the latest choice", asyn
   assert.equal(checked(s), "true", "old success cannot change the latest choice");
   await s.unmount();
 });
+
+test("W10 locks the full-replacement hours editor until the saved schedule loads", async () => {
+  const s = mount(390);
+  const button = (label) => find(s.container, (node) => node.nodeType === 1 && node.tagName === "BUTTON" && node.textContent.trim() === label);
+  const bodyButton = (label) => find(document.body, (node) => node.nodeType === 1 && node.tagName === "BUTTON" && node.textContent.trim() === label);
+  await s.render();
+  await s.loadAccount("A", "offline");
+
+  const hoursReads = () => s.requests.filter((r) => r.account === "A" && r.path.endsWith("/worker/hours") && !r.options.method);
+  const firstRead = hoursReads()[0];
+  assert.ok(firstRead, "W10 requests the authoritative working-hours DTO");
+  assert.equal(button("Edit hours")?.hasAttribute("disabled"), true, "editing stays locked during the initial read");
+
+  await s.fail(firstRead, new Error("Saved hours unavailable."));
+  await s.flush();
+  assert.match(s.text(), /saved working hours couldn’t be loaded/i);
+  assert.equal(button("Edit hours")?.hasAttribute("disabled"), true, "failed read keeps editor locked");
+  await act(async () => { dispatch(s.container, button("Edit hours"), "click"); });
+  assert.doesNotMatch(s.text(), /Set working hours/, "a direct click cannot open the editor after a failed read");
+  assert.equal(s.requests.filter((r) => r.account === "A" && r.path.endsWith("/worker/hours") && r.options.method === "PUT").length, 0,
+    "no schedule replacement is sent from fallback defaults");
+
+  await act(async () => { dispatch(s.container, button("Try again"), "click"); });
+  await s.flush();
+  const retry = hoursReads().at(-1);
+  assert.ok(retry && retry !== firstRead, "retry is a separate user-triggered read");
+  await s.reply(retry, { hours: [{ weekday: 1, start_min: 540, end_min: 1080 }], timeoff: [] });
+  await s.flush();
+  assert.equal(button("Edit hours")?.hasAttribute("disabled"), false, "valid server schedule enables editing");
+
+  await act(async () => { dispatch(s.container, button("Edit hours"), "click"); });
+  assert.match(document.body.textContent, /Set working hours/);
+  await act(async () => { dispatch(document.body, bodyButton("Save working hours"), "click"); });
+  await s.flush();
+  const writes = s.requests.filter((r) => r.account === "A" && r.path.endsWith("/worker/hours") && r.options.method === "PUT");
+  assert.equal(writes.length, 1, "one explicit save sends one replacement");
+  assert.deepEqual(writes[0].options.body, { hours: [{ weekday: 1, start_min: 540, end_min: 1080 }], timeoff: [] },
+    "save preserves the loaded schedule and time-off contract");
+  await s.unmount();
+});

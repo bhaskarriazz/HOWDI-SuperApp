@@ -40,7 +40,15 @@ function M09Application({ go, back, say }) {
     const saveDetails = async () => { setBusy(true); setErr(""); const iso = Object.fromEntries(["licence_until", "permit_until", "insurance_until"].map((k) => [k, form[k] ? new Date(form[k]).toISOString() : ""]));
       const r = await act("/application", { ...form, ...iso, vehicle_class: cls }, "PUT"); setBusy(false); if (!r.ok) { setErr(r.error); return; } await refresh(true); setSheet(null); say("Draft saved. Now add your documents."); };
     const upload = async (kind, file) => { if (!file) return; if (file.size > 1024 * 1024) { setErr("Choose a PNG or JPEG up to 1 MB."); return; } setBusy(true); setErr("");
-      const r = await act(`/applications/${a.code}/document`, { kind, image: await toBase64(file) }); setBusy(false); if (!r.ok) { setErr(r.error); return; } await refresh(true); setSheet(null); say("Document saved (synthetic test documents only)."); };
+      try {
+        const image = await toBase64(file);
+        const r = await act(`/applications/${a.code}/document`, { kind, image });
+        if (!r.ok) { setErr(r.error); return; }
+        await refresh(true); setSheet(null); say("Document saved (synthetic test documents only).");
+      } catch {
+        setErr("The selected file couldn’t be read. Choose a PNG or JPEG and try again.");
+      } finally { setBusy(false); }
+    };
     const cont = async () => { if (!a) { openDetails(); return; } if (approved) { go("M10"); return; }
       if (editable) { setBusy(true); const r = await act(`/applications/${a.code}/submit`, {}); setBusy(false); if (!r.ok) { setErr(r.error); return; } await refresh(true); say("Submitted for staff verification."); return; }
       say(`Verification is ${String(a.state).replaceAll("_", " ")} — staff review is in progress.`); };

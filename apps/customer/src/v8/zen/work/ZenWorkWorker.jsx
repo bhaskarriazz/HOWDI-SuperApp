@@ -170,8 +170,16 @@ function W10Desk({ go, back, ctx, say }) {
   const act = async (b, sub, body, msg) => { setBusy(b.public_key); try { await postBooking(ctx, b.public_key, sub, body); say(msg); offers.reload(true); active.reload(true); } catch (x) { say(errMsg(x)); } setBusy(""); };
   const o = filt(offers.data || []); const ac = filt(active.data || []);
 
+  // PUT replaces the worker's whole weekly schedule. Never open or save the
+  // editor from defaults when the authoritative GET failed or returned a bad DTO.
+  const hoursReady = hoursLoad.status === "ready"
+    && Array.isArray(hoursLoad.data?.hours)
+    && Array.isArray(hoursLoad.data?.timeoff);
+  const hoursUnavailable = hoursLoad.status === "error"
+    || (hoursLoad.status === "ready" && !hoursReady);
   const openHours = () => {
-    const raw = hoursLoad.data?.hours || [1, 2, 3, 4, 5, 6].map((d) => ({ weekday: d, start_min: 9 * 60, end_min: 18 * 60 }));
+    if (!hoursReady) return;
+    const raw = hoursLoad.data.hours;
     const form = [1, 2, 3, 4, 5, 6, 0].map((d) => {
       const h = raw.find((x) => x.weekday === d && x.end_min > x.start_min);
       return {
@@ -186,11 +194,12 @@ function W10Desk({ go, back, ctx, say }) {
   };
 
   const saveHours = async () => {
+    if (!hoursReady || !Array.isArray(hoursForm)) return;
     setSavingHours(true);
     try {
       const payload = {
         hours: (hoursForm || []).filter((h) => h.on).map((h) => ({ weekday: h.weekday, start_min: toMin(h.start), end_min: toMin(h.end) })),
-        timeoff: hoursLoad.data?.timeoff || [],
+        timeoff: hoursLoad.data.timeoff,
       };
       await ctx.api(`${API}/worker/hours`, { method: "PUT", body: payload });
       say("Working hours saved.");
@@ -204,9 +213,12 @@ function W10Desk({ go, back, ctx, say }) {
   };
 
   const currentHours = hoursLoad.data?.hours || [];
-  const hoursText = currentHours.length
+  const hoursText = hoursLoad.status === "loading" ? "Loading saved hours…"
+    : hoursUnavailable ? "Saved hours unavailable — retry to edit"
+    : !hoursReady ? "Saved hours couldn’t be verified"
+    : currentHours.length
     ? hoursSummary(currentHours.map((h) => ({ weekday: h.weekday, on: h.end_min > h.start_min, start: hm(h.start_min), end: hm(h.end_min) })))
-    : "Mon–Sat · 9:00 am–6:00 pm";
+    : "No working days set";
 
   return (
     <Scr id="W10" title="Worker desk" onBack={back} right={<small style={{ color: "var(--z-muted)", fontWeight: 600, fontSize: 13 }}>{wname(w)} · {w.service}</small>}>
@@ -219,9 +231,10 @@ function W10Desk({ go, back, ctx, say }) {
             <b style={{ fontSize: 15 }}>Working hours & slots</b>
             <small style={{ color: "var(--z-muted)" }}>{hoursText}</small>
           </div>
-          <button type="button" className="zk-btn sec zmv-btn-sm" style={{ minHeight: 34, padding: "6px 14px", fontSize: 13 }} onClick={openHours}>Edit hours</button>
+          <button type="button" className="zk-btn sec zmv-btn-sm" style={{ minHeight: 34, padding: "6px 14px", fontSize: 13 }} disabled={!hoursReady} onClick={openHours}>Edit hours</button>
         </div>
       </ZCard>
+      {hoursUnavailable && <ZNote kind="err">Your saved working hours couldn’t be loaded. Editing is locked so this screen can’t replace them with defaults. <button type="button" className="zk-link" onClick={() => hoursLoad.reload()}>Try again</button></ZNote>}
 
       <div className="zw-days" role="group" aria-label="Day">{days.map((x, i) => <button key={x.k} type="button" aria-pressed={(day || days[0].k) === x.k} className={`zw-day${(day || days[0].k) === x.k ? " on" : ""}`} onClick={() => setDay(x.k)}><small>{x.dow}</small><b>{x.n}</b></button>)}</div>
       {day && <ZLink onClick={() => setDay(null)}>Show all days</ZLink>}
@@ -278,7 +291,7 @@ function W10Desk({ go, back, ctx, say }) {
                 )}
               </div>
             ))}
-            <ZBtn disabled={savingHours} onClick={saveHours}>{savingHours ? "Saving…" : "Save working hours"}</ZBtn>
+            <ZBtn disabled={savingHours || !hoursReady || !hoursForm} onClick={saveHours}>{savingHours ? "Saving…" : "Save working hours"}</ZBtn>
           </div>
         </ZSheet>
       )}

@@ -545,7 +545,13 @@ export function CA02({ back, ctx, go }) {
 function ExamNotes({ api, q, setQ, open, setOpen }) {
   const r = useAsk(() => api.myToday(), [api.space]);
   if (r.loading) return <Loading rows={3} />;
-  if (r.err) return <Empty icon={ZI.cap} title="This is the student view" text="Notes appear here for students of a school. Teachers publish notes from Study notes." />;
+  if (r.err) {
+    const retryable = !Number.isFinite(Number(r.err.status)) || Number(r.err.status) === 0 || Number(r.err.status) >= 500;
+    return <>
+      <ZNote kind="err" icon={ZI.alert}>{reason(r.err)}</ZNote>
+      {retryable && <ZBtn kind="sec" onClick={r.reload}>Try again</ZBtn>}
+    </>;
+  }
   const all = r.data.notes || []; const rows = all.filter((n) => `${n.title} ${n.subject_name} ${n.body}`.toLowerCase().includes(q.toLowerCase()));
   return <>
     <ZNote kind="info" icon={ZI.info}><span>Notes published by your teachers. Notifications are not paused by this screen.</span></ZNote>

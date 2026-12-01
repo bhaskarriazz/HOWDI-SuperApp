@@ -10,6 +10,7 @@ import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
 import { bagOwner } from "./bag.js";
 import { sessionBag } from "./sessionBag.mjs";
 import { describeShopReorderError, parseShopOrderReorder } from "./shopOrderReorder.mjs";
+import { shopWriteAvailable } from "./shopC29WriteAvailability.mjs";
 
 const SHOP_TEST_UI = import.meta.env.VITE_HOWDI_SHOP_TEST_MODE === "1";
 
@@ -135,7 +136,7 @@ function SH06Screen({ go, back, replace, ctx, say, params, sessionScope }) {
     }
   };
   const currentReceipt = receipt || receiptFromOrderReadModel(o);
-  const receiptAllowed = SHOP_TEST_UI && allShipmentsDelivered(o);
+  const receiptAllowed = SHOP_TEST_UI && shopWriteAvailable("receiptConfirmation") && allShipmentsDelivered(o);
   const confirmReceipt = async () => {
     if (!receiptAllowed || receiptBusy || !o?.id) return;
     setReceiptBusy(true); setReceiptError("");
@@ -166,13 +167,15 @@ function SH06Screen({ go, back, replace, ctx, say, params, sessionScope }) {
         <div className="zk-card">{st === -1 ? <ZTimeline items={[{ title: "Placed", sub: fmtDay(o.created_at), done: true }, { title: "Cancelled", done: true }]} /> : <ZTimeline items={items} />}</div>
         {issues.length > 0 && <div className="zk-card zk-list"><ZRow icon={ZI.alert} title={issues[0].title} sub="See what you can do" chev onClick={() => go("R04", { orderId: o.id })} /></div>}
         <ZNote kind="info">Status comes from the recorded order and shipments. This is not live GPS tracking.</ZNote>
-        {receiptAllowed && (currentReceipt
+        {currentReceipt
           ? <ZNote kind="ok">Receipt confirmed by HOWDI for {currentReceipt.shipmentCount} delivered shipment{currentReceipt.shipmentCount === 1 ? "" : "s"}. This confirmation does not change payment status.</ZNote>
-          : <>
+          : allShipmentsDelivered(o) ? <>
             <ZNote kind="info">All shipments are marked delivered by the server. Confirming receipt records a non-financial customer event.</ZNote>
-            {receiptError && <ZNote kind="err">{receiptError}</ZNote>}
-            <ZBtn disabled={receiptBusy} onClick={confirmReceipt}>{receiptBusy ? "Confirming receipt…" : "Confirm receipt"}</ZBtn>
-          </>)}
+            {receiptAllowed ? <>
+              {receiptError && <ZNote kind="err">{receiptError}</ZNote>}
+              <ZBtn disabled={receiptBusy} onClick={confirmReceipt}>{receiptBusy ? "Confirming receipt…" : "Confirm receipt"}</ZBtn>
+            </> : <ZNote kind="warn">Receipt confirmation is unavailable while C29 closes <code>POST /api/orders/:id/confirm-receipt</code> with <code>404 SHOP_FEATURE_DISABLED</code>. The delivered status remains unchanged.</ZNote>}
+          </> : null}
         <section className="zk-card" aria-live="polite" aria-label="Reorder this purchase">
           <b style={{ display: "block", marginBottom: 8 }}>Order again</b>
           {!ctx.user ? <><ZNote kind="info">Sign in to add eligible items from this purchase to your account bag.</ZNote><ZBtn kind="sec" onClick={() => ctx.requireLogin?.()}>Sign in to reorder</ZBtn></>

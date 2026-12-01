@@ -6,6 +6,7 @@ import { sessionBag } from "./sessionBag.mjs";
 import { moduleSessionKey, moduleSessionReady } from "../sessionRequest.mjs";
 import { orderItemsFromBag, parseCreatedOrder, parseOrderQuote } from "./shopC29Contracts.mjs";
 import { checkoutFingerprint, isQuoteUnexpired, quoteForFingerprint } from "./shopC29Safety.mjs";
+import { shopWriteAvailable, SHOP_S3_WRITE_BLOCKER } from "./shopC29WriteAvailability.mjs";
 
 // This non-secret build flag enables only the test-order UI. The backend still
 // requires MONEY_DISABLED=true, HOWDI_SHOP_TEST_MODE=1, and an allowlisted DB.
@@ -89,6 +90,7 @@ function CheckoutSession({ go, back, ctx, scope }) {
 
   const getQuote = async () => {
     if (busy || !scopeIsCurrent() || !ctx.user) return;
+    if (!shopWriteAvailable("checkoutQuote")) return setError(SHOP_S3_WRITE_BLOCKER.message);
     if (!items.length) return setError("Your bag is empty or has an invalid item. Refresh the bag before checkout.");
     if (!address) return setError("Add or select a saved delivery address before requesting a quote.");
     if (bag.gift) return setError("Gift notes are not part of the current order API. Turn off the gift note before continuing so it is not silently dropped.");
@@ -120,6 +122,7 @@ function CheckoutSession({ go, back, ctx, scope }) {
 
   const placeTestOrder = async () => {
     if (busy || !scopeIsCurrent() || !ctx.user || !SHOP_TEST_UI) return;
+    if (!shopWriteAvailable("orderCreate")) return setError(SHOP_S3_WRITE_BLOCKER.message);
     const orderQuote = quoteForFingerprint(quoteRecord, currentFingerprint.current);
     if (!orderQuote || !isQuoteUnexpired(orderQuote, Date.now())) return setError("Request a fresh server quote before placing this test order.");
     if (!address) return setError("Select a saved delivery address before continuing.");
@@ -156,7 +159,8 @@ function CheckoutSession({ go, back, ctx, scope }) {
   if (!ctx.user) return <Screen id="SH05" title="Checkout" onBack={back}><Empty title="Sign in to check out" sub="Your address and bag are tied to your HOWDI account." action="Sign in" onAction={() => ctx.requireLogin?.()} /></Screen>;
 
   return <Screen id="SH05" title="Checkout" onBack={back}>
-    <ZNote kind="info"><b>Authenticated Shop order flow.</b> Product, address, quote and order data come from HOWDI APIs. A test order can be submitted only in a test build and when the backend disposable-database gate permits it.</ZNote>
+    <ZNote kind="info"><b>Authenticated Shop order history and address data.</b> Product, address and existing order records come from HOWDI APIs.</ZNote>
+    {!shopWriteAvailable("checkoutQuote") && <ZNote kind="warn">Checkout quotation is currently unavailable. C29 closes <code>POST /api/orders/pricing-quote</code> with <code>404 SHOP_FEATURE_DISABLED</code> because it writes an order quote lock. The order endpoint is closed by the same gate. No quote, order or payment request will be sent.</ZNote>}
     {addressState.loading ? <Loading label="Loading your saved delivery addresses…" /> : addressState.error ? <ErrorBox msg={addressState.error} onRetry={() => {
       setAddressState({ loading: true, error: "" });
       ctx.api("/api/addresses/me").then(result => {
@@ -178,12 +182,12 @@ function CheckoutSession({ go, back, ctx, scope }) {
       </ZCard>
       {error && <ZNote kind="err">{error}</ZNote>}
       {notice && <ZNote kind="warn">{notice}</ZNote>}
-      <ZBtn kind="sec" disabled={busy !== "" || addressState.loading || !address} onClick={getQuote}>{busy === "quote" ? "Requesting server quote…" : quote && !quoteExpired ? "Refresh server quote" : "Get server checkout quote"}</ZBtn>
+      <ZBtn kind="sec" disabled={!shopWriteAvailable("checkoutQuote") || busy !== "" || addressState.loading || !address} onClick={getQuote}>{busy === "quote" ? "Requesting server quote…" : !shopWriteAvailable("checkoutQuote") ? "Checkout quote unavailable" : quote && !quoteExpired ? "Refresh server quote" : "Get server checkout quote"}</ZBtn>
       <ZNote>Payment simulation is not available in this frontend contract yet. The current PR #151 simulator requires an online test attempt, while the order-creation path creates a standard HOWDI attempt. No online payment is started here.</ZNote>
-      <ZBtn disabled={!SHOP_TEST_UI || busy !== "" || !quote || quoteExpired || bag.gift || !address || addressState.loading} onClick={placeTestOrder}>
-        {busy === "order" ? "Submitting test order…" : SHOP_TEST_UI ? "Place COD test order" : "Test order submission disabled in this build"}
+      <ZBtn disabled={!SHOP_TEST_UI || !shopWriteAvailable("orderCreate") || busy !== "" || !quote || quoteExpired || bag.gift || !address || addressState.loading} onClick={placeTestOrder}>
+        {busy === "order" ? "Submitting test order…" : SHOP_TEST_UI && shopWriteAvailable("orderCreate") ? "Place COD test order" : "Order submission unavailable"}
       </ZBtn>
-      {!SHOP_TEST_UI && <ZNote>Enable only in an isolated test build with <code>VITE_HOWDI_SHOP_TEST_MODE=1</code>. The backend separately requires MONEY_DISABLED=true, HOWDI_SHOP_TEST_MODE=1 and an approved disposable database.</ZNote>}
+      {!shopWriteAvailable("orderCreate") && <ZNote kind="info">Order submission remains disabled while the backend C29 order-write gate is closed. <code>MONEY_DISABLED=true</code>; no payment operation is available.</ZNote>}
       <ZNote kind="info">COD test orders do not collect money. Carrier dispatch and delivery updates remain controlled by server shipment state; this screen does not simulate them.</ZNote>
       <small className="muted">Sample cart subtotal (display only): {moneyINR(bagSubtotal(bag))}</small>
     </>}

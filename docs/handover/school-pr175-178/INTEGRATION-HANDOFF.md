@@ -44,8 +44,10 @@ When integration is separately authorized, use a disposable worktree based on th
 
 Authenticated School/PostgreSQL acceptance, real role sessions, tenant isolation against the live service, and hosted acceptance remain pending with Codex Main. The source receipts above do not replace those gates. C29 remains RELEASE NO-GO and `MONEY_DISABLED=true`.
 
-## Next approved School register item
+## Next School register candidate — approval and contract checks first
 
-The next screen-specific verification candidate is **INS003 — Timetable builder**. The School inventory marks it `IMPLEMENTED-UNVERIFIED`, lists `/api/v8/school/timetable`, and calls for a screen-specific test and visual comparison. The existing `SchoolMore.jsx` editor and CA03 link are already present; this handoff does not rebuild them.
+**INS003 — Timetable builder** is the next screen-specific verification candidate listed in the inventory as `IMPLEMENTED-UNVERIFIED`; it points to `/api/v8/school/timetable` and calls for a screen-specific test and visual comparison. The existing `SchoolMore.jsx` editor and CA03 link are already present, so a follow-up must verify rather than rebuild them.
 
-One documentation discrepancy must be resolved before expanding that screen: the inventory and backend source/tests contain GET/POST timetable routes, while `docs/school/API-CONTRACT.md` and the older launch-readiness matrix still say periods and times are not available. Codex Main should confirm which source contract is authoritative. The next CW2 slice should then verify the existing editor and its server-denied read-only states without inventing DTO fields or changing backend behavior.
+Its approval status is inconsistent across the registers: `docs/inventory/HOWDI-INVENTORY.csv` says `approved by global authorisation`, while `docs/consolidation/04-visual-acceptance-ledger.csv` says `PENDING founder visual acceptance` and `docs/atlas/ATLAS-586-STATUS.csv` says `PROPOSAL AWAITING FOUNDER APPROVAL`. Treat it as a candidate only until the owner reconciles those records; do not make a visual change on the assumption that its design is approved.
+
+There is also a contract-documentation discrepancy: the inventory and backend source/tests contain GET/POST timetable routes, while `docs/school/API-CONTRACT.md` and the older launch-readiness matrix still say periods and times are not available. Codex Main should confirm the authoritative source contract. After both checks are resolved, CW2 can verify the existing editor and server-denied read-only states without inventing DTO fields or changing backend behavior.

@@ -465,12 +465,14 @@ function NoteForm({ api, klass, section, subjects, onSaved }) {
 export const STU007 = (p) => <Screen id="STU007" title="Study notes and exam prep" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Notes api={api} />}</Screen>;
 
 export const INS008 = (p) => <Screen id="INS008" title="Reports" ctx={p.ctx} back={p.back} go={p.go}>{(api) => <Reports api={api} />}</Screen>;
-function InstituteHome({ api, go }) {
+function InstituteHome({ api, go, ctx, space }) {
   const overview = useAsk(() => api.overview(), [api.space]);
   return <><Rows st={overview}>{d => <ZCard><b>{d.year ? `Academic year ${d.year}` : "No active academic year"}</b><p>{d.students ?? 0} students · {d.sections ?? 0} sections · {d.staff ?? 0} staff</p></ZCard>}</Rows>
-    <ZList>{[["CA09", "Academic setup", "Years, classes, sections and teacher assignments"], ["SC01", "Students", "Roster, invitations and guardian links"], ["CA05", "Admissions", "Record and review applications"], ["SC02", "Attendance", "Class attendance records"], ["EDU016", "Homework", "Assignments and submissions"], ["SC03", "Results", "Enter, review, approve and publish"], ["SC04", "Notices", "Draft and publish to permitted audiences"]].map(([id, title, sub]) => <ZRow key={id} icon={ZI.cap} title={title} sub={sub} chev onClick={() => go(id)} />)}</ZList></>;
+    <ZList>{[["CA09", "Academic setup", "Years, classes, sections and teacher assignments"], ["SC01", "Students", "Roster, invitations and guardian links"], ["CA05", "Admissions", "Record and review applications"], ["SC02", "Attendance", "Class attendance records"], ["EDU016", "Homework", "Assignments and submissions"], ["SC03", "Results", "Enter, review, approve and publish"], ["SC04", "Notices", "Draft and publish to permitted audiences"]].map(([id, title, sub]) => <ZRow key={id} icon={ZI.cap} title={title} sub={sub} chev onClick={() => go(id)} />)}
+      <ZRow icon={ZI.doc} title="Audit activity" sub="Read-only school change history" chev onClick={() => ctx.openZen?.("home", "ORG017", { space })} />
+    </ZList></>;
 }
-export const EDU001 = p => <Screen id="EDU001" title="Institute" ctx={p.ctx} back={p.back} go={p.go}>{api => <InstituteHome api={api} go={p.go} />}</Screen>;
+export const EDU001 = p => <Screen id="EDU001" title="Institute" ctx={p.ctx} back={p.back} go={p.go}>{(api, space) => <InstituteHome api={api} go={p.go} ctx={p.ctx} space={space} />}</Screen>;
 export const EDU020 = (p) => <Screen id="EDU020" title="School certificates & exit" ctx={p.ctx} back={p.back} go={p.go}>{(_api, space, current) => <CertificateDesk current={current} />}</Screen>;
 export const INS006 = (p) => <Screen id="INS006" title="Transport" ctx={p.ctx} back={p.back} go={p.go}>{(_api, space, current) => <TransportDesk current={current} />}</Screen>;
 const REAL = { EDU001, EDU004, EDU006, EDU005, EDU016, INS006, INS007, EDU018, EDU020, STU002, INS008, INS003, STU007 };

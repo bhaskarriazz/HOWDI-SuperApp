@@ -8,6 +8,7 @@ import { ZI, ZSection, ZCard, ZRow, ZList, ZPill, ZPreview, ZBtn, ZStat, ZProgre
 import { S, NOT_LIVE, BackLink, Empty, Loading, ErrBox } from "./shared.jsx";
 import { SchoolGate, useSchool, useAsk, reason, OneTimeCode, Proposal } from "./SchoolShared.jsx";
 import { today, rupees, initials, MONEY_NOTE } from "./schoolApi.js";
+import { parseTeachingAssignments } from "./schoolTeacher.mjs";
 
 const Btn = ({ children, onClick, disabled }) => <button type="button" className="zl-rbtn" onClick={onClick} disabled={disabled}>{children}</button>;
 const pct = (n) => (n == null ? "—" : `${n}%`);
@@ -558,7 +559,8 @@ export function CA03({ back, ctx, go }) {
   const s = useSchool(ctx);
   return (
     <SchoolGate id="CA03" title="Teaching tools" onBack={back} s={s} ctx={ctx} go={go} back={back}>
-      {() => <>
+      {({ api }) => <>
+        <TeachingAssignments api={api} />
         <ZNote kind="info" icon={ZI.info}><span>Live QR attendance and live classes are not available. Mark attendance by roll call instead.</span></ZNote>
         <ZList>
           <ZRow icon={ZI.check} title="Mark attendance" sub="Roll call for your class" chev onClick={() => go("SC02")} />
@@ -569,6 +571,26 @@ export function CA03({ back, ctx, go }) {
       </>}
     </SchoolGate>
   );
+}
+
+function TeachingAssignments({ api }) {
+  const mine = useAsk(async () => parseTeachingAssignments(await api.myClasses()), [api.space]);
+  if (mine.loading) return <ZSection title="Your assigned classes"><Loading rows={2} /></ZSection>;
+  if (mine.err) return <ZSection title="Your assigned classes"><ErrBox msg={reason(mine.err)} onRetry={mine.reload} r={{ key: "serverError" }} /></ZSection>;
+  const { classes, subjects } = mine.data;
+  return <>
+    <ZSection title="Your assigned classes">
+      {classes.length ? <ZList>{classes.map((row) => <ZRow key={`${row.year}|${row.class}|${row.section}`} icon={ZI.cap}
+        title={`${row.class} · Section ${row.section}`}
+        sub={`${row.year} · ${row.students} student${row.students === 1 ? "" : "s"} · ${row.is_class_teacher ? "Class teacher" : "Subject teacher"}`} />)}</ZList>
+        : <Empty icon={ZI.cap} title="No classes assigned" text="Classes appear here when your school assigns you as a class teacher or subject teacher." />}
+    </ZSection>
+    {subjects.length ? <ZSection title="Your subject assignments">
+      <ZList>{subjects.map((row) => <ZRow key={`${row.class}|${row.section}|${row.subject}`} icon={ZI.book}
+        title={`${row.subject} · ${row.class} ${row.section}`} sub="Assigned subject" />)}</ZList>
+      <ZNote kind="info" icon={ZI.info}>The subject-assignment response has no academic year, so these subjects are listed separately from your class-year assignments.</ZNote>
+    </ZSection> : null}
+  </>;
 }
 
 // ---- CA09 Set up your school -----------------------------------------------------------------------------------------------------------------

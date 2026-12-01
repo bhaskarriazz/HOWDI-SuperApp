@@ -55,7 +55,7 @@ export function useGet(path, space, deps) {
   useEffect(() => {
     if (!space || !scope) return undefined;
     let live = true; setSt({ status: "loading", data: null, error: null });
-    orgSettle(ctx, space, currentOrg, Promise.resolve().then(() => ctx.api(path, { headers: { "X-HOWDI-Space": space } }))).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
+    orgSettle(ctx, space, currentOrg, () => ctx.api(path, { headers: { "X-HOWDI-Space": space } }), () => live).then((data) => live && setSt({ status: "ready", data, error: null }), (error) => live && setSt({ status: "error", data: null, error }));
     return () => { live = false; };
   }, [path, space, tick, ctx, scope, setSt, currentOrg]);
   return [st, () => setTick((n) => n + 1)];
@@ -70,7 +70,7 @@ function useSpace(ctx, params) {
   const [code, setCode] = useScopedState(scope, params?.space || null);
   useEffect(() => {
     if (!user) return undefined; let live = true; setSp({ status: "loading", spaces: [] });
-    accountSettle(ctx, Promise.resolve().then(() => ctx.api("/api/v8/org/spaces"))).then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ status: "ready", spaces }); setCode((c) => c || (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })()); },
+    accountSettle(ctx, () => ctx.api("/api/v8/org/spaces"), () => live).then((d) => { if (!live) return; const spaces = Array.isArray(d?.spaces) ? d.spaces : []; setSp({ status: "ready", spaces }); setCode((c) => c || (() => { const g = lsGet("howdi.zen.space", "personal"); const pick = g && g !== "personal" && spaces.some((s) => s.code === g.code) ? g.code : spaces.length === 1 ? spaces[0].code : null; return pick; })()); },
       (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "none" : "error", spaces: [] }));
     return () => { live = false; };
   }, [ctx, user, scope, setSp, setCode]);
@@ -311,7 +311,7 @@ function Mine({ id, title, back, ctx, go }) {
   const [sp, setSp] = useScopedState(scope, SP_IDLE);
   useEffect(() => {
     if (!user) return undefined; let live = true; setSp({ status: "loading", spaces: [] });
-    accountSettle(ctx, Promise.resolve().then(() => ctx.api("/api/v8/org/spaces"))).then((d) => live && setSp({ status: "ready", spaces: Array.isArray(d?.spaces) ? d.spaces : [] }), (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "ready" : "error", spaces: [] }));
+    accountSettle(ctx, () => ctx.api("/api/v8/org/spaces"), () => live).then((d) => live && setSp({ status: "ready", spaces: Array.isArray(d?.spaces) ? d.spaces : [] }), (e) => live && setSp({ status: e?.status === 404 || e?.status === 501 || e?.status === 503 ? "ready" : "error", spaces: [] }));
     return () => { live = false; };
   }, [ctx, user, scope, setSp]);
   return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} />

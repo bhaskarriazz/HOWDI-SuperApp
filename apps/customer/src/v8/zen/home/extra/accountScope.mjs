@@ -26,14 +26,20 @@ export function accountLive(ctx) {
 
 const hold = () => new Promise(() => {});
 
-// Settles exactly like `promise` while the issuing context is live; otherwise the promise never settles.
-export function accountSettle(ctx, promise) {
-  const current = () => accountLive(ctx);
-  if (!current()) return hold();
+function settleWhen(isLive, target) {
+  if (!isLive()) return hold();
+  const promise = typeof target === "function"
+    ? Promise.resolve().then(() => (isLive() ? target() : hold()))
+    : target;
   return promise.then(
-    (value) => (current() ? value : hold()),
-    (error) => (current() ? Promise.reject(error) : hold()),
+    (value) => (isLive() ? value : hold()),
+    (error) => (isLive() ? Promise.reject(error) : hold()),
   );
+}
+
+// Settles exactly like `promise` (or deferred `() => promise`) while the issuing context is live; otherwise never settles.
+export function accountSettle(ctx, target, stillLive) {
+  return settleWhen(() => accountLive(ctx) && (!stillLive || stillLive() === true), target);
 }
 
 // One screen's own reads (EVT001 discovery by code): the account fence above settles a response across accounts, but two
@@ -78,13 +84,8 @@ export function orgLive(ctx, org, currentOrgOf) {
 }
 
 // Settles only while the account and the selected organisation are both unchanged since the request was issued.
-export function orgSettle(ctx, org, currentOrgOf, promise) {
-  const current = () => orgLive(ctx, org, currentOrgOf);
-  if (!current()) return hold();
-  return promise.then(
-    (value) => (current() ? value : hold()),
-    (error) => (current() ? Promise.reject(error) : hold()),
-  );
+export function orgSettle(ctx, org, currentOrgOf, target, stillLive) {
+  return settleWhen(() => orgLive(ctx, org, currentOrgOf) && (!stillLive || stillLive() === true), target);
 }
 
 export function orgChangedError() {

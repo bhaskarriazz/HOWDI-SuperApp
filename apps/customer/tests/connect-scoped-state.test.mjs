@@ -262,3 +262,32 @@ test("mounted: a submit pending in Organisation A never leaves Organisation B's 
 
   await act(async () => { root.unmount(); document.body.removeChild(container); });
 });
+
+test("deferred accountSettle and orgSettle never invoke the request callback once account, organisation or effect liveness changes", async () => {
+  const { ctx, state } = hostCtx();
+  let calls = 0;
+  let settled = false;
+  accountSettle(ctx, () => { calls += 1; return Promise.resolve("A"); }).then(() => { settled = true; });
+  state.host = B;
+  await delay(20);
+  assert.equal(calls, 0, "account A->B before microtask dispatches zero requests");
+  assert.equal(settled, false);
+
+  state.host = A;
+  let effectLive = true;
+  accountSettle(ctx, () => { calls += 1; return Promise.resolve("A"); }, () => effectLive).then(() => { settled = true; });
+  effectLive = false;
+  await delay(20);
+  assert.equal(calls, 0, "effect cleanup before microtask dispatches zero requests");
+  assert.equal(settled, false);
+
+  const sel = { org: OA };
+  orgSettle(ctx, OA, () => sel.org, () => { calls += 1; return Promise.resolve("OA"); }).then(() => { settled = true; });
+  sel.org = OB;
+  await delay(20);
+  assert.equal(calls, 0, "organisation A->B before microtask dispatches zero requests");
+  assert.equal(settled, false);
+
+  assert.equal(await orgSettle(ctx, OB, () => sel.org, () => { calls += 1; return Promise.resolve("OB"); }), "OB");
+  assert.equal(calls, 1, "live organisation dispatches once and settles");
+});

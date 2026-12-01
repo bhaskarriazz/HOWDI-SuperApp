@@ -8,7 +8,7 @@ import { Page, Head, signedIn } from "../homeShared.jsx";
 import { Read, useGet, send, say, human, when } from "./org.jsx";
 import { Make, useDo, frame } from "./orgWork.jsx";
 import { useScopedState } from "../../../connect/connect-scoped-state.mjs";
-import { accountScopeOf, accountSettle, orgScopeOf, requestSeq } from "./accountScope.mjs";
+import { accountLive, accountScopeOf, accountSettle, orgScopeOf, requestSeq } from "./accountScope.mjs";
 
 const O = "/api/v8/org", E = O + "/events", C = O + "/community";
 const MINE_IDLE = { status: "idle" };
@@ -25,9 +25,9 @@ function Discover({ id, title, back, ctx }) {
   const [n, setN] = useState(0); const [d, setD] = useScopedState(scope, MINE_IDLE); const [code, setCode] = useScopedState(scope, ""); const [found, setFound] = useScopedState(scope, null); const [msg, setMsg] = useScopedState(scope, null);
   const lookSeq = useRef(null); if (!lookSeq.current) lookSeq.current = requestSeq();
   useEffect(() => { lookSeq.current.next(); }, [scope]);
-  useEffect(() => { if (!user) return undefined; let live = true; setD({ status: "loading" }); accountSettle(ctx, Promise.resolve().then(() => ctx.api(E + "/mine"))).then((r) => live && setD({ status: "ready", rows: r?.rows || [] }), () => live && setD({ status: "error" })); return () => { live = false; }; }, [ctx, user, n, setD]);
-  const act = async (path, body, ok) => { setMsg(null); try { await accountSettle(ctx, post(ctx, path, body)); setMsg({ ok: true, t: ok }); setN((x) => x + 1); if (found) look(found.code, { keepMessage: true }); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
-  const look = async (c, opt) => { const token = lookSeq.current.next(); if (!opt?.keepMessage) setMsg(null); try { const r = await accountSettle(ctx, ctx.api(`${E}/lookup?code=${encodeURIComponent(c.trim().toUpperCase())}`)); if (!lookSeq.current.current(token)) return; setFound(r?.item || null); } catch (e) { if (!lookSeq.current.current(token)) return; setFound(null); setMsg({ ok: false, t: say(e) }); } };
+  useEffect(() => { if (!user) return undefined; let live = true; setD({ status: "loading" }); accountSettle(ctx, () => ctx.api(E + "/mine"), () => live).then((r) => live && setD({ status: "ready", rows: r?.rows || [] }), () => live && setD({ status: "error" })); return () => { live = false; }; }, [ctx, user, n, setD]);
+  const act = async (path, body, ok) => { if (!accountLive(ctx)) return; setMsg(null); try { await accountSettle(ctx, post(ctx, path, body)); setMsg({ ok: true, t: ok }); setN((x) => x + 1); if (found) look(found.code, { keepMessage: true }); } catch (e) { setMsg({ ok: false, t: say(e) }); } };
+  const look = async (c, opt) => { if (!accountLive(ctx)) return; const token = lookSeq.current.next(); if (!opt?.keepMessage) setMsg(null); try { const r = await accountSettle(ctx, ctx.api(`${E}/lookup?code=${encodeURIComponent(c.trim().toUpperCase())}`)); if (!lookSeq.current.current(token)) return; setFound(r?.item || null); } catch (e) { if (!lookSeq.current.current(token)) return; setFound(null); setMsg({ ok: false, t: say(e) }); } };
   return <Page id={id} bare><Head title={title} onBack={back} pill={<ZPill>Proposal</ZPill>} />
     {!user ? <ZCard><p>Sign in to see your events.</p><ZBtn onClick={() => ctx.requireLogin()}>Sign in</ZBtn></ZCard> : <>
       {d.status === "error" && <ZNote kind="err" icon={ZI.alert}><span>Your events didn't load.</span></ZNote>}

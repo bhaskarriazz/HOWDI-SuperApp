@@ -9,6 +9,7 @@ import { consentGet, consentSet } from "./states.jsx"; // R05 consent (device-lo
 import SparkImageCapability from './SparkImageQuestion.jsx';
 import SparkMascot, { MASCOT_STATES, SparkMicButton, SparkReadAloud } from './SparkMascot.jsx';
 import { SparkAssistantPane, SparkVoicePrivacy, SparkWorkspace } from "./SparkWorkspace.jsx";
+import SparkUsagePanel from "./SparkUsage.jsx";
 import { useSparkVoice } from "./useSparkVoice.js";
 import { isCurrent, openSparkDestination, sparkIntent, SPARK_DESTINATIONS } from "./sparkMascotLogic.mjs";
 
@@ -352,6 +353,7 @@ export function SP06({ back, ctx, say }) {
   };
   return (
     <Scr id="SP06" title="What Spark uses" onBack={back}>
+      <SparkUsagePanel ctx={ctx} />
       <ZPreviewBanner>Preview — these choices aren't saved yet because Spark doesn't learn from your data yet.</ZPreviewBanner>
       <ZList>
         {USES.map(([t, s], i) => <ZRow key={t} tile={false} title={t} sub={s} right={<ZToggle on={on[i]} label={t} onChange={(v) => setOn((a) => a.map((x, j) => (j === i ? v : x)))} />} />)}

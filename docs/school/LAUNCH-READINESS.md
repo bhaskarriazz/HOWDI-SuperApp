@@ -32,7 +32,8 @@ Everything here is **Claude-reported, not independently verified**. Status as of
 | SMS delivery of codes | **Blocked** (live SMS) — in-app or printed codes | — | — |
 | Live classes / recording | **Blocked** (API-LIVE-MEDIA-001; minors' consent) | — | — |
 | Custom school domain | **Blocked** (ORG-003 / NG51) | — | — |
-| School staff view of its audit trail | **Backend BUILT; PostgreSQL integration verification pending; UI not built/verified** | Existing `/api/v8/org/audit`, gated by `audit.view`; principal has the capability, ordinary staff do not | `backend/tests/school-pg/08-homework-reports.test.cjs` (PostgreSQL rerun pending) |
+| School staff view of its audit trail | **EDU001 navigation source implemented and synthetic verified; authenticated PostgreSQL and hosted acceptance pending** | EDU001 → existing ORG017 with the selected School space; `/api/v8/org/audit` remains gated by server-side `audit.view` | Draft PR #177 source `2427d7f193f74a71b138fbe181086399a99024b8`; readiness update `e54749d9e5306476ce508385c2c045abbda63311`; synthetic browser fixture; authenticated acceptance pending |
+| School staff reports entry | **EDU001 navigation source implemented and synthetic verified; authenticated PostgreSQL and hosted acceptance pending** | EDU001 → existing INS008; attendance, marks and fees use existing School report APIs and server permissions; fees are records-only | Draft PR #178 at `6ff630b945cf877aa2e767a01ec40193c5d2fc1b`; synthetic browser fixture; authenticated acceptance pending |
 | Public "apply as a school" route | **Not built** — provisioning script until then (DS-18) | `backend/scripts/school-provision.cjs` | E2E P0 |
 
 ## 2. API register

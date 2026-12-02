@@ -44,18 +44,17 @@
       followers: 915
     },
     founder: {
-      handle: '@bhaskarriazz',
-      name: 'Bhaskar Badavath',
-      role: 'Founder, HOWDI',
-      city: 'Hyderabad, Telangana',
-      avatar: 'assets/founder-bhaskar-real.jpg',
-      bio: 'Building HOWDI — one connected lifecycle across Connect, Shop, Spark, Move, Work, and Learn.',
-      followers: 1240,
-      verified: true
+      handle: '@nithin_reddy',
+      name: 'Nithin Reddy',
+      role: 'Creator & Community Builder (Demo profile)',
+      city: 'Khammam, Telangana',
+      avatar: 'assets/avatar-nitin.webp',
+      bio: 'Demo profile — exploring local makers, learning skills, shops & community circles across HOWDI.',
+      followers: 842
     },
     bhaskar: {
-      handle: '@bhaskar_rao',
-      name: 'Bhaskar Rao',
+      handle: '@rohan_circles',
+      name: 'Rohan Sharma',
       role: 'Community Organizer',
       city: 'Hyderabad, Telangana',
       avatar: 'assets/avatar-bhaskar.webp',
@@ -72,13 +71,13 @@
       followers: 734
     },
     nitin: {
-      handle: '@nitin_sharma',
-      name: 'Nitin Sharma',
-      role: 'Neighborhood Shopper',
-      city: 'Jaipur, Rajasthan',
+      handle: '@nithin_reddy',
+      name: 'Nithin Reddy',
+      role: 'Creator & Community Builder (Demo profile)',
+      city: 'Khammam, Telangana',
       avatar: 'assets/avatar-nitin.webp',
-      bio: 'Reviews everyday craft purchases and shares honest delivery feedback.',
-      followers: 219
+      bio: 'Demo profile — exploring local makers, learning skills & community circles across HOWDI.',
+      followers: 842
     },
     adbyte: {
       handle: '@adbyte_studio',
@@ -271,6 +270,8 @@
     spaces: ['Personal Feed', 'Family Circle', 'Indiranagar Craft Guild', 'Kisan Advisory Circle'],
     privacyMode: 'Trusted Circle',
     homeQuery: '',
+    selectedHomeJourney: 'shop',
+    homePreviewActionNote: '',
     following: { founder: true, kavya: true, meera: true, suresh: true, bhaskar: false, rafi: true },
     connectSubView: 'feed', // 'feed' | 'vibe' | 'live' | 'podcast' | 'spaces' | 'messages' | 'plus'
     openProfileKey: null,
@@ -279,7 +280,7 @@
     podcastPlaying: false,
     podcastSec: 18,
     shareNoticeId: null,
-    selectedPersonaHandle: '@asha_verma',
+    selectedPersonaHandle: '@nithin_reddy',
     selectedPersonaSummary: 'All 6 HOWDI Pillars',
     posts: [
       {
@@ -646,23 +647,25 @@
   function renderHomeScreen() {
     var cont = continuationSummary();
     var q = state.homeQuery.trim().toLowerCase();
-    var items = [
-      { title: '@kavya_craft Crochet Tote', pillar: 'Shop', tab: 'shop', desc: '12-step Buyer + Seller order journey' },
-      { title: 'One Spark EN/TE/HI Listing Assistant', pillar: 'Spark', tab: 'spark', desc: 'Multilingual draft with manual confirmation gate' },
-      { title: '15-Min Crochet Micro-Business Course', pillar: 'Learn', tab: 'learn', desc: 'Skill badge -> Shop creator workflow + School OS' },
-      { title: '@rafi_shaikh Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', desc: 'Paired @asha_verma & @rafi_shaikh live journey' },
-      { title: '@meera_makes Pattern Vibe Video', pillar: 'Vibe', tab: 'vibe', desc: 'Playable HTML5 captions + product link' },
-      { title: 'Community News, Kisan & Trusted Spaces', pillar: 'Connect / Spaces', tab: 'connect', desc: 'Circle updates, messages & community digest' }
-    ].filter(function (it) {
+    var allItems = [
+      { id: 'shop', title: '@kavya_craft Crochet Tote', pillar: 'Shop', tab: 'shop', desc: '12-step Buyer + Seller order journey', previewTitle: 'Shop · Buyer & Seller Storefront', previewDesc: 'Explore @kavya_craft crafts, configure variants, and test simulated order handoff with zero real money flow.', simText: 'Simulated Shop draft added to preview cart for @nithin_reddy.' },
+      { id: 'spark', title: 'One Spark EN/TE/HI Listing Assistant', pillar: 'Spark', tab: 'spark', desc: 'Multilingual draft with manual confirmation gate', previewTitle: 'Spark AI · Multilingual Draft + Approval Gate', previewDesc: 'Generate English, Telugu or Hindi drafts — Spark always pauses for your confirmation before publishing.', simText: 'Spark preview paused cleanly — waiting for manual user approval.' },
+      { id: 'learn', title: '15-Min Crochet Micro-Business Course', pillar: 'Learn', tab: 'learn', desc: 'Skill badge -> Shop creator workflow + School OS', previewTitle: 'Learn & Earn · Skill Badges & School OS', previewDesc: 'Practice interactive lessons, earn a demo Skill Passport badge, or preview institutional School OS.', simText: 'Lesson 1 sample checkpoint marked ready inside Learn demo.' },
+      { id: 'move', title: '@rafi_shaikh Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', desc: 'Paired @asha_verma & @rafi_shaikh live journey', previewTitle: 'Move & Work · Upcoming Local Services', previewDesc: 'Walk through conceptual pickup handoffs and local technician request flows (live dispatch coming soon).', simText: 'Illustrative Move & Work request preview updated on screen.' },
+      { id: 'vibe', title: '@meera_makes Pattern Vibe Video', pillar: 'Vibe', tab: 'vibe', desc: 'Playable HTML5 captions + product link', previewTitle: 'Vibe · Creator Reels Linked to Shops', previewDesc: 'Watch HTML5 pattern clips with toggleable captions linked directly to artisan catalogs.', simText: 'Vibe reel queued for playback — tap Open Vibe Demo to watch.' },
+      { id: 'connect', title: 'Community News, Kisan & Trusted Spaces', pillar: 'Connect / Spaces', tab: 'connect', desc: 'Circle updates, messages & community digest', previewTitle: 'Connect & Trusted Spaces · Community Circles', previewDesc: 'Switch between Personal Feed, Craft Guild and Kisan Advisory under your single public @username.', simText: 'Selected circle feed refreshed with latest community notes.' }
+    ];
+    var items = allItems.filter(function (it) {
       return !q || it.title.toLowerCase().indexOf(q) !== -1 || it.pillar.toLowerCase().indexOf(q) !== -1 || it.desc.toLowerCase().indexOf(q) !== -1;
     });
+    var activeItem = allItems.filter(function (it) { return it.id === state.selectedHomeJourney; })[0] || allItems[0];
 
     var notifHtml = state.notificationsOpen ? (
       '<div class="p-card-soft p-stack">' +
-        '<div class="p-row"><strong>Live Ecosystem Notifications</strong><button type="button" class="p-btn" data-action="toggle-notifs">Close</button></div>' +
-        state.notifications.map(function (n) {
+        '<div class="p-row"><strong>Live Ecosystem Notifications</strong><div class="p-row-start"><button type="button" class="p-btn" data-action="clear-notifs">Mark read</button><button type="button" class="p-btn" data-action="toggle-notifs">Close</button></div></div>' +
+        (state.notifications.length ? state.notifications.map(function (n) {
           return '<div class="p-row"><span class="p-subtitle">' + esc(n.text) + '</span><button type="button" class="p-btn" data-jump-tab="' + esc(n.tab) + '">Open</button></div>';
-        }).join('') +
+        }).join('') : '<p class="p-subtitle">All sample notifications reviewed.</p>') +
       '</div>'
     ) : '';
 
@@ -676,14 +679,15 @@
         '<div class="p-card">' +
           '<div class="p-row">' +
             '<div>' +
-              '<h4 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle || PROFILES.asha.handle) + '</h4>' +
+              '<h4 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle || PROFILES.nitin.handle) + '</h4>' +
               '<p class="p-subtitle">Focus: <strong>' + esc(state.selectedPersonaSummary || 'All 6 HOWDI Pillars') + '</strong> · Space: <strong>' + esc(state.activeSpace) + '</strong></p>' +
             '</div>' +
             '<button type="button" class="p-btn" data-action="toggle-notifs">Notifications (' + state.notifications.length + ')</button>' +
           '</div>' +
           '<div class="p-chip-bar" style="margin-top:10px;">' + spaceButtons + '</div>' +
-          '<div style="margin-top:10px;">' +
-            '<input type="search" class="p-input" placeholder="Search pillars, @creators, Kisan, crochet, fan work..." value="' + esc(state.homeQuery) + '" data-home-search aria-label="Search HOWDI Home">' +
+          '<div class="p-row" style="margin-top:10px;gap:8px;">' +
+            '<input type="search" class="p-input" style="flex:1 1 auto;" placeholder="Search pillars, @creators, Kisan, crochet, fan work..." value="' + esc(state.homeQuery) + '" data-home-search aria-label="Search HOWDI Home">' +
+            (q ? '<button type="button" class="p-btn" data-clear-home-search>Clear</button>' : '') +
           '</div>' +
         '</div>' +
         notifHtml +
@@ -697,16 +701,33 @@
             '<button type="button" class="p-btn is-primary" data-jump-tab="' + esc(cont.tab) + '">' + esc(cont.btn) + '</button>' +
           '</div>' +
         '</div>' +
-        '<div class="p-grid-2">' +
-          items.map(function (it) {
-            return (
-              '<div class="p-card p-stack">' +
-                '<div class="p-row"><span class="p1-badge">' + esc(it.pillar) + '</span><button type="button" class="p-btn" data-jump-tab="' + esc(it.tab) + '">Explore</button></div>' +
-                '<strong>' + esc(it.title) + '</strong>' +
-                '<p class="p-subtitle">' + esc(it.desc) + '</p>' +
-              '</div>'
-            );
-          }).join('') +
+        (items.length ? (
+          '<div class="p-grid-2">' +
+            items.map(function (it) {
+              var isSel = activeItem.id === it.id;
+              return (
+                '<button type="button" class="p-card p-stack home-pillar-btn' + (isSel ? ' is-active' : '') + '" data-home-journey="' + esc(it.id) + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" style="text-align:left;">' +
+                  '<div class="p-row" style="width:100%;"><span class="p1-badge' + (isSel ? ' is-ok' : '') + '">' + esc(it.pillar) + '</span><span class="p-meta">' + (isSel ? 'Selected ✓' : 'Select →') + '</span></div>' +
+                  '<strong>' + esc(it.title) + '</strong>' +
+                  '<p class="p-subtitle">' + esc(it.desc) + '</p>' +
+                '</button>'
+              );
+            }).join('') +
+          '</div>'
+        ) : (
+          '<div class="p-card-soft p-row"><span class="p-subtitle">No matching Home cards for "' + esc(state.homeQuery) + '".</span><button type="button" class="p-btn" data-clear-home-search>Show All 6</button></div>'
+        )) +
+        '<div class="home-journey-preview" id="home-journey-preview" aria-live="polite">' +
+          '<div class="home-journey-preview-head">' +
+            '<span class="p1-badge is-ok">SELECTED JOURNEY · ' + esc(activeItem.pillar.toUpperCase()) + '</span>' +
+            '<span class="p-meta">Simulated Home Preview</span>' +
+          '</div>' +
+          '<strong>' + esc(activeItem.previewTitle) + '</strong>' +
+          '<p>' + esc(state.homePreviewActionNote || activeItem.previewDesc) + '</p>' +
+          '<div class="home-journey-preview-actions">' +
+            '<button type="button" class="p-btn is-primary" data-jump-tab="' + esc(activeItem.tab) + '">Open ' + esc(activeItem.pillar) + ' Demo →</button>' +
+            '<button type="button" class="p-btn" data-home-sim="' + esc(activeItem.id) + '">Preview Quick Action</button>' +
+          '</div>' +
         '</div>' +
       '</div>' +
       renderDock()
@@ -847,17 +868,17 @@
             '<span class="p1-badge is-warn">PREVIEW · SCHEDULED SESSION</span>' +
             '<span class="p-meta">No live broadcast active on preview</span>' +
           '</div>' +
-          '<h4 class="p-title">Building a Connected Lifecycle with HOWDI</h4>' +
-          '<p class="p-subtitle">Meet Founder @bhaskarriazz, craft seller @kavya_craft, and creator @meera_makes for an upcoming community Q&amp;A walkthrough.</p>' +
+          '<h4 class="p-title">Building Local Community Circles with HOWDI</h4>' +
+          '<p class="p-subtitle">Meet demo member @nithin_reddy, craft seller @kavya_craft, and creator @meera_makes for a sample community Q&amp;A walkthrough.</p>' +
           '<div class="p-row">' +
             '<div class="p-row-start">' +
               '<div class="connect-live-avatars">' +
-                '<img src="' + PROFILES.founder.avatar + '" alt="@bhaskarriazz">' +
+                '<img src="' + PROFILES.nitin.avatar + '" alt="@nithin_reddy demo profile">' +
                 '<img src="' + PROFILES.kavya.avatar + '" alt="@kavya_craft">' +
                 '<img src="' + PROFILES.meera.avatar + '" alt="@meera_makes">' +
                 '<img src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh">' +
               '</div>' +
-              '<span class="p-meta">Hosts &amp; community builders</span>' +
+              '<span class="p-meta">Demo community circle hosts</span>' +
             '</div>' +
           '</div>' +
           '<div class="p-row">' +
@@ -1633,6 +1654,37 @@
       renderPanel(state.activeTab);
       return;
     }
+    if (target.matches('[data-action="clear-notifs"]')) {
+      state.notifications = [];
+      state.notificationsOpen = true;
+      renderPanel(state.activeTab);
+      return;
+    }
+    if (target.matches('[data-clear-home-search]')) {
+      state.homeQuery = '';
+      renderPanel('home');
+      return;
+    }
+    if (target.matches('[data-home-journey]')) {
+      state.selectedHomeJourney = target.getAttribute('data-home-journey') || 'shop';
+      state.homePreviewActionNote = '';
+      renderPanel('home');
+      return;
+    }
+    if (target.matches('[data-home-sim]')) {
+      var simId = target.getAttribute('data-home-sim') || 'shop';
+      var simMessages = {
+        shop: 'Simulated Shop draft queued for @nithin_reddy — no live checkout active.',
+        spark: 'Spark draft paused for manual user approval — nothing published automatically.',
+        learn: 'Lesson 1 checkpoint previewed — progress stays local to this browser session.',
+        move: 'Sample pickup route previewed between neighborhood circle points (coming soon).',
+        vibe: 'Vibe HTML5 tutorial reel selected — tap Open Vibe Demo to watch & toggle captions.',
+        connect: 'Community digest updated for your active Space (@nithin_reddy).'
+      };
+      state.homePreviewActionNote = simMessages[simId] || 'Simulated action preview updated.';
+      renderPanel('home');
+      return;
+    }
     if (target.matches('[data-set-space]')) {
       state.activeSpace = target.getAttribute('data-set-space');
       renderPanel(state.activeTab);
@@ -2034,16 +2086,87 @@
     var passFlip = document.getElementById('pass-flip');
     if (!passFlip) return;
 
+    var PASS_BENEFITS = {
+      username: {
+        title: 'Your public @username',
+        desc: 'One human-friendly handle represents you across Connect, Shop, Move, Work & Learn—without exposing private phone numbers or internal IDs.'
+      },
+      profile: {
+        title: 'Your profile & interests',
+        desc: 'Curate a public intro, tagline, and creative focus so neighbors, shops and collaborators immediately see what you are about.'
+      },
+      communities: {
+        title: 'Your communities',
+        desc: 'Highlight craft guilds, campus clubs, and Kisan or neighborhood circles you opt into—never shared without your control.'
+      },
+      skills: {
+        title: 'Skills & achievements',
+        desc: 'Carry completed Learn micro-credentials and community endorsements into everyday work and commerce.'
+      },
+      roles: {
+        title: 'Your HOWDI roles',
+        desc: 'Switch smoothly between Customer, Creator, Seller, Worker, Teacher or Learner capabilities with one Pass.'
+      },
+      qr: {
+        title: 'Public profile QR (upcoming)',
+        desc: 'Illustrative preview concept for sharing your chosen public card face-to-face—never a government ID or payment code.'
+      }
+    };
+    var BENEFIT_ORDER = ['username', 'profile', 'communities', 'skills', 'roles', 'qr'];
+    var activeBenefitIdx = 0;
+
+    var benefitButtons = Array.prototype.slice.call(document.querySelectorAll('[data-pass-benefit]'));
+    var benefitPrevBtn = document.getElementById('pass-benefits-prev');
+    var benefitNextBtn = document.getElementById('pass-benefits-next');
+    var benefitTitleEl = document.getElementById('pass-benefit-title');
+    var benefitDescEl = document.getElementById('pass-benefit-desc');
+
+    function setActivePassBenefit(idxOrKey, scrollPill) {
+      if (!benefitButtons.length) return;
+      var idx = typeof idxOrKey === 'number'
+        ? ((idxOrKey % BENEFIT_ORDER.length) + BENEFIT_ORDER.length) % BENEFIT_ORDER.length
+        : Math.max(0, BENEFIT_ORDER.indexOf(idxOrKey));
+      activeBenefitIdx = idx;
+      var key = BENEFIT_ORDER[idx] || 'username';
+      var data = PASS_BENEFITS[key] || PASS_BENEFITS.username;
+      benefitButtons.forEach(function (btn) {
+        var on = btn.getAttribute('data-pass-benefit') === key;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (on && scrollPill) {
+          try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (_) {}
+        }
+      });
+      if (benefitTitleEl) benefitTitleEl.textContent = data.title;
+      if (benefitDescEl) benefitDescEl.textContent = data.desc;
+    }
+
+    benefitButtons.forEach(function (btn, idx) {
+      btn.addEventListener('click', function () {
+        setActivePassBenefit(idx, true);
+      });
+    });
+    if (benefitPrevBtn) {
+      benefitPrevBtn.addEventListener('click', function () {
+        setActivePassBenefit(activeBenefitIdx - 1, true);
+      });
+    }
+    if (benefitNextBtn) {
+      benefitNextBtn.addEventListener('click', function () {
+        setActivePassBenefit(activeBenefitIdx + 1, true);
+      });
+    }
+
     var PASS_PRESETS = {
-      bhaskar: {
-        key: 'bhaskar',
-        name: 'Bhaskar Badavath',
-        handle: '@bhaskarriazz',
-        tagline: 'Connecting people, ideas and opportunities.',
-        roles: ['Founder', 'Builder', 'Community'],
-        portrait: 'assets/founder-bhaskar-real.jpg',
-        summary: 'Bio · Communities · Storefront · Portfolio · Skills · Public Social Links',
-        socials: 'X (@bhaskarriazz) · LinkedIn (Bhaskar Badavath)',
+      nithin: {
+        key: 'nithin',
+        name: 'Nithin Reddy',
+        handle: '@nithin_reddy',
+        tagline: 'Exploring local makers, skills & community circles.',
+        roles: ['Creator', 'Builder', 'Community'],
+        portrait: 'assets/avatar-nitin.webp',
+        summary: 'Bio · Communities · Storefront · Portfolio · Skills · Demo profile',
+        socials: 'One Public Profile · Connect · Shop · Work · Learn',
         actionTab: 'connect',
         actionLabel: 'Explore Connect Community'
       },
@@ -2054,7 +2177,7 @@
         tagline: 'Handmade natural-dyed crochet & everyday craft.',
         roles: ['Creator', 'Seller', 'Maker'],
         portrait: 'assets/avatar-kavya.webp',
-        summary: 'Handmade Totes · Story Cards · Kochi Craft Guild · Shop Storefront',
+        summary: 'Handmade Totes · Story Cards · Kochi Craft Guild · Demo profile',
         socials: 'Shop (@kavya_craft) · Vibe Studio',
         actionTab: 'shop',
         actionLabel: 'Open @kavya_craft Storefront'
@@ -2066,7 +2189,7 @@
         tagline: 'Exploring local makers, learning skills & trusted circles.',
         roles: ['Customer', 'Learner', 'Neighbor'],
         portrait: 'assets/avatar-asha.webp',
-        summary: 'Communities · Saved Makers · Learning Tracks · Trusted Spaces',
+        summary: 'Communities · Saved Makers · Learning Tracks · Demo profile',
         socials: 'Communities · Learn Progress',
         actionTab: 'myhowdi',
         actionLabel: 'Explore My HOWDI & Spaces'
@@ -2074,16 +2197,16 @@
     };
 
     var passState = {
-      presetKey: 'bhaskar',
-      name: PASS_PRESETS.bhaskar.name,
-      handle: PASS_PRESETS.bhaskar.handle,
-      tagline: PASS_PRESETS.bhaskar.tagline,
-      roles: PASS_PRESETS.bhaskar.roles.slice(),
-      portrait: PASS_PRESETS.bhaskar.portrait,
-      summary: PASS_PRESETS.bhaskar.summary,
-      socials: PASS_PRESETS.bhaskar.socials,
-      actionTab: PASS_PRESETS.bhaskar.actionTab,
-      actionLabel: PASS_PRESETS.bhaskar.actionLabel,
+      presetKey: 'nithin',
+      name: PASS_PRESETS.nithin.name,
+      handle: PASS_PRESETS.nithin.handle,
+      tagline: PASS_PRESETS.nithin.tagline,
+      roles: PASS_PRESETS.nithin.roles.slice(),
+      portrait: PASS_PRESETS.nithin.portrait,
+      summary: PASS_PRESETS.nithin.summary,
+      socials: PASS_PRESETS.nithin.socials,
+      actionTab: PASS_PRESETS.nithin.actionTab,
+      actionLabel: PASS_PRESETS.nithin.actionLabel,
       layout: 'signature',
       font: 'sans',
       pattern: 'rings',
@@ -2114,6 +2237,7 @@
     var elBackSocials = document.getElementById('pass-back-socials');
     var elQrBox = document.getElementById('pass-qr-box');
     var elPrivacyNote = document.getElementById('pass-back-privacy-note');
+    var elFrontBtn = document.getElementById('pass-face-front-btn');
     var elFlipBtn = document.getElementById('pass-flip-btn');
     var elScanBtn = document.getElementById('pass-scan-btn');
     var elQrCardViewBtn = document.getElementById('pass-qr-card-view-btn');
@@ -2137,6 +2261,36 @@
       return h.charAt(0) === '@' ? h : '@' + h;
     }
 
+    function syncPassControlButtons(activeKey) {
+      var mode = activeKey;
+      if (!mode) {
+        if (elProfileRoute && !elProfileRoute.hidden) {
+          mode = 'qr';
+        } else {
+          mode = passFlip.getAttribute('aria-pressed') === 'true' ? 'back' : 'front';
+        }
+      }
+      var controls = [
+        [elFrontBtn, mode === 'front'],
+        [elFlipBtn, mode === 'back'],
+        [elScanBtn, mode === 'qr']
+      ];
+      controls.forEach(function (pair) {
+        var b = pair[0];
+        var on = !!pair[1];
+        if (!b) return;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
+    function setPassFace(face) {
+      var toBack = face === 'back';
+      passFlip.setAttribute('aria-pressed', toBack ? 'true' : 'false');
+      if (elProfileRoute) elProfileRoute.hidden = true;
+      syncPassControlButtons(toBack ? 'back' : 'front');
+    }
+
     function renderProfilePreview(contextNote) {
       if (!elProfileRoute || !elProfileCard) return;
       var safeName = passState.name.trim() || 'HOWDI Member';
@@ -2147,18 +2301,14 @@
           return '<span class="p1-badge">' + esc(r) + '</span>';
         }).join('') + '</div>'
         : '';
-      var founderLinks = passState.presetKey === 'bhaskar'
-        ? '<a class="p-btn" href="https://x.com/bhaskarriazz" target="_blank" rel="noopener noreferrer">X (@bhaskarriazz) ↗</a>' +
-          '<a class="p-btn" href="https://www.linkedin.com/in/bhaskar-badavath" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>'
-        : '';
 
       elProfileCard.innerHTML =
         '<div class="p-stack">' +
           '<div class="p-row">' +
             '<div class="p-row-start">' +
-              '<img class="p-avatar p-avatar-lg" src="' + esc(passState.portrait) + '" alt="' + esc(safeName) + '">' +
+              '<img class="p-avatar p-avatar-lg" src="' + esc(passState.portrait) + '" alt="' + esc(safeName) + ' demo profile">' +
               '<div>' +
-                '<span class="p1-badge is-ok">' + esc(contextNote || 'Public HOWDI Profile Route') + '</span>' +
+                '<span class="p1-badge is-ok">' + esc(contextNote || 'Demo profile · Public HOWDI Profile Route') + '</span>' +
                 '<h3 class="p-title" style="margin-top:6px;">' + esc(safeName) + '</h3>' +
                 '<p class="p-subtitle">' + handleDisplay + ' · ' + esc(passState.summary) + '</p>' +
               '</div>' +
@@ -2172,14 +2322,14 @@
           rolesHtml +
           '<div class="p-row">' +
             '<div class="p-row-start">' +
-              founderLinks +
               '<button type="button" class="p-btn is-primary" id="pass-preview-jump">' + esc(passState.actionLabel) + ' →</button>' +
             '</div>' +
-            '<span class="p-meta">Only chosen public fields appear when someone scans your HOWDI Pass.</span>' +
+            '<span class="p-meta">Demo profile preview — only chosen public fields appear on scan.</span>' +
           '</div>' +
         '</div>';
 
       elProfileRoute.hidden = false;
+      syncPassControlButtons('qr');
 
       var fBtn = document.getElementById('pass-preview-follow');
       if (fBtn) {
@@ -2201,6 +2351,7 @@
       if (cBtn) {
         cBtn.addEventListener('click', function () {
           elProfileRoute.hidden = true;
+          syncPassControlButtons();
         });
       }
     }
@@ -2208,7 +2359,7 @@
     function renderPassCard() {
       var safeName = (passState.name || 'HOWDI Member').trim();
       var safeHandle = normHandle(passState.handle);
-      var safeTagline = (passState.tagline || 'Connecting people, ideas and opportunities.').trim().replace(/^["“]|["”]$/g, '');
+      var safeTagline = (passState.tagline || 'Exploring local makers, skills & community circles.').trim().replace(/^["“]|["”]$/g, '');
 
       passFlip.setAttribute('data-layout', passState.layout);
       passFlip.setAttribute('data-font', passState.font);
@@ -2216,7 +2367,7 @@
 
       if (elPortrait) {
         elPortrait.src = passState.portrait;
-        elPortrait.alt = safeName + ' portrait';
+        elPortrait.alt = safeName + ' demo profile portrait';
       }
       if (elFrontName) elFrontName.textContent = safeName.toUpperCase();
       if (elBackName) elBackName.textContent = safeName.toUpperCase();
@@ -2236,7 +2387,7 @@
         }).join('');
       }
       if (elFrontTag) {
-        var layoutLabel = passState.layout === 'minimal' ? 'Minimal · Public Profile' : (passState.layout === 'spotlight' ? 'Spotlight · Public Profile' : 'Signature · Public Profile');
+        var layoutLabel = passState.layout === 'minimal' ? 'Demo profile · Minimal' : (passState.layout === 'spotlight' ? 'Demo profile · Spotlight' : 'Demo profile · Signature');
         elFrontTag.textContent = layoutLabel;
       }
       if (elBackSummary) elBackSummary.textContent = passState.summary;
@@ -2255,7 +2406,7 @@
         lp.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       if (elQrCardName) elQrCardName.textContent = safeName;
-      if (elQrCardHandle) elQrCardHandle.textContent = passState.showHandle ? safeHandle : 'Public QR profile';
+      if (elQrCardHandle) elQrCardHandle.textContent = passState.showHandle ? safeHandle : 'Demo profile QR';
       if (elQrCardSummary) elQrCardSummary.textContent = passState.summary;
       if (elProfileRoute && !elProfileRoute.hidden) {
         renderProfilePreview();
@@ -2263,7 +2414,7 @@
     }
 
     function applyPreset(key) {
-      var pr = PASS_PRESETS[key] || PASS_PRESETS.bhaskar;
+      var pr = PASS_PRESETS[key] || PASS_PRESETS.nithin;
       passState.presetKey = pr.key;
       passState.name = pr.name;
       passState.handle = pr.handle;
@@ -2310,39 +2461,49 @@
     if (elTogRoles) elTogRoles.addEventListener('change', function () { passState.showRoles = !!elTogRoles.checked; renderPassCard(); });
     if (elTogQr) elTogQr.addEventListener('change', function () { passState.showQr = !!elTogQr.checked; renderPassCard(); });
 
+    passFlip.addEventListener('click', function () {
+      setTimeout(function () {
+        if (elProfileRoute && !elProfileRoute.hidden) elProfileRoute.hidden = true;
+        syncPassControlButtons();
+      }, 0);
+    });
+    if (elFrontBtn) {
+      elFrontBtn.addEventListener('click', function () {
+        setPassFace('front');
+      });
+    }
     if (elFlipBtn) {
       elFlipBtn.addEventListener('click', function () {
-        passFlip.click();
+        setPassFace('back');
       });
     }
     var openProfileRoute = function (note) {
-      renderProfilePreview(note || 'QR Scan Result · HOWDI Public Profile');
+      renderProfilePreview(note || 'Illustrative QR Preview · Demo profile');
       if (elProfileRoute) {
         elProfileRoute.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     };
     if (elScanBtn) {
       elScanBtn.addEventListener('click', function () {
-        openProfileRoute('QR Scan Result · HOWDI Public Profile');
+        openProfileRoute('Illustrative QR Preview · Demo profile');
       });
     }
     if (elQrCardViewBtn) {
       elQrCardViewBtn.addEventListener('click', function () {
-        openProfileRoute('Your Public Profile · HOWDI Pass Preview');
+        openProfileRoute('Demo profile · Public View');
       });
     }
     if (elKavyaTrigger) {
       elKavyaTrigger.addEventListener('click', function () {
         applyPreset('kavya');
-        if (passFlip.getAttribute('aria-pressed') !== 'true') {
-          passFlip.click();
-        }
+        passFlip.setAttribute('aria-pressed', 'true');
         renderProfilePreview('Meet Kavya at a Community Event · QR Scanned');
         if (elProfileRoute) elProfileRoute.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
     }
 
     renderPassCard();
+    syncPassControlButtons('front');
   }
 
   function wirePageFormsAndHero() {
@@ -2572,7 +2733,10 @@
     var partnerCards = Array.prototype.slice.call(document.querySelectorAll('.partner-card'));
     function handlePartnerAction(action, activeCard) {
       partnerCards.forEach(function (c) {
-        c.classList.toggle('is-active', c === activeCard);
+        var on = c === activeCard;
+        c.classList.toggle('is-active', on);
+        var btn = c.querySelector('.partner-action-btn');
+        if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       if (action === 'partner-inquiry') {
         var joinCard = document.getElementById('join-form-card');
@@ -2586,7 +2750,7 @@
           joinFeedback.removeAttribute('hidden');
         }
         scrollElWithHeader(joinCard);
-        if (joinName) setTimeout(function () { try { joinName.focus({ preventScroll: true }); } catch (_) {} }, 250);
+        if (joinName) setTimeout(function () { try { joinName.focus({ preventScroll: true }); } catch (_) {} }, 220);
       } else if (action === 'find-partner') {
         var briefCard = document.getElementById('website-brief');
         var helpSel = document.getElementById('brief-help');
@@ -2597,7 +2761,7 @@
         if (ctxBadge) ctxBadge.textContent = 'Find a Partner · Collaboration Brief (Coming soon directory)';
         if (discPanel) discPanel.hidden = false;
         scrollElWithHeader(briefCard);
-        if (briefMsgInp) setTimeout(function () { try { briefMsgInp.focus({ preventScroll: true }); } catch (_) {} }, 250);
+        if (briefMsgInp) setTimeout(function () { try { briefMsgInp.focus({ preventScroll: true }); } catch (_) {} }, 220);
       }
     }
 
@@ -2614,9 +2778,14 @@
       });
     });
 
-    // 10. Interactive Site Studio (Choose a template -> Personalize -> Preview) & Collaboration Steps
+    // 10. Interactive Site Studio (Up/Down + Click + Keyboard -> Personalize -> Preview) & Collaboration Steps
     var sitePreviewEl = document.getElementById('site-preview');
     var studioSidebarEl = document.querySelector('.studio-sidebar');
+    var studioChoiceListEl = document.getElementById('studio-choice-list');
+    var studioChoiceBtns = Array.prototype.slice.call(document.querySelectorAll('.studio-choice[data-studio]'));
+    var studioUpBtn = document.getElementById('studio-tpl-up');
+    var studioDownBtn = document.getElementById('studio-tpl-down');
+    var studioStepCountEl = document.getElementById('studio-step-count');
     var studioPersonalizerEl = document.getElementById('studio-personalizer');
     var studioPersToggleBtn = document.getElementById('studio-personalize-toggle');
     var studioAccentBtns = Array.prototype.slice.call(document.querySelectorAll('[data-studio-accent]'));
@@ -2627,6 +2796,73 @@
     var studioStepBtns = Array.prototype.slice.call(document.querySelectorAll('[data-studio-step]'));
     var exploreStudioBtn = document.getElementById('explore-site-studio-btn');
     var studioCustom = { editedBrand: false, editedDesc: false };
+
+    function getActiveStudioIdx() {
+      for (var i = 0; i < studioChoiceBtns.length; i += 1) {
+        if (studioChoiceBtns[i].getAttribute('aria-pressed') === 'true') return i;
+      }
+      return 0;
+    }
+
+    function syncStudioCounter(idx) {
+      if (!studioChoiceBtns.length || !studioStepCountEl) return;
+      var safe = Math.max(0, Math.min(studioChoiceBtns.length - 1, idx));
+      studioStepCountEl.textContent = '0' + (safe + 1) + ' / 0' + studioChoiceBtns.length;
+    }
+
+    function stepStudioTemplate(delta, moveFocus) {
+      if (!studioChoiceBtns.length) return false;
+      var cur = getActiveStudioIdx();
+      var next = cur + delta;
+      if (next < 0) next = studioChoiceBtns.length - 1;
+      if (next >= studioChoiceBtns.length) next = 0;
+      studioChoiceBtns[next].click();
+      if (moveFocus) {
+        try { studioChoiceBtns[next].focus({ preventScroll: true }); } catch (_) {}
+      }
+      return true;
+    }
+
+    if (studioUpBtn) {
+      studioUpBtn.addEventListener('click', function () {
+        stepStudioTemplate(-1, false);
+      });
+    }
+    if (studioDownBtn) {
+      studioDownBtn.addEventListener('click', function () {
+        stepStudioTemplate(1, false);
+      });
+    }
+    if (studioChoiceListEl) {
+      studioChoiceListEl.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          stepStudioTemplate(1, true);
+        } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          stepStudioTemplate(-1, true);
+        } else if (ev.key === 'Home') {
+          ev.preventDefault();
+          if (studioChoiceBtns[0]) studioChoiceBtns[0].click();
+        } else if (ev.key === 'End') {
+          ev.preventDefault();
+          if (studioChoiceBtns.length) studioChoiceBtns[studioChoiceBtns.length - 1].click();
+        }
+      });
+      var lastStudioWheelTs = 0;
+      studioChoiceListEl.addEventListener('wheel', function (ev) {
+        if (window.innerWidth <= 850 || Math.abs(ev.deltaY) < 12) return;
+        var now = Date.now();
+        var cur = getActiveStudioIdx();
+        var dir = ev.deltaY > 0 ? 1 : -1;
+        if ((cur === 0 && dir < 0) || (cur === studioChoiceBtns.length - 1 && dir > 0)) return;
+        ev.preventDefault();
+        if (now - lastStudioWheelTs < 200) return;
+        lastStudioWheelTs = now;
+        stepStudioTemplate(dir, false);
+      }, { passive: false });
+    }
+    syncStudioCounter(getActiveStudioIdx());
 
     function setPersonalizerOpen(open) {
       if (!studioPersonalizerEl || !studioPersToggleBtn) return;
@@ -2705,6 +2941,9 @@
     }
     window.addEventListener('howdi:studio-template', function (ev) {
       var d = (ev && ev.detail && ev.detail.content) || {};
+      var key = (ev && ev.detail && ev.detail.key) || '';
+      var matchedIdx = studioChoiceBtns.map(function (b) { return b.getAttribute('data-studio'); }).indexOf(key);
+      if (matchedIdx !== -1) syncStudioCounter(matchedIdx);
       var brandEl = document.getElementById('studio-brand');
       var descEl = document.getElementById('studio-desc');
       if (studioCustom.editedBrand && studioBrandInp && studioBrandInp.value.trim() && brandEl) {
@@ -2873,25 +3112,46 @@
       });
     }
 
-    // 12. Founder Story Interactive Timeline (#our-story)
+    // 12. Founder Story Interactive Book Reader (#our-story) & On-Demand Behind the Screens Rail
+    var storyOpenBtn = document.getElementById('story-open-btn');
+    var storyCloseBtn = document.getElementById('story-close-btn');
+    var storyBookShell = document.getElementById('story-book-shell');
+    var storyBookPage = document.getElementById('story-book-page');
+    var storyProgress = document.getElementById('story-book-progress');
+    var storyPagerInd = document.getElementById('story-pager-indicator');
+    var storyPrevBtn = document.getElementById('story-prev-btn');
+    var storyNextBtn = document.getElementById('story-next-btn');
     var storyTabs = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-step]'));
     var storyChapters = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-chapter]'));
-    var storyFill = document.getElementById('story-timeline-fill');
-    var storyBadge = document.getElementById('story-milestone-badge');
-    var storyGrid = document.getElementById('story-chapters-grid');
-    var storyModeBtns = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-mode]'));
-    var storyGotoBtns = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-goto]'));
-    var STORY_STEP_LABELS = [
-      '1 of 4 · 2019 — The Beginning',
-      '2 of 4 · 2021 — The Pause',
-      '3 of 4 · 2026 — The Comeback',
-      '4 of 4 · The Next Chapter — Khammam Pilot'
-    ];
-    var STORY_FILL_PCTS = ['12.5%', '37.5%', '62.5%', '100%'];
+    var behindWrapper = document.getElementById('story-behind-wrapper');
+    var behindOpenBtn = document.getElementById('story-behind-open-btn');
+    var behindCloseBtn = document.getElementById('story-behind-close-btn');
+    var behindCards = Array.prototype.slice.call(document.querySelectorAll('#behind-rail [data-behind-idx]'));
+    var behindPrevBtn = document.getElementById('behind-rail-prev');
+    var behindNextBtn = document.getElementById('behind-rail-next');
+    var behindStatusEl = document.getElementById('behind-rail-status');
+    var activeStoryIdx = 0;
+    var activeBehindIdx = 0;
 
-    function setActiveStoryStep(idx, moveFocus, scrollChapter) {
+    var STORY_STEP_LABELS = [
+      'Chapter 01 / 04 · 2019 — The Beginning',
+      'Chapter 02 / 04 · 2021 — The Pause',
+      'Chapter 03 / 04 · 2026 — The Comeback',
+      'Chapter 04 / 04 · Soon in Khammam'
+    ];
+    var BEHIND_LABELS = [
+      '01 / 06 · LEARNING',
+      '02 / 06 · LATE-NIGHT PROBLEM SOLVING',
+      '03 / 06 · TECHNICAL SETBACKS',
+      '04 / 06 · PERSISTENCE',
+      '05 / 06 · TEAMWORK WITH AI TOOLS',
+      '06 / 06 · BUILDING FOR COMMUNITIES'
+    ];
+
+    function setActiveStoryStep(idx, moveFocus, animateTurn) {
       if (!storyTabs.length) return;
-      var safeIdx = ((idx % storyTabs.length) + storyTabs.length) % storyTabs.length;
+      var safeIdx = Math.max(0, Math.min(storyTabs.length - 1, idx));
+      activeStoryIdx = safeIdx;
       storyTabs.forEach(function (tab, i) {
         var active = i === safeIdx;
         tab.classList.toggle('is-active', active);
@@ -2903,63 +3163,253 @@
       });
       storyChapters.forEach(function (ch, i) {
         var active = i === safeIdx;
+        ch.hidden = !active;
         ch.classList.toggle('is-active', active);
       });
-      if (storyFill) storyFill.style.width = STORY_FILL_PCTS[safeIdx] || '12.5%';
-      if (storyBadge) storyBadge.textContent = STORY_STEP_LABELS[safeIdx] || '';
-      if (scrollChapter && storyChapters[safeIdx]) {
-        scrollElWithHeader(storyChapters[safeIdx]);
+      if (storyProgress) storyProgress.textContent = STORY_STEP_LABELS[safeIdx] || '';
+      if (storyPagerInd) storyPagerInd.textContent = '0' + (safeIdx + 1) + ' / 0' + storyTabs.length;
+      if (storyPrevBtn) storyPrevBtn.disabled = safeIdx === 0;
+      if (storyNextBtn) storyNextBtn.disabled = safeIdx === storyTabs.length - 1;
+      if (animateTurn && storyBookPage && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        storyBookPage.classList.remove('is-turning');
+        void storyBookPage.offsetWidth;
+        storyBookPage.classList.add('is-turning');
       }
     }
 
+    function openStoryBook(startIdx) {
+      if (!storyBookShell) return;
+      storyBookShell.hidden = false;
+      if (storyOpenBtn) storyOpenBtn.setAttribute('aria-expanded', 'true');
+      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, false, true);
+      scrollElWithHeader(storyBookShell);
+    }
+
+    function closeStoryBook() {
+      if (behindWrapper) behindWrapper.hidden = true;
+      if (behindOpenBtn) behindOpenBtn.setAttribute('aria-expanded', 'false');
+      if (storyBookShell) storyBookShell.hidden = true;
+      if (storyOpenBtn) {
+        storyOpenBtn.setAttribute('aria-expanded', 'false');
+        try { storyOpenBtn.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
+
+    function setActiveBehindCard(idx, shouldScroll) {
+      if (!behindCards.length) return;
+      var safeIdx = ((idx % behindCards.length) + behindCards.length) % behindCards.length;
+      activeBehindIdx = safeIdx;
+      behindCards.forEach(function (card, i) {
+        var on = i === safeIdx;
+        card.classList.toggle('is-active', on);
+        card.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (on && shouldScroll) {
+          try { card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (_) {}
+        }
+      });
+      if (behindStatusEl) behindStatusEl.textContent = BEHIND_LABELS[safeIdx] || '';
+    }
+
+    if (storyBookShell) storyBookShell.hidden = true;
+    if (behindWrapper) behindWrapper.hidden = true;
+    setActiveStoryStep(0, false, false);
+    setActiveBehindCard(0, false);
+
+    if (storyOpenBtn) {
+      storyOpenBtn.addEventListener('click', function () {
+        if (storyBookShell && !storyBookShell.hidden) {
+          scrollElWithHeader(storyBookShell);
+        } else {
+          openStoryBook(0);
+        }
+      });
+    }
+    if (storyCloseBtn) {
+      storyCloseBtn.addEventListener('click', closeStoryBook);
+    }
+    if (storyPrevBtn) {
+      storyPrevBtn.addEventListener('click', function () {
+        setActiveStoryStep(activeStoryIdx - 1, false, true);
+      });
+    }
+    if (storyNextBtn) {
+      storyNextBtn.addEventListener('click', function () {
+        setActiveStoryStep(activeStoryIdx + 1, false, true);
+      });
+    }
     storyTabs.forEach(function (tab, idx) {
       tab.addEventListener('click', function () {
-        var isFocusMode = storyGrid && storyGrid.getAttribute('data-story-view') === 'focus';
-        setActiveStoryStep(idx, false, !isFocusMode && window.innerWidth <= 850);
+        setActiveStoryStep(idx, false, true);
       });
       tab.addEventListener('keydown', function (ev) {
         if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
           ev.preventDefault();
-          setActiveStoryStep(idx + 1, true, false);
+          setActiveStoryStep(Math.min(storyTabs.length - 1, idx + 1), true, true);
         } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
           ev.preventDefault();
-          setActiveStoryStep(idx - 1, true, false);
+          setActiveStoryStep(Math.max(0, idx - 1), true, true);
         } else if (ev.key === 'Home') {
           ev.preventDefault();
-          setActiveStoryStep(0, true, false);
+          setActiveStoryStep(0, true, true);
         } else if (ev.key === 'End') {
           ev.preventDefault();
-          setActiveStoryStep(storyTabs.length - 1, true, false);
+          setActiveStoryStep(storyTabs.length - 1, true, true);
         }
       });
     });
 
-    storyChapters.forEach(function (ch, idx) {
-      ch.addEventListener('click', function (ev) {
-        if (ev.target && ev.target.closest('[data-story-goto]')) return;
-        setActiveStoryStep(idx, false, false);
+    if (behindOpenBtn && behindWrapper) {
+      behindOpenBtn.addEventListener('click', function () {
+        var opening = behindWrapper.hidden;
+        behindWrapper.hidden = !opening;
+        behindOpenBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        if (opening) {
+          setActiveBehindCard(0, false);
+          scrollElWithHeader(behindWrapper);
+        }
+      });
+    }
+    if (behindCloseBtn && behindWrapper) {
+      behindCloseBtn.addEventListener('click', function () {
+        behindWrapper.hidden = true;
+        if (behindOpenBtn) {
+          behindOpenBtn.setAttribute('aria-expanded', 'false');
+          try { behindOpenBtn.focus({ preventScroll: true }); } catch (_) {}
+        }
+      });
+    }
+    behindCards.forEach(function (card, idx) {
+      card.addEventListener('click', function () {
+        setActiveBehindCard(idx, true);
+      });
+    });
+    if (behindPrevBtn) {
+      behindPrevBtn.addEventListener('click', function () {
+        setActiveBehindCard(activeBehindIdx - 1, true);
+      });
+    }
+    if (behindNextBtn) {
+      behindNextBtn.addEventListener('click', function () {
+        setActiveBehindCard(activeBehindIdx + 1, true);
+      });
+    }
+
+    // 13. Why HOWDI 8 Uniform Audience Cards (#everyone)
+    var AUDIENCE_PATHS = {
+      users: {
+        eyebrow: 'EVERYDAY USERS · HOME & CONNECT',
+        title: 'Start with Home & Connect using one @username',
+        desc: 'Discover nearby circles, shops, skills and everyday tools inside one interactive demo.',
+        btn: 'Open Home & Connect Demo →',
+        tab: 'home'
+      },
+      sellers: {
+        eyebrow: 'SELLERS · SHOP & SPARK LISTINGS',
+        title: 'Turn handmade inventory into connected storefronts',
+        desc: 'Explore multilingual Spark catalog drafts, sample storefronts and Site Studio concepts.',
+        btn: 'Open Shop Demo →',
+        tab: 'shop'
+      },
+      creators: {
+        eyebrow: 'CREATORS · VIBE, PODCASTS & CIRCLES',
+        title: 'Share video stories directly connected to your work',
+        desc: 'Publish captioned Vibe reels and link community conversations back to your public Pass.',
+        btn: 'Open Vibe & Connect Demo →',
+        tab: 'vibe'
+      },
+      workers: {
+        eyebrow: 'WORKERS & RIDERS · UPCOMING SERVICE PATHS',
+        title: 'Connect skills and approved local opportunities cleanly',
+        desc: 'Walk through upcoming pickup and home-service flows with clear regional pilot boundaries.',
+        btn: 'Open Work & Move Demo →',
+        tab: 'work'
+      },
+      teachers: {
+        eyebrow: 'TEACHERS & LEARNERS · LEARN & EARN',
+        title: 'Practice skills, earn badges and grow classroom momentum',
+        desc: 'Explore interactive micro-courses, creator lessons and Skill Passport concepts.',
+        btn: 'Open Learn & Earn Demo →',
+        tab: 'learn'
+      },
+      institutions: {
+        eyebrow: 'INSTITUTIONS & BUSINESSES · TRUSTED SPACES & SCHOOL OS',
+        title: 'Age-safe classroom hubs and role-aware operations',
+        desc: 'See how Trusted Spaces and School OS keep institutional rules clear while protecting privacy.',
+        btn: 'Explore My HOWDI & Spaces →',
+        tab: 'myhowdi'
+      },
+      partners: {
+        eyebrow: 'PARTNERS & INVESTORS · REGIONAL PILOTS',
+        title: 'Collaborate on Khammam-first pilots & ecosystem building',
+        desc: 'Review partner inquiry channels, open roadmap boundaries and ecosystem collaboration areas.',
+        btn: 'Explore Partner Opportunities →',
+        sectionId: 'partner'
+      },
+      rural: {
+        eyebrow: 'RURAL & LOCAL GUILDS · KISAN & REGIONAL ACCESS',
+        title: 'Bring Kisan workflows & hometown craft into one network',
+        desc: 'See bilingual Spark Kisan assistance alongside community-led rural discovery.',
+        btn: 'Open Kisan via Spark →',
+        tab: 'spark'
+      }
+    };
+    var audienceCards = Array.prototype.slice.call(document.querySelectorAll('#people-grid [data-audience]'));
+    var audEyebrowEl = document.getElementById('people-action-eyebrow');
+    var audTitleEl = document.getElementById('people-action-title');
+    var audDescEl = document.getElementById('people-action-desc');
+    var audExploreBtn = document.getElementById('people-action-explore');
+    var audEarlyBtn = document.getElementById('people-action-early');
+    var activeAudienceKey = 'users';
+
+    function selectAudiencePath(key) {
+      var info = AUDIENCE_PATHS[key] || AUDIENCE_PATHS.users;
+      activeAudienceKey = AUDIENCE_PATHS[key] ? key : 'users';
+      audienceCards.forEach(function (c) {
+        var on = c.getAttribute('data-audience') === activeAudienceKey;
+        c.classList.toggle('is-active', on);
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (audEyebrowEl) audEyebrowEl.textContent = info.eyebrow;
+      if (audTitleEl) audTitleEl.textContent = info.title;
+      if (audDescEl) audDescEl.textContent = info.desc;
+      if (audExploreBtn) audExploreBtn.textContent = info.btn;
+    }
+
+    audienceCards.forEach(function (card) {
+      card.addEventListener('click', function () {
+        selectAudiencePath(card.getAttribute('data-audience'));
       });
     });
 
-    storyGotoBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var nextIdx = Number(btn.getAttribute('data-story-goto'));
-        if (!Number.isFinite(nextIdx)) return;
-        setActiveStoryStep(nextIdx, false, true);
+    if (audExploreBtn) {
+      audExploreBtn.addEventListener('click', function () {
+        var info = AUDIENCE_PATHS[activeAudienceKey] || AUDIENCE_PATHS.users;
+        if (info.sectionId) {
+          scrollElWithHeader(document.getElementById(info.sectionId));
+          return;
+        }
+        switchTab(info.tab || 'home');
+        scrollOnboardingCleanly();
       });
-    });
+    }
 
-    storyModeBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var mode = btn.getAttribute('data-story-mode') === 'focus' ? 'focus' : 'all';
-        if (storyGrid) storyGrid.setAttribute('data-story-view', mode);
-        storyModeBtns.forEach(function (b) {
-          var on = b === btn;
-          b.classList.toggle('is-active', on);
-          b.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
+    if (audEarlyBtn) {
+      audEarlyBtn.addEventListener('click', function () {
+        var activeCard = document.querySelector('#people-grid [data-audience="' + activeAudienceKey + '"]');
+        var role = (activeCard && activeCard.getAttribute('data-early-role')) || 'Beta User / Tester';
+        var roleSelect = document.getElementById('join-role');
+        var label = document.getElementById('early-selected-role');
+        var joinFeedback = document.getElementById('join-feedback');
+        if (roleSelect) {
+          roleSelect.value = role;
+          roleSelect.dispatchEvent(new Event('change'));
+        }
+        if (label) label.textContent = role + ' · Ready to apply';
+        if (joinFeedback) joinFeedback.textContent = 'Selected: ' + role + '. Complete the short form below.';
+        scrollElWithHeader(document.getElementById('join-form-card'));
       });
-    });
+    }
+    selectAudiencePath('users');
   }
 
   function resolvePillarFromLocation() {

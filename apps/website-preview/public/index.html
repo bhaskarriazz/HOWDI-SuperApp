@@ -1503,15 +1503,15 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
            The art is an inline vector reconstruction, NOT a pasted browser screenshot and NOT the protected beta asset. -->
       <div class="beta-original-flow reveal" id="howdi-beta-flow" aria-label="HOWDI beta welcome and onboarding experience preview">
         <div class="beta-flow-header">
-          <div class="beta-flow-brand"><svg aria-hidden="true" viewBox="0 0 100 100"><use href="#howdi-logo"/></svg><strong>HOWDI</strong><span class="beta-flow-label">Welcome preview</span></div>
+          <div class="beta-flow-brand"><svg aria-hidden="true" viewBox="0 0 100 100"><use href="#howdi-logo"/></svg><strong>HOWDI</strong><span class="beta-flow-label" id="beta-flow-status-pill">Interactive onboarding · Connect flock</span></div>
           <div class="beta-flow-header-actions"><button type="button" id="beta-flow-restart" class="beta-flow-light-btn">↻ Welcome</button><a class="beta-flow-link" href="https://beta.howdi.in/welcome" target="_blank" rel="noopener noreferrer">Open the real beta ↗</a></div>
         </div>
         <div class="beta-flow-content">
           <div class="beta-flow-left">
-            <div class="beta-scene-art" aria-label="HOWDI snowman, colourful birds, sun, and hello greeting, redrawn as inline illustration" role="img">
+            <div class="beta-scene-art" id="beta-scene-art" data-mood="connect" aria-label="HOWDI snowman, colourful birds, sun, and hello greeting, reactive inline illustration" role="img">
               <svg viewBox="0 0 650 382" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid slice">
                 <defs>
-                  <linearGradient id="wsky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ceefff"/><stop offset="1" stop-color="#f1fbff"/></linearGradient>
+                  <linearGradient id="wsky" x1="0" y1="0" x2="0" y2="1"><stop id="beta-sky-top" stop-color="#ceefff"/><stop offset="1" id="beta-sky-bot" stop-color="#f1fbff"/></linearGradient>
                   <linearGradient id="wsnow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ebf8ff"/></linearGradient>
                   <filter id="softw" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#4da8d3" flood-opacity=".22"/></filter>
                 </defs>
@@ -1519,33 +1519,36 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 <path d="M0 292Q115 212 221 286Q331 224 426 279Q539 215 650 273V382H0Z" fill="#d9f4ec"/>
                 <path d="M0 332Q144 270 260 322Q388 282 510 317Q580 285 650 324V382H0Z" fill="#c2e8db"/>
                 <g fill="#fff" opacity=".82"><path d="M48 190c-20 0-22-24-5-26 5-28 40-28 49-6 21-4 29 28 8 32Z"/><path d="M570 114c-17 0-18-23-2-24 7-25 38-19 43-2 15-3 28 26 5 26Z"/></g>
-                <circle cx="490" cy="272" r="48" fill="#ffda66"/>
-                <g stroke="#ffcf47" stroke-width="6" stroke-linecap="round"><path d="M490 212v-15M533 227l11-11M550 266h16M447 224l-10-12M434 267h-14"/></g>
+                <g id="beta-sun-group">
+                  <circle cx="490" cy="272" r="48" fill="#ffda66"/>
+                  <g stroke="#ffcf47" stroke-width="6" stroke-linecap="round"><path d="M490 212v-15M533 227l11-11M550 266h16M447 224l-10-12M434 267h-14"/></g>
+                </g>
                 <g stroke="#1466af" stroke-width="8" stroke-linecap="round"><path d="M157 292l-27-28"/><path d="M377 294l28-32"/></g>
-                <g filter="url(#softw)">
+                <g id="beta-snowman-group" filter="url(#softw)">
                   <ellipse cx="269" cy="344" rx="156" ry="16" fill="#83a9b9" opacity=".31"/>
                   <ellipse cx="269" cy="260" rx="120" ry="103" fill="url(#wsnow)" stroke="#3d93c8" stroke-width="3.5"/>
                   <ellipse cx="268" cy="156" rx="87" ry="86" fill="url(#wsnow)" stroke="#3d93c8" stroke-width="4"/>
-                  <path d="M198 86q70-21 140 8" fill="none" stroke="#153e68" stroke-width="5" stroke-linecap="round"/>
+                  <path id="beta-snowman-hat" d="M198 86q70-21 140 8" fill="none" stroke="#153e68" stroke-width="5" stroke-linecap="round"/>
                   <circle cx="236" cy="151" r="8.5" fill="#162d50"/><circle cx="295" cy="151" r="8.5" fill="#162d50"/>
                   <circle cx="213" cy="176" r="13" fill="#ffc4cc" opacity=".85"/><circle cx="317" cy="175" r="13" fill="#ffc4cc" opacity=".85"/>
                   <path d="M252 161l40 8-40 9z" fill="#f58635"/>
-                  <path d="M236 190q30 29 61-1" fill="none" stroke="#142d51" stroke-width="4" stroke-linecap="round"/>
-                  <path d="M212 221q53 29 112 0" fill="none" stroke="#0a69c3" stroke-width="22" stroke-linecap="round"/>
-                  <path d="M309 219q16 30 5 65l-22-7" fill="#0677d4" stroke="#0462bc" stroke-width="2"/>
-                  <circle cx="265" cy="287" r="7" fill="#143c6e"/><circle cx="264" cy="319" r="7" fill="#143c6e"/>
+                  <path id="beta-snowman-mouth" d="M236 190q30 29 61-1" fill="none" stroke="#142d51" stroke-width="4" stroke-linecap="round"/>
+                  <path id="beta-snowman-scarf" d="M212 221q53 29 112 0" fill="none" stroke="#0a69c3" stroke-width="22" stroke-linecap="round"/>
+                  <path id="beta-snowman-scarf-tail" d="M309 219q16 30 5 65l-22-7" fill="#0677d4" stroke="#0462bc" stroke-width="2"/>
+                  <circle id="beta-snowman-badge-bg" cx="265" cy="296" r="20" fill="#e8f3ff" stroke="#1559c5" stroke-width="2.5"/>
+                  <text id="beta-snowman-badge-txt" x="265" y="303" fill="#0d4eb6" text-anchor="middle" font-family="Arial,system-ui,sans-serif" font-weight="800" font-size="18">♡</text>
                   <path d="M377 258q35-41 46-80" fill="none" stroke="#1176be" stroke-width="12" stroke-linecap="round"/>
                   <path d="M423 182l-4-31m4 31 19-11m-19 11 15 12" stroke="#1176be" fill="none" stroke-width="7" stroke-linecap="round"/>
                   <path d="M154 262l-34-21" fill="none" stroke="#1176be" stroke-width="12" stroke-linecap="round"/>
                 </g>
-                <!-- Actual beta's welcoming flock visual idea; all SVG, not a photo crop. -->
-                <g transform="translate(91 88) rotate(-13)"><ellipse cx="0" cy="0" rx="30" ry="18" fill="#0c7fd1"/><path d="M-10-1q-24-35-40-9 22 22 40 9" fill="#ffc24e"/><path d="M23 0l21 7-21 6" fill="#ffae4d"/><circle cx="8" cy="-5" r="4" fill="#133154"/></g>
-                <g transform="translate(505 113) rotate(8)"><ellipse rx="28" ry="19" fill="#8a6ad9"/><path d="M-13-1q-30-23-35 3 13 14 35-3" fill="#d7abff"/><path d="M23 0l18 6-18 6" fill="#ffad48"/><circle cx="6" cy="-5" r="3.5" fill="#152e52"/></g>
-                <g transform="translate(217 38) rotate(-7)"><ellipse rx="27" ry="17" fill="#15a6e7"/><path d="M-12 0q-21-28-41-7 18 16 41 7" fill="#57c6ed"/><path d="M20 0l20 7-20 6" fill="#ffb65d"/><circle cx="6" cy="-4" r="3.4" fill="#123959"/></g>
-                <g transform="translate(374 23)"><rect width="229" height="72" rx="31" fill="#fff" stroke="#2b83d5" stroke-width="3"/><path d="M28 70l-4 23 33-23" fill="#fff" stroke="#2b83d5" stroke-width="3" stroke-linejoin="round"/><text x="115" y="31" fill="#0054aa" text-anchor="middle" font-family="Arial,system-ui,sans-serif" font-weight="800" font-size="22">Hey, you're</text><text x="115" y="56" fill="#0054aa" text-anchor="middle" font-family="Arial,system-ui,sans-serif" font-weight="800" font-size="22">back!</text></g>
+                <!-- Reactive welcoming flock birds (outer group keeps position, inner group animates) -->
+                <g transform="translate(91 88) rotate(-13)"><g id="beta-bird-1"><ellipse id="beta-bird-1-body" cx="0" cy="0" rx="30" ry="18" fill="#0c7fd1"/><path id="beta-bird-1-wing" d="M-10-1q-24-35-40-9 22 22 40 9" fill="#ffc24e"/><path d="M23 0l21 7-21 6" fill="#ffae4d"/><circle cx="8" cy="-5" r="4" fill="#133154"/></g></g>
+                <g transform="translate(505 118) rotate(8)"><g id="beta-bird-2"><ellipse id="beta-bird-2-body" rx="28" ry="19" fill="#8a6ad9"/><path id="beta-bird-2-wing" d="M-13-1q-30-23-35 3 13 14 35-3" fill="#d7abff"/><path d="M23 0l18 6-18 6" fill="#ffad48"/><circle cx="6" cy="-5" r="3.5" fill="#152e52"/></g></g>
+                <g transform="translate(217 44) rotate(-7)"><g id="beta-bird-3"><ellipse id="beta-bird-3-body" rx="27" ry="17" fill="#15a6e7"/><path id="beta-bird-3-wing" d="M-12 0q-21-28-41-7 18 16 41 7" fill="#57c6ed"/><path d="M20 0l20 7-20 6" fill="#ffb65d"/><circle cx="6" cy="-4" r="3.4" fill="#123959"/></g></g>
+                <g transform="translate(374 23)"><rect id="beta-bubble-box" width="234" height="74" rx="31" fill="#fff" stroke="#2b83d5" stroke-width="3"/><path d="M28 72l-4 21 33-21" fill="#fff" stroke="#2b83d5" stroke-width="3" stroke-linejoin="round"/><text id="beta-bubble-l1" x="117" y="32" fill="#0054aa" text-anchor="middle" font-family="Arial,system-ui,sans-serif" font-weight="800" font-size="20">Hey, you're</text><text id="beta-bubble-l2" x="117" y="57" fill="#0054aa" text-anchor="middle" font-family="Arial,system-ui,sans-serif" font-weight="800" font-size="20">back!</text></g>
                 <g fill="#30884d"><path d="M45 375v-31m0 13q-24-35-38-18 3 23 38 18m0-12q25-32 38-12-11 23-38 12" stroke="#3d8d58" stroke-width="5"/><path d="M600 376v-36m0 18q-24-33-38-18 4 22 38 18m0-12q25-31 38-10-12 20-38 10" stroke="#3d8d58" stroke-width="5"/></g>
               </svg>
-              <div class="beta-illustration-note">HOWDI welcome • interactive preview</div>
+              <div class="beta-illustration-note" id="beta-scene-note">HOWDI welcome • Connect flock</div>
             </div>
             <div class="beta-flow-left-copy">
               <h3>Welcome to HOWDI</h3>
@@ -1576,22 +1579,39 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 </div>
               </div>
               <div class="beta-ask-wrap"><label class="beta-ask-label" for="beta-ask-prompt">Ask Spark about HOWDI</label><div class="beta-ask-bar"><input id="beta-ask-prompt" type="text" placeholder="Try: Find an electrician" autocomplete="off" maxlength="100"/><button id="beta-ask-go" type="button" aria-label="See HOWDI guide suggestion">➜</button></div><p id="beta-ask-feedback" class="beta-ask-feedback">HOWDI guide · interactive preview</p></div>
-              <div class="beta-flock-footer"><span>Explore the real welcome and birds on beta</span><a href="https://beta.howdi.in/welcome" target="_blank" rel="noopener noreferrer">Open HOWDI beta ↗</a></div>
+              <div class="beta-flock-footer"><span id="beta-footer-mood">Flock active · Connect · Click any pillar or Create Account to personalize</span><a href="https://beta.howdi.in/welcome" target="_blank" rel="noopener noreferrer">Open HOWDI beta ↗</a></div>
             </div>
             <div class="beta-flow-account" id="beta-flow-account" hidden>
-              <div class="beta-account-badge">HOWDI ACCOUNT · VISUAL WALKTHROUGH</div>
+              <div class="beta-account-badge" id="beta-account-badge">HOWDI ACCOUNT · VISUAL WALKTHROUGH</div>
               <div class="beta-account-steps" aria-label="Onboarding preview steps"><span class="is-current">01</span><span>02</span><span>03</span><span>04</span></div>
               <div class="beta-account-body" aria-live="polite">
-                <div class="beta-account-symbol">✦</div>
+                <div class="beta-account-symbol" id="beta-account-symbol">✦</div>
                 <h3 id="beta-account-title">Create your HOWDI account</h3>
-                <p id="beta-account-desc">One identity. Many opportunities. Follow the real onboarding journey on beta.howdi.in.</p>
+                <p id="beta-account-desc">One identity. Many opportunities. Personalize your onboarding preview below.</p>
+                <div class="beta-persona-box" id="beta-handle-step-box" hidden>
+                  <label class="beta-handle-row" for="beta-onb-handle"><span>@</span><input id="beta-onb-handle" type="text" maxlength="24" value="yourname" placeholder="yourname" aria-label="Preview your public @username"></label>
+                </div>
+                <div class="beta-persona-box" id="beta-persona-box" hidden>
+                  <div class="beta-persona-grid" role="group" aria-label="Personalize your HOWDI experience">
+                    <button type="button" class="beta-persona-chip" data-persona="creator">✳ Content Creator</button>
+                    <button type="button" class="beta-persona-chip" data-persona="student">🎓 Student</button>
+                    <button type="button" class="beta-persona-chip" data-persona="kisan">🌱 Kisan</button>
+                    <button type="button" class="beta-persona-chip" data-persona="filmy">🎬 Filmy</button>
+                    <button type="button" class="beta-persona-chip" data-persona="civics">🏛 Civics</button>
+                    <button type="button" class="beta-persona-chip" data-persona="rider">🛵 Rider</button>
+                    <button type="button" class="beta-persona-chip" data-persona="workers">⚒ Workers</button>
+                    <button type="button" class="beta-persona-chip" data-persona="learn">★ Learn</button>
+                    <button type="button" class="beta-persona-chip" data-persona="shop">▣ Seller / Shop</button>
+                  </div>
+                </div>
+                <div class="beta-personalized-card" id="beta-personalized-card" hidden></div>
               </div>
               <div class="beta-account-actions">
                 <button type="button" class="beta-account-back" id="beta-account-prev">← Back</button>
                 <button type="button" class="beta-account-next" id="beta-account-next">Next step →</button>
               </div>
               <a class="beta-live-account" id="beta-account-live" href="https://beta.howdi.in/welcome" target="_blank" rel="noopener noreferrer">Continue in the real HOWDI beta ↗</a>
-              <p class="beta-account-note">Preview only. No sign-up, authentication, credential collection or account changes happen here.</p>
+              <p class="beta-account-note">Interactive onboarding preview · Your choices customize the screen, snowman &amp; flock live.</p>
             </div>
           </div>
         </div>
@@ -1865,6 +1885,11 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <div class="early-mini-notification"><span>✉</span><div><strong>Your next chapter</strong><small id="early-selected-role">Choose your role</small></div><span class="early-mini-check">✓</span></div>
         </div>
         <ol class="early-guide"><li>Choose your role</li><li>Add your contact details</li><li>Send the email draft to HOWDI</li></ol>
+        <div class="early-morning-quote">
+          <span class="early-quote-kicker">☀ HOW DO I? HOWDI. · MORNING LIFECYCLE</span>
+          <blockquote>“Every morning begins with a simple hello—and one connected lifecycle to turn today’s first question into real momentum across Connect, Shop, Spark, Move, Work and Learn.”</blockquote>
+          <span class="early-quote-foot">Start one morning spark. Watch your whole day connect.</span>
+        </div>
       </aside>
       <div class="early-form-body">
         <div class="early-form-heading"><div><span class="mini-label">START YOUR HOWDI JOURNEY</span><h3>Join HOWDI Early.</h3></div><span class="early-mini-tag">Email request · Opens mail app</span></div>
@@ -2009,27 +2034,27 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         </div>
         <div class="faq-list">
           <details class="faq-item" open>
-            <summary>What is HOWDI and how do the six pillars fit together?</summary>
+            <summary><span>What is HOWDI and how do the six pillars fit together?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
             <p>HOWDI brings six core parts of daily life—Connect, Shop, Spark, Move, Work and Learn—together under one public identity so people can discover communities, learn skills, share products and explore opportunities without juggling separate accounts.</p>
           </details>
           <details class="faq-item">
-            <summary>What is HOWDI Pass and is my personal phone or email shown?</summary>
+            <summary><span>What is HOWDI Pass and is my personal phone or email shown?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
             <p>HOWDI Pass is your public community profile card showing only information you choose to share—such as your display name, public @username, bio, roles and communities. Private phone numbers, email addresses and internal account identifiers never appear on public cards, and a profile QR never serves as legal or government ID.</p>
           </details>
           <details class="faq-item">
-            <summary>How do HPay, Move and Site Studio work right now?</summary>
+            <summary><span>How do HPay, Move and Site Studio work right now?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
             <p>This website lets you explore an interactive product preview. HPay connected payments, live Move ride dispatch and live custom-domain publishing in Site Studio are coming soon and remain disabled in this preview.</p>
           </details>
           <details class="faq-item">
-            <summary>How does Spark AI respect user control?</summary>
+            <summary><span>How does Spark AI respect user control?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
             <p>Spark assists sellers, students, farmers and service professionals by preparing drafts and structured suggestions—and always pauses for your confirmation before anything is published.</p>
           </details>
           <details class="faq-item">
-            <summary>Are Kisan and School OS included in the vision?</summary>
+            <summary><span>Are Kisan and School OS included in the vision?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
             <p>Yes. Kisan workflows sit under Spark and Work/Learn to support agricultural communities alongside official advisories, while School OS connects through Learn with institution-approved, age-safe spaces for students and educators.</p>
           </details>
           <details class="faq-item">
-            <summary>How do I join early or explore a partnership?</summary>
+            <summary><span>How do I join early or explore a partnership?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
             <p>Use Join HOWDI Early to prepare an onboarding request email, or reach Bhaskar Badavath and the team through Connect With Our Founder or support@howdi.in.</p>
           </details>
         </div>
@@ -2046,15 +2071,15 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         <div class="contact-grid">
           <div class="contact-card reveal" data-delay="1">
             <span class="contact-icon" aria-hidden="true">✦</span>
-            <div><span class="contact-label">Founder's desk</span><a class="contact-value" href="mailto:bhaskarriazz@howdi.in">bhaskarriazz@howdi.in <span aria-hidden="true">↗</span></a></div>
+            <div class="contact-meta"><span class="contact-label">Founder's desk</span><a class="contact-value" href="mailto:bhaskarriazz@howdi.in">bhaskarriazz@howdi.in <span aria-hidden="true">↗</span></a></div>
           </div>
           <div class="contact-card reveal" data-delay="2">
             <span class="contact-icon" aria-hidden="true">✉</span>
-            <div><span class="contact-label">Contact &amp; support</span><a class="contact-value" href="mailto:support@howdi.in">support@howdi.in <span aria-hidden="true">↗</span></a></div>
+            <div class="contact-meta"><span class="contact-label">Contact &amp; support</span><a class="contact-value" href="mailto:support@howdi.in">support@howdi.in <span aria-hidden="true">↗</span></a></div>
           </div>
           <div class="contact-card reveal" data-delay="3">
             <span class="contact-icon" aria-hidden="true">⌖</span>
-            <div><span class="contact-label">From the heart of India</span><span class="contact-value">Hyderabad, Telangana, India<br>500076</span></div>
+            <div class="contact-meta"><span class="contact-label">From the heart of India</span><span class="contact-value">Hyderabad, Telangana, India 500076</span></div>
           </div>
         </div>
       </div>
@@ -2069,25 +2094,37 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <p>HOWDI is committed to respectful identity controls, clear availability information, and zero surprise collection on this preview site.</p>
         </div>
         <div class="trust-grid reveal">
-          <article class="trust-card" id="privacy">
-            <span class="p1-badge is-ok">PRIVACY POLICY</span>
-            <h3>Your privacy comes first</h3>
-            <p>No names, email addresses or phone numbers entered into preview forms are saved on this webpage. Interactive actions stay temporary on your screen, and public HOWDI Pass concepts show only chosen public profile details.</p>
+          <article class="trust-card is-active" id="privacy" data-trust-card tabindex="0" role="button" aria-pressed="true">
+            <div>
+              <span class="p1-badge is-ok">PRIVACY POLICY</span>
+              <h3>Your privacy comes first</h3>
+              <p>No names, email addresses or phone numbers entered into preview forms are saved on this webpage. Interactive actions stay temporary on your screen, and public HOWDI Pass concepts show only chosen public profile details.</p>
+            </div>
+            <div class="trust-card-foot"><span class="trust-tag-hint">Privacy controls active</span><span class="trust-arrow" aria-hidden="true">→</span></div>
           </article>
-          <article class="trust-card" id="terms">
-            <span class="p1-badge">TERMS OF SERVICE</span>
-            <h3>Preview usage terms</h3>
-            <p>This site demonstrates upcoming HOWDI experiences. Live payments, ride bookings, account registration and commercial transactions are not offered on this preview page.</p>
+          <article class="trust-card" id="terms" data-trust-card tabindex="0" role="button" aria-pressed="false">
+            <div>
+              <span class="p1-badge">TERMS OF SERVICE</span>
+              <h3>Preview usage terms</h3>
+              <p>This site demonstrates upcoming HOWDI experiences. Live payments, ride bookings, account registration and commercial transactions are not offered on this preview page.</p>
+            </div>
+            <div class="trust-card-foot"><span class="trust-tag-hint">Preview terms</span><span class="trust-arrow" aria-hidden="true">→</span></div>
           </article>
-          <article class="trust-card">
-            <span class="p1-badge is-warn">COMING SOON</span>
-            <h3>Staged rollout</h3>
-            <p>HPay connected payments, live Move dispatch, external AI account linking, and hosted domains in Site Studio launch progressively as regional operations and partner approvals open.</p>
+          <article class="trust-card" data-trust-card tabindex="0" role="button" aria-pressed="false">
+            <div>
+              <span class="p1-badge is-warn">COMING SOON</span>
+              <h3>Staged rollout</h3>
+              <p>HPay connected payments, live Move dispatch, external AI account linking, and hosted domains in Site Studio launch progressively as regional operations and partner approvals open.</p>
+            </div>
+            <div class="trust-card-foot"><span class="trust-tag-hint">Partner rollout</span><span class="trust-arrow" aria-hidden="true">→</span></div>
           </article>
-          <article class="trust-card">
-            <span class="p1-badge">IDENTITY &amp; SAFETY</span>
-            <h3>Public vs. private boundaries</h3>
-            <p>Your public @username introduces you across communities while private account credentials stay protected, and student spaces in School OS follow institution rules.</p>
+          <article class="trust-card" data-trust-card tabindex="0" role="button" aria-pressed="false">
+            <div>
+              <span class="p1-badge">IDENTITY &amp; SAFETY</span>
+              <h3>Public vs. private boundaries</h3>
+              <p>Your public @username introduces you across communities while private account credentials stay protected, and student spaces in School OS follow institution rules.</p>
+            </div>
+            <div class="trust-card-foot"><span class="trust-tag-hint">Identity boundaries</span><span class="trust-arrow" aria-hidden="true">→</span></div>
           </article>
         </div>
       </div>
@@ -2552,7 +2589,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
 
 
 <script>
-/* Original beta welcome layout preview, bounded to the six-card replacement only. */
+/* Reactive HOWDI welcome snowman, flock birds & personalized onboarding walkthrough. */
 (function(){
  const root=document.getElementById('howdi-beta-flow');if(!root)return;
  const explore=document.getElementById('beta-flock-explore');
@@ -2563,26 +2600,151 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
  const sugg=document.getElementById('beta-suggestions');
  const ask=document.getElementById('beta-ask-prompt');
  const feedback=document.getElementById('beta-ask-feedback');
- const flows={
-  signup:[['Create your HOWDI account','A new HOWDI account is the starting point for your identity and experiences.'],['Choose your public @username','Your public handle is how people and communities can recognize you while private account details stay protected.'],['Discover your interests','Choose what interests you, then explore the six connected pillars.'],['Welcome to HOWDI','Your onboarding continues across the HOWDI ecosystem.']],
-  login:[['Welcome back to HOWDI','Already a member? Sign in using your HOWDI account credentials.'],['Return to your account','Continue seamlessly across your Spaces and pillars.'],['Discover your HOWDI home','Explore the six pillars together in one place.'],['Keep doing more','Welcome back to your personalized HOWDI home.']]
+ const sceneArt=document.getElementById('beta-scene-art');
+ const sceneNote=document.getElementById('beta-scene-note');
+ const headerPill=document.getElementById('beta-flow-status-pill');
+ const footerMood=document.getElementById('beta-footer-mood');
+ const bubbleL1=document.getElementById('beta-bubble-l1');
+ const bubbleL2=document.getElementById('beta-bubble-l2');
+ const scarf=document.getElementById('beta-snowman-scarf');
+ const scarfTail=document.getElementById('beta-snowman-scarf-tail');
+ const hat=document.getElementById('beta-snowman-hat');
+ const badgeBg=document.getElementById('beta-snowman-badge-bg');
+ const badgeTxt=document.getElementById('beta-snowman-badge-txt');
+ const b1=document.getElementById('beta-bird-1-body'),w1=document.getElementById('beta-bird-1-wing');
+ const b2=document.getElementById('beta-bird-2-body'),w2=document.getElementById('beta-bird-2-wing');
+ const b3=document.getElementById('beta-bird-3-body'),w3=document.getElementById('beta-bird-3-wing');
+ const bird1G=document.getElementById('beta-bird-1'),bird2G=document.getElementById('beta-bird-2'),bird3G=document.getElementById('beta-bird-3');
+ const skyTop=document.getElementById('beta-sky-top'),skyBot=document.getElementById('beta-sky-bot');
+
+ const handleBox=document.getElementById('beta-handle-step-box');
+ const handleInp=document.getElementById('beta-onb-handle');
+ const personaBox=document.getElementById('beta-persona-box');
+ const personaCard=document.getElementById('beta-personalized-card');
+ const personaBtns=Array.from(root.querySelectorAll('[data-persona]'));
+
+ const SCENES={
+  connect:{mood:'connect',l1:"Hey, you're",l2:'back!',scarf:'#0a69c3',tail:'#0677d4',hat:'#153e68',badge:'#e8f3ff',sym:'♡',sky1:'#ceefff',sky2:'#f1fbff',birds:['#0c7fd1','#ffc24e','#8a6ad9','#d7abff','#15a6e7','#57c6ed'],note:'HOWDI welcome • Connect flock',foot:'Flock active · Connect · Discover people & communities'},
+  shop:{mood:'shop',l1:'Shop crafts,',l2:'go local!',scarf:'#0f766e',tail:'#0d9488',hat:'#134e4a',badge:'#ecfdf5',sym:'▣',sky1:'#d4f5ee',sky2:'#f3fcfa',birds:['#0d9488','#99f6e4','#0284c7','#7dd3fc','#f59e0b','#fde68a'],note:'HOWDI welcome • Shop flock',foot:'Flock active · Shop · Explore local storefronts & makers'},
+  spark:{mood:'spark',l1:'Ask Spark',l2:'anytime!',scarf:'#2563eb',tail:'#1d4ed8',hat:'#1e3a8a',badge:'#eff6ff',sym:'✦',sky1:'#dbeafe',sky2:'#f5f8ff',birds:['#2563eb','#93c5fd','#06b6d4','#a5f3fc','#7c3aed','#ddd6fe'],note:'HOWDI welcome • Spark guide',foot:'Flock active · Spark · Intelligent morning-to-night guide'},
+  move:{mood:'move',l1:'Safe rides',l2:'ahead!',scarf:'#d97706',tail:'#f59e0b',hat:'#78350f',badge:'#fffbeb',sym:'➤',sky1:'#e0f2fe',sky2:'#fffaf0',birds:['#0284c7','#bae6fd','#f59e0b','#fde68a','#0ea5e9','#7dd3fc'],note:'HOWDI welcome • Move flock',foot:'Flock active · Move · Connected local rides & parcel drops'},
+  work:{mood:'work',l1:'Find fair',l2:'work now!',scarf:'#4f46e5',tail:'#6366f1',hat:'#312e81',badge:'#eef2ff',sym:'⌘',sky1:'#e0e7ff',sky2:'#f8fafc',birds:['#4f46e5','#c7d2fe','#0ea5e9','#bae6fd','#14b8a6','#99f6e4'],note:'HOWDI welcome • Work flock',foot:'Flock active · Work · Skilled trades & trusted local services'},
+  learn:{mood:'learn',l1:'Learn daily,',l2:'grow fast!',scarf:'#16a34a',tail:'#22c55e',hat:'#14532d',badge:'#f0fdf4',sym:'★',sky1:'#dcfce7',sky2:'#f4fcf6',birds:['#16a34a','#bbf7d0','#0284c7','#bae6fd','#8b5cf6','#ddd6fe'],note:'HOWDI welcome • Learn flock',foot:'Flock active · Learn · Practical skills & School OS'},
+  creator:{mood:'creator',l1:'Create &',l2:'shine!',scarf:'#7c3aed',tail:'#8b5cf6',hat:'#4c1d95',badge:'#f5f3ff',sym:'✳',sky1:'#ede9fe',sky2:'#f8fafc',birds:['#7c3aed','#ddd6fe','#ec4899','#fbcfe8','#0ea5e9','#bae6fd'],note:'Personalized · Content Creator',foot:'Setup active · Content Creator · Vibe clips, audience & Shop links'},
+  student:{mood:'student',l1:'Learn,',l2:'shine bright!',scarf:'#0284c7',tail:'#0ea5e9',hat:'#0c4a6e',badge:'#e0f2fe',sym:'🎓',sky1:'#dbeafe',sky2:'#f0f9ff',birds:['#0284c7','#bae6fd','#22c55e','#bbf7d0','#6366f1','#c7d2fe'],note:'Personalized · Student path',foot:'Setup active · Student · Courses, Skill Passport & School OS'},
+  kisan:{mood:'kisan',l1:'Jai Kisan!',l2:'Grow smart!',scarf:'#15803d',tail:'#16a34a',hat:'#14532d',badge:'#dcfce7',sym:'🌱',sky1:'#dcfce7',sky2:'#fefce8',birds:['#15803d','#bbf7d0','#ca8a04','#fef08a','#0d9488','#99f6e4'],note:'Personalized · Kisan doorway',foot:'Setup active · Kisan · Farm advisories & direct harvest Shop'},
+  filmy:{mood:'filmy',l1:'Lights,',l2:'action!',scarf:'#be185d',tail:'#db2777',hat:'#831843',badge:'#fdf2f8',sym:'🎬',sky1:'#fce7f3',sky2:'#eff6ff',birds:['#db2777','#fbcfe8','#7c3aed','#ddd6fe','#f59e0b','#fde68a'],note:'Personalized · Filmy & Arts',foot:'Setup active · Filmy · Cinema, short stories & creator Vibe'},
+  civics:{mood:'civics',l1:'Trusted',l2:'neighbors!',scarf:'#0369a1',tail:'#0284c7',hat:'#0c4a6e',badge:'#e0f2fe',sym:'🏛',sky1:'#e0f2fe',sky2:'#f8fafc',birds:['#0369a1','#bae6fd','#0d9488','#99f6e4','#2563eb','#bfdbfe'],note:'Personalized · Civics circle',foot:'Setup active · Civics · Neighborhood circles & community events'},
+  rider:{mood:'rider',l1:'Rolling',l2:'safely!',scarf:'#ea580c',tail:'#f97316',hat:'#7c2d12',badge:'#fff7ed',sym:'🛵',sky1:'#ffedd5',sky2:'#f8fafc',birds:['#ea580c','#fed7aa','#0284c7','#bae6fd','#16a34a','#bbf7d0'],note:'Personalized · Rider path',foot:'Setup active · Rider · Connected pickups & parcel routes'},
+  workers:{mood:'workers',l1:'Skilled',l2:'& ready!',scarf:'#4338ca',tail:'#4f46e5',hat:'#312e81',badge:'#eef2ff',sym:'⚒',sky1:'#e0e7ff',sky2:'#f8fafc',birds:['#4338ca','#c7d2fe','#0f766e','#99f6e4','#2563eb','#bfdbfe'],note:'Personalized · Workers desk',foot:'Setup active · Workers · Upfront scope & local jobs'}
  };
- let mode='signup',step=0;
+
+ function applyScene(key,customHandle){
+  const s=SCENES[key]||SCENES.connect;
+  if(sceneArt)sceneArt.setAttribute('data-mood',s.mood);
+  if(bubbleL1)bubbleL1.textContent=customHandle?'Hi @'+customHandle.replace(/^@+/,'')+'!':s.l1;
+  if(bubbleL2)bubbleL2.textContent=customHandle?'Welcome!':s.l2;
+  if(scarf)scarf.setAttribute('stroke',s.scarf);
+  if(scarfTail)scarfTail.setAttribute('fill',s.tail);
+  if(hat)hat.setAttribute('stroke',s.hat);
+  if(badgeBg){badgeBg.setAttribute('fill',s.badge);badgeBg.setAttribute('stroke',s.scarf);}
+  if(badgeTxt){badgeTxt.textContent=s.sym;badgeTxt.setAttribute('fill',s.hat);}
+  if(skyTop)skyTop.setAttribute('stop-color',s.sky1);
+  if(skyBot)skyBot.setAttribute('stop-color',s.sky2);
+  if(b1)b1.setAttribute('fill',s.birds[0]);if(w1)w1.setAttribute('fill',s.birds[1]);
+  if(b2)b2.setAttribute('fill',s.birds[2]);if(w2)w2.setAttribute('fill',s.birds[3]);
+  if(b3)b3.setAttribute('fill',s.birds[4]);if(w3)w3.setAttribute('fill',s.birds[5]);
+  if(bird1G&&bird2G&&bird3G){
+   const n=Math.max(0,Object.keys(SCENES).indexOf(key))%3;
+   bird1G.style.opacity=n===0?'1':'0.88';
+   bird2G.style.opacity=n===1?'1':'0.88';
+   bird3G.style.opacity=n===2?'1':'0.88';
+  }
+  if(sceneNote)sceneNote.textContent=s.note;
+  if(headerPill)headerPill.textContent=s.note;
+  if(footerMood)footerMood.textContent=s.foot;
+ }
+
+ const flows={
+  signup:[
+   ['Create your HOWDI account','A new HOWDI account connects your public identity across every pillar.', '✦'],
+   ['Choose your public @username','Your public @handle is how people find you while personal details stay private.', '@'],
+   ['Personalize your HOWDI','Pick your interests & roles—Content Creator, Student, Kisan, Filmy, Civics, Rider, Workers, or Learn.', '✳'],
+   ['Your HOWDI home is ready','Here is how your snowman, flock and starter Spaces personalize around your selections.', '✓']
+  ],
+  login:[
+   ['Welcome back to HOWDI','Sign in seamlessly into your personalized HOWDI home and Spaces.', '✦'],
+   ['Confirm your public @username','Your chosen @handle carries your identity safely across communities and Shop.', '@'],
+   ['Tune your daily focus','Switch or highlight Content Creator, Student, Kisan, Filmy, Civics, Rider, Workers, or Learn anytime.', '✳'],
+   ['Personalized home restored','Your active flock and Space shortcuts adapt right as you log in.', '✓']
+  ]
+ };
+
+ let mode='signup',step=0,selectedPersonas=['creator'],activePillarKey='connect';
+ const pillarKeys=['connect','shop','spark','move','work','learn'];
+
+ function renderPersonalizedSummary(){
+  if(!personaCard)return;
+  const raw=(handleInp?handleInp.value:'').trim().replace(/^@+/,'')||'yourname';
+  const labels=selectedPersonas.map(k=>{
+   const btn=personaBtns.find(b=>b.dataset.persona===k);
+   return btn?btn.textContent.trim():k;
+  });
+  personaCard.innerHTML='';
+  const head=document.createElement('strong');
+  head.textContent='@'+raw+' · Personalized HOWDI Preview';
+  const sub=document.createElement('span');
+  sub.textContent='Focused Spaces: '+(labels.length?labels.join(' · '):'Explore All HOWDI Pillars');
+  const tip=document.createElement('span');
+  tip.textContent='Snowman crest & welcoming flock customized for your morning kickoff.';
+  personaCard.append(head,sub,tip);
+ }
+
  const render=()=>{
   const a=flows[mode][step];
   document.getElementById('beta-account-title').textContent=a[0];
   document.getElementById('beta-account-desc').textContent=a[1];
+  const sym=document.getElementById('beta-account-symbol');if(sym)sym.textContent=a[2];
   root.querySelectorAll('.beta-account-steps span').forEach((e,i)=>e.classList.toggle('is-current',i<=step));
   document.getElementById('beta-account-next').textContent=step===3?'Start again ↻':'Next step →';
   document.getElementById('beta-account-prev').textContent=step===0?'← Welcome':'← Back';
+  if(handleBox)handleBox.hidden=(step!==1);
+  if(personaBox)personaBox.hidden=(step!==2);
+  if(personaCard){personaCard.hidden=(step!==3);if(step===3)renderPersonalizedSummary();}
+  if(step===1){applyScene(selectedPersonas[0]||activePillarKey,handleInp?handleInp.value:'yourname');}
+  else if(step>=2){applyScene(selectedPersonas[0]||activePillarKey,null);}
+  else{applyScene(activePillarKey,null);}
  };
- const showWelcome=()=>{panel.hidden=true;explore.hidden=false};
+
+ const showWelcome=()=>{panel.hidden=true;explore.hidden=false;applyScene(activePillarKey,null);};
  root.querySelectorAll('[data-beta-screen]').forEach(btn=>btn.addEventListener('click',()=>{
-  mode=btn.dataset.betaScreen;step=0;panel.hidden=false;explore.hidden=true;render();
+  mode=btn.dataset.betaScreen;step=(mode==='login'?2:0);panel.hidden=false;explore.hidden=true;render();
  }));
  document.getElementById('beta-flow-restart').addEventListener('click',showWelcome);
  document.getElementById('beta-account-prev').addEventListener('click',()=>{if(step===0)showWelcome();else{step--;render()}});
  document.getElementById('beta-account-next').addEventListener('click',()=>{step=step===3?0:step+1;render()});
+
+ if(handleInp){
+  handleInp.addEventListener('input',()=>{if(step===1)applyScene(selectedPersonas[0]||activePillarKey,handleInp.value);});
+ }
+
+ personaBtns.forEach(pb=>{
+  const k=pb.dataset.persona;
+  pb.classList.toggle('is-selected',selectedPersonas.includes(k));
+  pb.setAttribute('aria-pressed',String(selectedPersonas.includes(k)));
+  pb.addEventListener('click',()=>{
+   const i=selectedPersonas.indexOf(k);
+   if(i>=0&&selectedPersonas.length>1)selectedPersonas.splice(i,1);
+   else if(i<0)selectedPersonas=[k,...selectedPersonas];
+   personaBtns.forEach(b=>{
+    const on=selectedPersonas.includes(b.dataset.persona);
+    b.classList.toggle('is-selected',on);
+    b.setAttribute('aria-pressed',String(on));
+   });
+   applyScene(k,null);
+  });
+ });
+
  const items=[
   ['Meet the HOWDI flock.','Choose a pillar to meet its bird and explore HOWDI.',['Find communities','Share a story','Connect with creators']],
   ['Discover HOWDI Shop.','Find shops, local sellers, and everyday products.',['Explore local vendors','Discover products','Find a shop']],
@@ -2591,7 +2753,14 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
   ['Find skills and opportunities.','Discover workers, services, and work opportunities.',['Find a worker','Offer services','Explore work']],
   ['Learn and grow.','Discover classes, skills, teachers, and learning communities.',['Find a teacher','Learn a skill','Explore learning']]
  ];
- const select=i=>{const a=items[i];choices.forEach((el,j)=>{el.classList.toggle('is-selected',i===j);el.setAttribute('aria-pressed',String(i===j))});title.textContent=a[0];desc.textContent=a[1];sugg.replaceChildren(...a[2].map(label=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>{ask.value=label;feedback.textContent='Preview query: '+label+' · Open the real HOWDI beta for actual actions.';});return b}));};
+ const select=i=>{
+  const a=items[i];
+  activePillarKey=pillarKeys[i]||'connect';
+  choices.forEach((el,j)=>{el.classList.toggle('is-selected',i===j);el.setAttribute('aria-pressed',String(i===j))});
+  title.textContent=a[0];desc.textContent=a[1];
+  sugg.replaceChildren(...a[2].map(label=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>{ask.value=label;feedback.textContent='Preview query: '+label+' · Open the real HOWDI beta for actual actions.';});return b}));
+  applyScene(activePillarKey,null);
+ };
  choices.forEach(btn=>btn.addEventListener('click',()=>select(Number(btn.dataset.flock))));
  document.getElementById('beta-ask-go').addEventListener('click',()=>{feedback.textContent=(ask.value.trim()?'Preview question: '+ask.value.trim():'Enter a question to preview')+' · Spark guide preview.';});
  ask.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('beta-ask-go').click()}});

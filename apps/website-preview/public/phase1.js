@@ -2196,6 +2196,25 @@
 
     // 7. Interactive HOWDI Pass Customizer & QR Profile Preview
     initHowdiPassCustomizer();
+
+    // 8. Interactive Trust Card Glow Highlight
+    var trustCards = document.querySelectorAll('#trust-status [data-trust-card]');
+    Array.prototype.forEach.call(trustCards, function (tc) {
+      var activateTrust = function () {
+        Array.prototype.forEach.call(trustCards, function (card) {
+          var active = card === tc;
+          card.classList.toggle('is-active', active);
+          card.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      };
+      tc.addEventListener('click', activateTrust);
+      tc.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          activateTrust();
+        }
+      });
+    });
   }
 
   function init() {

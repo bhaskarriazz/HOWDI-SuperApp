@@ -1,1200 +1,1947 @@
-/* HOWDI Phase 1 Interactive Experience (Home -> Connect -> Shop, then Learn -> First Shop Sale) */
-/* Strict local demo state only. MONEY_DISABLED = true. No backend API writes or internal IDs. */
-(() => {
+/* HOWDI Founder Master Execution (HOWDI-FOUNDER-WEBSITE-MASTER-FINAL-20261202)
+   Interactive 9-Screen HOWDI Ecosystem Demonstration, HowdiDockV2 + NG47 Personalization,
+   Real HTML5 Video Vibe Player, Spark Multilingual Workflow & Confirmation Gate,
+   Synced Buyer/Seller Shop, Paired Move & Work Lifecycles, Waitlist & Brief UX.
+   Zero external URLs, zero internal user IDs, MONEY_DISABLED=true.
+*/
+(function () {
   'use strict';
 
-  const MONEY_DISABLED = true;
+  function esc(val) {
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
-  const INITIAL_PRODUCTS = [
-    {
-      id: 'prod-kavya-tote',
-      title: 'Sunburst Crochet Tote',
-      category: 'Crochet',
-      makerName: 'Kavya',
-      makerHandle: '@kavya_craft',
-      makerBio: 'Handmade cotton crochet bags & home accents · Fictional seller',
-      price: 790,
-      variants: ['Ochre Sunburst', 'Indigo Trim', 'Natural Cotton'],
-      art: 'crochet-tote',
-      desc: 'Hand-crocheted everyday cotton tote with reinforced handles. Sample listing linked from Connect.',
+  var PROFILES = {
+    asha: {
+      handle: '@asha_demo',
+      name: 'Asha Verma',
+      role: 'Customer · Learner · Neighbor',
+      city: 'Indiranagar, Bengaluru',
+      avatar: 'assets/avatar-asha.webp',
+      bio: 'Explores local handmade makers, books verified neighborhood services, and learns practical skills in Trusted Spaces.',
+      followers: 142
     },
-    {
-      id: 'prod-indigo-tote',
-      title: 'Indigo Day Tote',
-      category: 'Bags',
-      makerName: 'Kavya',
-      makerHandle: '@kavya_craft',
-      makerBio: 'Handmade cotton crochet bags & home accents · Fictional seller',
-      price: 640,
-      variants: ['Deep Indigo', 'Sky Stripe'],
-      art: 'tote',
-      desc: 'Woven cotton tote built for market runs and books.',
-    },
-    {
-      id: 'prod-cloud-cup',
-      title: 'Cloudline Ceramic Cup',
-      category: 'Home & Craft',
-      makerName: 'Nitin',
-      makerHandle: '@nitin_demo',
-      makerBio: 'Small-batch wheel-thrown stoneware · Fictional creator',
-      price: 420,
-      variants: ['Mist Blue', 'Chalk White'],
-      art: 'cup',
-      desc: 'Matte glazed stoneware mug shaped in small studio runs.',
-    },
-    {
-      id: 'prod-market-basket',
-      title: 'Market-Day Basket',
-      category: 'Home & Craft',
-      makerName: 'Aviana',
-      makerHandle: '@aviana_demo',
-      makerBio: 'Woven natural-fibre storage baskets · Fictional maker',
-      price: 560,
-      variants: ['Warm Reed', 'Two-Tone'],
-      art: 'basket',
-      desc: 'Sturdy hand-plaited basket for produce or craft yarn.',
-    },
-  ];
-
-  const INITIAL_POSTS = [
-    {
-      id: 'post-kavya-1',
-      authorName: 'Kavya',
+    kavya: {
       handle: '@kavya_craft',
-      role: 'Crochet Seller (Demo)',
-      avatar: 'KV',
-      tone: 'coral',
-      time: '12m ago',
-      copy: 'Just finished three Sunburst Crochet Totes with soft cotton yarn. Tap below to inspect variants in Shop!',
-      productId: 'prod-kavya-tote',
-      likes: 18,
-      liked: false,
-      comments: [
-        { handle: '@asha_demo', text: 'The Ochre Sunburst weave looks so neat!' },
-        { handle: '@meera_makes', text: 'Saving this stitch inspiration for my crochet lesson.' },
-      ],
+      name: 'Kavya Nair',
+      role: 'Handmade Crochet Seller',
+      city: 'Kochi, Kerala',
+      avatar: 'assets/avatar-kavya.webp',
+      bio: 'Natural-dyed cotton crochet totes, coasters, and home baskets crafted in small batches.',
+      followers: 486
     },
-    {
-      id: 'post-aviana-1',
-      authorName: 'Aviana',
+    meera: {
+      handle: '@meera_makes',
+      name: 'Meera Kulkarni',
+      role: 'Craft Teacher & Creator',
+      city: 'Pune, Maharashtra',
+      avatar: 'assets/avatar-meera.webp',
+      bio: 'Teaches bite-sized textile & crochet workflows that turn hobbies into sustainable micro-shops.',
+      followers: 915
+    },
+    bhaskar: {
+      handle: '@bhaskar_demo',
+      name: 'Bhaskar Rao',
+      role: 'Community Organizer',
+      city: 'Hyderabad, Telangana',
+      avatar: 'assets/avatar-bhaskar.webp',
+      bio: 'Connects neighborhood maker circles, verified workshops, and transparent local events.',
+      followers: 628
+    },
+    aviana: {
       handle: '@aviana_demo',
-      role: 'Community Host (Demo)',
-      avatar: 'AV',
-      tone: 'lilac',
-      time: '45m ago',
-      copy: 'Weekend Neighbourhood Craft Circle starts Saturday 4 PM. Bring a work-in-progress or say hello!',
-      productId: null,
-      likes: 11,
-      liked: false,
-      comments: [{ handle: '@bhaskar_demo', text: 'Count me in — bringing sketches.' }],
+      name: 'Aviana D\'Souza',
+      role: 'Lifestyle & Home Creator',
+      city: 'Panaji, Goa',
+      avatar: 'assets/avatar-aviana.webp',
+      bio: 'Documents zero-plastic kitchen setups and spotlights regional artisans across Vibe and Connect.',
+      followers: 734
+    },
+    nitin: {
+      handle: '@nitin_demo',
+      name: 'Nitin Sharma',
+      role: 'Neighborhood Shopper',
+      city: 'Jaipur, Rajasthan',
+      avatar: 'assets/avatar-nitin.webp',
+      bio: 'Reviews everyday craft purchases and shares honest delivery feedback.',
+      followers: 219
+    },
+    adbyte: {
+      handle: '@adbyte_demo',
+      name: 'Adbyte Studio',
+      role: 'Local Brand & Print Partner',
+      city: 'Pune, Maharashtra',
+      avatar: 'assets/avatar-adbyte.webp',
+      bio: 'Helps small shops design eco-friendly packaging and QR story cards.',
+      followers: 304
+    },
+    rafi: {
+      handle: '@rafi_demo',
+      name: 'Rafi Shaikh',
+      role: 'Verified Driver & Technician',
+      city: 'Andheri, Mumbai',
+      avatar: 'assets/avatar-rafi.webp',
+      bio: 'Completes transparent neighborhood rides and certified electrical wiring & fan installations.',
+      followers: 511
+    },
+    suresh: {
+      handle: '@suresh_kisan_demo',
+      name: 'Suresh Patil',
+      role: 'Smallholder Farmer',
+      city: 'Nashik, Maharashtra',
+      avatar: 'assets/avatar-suresh.webp',
+      bio: 'Shares drip irrigation notes and explores Spark Kisan advisories with verified agronomist checks.',
+      followers: 389
+    }
+  };
+
+  var DESTINATIONS = {
+    connect: { key: 'connect', tab: 'connect', defaultLabel: 'Connect' },
+    shop: { key: 'shop', tab: 'shop', defaultLabel: 'Shop' },
+    spark: { key: 'spark', tab: 'spark', defaultLabel: 'Spark', locked: true },
+    move: { key: 'move', tab: 'move', defaultLabel: 'Move' },
+    work: { key: 'work', tab: 'work', defaultLabel: 'Work' },
+    learn: { key: 'learn', tab: 'learn', defaultLabel: 'Learn' },
+    home: { key: 'home', tab: 'home', defaultLabel: 'Home' },
+    vibe: { key: 'vibe', tab: 'vibe', defaultLabel: 'Vibe' },
+    messages: { key: 'messages', tab: 'connect', defaultLabel: 'Messages', subView: 'messages' },
+    hpay: { key: 'hpay', tab: 'myhowdi', defaultLabel: 'HPay', blocked: true },
+    myhowdi: { key: 'myhowdi', tab: 'myhowdi', defaultLabel: 'Spaces' }
+  };
+
+  function defaultDockSlots() {
+    return [
+      { key: 'connect', label: 'Connect' },
+      { key: 'shop', label: 'Shop' },
+      { key: 'spark', label: 'Spark' },
+      { key: 'move', label: 'Move' },
+      { key: 'work', label: 'Work' },
+      { key: 'learn', label: 'Learn' }
+    ];
+  }
+
+  function svgIcon(key) {
+    var icons = {
+      connect: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      shop: '<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+      spark: '<polygon points="12 2 14.9 9.1 22 12 14.9 14.9 12 22 9.1 14.9 2 12 9.1 9.1 12 2"/>',
+      move: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+      work: '<rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+      learn: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+      vibe: '<polygon points="5 3 19 12 5 21 5 3"/>',
+      messages: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+      hpay: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>',
+      myhowdi: '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>'
+    };
+    var body = icons[key] || icons.connect;
+    return '<svg class="howdi-dock-v2-icon" viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
+  }
+
+  var SHOP_STEPS = [
+    '1. Browse Item',
+    '2. Variant Selected',
+    '3. Added to Cart',
+    '4. Address Ready',
+    '5. HPay Preview (Disabled)',
+    '6. Demo Order Placed',
+    '7. Seller Received',
+    '8. Seller Packed',
+    '9. Move Pickup Ready',
+    '10. Out for Delivery',
+    '11. Buyer Confirmed',
+    '12. Completed & Rated'
+  ];
+
+  var SPARK_STAGE_NAMES = [
+    'Understand',
+    'Plan',
+    'Check permissions',
+    'Prepare',
+    'Request approval',
+    'Execute',
+    'Verify',
+    'Report'
+  ];
+
+  var MOVE_STATES = ['Idle', 'Requested', 'Driver Accepted', 'Arrived at Pickup', 'In Transit', 'Completed'];
+  var WORK_STATES = ['Open Request', 'Worker Accepted', 'On Site Check', 'Completed'];
+
+  var SHOP_CATALOG = [
+    {
+      id: 'tote',
+      category: 'Handmade Crafts',
+      title: 'Hand-Crochet Organic Cotton Market Tote',
+      sellerKey: 'kavya',
+      priceLabel: 'Demo Estimate · 0 INR Charged (MONEY_DISABLED)',
+      variants: ['Indigo Earth', 'Natural Ecru', 'Terracotta Trim'],
+      images: ['assets/prod-tote.webp', 'assets/prod-coasters.webp', 'assets/prod-cup-basket.webp', 'assets/vibe-crochet-poster.webp'],
+      story: 'Handcrafted in 4 hours using unbleached Kochi cotton yarn.'
     },
     {
-      id: 'post-nitin-1',
-      authorName: 'Nitin',
-      handle: '@nitin_demo',
-      role: 'Maker (Demo)',
-      avatar: 'NT',
-      tone: 'blue',
-      time: '2h ago',
-      copy: 'Fresh kiln batch of Cloudline Ceramic Cups cooled overnight. Demo stock listed for preview.',
-      productId: 'prod-cloud-cup',
-      likes: 9,
-      liked: false,
-      comments: [{ handle: '@adbyte_demo', text: 'Mist Blue glaze turned out crisp.' }],
+      id: 'coasters',
+      category: 'Home & Living',
+      title: 'Braided Table Coaster & Cup Basket Set',
+      sellerKey: 'kavya',
+      priceLabel: 'Demo Estimate · 0 INR Charged (MONEY_DISABLED)',
+      variants: ['Set of 4 + Basket', 'Set of 6'],
+      images: ['assets/prod-coasters.webp', 'assets/prod-cup-basket.webp', 'assets/prod-tote.webp'],
+      story: 'Washable tabletop weave designed with zero synthetic stiffeners.'
     },
+    {
+      id: 'basket',
+      category: 'Digital Skills',
+      title: 'Beginner Crochet Starter Kit + PDF Pattern',
+      sellerKey: 'meera',
+      priceLabel: 'Demo Estimate · 0 INR Charged (MONEY_DISABLED)',
+      variants: ['Hook + Yarn Bundle', 'Pattern Guide Only'],
+      images: ['assets/prod-cup-basket.webp', 'assets/vibe-crochet-poster.webp', 'assets/prod-tote.webp'],
+      story: 'Includes step-by-step pattern notes aligned to the 15-minute Learn module.'
+    },
+    {
+      id: 'millets',
+      category: 'Farm Fresh',
+      title: 'Rainfed Finger Millet & Onion Harvest Lot (Demo)',
+      sellerKey: 'suresh',
+      priceLabel: 'Demo Farm Gate Listing · Direct Discovery',
+      variants: ['5 kg Sample Pack', 'Neighborhood Group Crate'],
+      images: ['assets/prod-coasters.webp', 'assets/prod-tote.webp'],
+      story: 'Shared directly by @suresh_kisan_demo for transparent neighborhood pickup.'
+    }
   ];
 
-  const INITIAL_STORIES = [
-    { handle: '@kavya_craft', name: 'Kavya', title: 'Packing tote orders', note: 'Double-checking cotton straps before dispatch (demo).' },
-    { handle: '@meera_makes', name: 'Meera', title: 'Day 3 Crochet Practice', note: 'Practicing circular coaster stitches in Learn & Earn.' },
-    { handle: '@aviana_demo', name: 'Aviana', title: 'Craft Circle Prep', note: 'Setting up community tables for Saturday meetup.' },
-    { handle: '@bhaskar_demo', name: 'Bhaskar Riaz', title: 'HOWDI Field Notes', note: 'Testing the 6-pillar cross-flow preview.' },
-    { handle: '@adbyte_demo', name: 'Adbyte', title: 'Creator Tools', note: 'Exploring craft discovery across Connect and Shop.' },
-  ];
-
-  const INITIAL_THREADS = {
-    '@kavya_craft': [
-      { from: 'them', text: 'Hi @asha_demo! Ochre Sunburst and Indigo Trim are both in my sample Shop shelf.' },
-      { from: 'me', text: 'Thanks @kavya_craft — heading to Shop to pick a variant.' },
-    ],
-    '@meera_makes': [
-      { from: 'them', text: 'Just started the Crochet Foundations lesson in Learn!' },
-    ],
-    '@aviana_demo': [
-      { from: 'them', text: 'See you at the Neighbourhood Craft Circle this weekend.' },
-    ],
+  var SPARK_COPY = {
+    EN: {
+      title: 'Hand-Crochet Organic Cotton Market Tote — Kochi Craft',
+      desc: 'Breathable reusable market tote crocheted with zero-plastic natural cotton cord. Washable, sturdy handles, direct from @kavya_craft.',
+      hint: 'Suggested Fair Range: INR 640–720 (Shown for educational reference only; live payments blocked).'
+    },
+    TE: {
+      title: 'హ్యాండ్ క్రోషెట్ ఆర్గానిక్ కాటన్ మార్కెట్ టోట్ — కొచ్చి క్రాఫ్ట్',
+      desc: 'ప్లాస్టిక్ లేని సహజ పత్తి దారంతో చేతితో అల్లిన మార్కెట్ బ్యాగ్. @kavya_craft నేరుగా అందించే మన్నికైన హ్యాండ్లూమ్ డిజైన్.',
+      hint: 'సూచించిన విలువ శ్రేణి: INR 640–720 (డెమో అంచనా మాత్రమే; చెల్లింపులు ఆపివేయబడ్డాయి).'
+    },
+    HI: {
+      title: 'हैंड-क्रोशेट ऑर्गेनिक कॉटन मार्केट टोट — कोच्चि क्राफ्ट',
+      desc: 'बिना प्लास्टिक प्राकृतिक सूती धागे से हाथ से बुना टिकाऊ मार्केट बैग। सीधे @kavya_craft के स्टूडियो से।',
+      hint: 'अनुमानित मूल्य सीमा: INR 640–720 (केवल डेमो संदर्भ; लाइव भुगतान बंद हैं)।'
+    }
   };
 
-  const CONNECT_DESTINATIONS = {
-    Feed: 'Live community stream with fictional profiles and Shop links.',
-    Messages: 'Direct demo chats with @kavya_craft, @meera_makes, and @aviana_demo.',
-    Live: 'Preview schedule: Crochet Q&A with @kavya_craft (Sat 5 PM IST). Live stream disabled.',
-    Spaces: '2 sample spaces: Neighbourhood Craft Circle · Local Sellers Corner.',
-    Podcasts: 'Episode 12 (Preview): Makers Turning Hobbies Into Everyday Income.',
-    Communities: '3 sample communities: Crochet Circle · Hyderabad Makers · Zero-Waste Craft.',
-    Channels: 'HOWDI Makers Digest · Weekly craft & learning highlights (fictional).',
-    Groups: 'Weekend Craft Meetup Group · 24 fictional members.',
-    Stories: 'Tap any @handle story pill above to step through sample updates.',
-    Vibe: 'Full-frame vertical showcase demo (see Vibe Video tab).',
-    News: 'Community bulletin: Handmade crochet showcase opens in Shop demo.',
-    'Global Trending Videos': 'Sample reels from @aviana_demo & @kavya_craft (CSS preview only).',
-  };
-
-  function createInitialState() {
-    return {
-      activeTab: 'home',
-      homeFeaturePillar: 'Connect',
-      connectDestination: 'Feed',
-      connectPlusOpen: false,
-      connectComposer: null, // 'post' | 'story' | null
-      selectedStoryHandle: null,
-      selectedProfileHandle: null,
-      activeChatHandle: '@kavya_craft',
-      posts: INITIAL_POSTS.map((p) => ({ ...p, comments: p.comments.map((c) => ({ ...c })) })),
-      stories: INITIAL_STORIES.map((s) => ({ ...s })),
-      threads: JSON.parse(JSON.stringify(INITIAL_THREADS)),
-      products: INITIAL_PRODUCTS.map((p) => ({ ...p, variants: [...p.variants] })),
-      shopCategory: 'All',
-      shopSearch: '',
-      selectedProductId: 'prod-kavya-tote',
-      selectedVariant: 'Ochre Sunburst',
-      selectedQty: 1,
-      shopSubView: 'browse', // 'browse' | 'detail' | 'bag' | 'orders'
-      orderPersona: 'customer', // 'customer' | 'seller'
-      bag: [],
-      orders: [],
-      learnLessons: [false, false, false],
-      learnLiveRsvp: false,
-      meeraDraft: {
-        title: 'Terracotta Crochet Coaster Set',
-        variant: 'Set of 4 · Terracotta',
-        price: 350,
-        submitted: false,
-        approved: false,
+  var state = {
+    activeTab: 'home',
+    dockSlots: defaultDockSlots(),
+    dockEditorOpen: false,
+    notificationsOpen: false,
+    activeSpace: 'Personal Feed',
+    spaces: ['Personal Feed', 'Family Circle', 'Indiranagar Craft Guild', 'Kisan Advisory Circle'],
+    privacyMode: 'Trusted Circle',
+    homeQuery: '',
+    following: { kavya: true, meera: true, suresh: true, bhaskar: false, rafi: true },
+    connectSubView: 'feed', // 'feed' | 'messages' | 'plus'
+    openProfileKey: null,
+    showNewsSample: false,
+    posts: [
+      {
+        id: 'post-1',
+        authorKey: 'kavya',
+        time: '12m ago',
+        space: 'Indiranagar Craft Guild',
+        text: 'Fresh morning batch of Indigo Earth crochet market totes finished! Zero plastic lining, tested with 5 kg groceries.',
+        image: 'assets/prod-tote.webp',
+        ctaTab: 'shop',
+        ctaLabel: 'Open in Shop',
+        likes: 28,
+        liked: false,
+        saved: true,
+        comments: [
+          { id: 'c1', authorKey: 'nitin', text: 'The handle stitching looks super neat. Can this ship cleanly in rain?', replies: [
+            { id: 'r1', authorKey: 'kavya', text: 'Yes! Double-wrapped cotton pouch and quick-dry cord included.' }
+          ] },
+          { id: 'c2', authorKey: 'aviana', text: 'Featuring this in my zero-plastic kitchen reel later today!', replies: [] }
+        ]
       },
-      activity: [
-        { id: 'act-init', text: 'Demo session ready as @asha_demo (local only · MONEY_DISABLED=true).', tab: 'connect' },
+      {
+        id: 'post-2',
+        authorKey: 'meera',
+        time: '38m ago',
+        space: 'Personal Feed',
+        text: 'New 15-minute crochet tension guide is up on Vibe + Learn! Follow along step-by-step and list your very first handmade piece.',
+        image: 'assets/vibe-crochet-poster.webp',
+        ctaTab: 'vibe',
+        ctaLabel: 'Watch Vibe Clip',
+        likes: 41,
+        liked: true,
+        saved: false,
+        comments: [
+          { id: 'c3', authorKey: 'asha', text: 'Completed Lesson 1 this morning — the loop close-up made it click!', replies: [] }
+        ]
+      },
+      {
+        id: 'post-3',
+        authorKey: 'suresh',
+        time: '1h ago',
+        space: 'Kisan Advisory Circle',
+        text: 'Logged early morning soil moisture readings before irrigating the onion plots. Used Spark Kisan to organize field checklist + KVK contact notes.',
+        image: 'assets/prod-coasters.webp',
+        ctaTab: 'spark',
+        ctaLabel: 'Open Kisan via Spark',
+        likes: 19,
+        liked: false,
+        saved: false,
+        comments: []
+      },
+      {
+        id: 'post-4',
+        authorKey: 'bhaskar',
+        time: '2h ago',
+        space: 'Indiranagar Craft Guild',
+        text: 'Weekend Neighborhood Showcase: 14 local creators, 2 repair technicians, and sample QR story cards from @adbyte_demo.',
+        image: 'assets/prod-cup-basket.webp',
+        ctaTab: 'myhowdi',
+        ctaLabel: 'Explore Trusted Spaces',
+        likes: 34,
+        liked: false,
+        saved: false,
+        comments: []
+      }
+    ],
+    msgPartnerKey: 'kavya',
+    messages: [
+      { id: 'm1', from: 'kavya', type: 'text', text: 'Hi @asha_demo! Saw your save on the Indigo Earth crochet tote.' },
+      { id: 'm2', from: 'asha', type: 'product', text: 'Attached Product Card: Hand-Crochet Organic Cotton Market Tote (Indigo Earth)' },
+      { id: 'm3', from: 'kavya', type: 'voice', text: 'Voice note (0:14 · demo): Stitching handles twice today so it stays ready by evening.' },
+      { id: 'm4', from: 'rafi', type: 'location', text: 'Shared Pickup Preview: @rafi_demo Demo Hub · 1.8 km away (live GPS disabled).' }
+    ],
+    vibe: {
+      playing: false,
+      muted: true,
+      currentTime: 0,
+      duration: 6,
+      liked: false,
+      saved: true,
+      error: false
+    },
+    shop: {
+      subView: 'buyer', // 'buyer' | 'seller' | 'lifecycle'
+      category: 'All',
+      query: '',
+      selectedId: 'tote',
+      selectedImgIdx: 0,
+      selectedVariant: 'Indigo Earth',
+      orderStep: 3, // 0..11 (3 = Added / Step 4 Address Ready)
+      sparkPublishedListing: null,
+      reviews: [
+        { authorKey: 'nitin', rating: 5, text: 'Heavy-duty cotton feel and honest sizing. Arrived neatly wrapped in kraft paper (Demo Review).' }
+      ]
+    },
+    spark: {
+      subView: 'tasks', // 'tasks' | 'ai-gateway'
+      scenario: 'seller', // 'seller' | 'normal' | 'student' | 'farmer' | 'worker'
+      lang: 'EN',
+      stageIndex: 4, // 'Request approval'
+      sellerApproved: false,
+      farmerChecklistDone: false,
+      providers: [
+        { name: 'Spark Guided Core (Built-In)', status: 'Available', note: 'Safe local workflow planner active in this demo.' },
+        { name: 'External LLM Connector (BYO Account)', status: 'Requires Setup', note: 'Connects only after signed-in app authorization — never asks for keys on landing pages.' },
+        { name: 'Multimodal Craft & Kisan Vision', status: 'Planned', note: 'Scheduled post-beta capability for photo cataloging and leaf diagnostics.' },
+        { name: 'Automated Payment / Bank Transfer Agent', status: 'Unavailable', note: 'Blocked permanently while MONEY_DISABLED=true & human approval guard applies.' }
       ],
+      permissions: {
+        drafts: true,
+        learn: true,
+        noPayments: true
+      }
+    },
+    move: {
+      subView: 'rider', // 'rider' | 'driver' | 'safety'
+      stepIdx: 2, // 'Driver Accepted'
+      cancelled: false,
+      unavailable: false,
+      safetyShared: false
+    },
+    work: {
+      subView: 'requester', // 'requester' | 'worker'
+      stepIdx: 1, // 'Worker Accepted'
+      cancelled: false,
+      unavailable: false
+    },
+    learn: {
+      subView: 'crochet', // 'crochet' | 'kisan' | 'schoolos'
+      lessonDone: { 1: true, 2: false, 3: false },
+      quizChoice: '',
+      quizPassed: false
+    },
+    myhowdi: {
+      capabilities: {
+        CUSTOMER: true,
+        CREATOR: true,
+        VENDOR: true,
+        WORKER: false,
+        LEARNER: true,
+        TEACHER: false
+      }
+    },
+    notifications: [
+      { id: 'n1', text: '@kavya_craft packed your Demo Crochet Tote (Shop Step 4/12)', tab: 'shop' },
+      { id: 'n2', text: 'Spark EN/TE/HI Seller Draft waiting for your manual approval', tab: 'spark' },
+      { id: 'n3', text: '@rafi_demo accepted Demo Trip & Ceiling Fan Quote', tab: 'move' }
+    ]
+  };
+
+  function getTabButtons() {
+    return Array.prototype.slice.call(document.querySelectorAll('.demo-tab'));
+  }
+
+  function resolveTabIdFromButton(btn) {
+    if (!btn) return '';
+    if (btn.dataset && btn.dataset.demoTab) return btn.dataset.demoTab;
+    if (btn.dataset && btn.dataset.tab) return btn.dataset.tab;
+    if (btn.dataset && btn.dataset.target) return btn.dataset.target;
+    var ac = btn.getAttribute('aria-controls') || '';
+    if (ac.indexOf('demo-panel-') === 0) return ac.replace('demo-panel-', '');
+    var id = btn.id || '';
+    if (id.indexOf('demo-tab-') === 0) return id.replace('demo-tab-', '');
+    var txt = (btn.textContent || '').toLowerCase();
+    if (txt.indexOf('my howdi') !== -1) return 'myhowdi';
+    if (txt.indexOf('home') !== -1) return 'home';
+    if (txt.indexOf('connect') !== -1) return 'connect';
+    if (txt.indexOf('vibe') !== -1) return 'vibe';
+    if (txt.indexOf('shop') !== -1) return 'shop';
+    if (txt.indexOf('spark') !== -1) return 'spark';
+    if (txt.indexOf('move') !== -1) return 'move';
+    if (txt.indexOf('work') !== -1) return 'work';
+    if (txt.indexOf('learn') !== -1) return 'learn';
+    return '';
+  }
+
+  function switchTab(tabId, subOpt) {
+    if (!tabId) return;
+    if (tabId === 'hpay') tabId = 'myhowdi';
+    state.activeTab = tabId;
+    if (subOpt && subOpt.subView && tabId === 'connect') {
+      state.connectSubView = subOpt.subView;
+    }
+
+    var buttons = getTabButtons();
+    buttons.forEach(function (btn) {
+      var bid = resolveTabIdFromButton(btn);
+      var match = bid === tabId;
+      btn.classList.toggle('is-active', match);
+      btn.setAttribute('aria-selected', match ? 'true' : 'false');
+    });
+
+    var panels = document.querySelectorAll('.demo-panel');
+    Array.prototype.forEach.call(panels, function (panel) {
+      var pid = (panel.id || '').replace('demo-panel-', '');
+      var active = pid === tabId;
+      panel.classList.toggle('is-active', active);
+      if (active) {
+        panel.removeAttribute('hidden');
+      } else {
+        panel.setAttribute('hidden', '');
+      }
+    });
+
+    renderPanel(tabId);
+  }
+
+  function continuationSummary() {
+    if (!state.spark.sellerApproved && state.spark.stageIndex === 4) {
+      return {
+        label: 'Spark Draft Pending Manual Approval',
+        detail: 'EN/TE/HI Crochet Listing prepared for @kavya_craft. Nothing publishes until you confirm.',
+        tab: 'spark',
+        btn: 'Review in Spark'
+      };
+    }
+    if (state.shop.orderStep < 11) {
+      return {
+        label: 'Shop Demo Order: ' + SHOP_STEPS[state.shop.orderStep],
+        detail: 'Buyer @asha_demo + Seller @kavya_craft synced across 12 stages (MONEY_DISABLED).',
+        tab: 'shop',
+        btn: 'Resume Order'
+      };
+    }
+    if (state.move.stepIdx > 0 && state.move.stepIdx < MOVE_STATES.length - 1 && !state.move.cancelled) {
+      return {
+        label: 'Move Demo Trip: ' + MOVE_STATES[state.move.stepIdx],
+        detail: '@asha_demo paired with @rafi_demo (fictional isolated route demo).',
+        tab: 'move',
+        btn: 'Track Move'
+      };
+    }
+    return {
+      label: 'Learn Crochet Lesson Progress',
+      detail: 'Complete quiz to unlock Skill Badge -> Shop Seller Studio.',
+      tab: 'learn',
+      btn: 'Continue Learn'
     };
   }
 
-  let state = createInitialState();
-
-  function addActivity(text, tab) {
-    state.activity.unshift({ id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, tab });
-    if (state.activity.length > 6) state.activity.length = 6;
+  function renderTopBar(screenTitle, badgeText, badgeKind) {
+    var cls = badgeKind === 'warn' ? 'p1-badge is-warn' : badgeKind === 'danger' ? 'p1-badge is-danger' : 'p1-badge is-ok';
+    return (
+      '<header class="app-topbar">' +
+        '<button type="button" class="app-brand-pill" data-action="go-home" title="HOWDI Home (opens via logo, not a 7th dock item)">' +
+          '<span>HOWDI</span><span aria-hidden="true">·</span><span>Home</span>' +
+        '</button>' +
+        '<div class="p-row-start">' +
+          '<span class="' + cls + '">' + esc(badgeText) + '</span>' +
+          '<button type="button" class="app-user-chip" data-action="go-myhowdi" title="Open My HOWDI &amp; Trusted Spaces">' +
+            '<img src="' + PROFILES.asha.avatar + '" alt="@asha_demo portrait">' +
+            '<span>' + esc(PROFILES.asha.handle) + '</span>' +
+          '</button>' +
+        '</div>' +
+      '</header>'
+    );
   }
 
-  function el(tag, attrs = {}, children = []) {
-    const node = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'class') node.className = v;
-      else if (k === 'text') node.textContent = v;
-      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
-      else if (v !== null && v !== undefined && v !== false) node.setAttribute(k, v === true ? '' : String(v));
-    }
-    for (const child of Array.isArray(children) ? children : [children]) {
-      if (child !== null && child !== undefined) {
-        node.append(typeof child === 'string' ? document.createTextNode(child) : child);
+  function renderDockEditor() {
+    if (!state.dockEditorOpen) return '';
+    var destOpts = Object.keys(DESTINATIONS);
+    var rows = state.dockSlots.map(function (slot, idx) {
+      var isSpark = idx === 2;
+      if (isSpark) {
+        return (
+          '<div class="dock-editor-row">' +
+            '<span class="p1-badge">Slot 3 · Center</span>' +
+            '<strong>Spark (Fixed Center Hub)</strong>' +
+            '<span class="p-meta">Destination locked for canonical navigation</span>' +
+            '<span class="p-meta">Elevated</span>' +
+          '</div>'
+        );
       }
-    }
-    return node;
+      var optionsHtml = destOpts.filter(function (k) { return k !== 'spark'; }).map(function (k) {
+        return '<option value="' + esc(k) + '"' + (slot.key === k ? ' selected' : '') + '>' + esc(DESTINATIONS[k].defaultLabel) + ' (' + esc(k) + ')</option>';
+      }).join('');
+      return (
+        '<div class="dock-editor-row" data-dock-idx="' + idx + '">' +
+          '<span class="p-meta">Slot ' + (idx + 1) + '</span>' +
+          '<input type="text" class="p-input" maxlength="14" value="' + esc(slot.label) + '" aria-label="Slot ' + (idx + 1) + ' display name" data-dock-rename="' + idx + '">' +
+          '<select class="p-select" aria-label="Slot ' + (idx + 1) + ' destination" data-dock-replace="' + idx + '">' + optionsHtml + '</select>' +
+          '<div class="p-row-start">' +
+            '<button type="button" class="p-btn" data-dock-move="' + idx + ':-1" aria-label="Move slot ' + (idx + 1) + ' left"' + (idx === 0 ? ' disabled' : '') + '>◀</button>' +
+            '<button type="button" class="p-btn" data-dock-move="' + idx + ':1" aria-label="Move slot ' + (idx + 1) + ' right"' + (idx === 5 ? ' disabled' : '') + '>▶</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    return (
+      '<section class="howdi-dock-v2-editor" aria-label="Customize Dock (NG47)">' +
+        '<div class="p-row">' +
+          '<div>' +
+            '<h4 class="p-title">Customize Dock (NG47 Personalization)</h4>' +
+            '<p class="p-subtitle">Rename labels (max 14 chars, presentation-only) or swap slots. Spark stays centered; destinations keep exact canonical routes.</p>' +
+          '</div>' +
+          '<div class="p-row-start">' +
+            '<button type="button" class="p-btn" data-action="dock-reset">Reset default</button>' +
+            '<button type="button" class="p-btn is-primary" data-action="dock-toggle">Done</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="p-stack" style="margin-top:8px;">' + rows + '</div>' +
+      '</section>'
+    );
   }
 
-  function productArtSvg(kind) {
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('viewBox', '0 0 120 72');
-    svg.setAttribute('width', '72');
-    svg.setAttribute('height', '46');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(svgNS, 'path');
-    path.setAttribute('fill', 'currentColor');
-    if (kind === 'cup') {
-      path.setAttribute('d', 'M36 16h44l-5 44a10 10 0 0 1-10 9H51a10 10 0 0 1-10-9zm42 9h9a10 10 0 0 1 0 20h-7');
-    } else if (kind === 'basket') {
-      path.setAttribute('d', 'M28 30h64l-7 34H35z M41 31c2-20 36-20 38 0');
-    } else if (kind === 'coasters') {
-      path.setAttribute('d', 'M45 36a20 20 0 1 0 0.1 0zm30 2a18 18 0 1 0 0.1 0z');
+  function renderDock() {
+    var itemsHtml = state.dockSlots.map(function (slot, idx) {
+      var dest = DESTINATIONS[slot.key] || DESTINATIONS.connect;
+      var isSpark = idx === 2;
+      var isActive = (state.activeTab === dest.tab) && (!dest.subView || (state.activeTab === 'connect' && state.connectSubView === dest.subView));
+      var cls = 'howdi-dock-v2-item' + (isSpark ? ' is-spark' : '') + (isActive ? ' is-active' : '');
+      return (
+        '<button type="button" class="' + cls + '" data-dock-slot="' + idx + '" data-dest-key="' + esc(dest.key) + '" aria-label="' + esc(slot.label) + ' (' + esc(dest.defaultLabel) + ')">' +
+          '<span class="howdi-dock-v2-icon-wrap">' + svgIcon(dest.key) + '</span>' +
+          '<span class="howdi-dock-v2-label">' + esc(slot.label) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+
+    return (
+      renderDockEditor() +
+      '<div class="howdi-dock-shell">' +
+        '<div class="howdi-dock-v2-row">' +
+          '<nav class="howdi-dock-v2" aria-label="HOWDI Canonical Six-Slot Dock">' + itemsHtml + '</nav>' +
+          '<button type="button" class="howdi-dock-v2-edit" data-action="dock-toggle" aria-label="Customize Dock" aria-expanded="' + (state.dockEditorOpen ? 'true' : 'false') + '">⋯</button>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderHomeScreen() {
+    var cont = continuationSummary();
+    var q = state.homeQuery.trim().toLowerCase();
+    var items = [
+      { title: '@kavya_craft Crochet Tote', pillar: 'Shop', tab: 'shop', desc: '12-step Buyer + Seller demo order' },
+      { title: 'One Spark EN/TE/HI Listing Assistant', pillar: 'Spark', tab: 'spark', desc: 'Multilingual draft with manual confirmation gate' },
+      { title: '15-Min Crochet Micro-Business Course', pillar: 'Learn', tab: 'learn', desc: 'Skill badge -> Shop creator workflow + School OS' },
+      { title: '@rafi_demo Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', desc: 'Paired @asha_demo & @rafi_demo isolated demo' },
+      { title: '@meera_makes Pattern Vibe Video', pillar: 'Vibe', tab: 'vibe', desc: 'Playable HTML5 captions + product link' },
+      { title: 'Sample News, Kisan & Trusted Spaces', pillar: 'Connect / Spaces', tab: 'connect', desc: 'Circle updates, messages & sample digest' }
+    ].filter(function (it) {
+      return !q || it.title.toLowerCase().indexOf(q) !== -1 || it.pillar.toLowerCase().indexOf(q) !== -1 || it.desc.toLowerCase().indexOf(q) !== -1;
+    });
+
+    var notifHtml = state.notificationsOpen ? (
+      '<div class="p-card-soft p-stack">' +
+        '<div class="p-row"><strong>Live Ecosystem Alerts (Demo)</strong><button type="button" class="p-btn" data-action="toggle-notifs">Close</button></div>' +
+        state.notifications.map(function (n) {
+          return '<div class="p-row"><span class="p-subtitle">' + esc(n.text) + '</span><button type="button" class="p-btn" data-jump-tab="' + esc(n.tab) + '">Open</button></div>';
+        }).join('') +
+      '</div>'
+    ) : '';
+
+    var spaceButtons = state.spaces.map(function (sp) {
+      return '<button type="button" class="p-chip' + (state.activeSpace === sp ? ' is-active' : '') + '" data-set-space="' + esc(sp) + '">' + esc(sp) + '</button>';
+    }).join('');
+
+    return (
+      renderTopBar('Home', 'DEMO PREVIEW · HOME', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-card">' +
+          '<div class="p-row">' +
+            '<div>' +
+              '<h4 class="p-title">Welcome back, ' + esc(PROFILES.asha.handle) + '</h4>' +
+              '<p class="p-subtitle">Active Space: <strong>' + esc(state.activeSpace) + '</strong> · Tap HOWDI logo anytime to return Home.</p>' +
+            '</div>' +
+            '<button type="button" class="p-btn" data-action="toggle-notifs">Notifications (' + state.notifications.length + ')</button>' +
+          '</div>' +
+          '<div class="p-chip-bar" style="margin-top:10px;">' + spaceButtons + '</div>' +
+          '<div style="margin-top:10px;">' +
+            '<input type="search" class="p-input" placeholder="Search pillars, @creators, Kisan, crochet, fan work..." value="' + esc(state.homeQuery) + '" data-home-search aria-label="Search HOWDI Home">' +
+          '</div>' +
+        '</div>' +
+        notifHtml +
+        '<div class="p-card-soft">' +
+          '<div class="p-row">' +
+            '<div>' +
+              '<span class="p1-badge">NG38 Active Continuation</span>' +
+              '<h4 class="p-title" style="margin-top:6px;">' + esc(cont.label) + '</h4>' +
+              '<p class="p-subtitle">' + esc(cont.detail) + '</p>' +
+            '</div>' +
+            '<button type="button" class="p-btn is-primary" data-jump-tab="' + esc(cont.tab) + '">' + esc(cont.btn) + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="p-grid-2">' +
+          items.map(function (it) {
+            return (
+              '<div class="p-card p-stack">' +
+                '<div class="p-row"><span class="p1-badge">' + esc(it.pillar) + '</span><button type="button" class="p-btn" data-jump-tab="' + esc(it.tab) + '">Explore</button></div>' +
+                '<strong>' + esc(it.title) + '</strong>' +
+                '<p class="p-subtitle">' + esc(it.desc) + '</p>' +
+              '</div>'
+            );
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderConnectScreen() {
+    var profileDrawer = '';
+    if (state.openProfileKey && PROFILES[state.openProfileKey]) {
+      var pr = PROFILES[state.openProfileKey];
+      var isF = !!state.following[state.openProfileKey];
+      profileDrawer = (
+        '<div class="p-card" style="border-color: var(--h-primary);">' +
+          '<div class="p-row">' +
+            '<div class="p-row-start">' +
+              '<img class="p-avatar p-avatar-lg" src="' + pr.avatar + '" alt="' + esc(pr.handle) + '">' +
+              '<div>' +
+                '<h4 class="p-title">' + esc(pr.name) + ' · ' + esc(pr.handle) + '</h4>' +
+                '<p class="p-subtitle">' + esc(pr.role) + ' · ' + esc(pr.city) + '</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="p-row-start">' +
+              '<button type="button" class="p-btn ' + (isF ? 'is-primary' : '') + '" data-follow-key="' + esc(state.openProfileKey) + '">' + (isF ? 'Following' : 'Follow') + ' (' + (pr.followers + (isF ? 1 : 0)) + ')</button>' +
+              '<button type="button" class="p-btn" data-close-profile>Close</button>' +
+            '</div>' +
+          '</div>' +
+          '<p class="p-subtitle" style="margin-top:8px;">' + esc(pr.bio) + '</p>' +
+        '</div>'
+      );
+    }
+
+    var bodyHtml = '';
+    if (state.connectSubView === 'messages') {
+      var partner = PROFILES[state.msgPartnerKey] || PROFILES.kavya;
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<div class="p-row-start">' +
+              '<img class="p-avatar p-avatar-md" src="' + PROFILES.asha.avatar + '" alt="@asha_demo">' +
+              '<img class="p-avatar p-avatar-md" src="' + partner.avatar + '" alt="' + esc(partner.handle) + '">' +
+              '<div>' +
+                '<strong>' + esc(PROFILES.asha.handle) + ' ↔ ' + esc(partner.handle) + '</strong>' +
+                '<div class="p-meta">Demo Thread · Switch partner: ' +
+                  '<button type="button" class="p-chip ' + (state.msgPartnerKey === 'kavya' ? 'is-active' : '') + '" data-msg-partner="kavya">@kavya_craft</button> ' +
+                  '<button type="button" class="p-chip ' + (state.msgPartnerKey === 'rafi' ? 'is-active' : '') + '" data-msg-partner="rafi">@rafi_demo</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="p1-badge is-warn">DEMO CHAT</span>' +
+          '</div>' +
+          '<div class="msg-thread">' +
+            state.messages.map(function (m) {
+              var sender = PROFILES[m.from] || PROFILES.asha;
+              var isMe = m.from === 'asha';
+              return (
+                '<div class="msg-row' + (isMe ? ' is-me' : '') + '">' +
+                  '<img class="p-avatar" src="' + sender.avatar + '" alt="' + esc(sender.handle) + '">' +
+                  '<div class="msg-bubble"><strong>' + esc(sender.handle) + '</strong><br>' + esc(m.text) + '</div>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>' +
+          '<div class="p-chip-bar">' +
+            '<button type="button" class="p-btn" data-msg-attach="voice">+ Voice Note (Demo)</button>' +
+            '<button type="button" class="p-btn" data-msg-attach="product">+ Product Card</button>' +
+            '<button type="button" class="p-btn" data-msg-attach="order">+ Order Update</button>' +
+            '<button type="button" class="p-btn" data-msg-attach="location">+ Location Preview</button>' +
+            '<button type="button" class="p-btn" data-msg-attach="hpay">HPay (Disabled)</button>' +
+          '</div>' +
+          '<form class="p-row" data-msg-form>' +
+            '<input type="text" class="p-input" style="flex:1 1 180px;" placeholder="Send demo message as @asha_demo..." required>' +
+            '<button type="submit" class="p-btn is-primary">Send</button>' +
+          '</form>' +
+        '</div>'
+      );
+    } else if (state.connectSubView === 'plus') {
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<h4 class="p-title">+ Action Sheet: Create vs Destinations</h4>' +
+          '<div class="p-card-soft p-stack">' +
+            '<strong>1. Creation (Publish in Demo)</strong>' +
+            '<form class="p-stack" data-new-post-form>' +
+              '<textarea class="p-textarea" rows="2" placeholder="Share a neighborhood update as @asha_demo..." required></textarea>' +
+              '<div class="p-row">' +
+                '<button type="submit" class="p-btn is-primary">Post to Connect Feed</button>' +
+                '<button type="button" class="p-btn" data-jump-tab="vibe">Upload Vibe Clip (Demo)</button>' +
+                '<button type="button" class="p-btn" data-jump-tab="shop">List Shop Item</button>' +
+                '<button type="button" class="p-btn" data-jump-tab="work">Create Work Task</button>' +
+              '</div>' +
+            '</form>' +
+          '</div>' +
+          '<div class="p-card-soft p-stack">' +
+            '<strong>2. Ecosystem Destinations</strong>' +
+            '<div class="p-chip-bar">' +
+              '<button type="button" class="p-btn" data-jump-tab="home">Home Feed</button>' +
+              '<button type="button" class="p-btn" data-jump-tab="myhowdi">Trusted Spaces</button>' +
+              '<button type="button" class="p-btn" data-toggle-news>' + (state.showNewsSample ? 'Hide' : 'Open') + ' News &amp; Trends (Sample)</button>' +
+              '<button type="button" class="p-btn" data-open-kisan>Kisan Entry (via Spark)</button>' +
+              '<button type="button" class="p-btn" data-open-schoolos>School OS (via Learn)</button>' +
+            '</div>' +
+            (state.showNewsSample ? (
+              '<div class="p-card p-stack">' +
+                '<span class="p1-badge is-warn">SAMPLE DATA — LOCAL NEWS &amp; TRENDS</span>' +
+                '<p class="p-subtitle">• <strong>Handloom Export Week:</strong> Kochi &amp; Bengaluru craft guilds test QR story tags on cotton totes.<br>• <strong>Kisan Drip Bulletin:</strong> Pre-monsoon soil checks trending in Nashik circles (sample digest).</p>' +
+              '</div>'
+            ) : '') +
+          '</div>' +
+        '</div>'
+      );
     } else {
-      path.setAttribute('d', 'M38 28v-7a22 22 0 0 1 44 0v7 M28 28h64l-6 38H34z');
+      bodyHtml = state.posts.map(function (post) {
+        var auth = PROFILES[post.authorKey] || PROFILES.kavya;
+        var commentsHtml = post.comments.map(function (c) {
+          var ca = PROFILES[c.authorKey] || PROFILES.asha;
+          var repHtml = (c.replies || []).map(function (r) {
+            var ra = PROFILES[r.authorKey] || PROFILES.kavya;
+            return (
+              '<div class="comment-item comment-reply">' +
+                '<img class="p-avatar" src="' + ra.avatar + '" alt="' + esc(ra.handle) + '">' +
+                '<div class="comment-body"><strong>' + esc(ra.handle) + '</strong> <span class="p-subtitle">' + esc(r.text) + '</span></div>' +
+              '</div>'
+            );
+          }).join('');
+          return (
+            '<div class="comment-item">' +
+              '<img class="p-avatar" src="' + ca.avatar + '" alt="' + esc(ca.handle) + '">' +
+              '<div class="comment-body">' +
+                '<div><strong>' + esc(ca.handle) + '</strong> <span class="p-subtitle">' + esc(c.text) + '</span></div>' +
+                repHtml +
+                '<form class="p-row" style="margin-top:6px;" data-reply-form="' + esc(post.id) + ':' + esc(c.id) + '">' +
+                  '<input type="text" class="p-input" style="flex:1 1 130px;padding:4px 8px;" placeholder="Reply as @asha_demo..." required>' +
+                  '<button type="submit" class="p-btn" style="min-height:30px;padding:4px 10px;">Reply</button>' +
+                '</form>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        return (
+          '<article class="p-card p-stack">' +
+            '<div class="p-row">' +
+              '<button type="button" class="p-row-start" style="background:none;border:0;padding:0;cursor:pointer;text-align:left;" data-open-profile="' + esc(post.authorKey) + '">' +
+                '<img class="p-avatar p-avatar-md" src="' + auth.avatar + '" alt="' + esc(auth.handle) + '">' +
+                '<div>' +
+                  '<strong>' + esc(auth.name) + ' <span class="p-meta">' + esc(auth.handle) + '</span></strong>' +
+                  '<div class="p-meta">' + esc(post.space) + ' · ' + esc(post.time) + '</div>' +
+                '</div>' +
+              '</button>' +
+              '<button type="button" class="p-btn" data-follow-key="' + esc(post.authorKey) + '">' + (state.following[post.authorKey] ? 'Following' : 'Follow') + '</button>' +
+            '</div>' +
+            '<p class="p-subtitle" style="color:var(--h-ink);">' + esc(post.text) + '</p>' +
+            (post.image ? '<img class="p-media-img" src="' + post.image + '" alt="' + esc(auth.handle) + ' post visual">' : '') +
+            '<div class="p-row">' +
+              '<div class="p-row-start">' +
+                '<button type="button" class="p-btn" data-like-post="' + esc(post.id) + '">' + (post.liked ? '♥ Liked' : '♡ Like') + ' (' + post.likes + ')</button>' +
+                '<button type="button" class="p-btn" data-save-post="' + esc(post.id) + '">' + (post.saved ? 'Saved' : 'Save') + '</button>' +
+                '<button type="button" class="p-btn" data-connect-sub="messages">Message</button>' +
+              '</div>' +
+              '<button type="button" class="p-btn is-primary" data-jump-tab="' + esc(post.ctaTab) + '">' + esc(post.ctaLabel) + '</button>' +
+            '</div>' +
+            commentsHtml +
+            '<form class="p-row" data-comment-form="' + esc(post.id) + '">' +
+              '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add comment as @asha_demo..." required>' +
+              '<button type="submit" class="p-btn">Comment</button>' +
+            '</form>' +
+          '</article>'
+        );
+      }).join('');
     }
-    svg.append(path);
-    return svg;
+
+    return (
+      renderTopBar('Connect', 'DEMO PREVIEW · CONNECT', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-chip-bar">' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'feed' ? ' is-active' : '') + '" data-connect-sub="feed">Social Feed</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'messages' ? ' is-active' : '') + '" data-connect-sub="messages">Messages (' + state.messages.length + ')</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'plus' ? ' is-active' : '') + '" data-connect-sub="plus">+ Create &amp; Destinations</button>' +
+        '</div>' +
+        profileDrawer +
+        bodyHtml +
+      '</div>' +
+      renderDock()
+    );
   }
 
-  function renderDock(activePillar) {
-    const pillars = [
-      ['Connect', '♡', 'connect'],
-      ['Shop', '▢', 'shop'],
-      ['Spark', '✦', 'spark'],
-      ['Move', '➤', 'home'],
-      ['Work', '⌘', 'work'],
-      ['Learn', '⌂', 'learn'],
-    ];
-    return el('nav', { class: 'demo-dock-6', 'aria-label': 'HOWDI canonical six-pillar dock' }, pillars.map(([label, icon, target]) =>
-      el('button', {
-        type: 'button',
-        class: `demo-dock-btn${label === 'Spark' ? ' is-spark' : ''}${activePillar === label ? ' is-active' : ''}`,
-        'aria-current': activePillar === label ? 'page' : null,
-        onClick: () => {
-          if (label === 'Move') {
-            state.homeFeaturePillar = 'Move';
-            switchGalleryTab('home');
-          } else {
-            switchGalleryTab(target);
+  function renderVibeScreen() {
+    var fallbackHtml = state.vibe.error ? (
+      '<div class="vibe-fallback" role="status">' +
+        '<strong>Video Stream Fallback:</strong> Local WebM clip unavailable in this browser environment. Poster frame and linked Shop/Learn actions remain interactive.' +
+      '</div>'
+    ) : '';
+
+    return (
+      renderTopBar('Vibe', 'DEMO VIDEO · PLAYABLE HTML5', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-row-start" style="background:none;border:0;padding:0;cursor:pointer;" data-jump-tab="connect">' +
+              '<img class="p-avatar p-avatar-md" src="' + PROFILES.meera.avatar + '" alt="@meera_makes">' +
+              '<div style="text-align:left;"><strong>' + esc(PROFILES.meera.handle) + ' · Crochet Loop Tutorial</strong><div class="p-meta">Short Video -> Product &amp; Skill Flow</div></div>' +
+            '</button>' +
+            '<span class="p1-badge">Captions ON</span>' +
+          '</div>' +
+          fallbackHtml +
+          '<div class="vibe-player-wrap">' +
+            '<video id="vibe-video-player" class="vibe-video" playsinline preload="metadata" poster="assets/vibe-crochet-poster.webp"' + (state.vibe.muted ? ' muted' : '') + '>' +
+              '<source src="assets/vibe-crochet-demo.webm" type="video/webm">' +
+              '<track kind="subtitles" src="assets/vibe-crochet-demo.vtt" srclang="en" label="English" default>' +
+            '</video>' +
+            '<div class="vibe-controls">' +
+              '<button type="button" id="vibe-play-btn" class="p-btn is-primary" data-vibe-action="play">' + (state.vibe.playing ? 'Pause' : 'Play Video') + '</button>' +
+              '<button type="button" id="vibe-mute-btn" class="p-btn" data-vibe-action="mute">' + (state.vibe.muted ? 'Unmute' : 'Mute') + '</button>' +
+              '<input type="range" id="vibe-scrubber" class="vibe-scrubber" min="0" max="100" value="0" aria-label="Video timeline position">' +
+              '<span id="vibe-time-readout" class="p-meta">0:00 / 0:06</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="p-row">' +
+            '<div class="p-row-start">' +
+              '<button type="button" class="p-btn" data-vibe-action="like">' + (state.vibe.liked ? '♥ Liked (129)' : '♡ Like (128)') + '</button>' +
+              '<button type="button" class="p-btn" data-vibe-action="save">' + (state.vibe.saved ? 'Bookmarked' : 'Bookmark') + '</button>' +
+            '</div>' +
+            '<div class="p-row-start">' +
+              '<button type="button" class="p-btn" data-jump-tab="learn">Open Crochet Course</button>' +
+              '<button type="button" class="p-btn is-primary" data-jump-tab="shop">Buy Featured Tote</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderShopScreen() {
+    var selected = SHOP_CATALOG.filter(function (c) { return c.id === state.shop.selectedId; })[0] || SHOP_CATALOG[0];
+    var seller = PROFILES[selected.sellerKey] || PROFILES.kavya;
+    var activeImg = selected.images[state.shop.selectedImgIdx] || selected.images[0];
+    var categories = ['All', 'Handmade Crafts', 'Home & Living', 'Farm Fresh', 'Digital Skills'];
+    var filtered = SHOP_CATALOG.filter(function (item) {
+      var catOk = state.shop.category === 'All' || item.category === state.shop.category;
+      var q = state.shop.query.trim().toLowerCase();
+      var qOk = !q || item.title.toLowerCase().indexOf(q) !== -1 || item.category.toLowerCase().indexOf(q) !== -1;
+      return catOk && qOk;
+    });
+
+    var sparkPublishedBanner = state.shop.sparkPublishedListing ? (
+      '<div class="p-card" style="border-color: var(--h-ok-border); background: var(--h-ok-bg);">' +
+        '<span class="p1-badge is-ok">Spark Approved &amp; Published to Seller Studio (' + esc(state.shop.sparkPublishedListing.lang) + ')</span>' +
+        '<h4 class="p-title" style="margin-top:6px;">' + esc(state.shop.sparkPublishedListing.title) + '</h4>' +
+        '<p class="p-subtitle">' + esc(state.shop.sparkPublishedListing.desc) + '</p>' +
+      '</div>'
+    ) : '';
+
+    var bodyHtml = '';
+    if (state.shop.subView === 'seller') {
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.kavya.avatar + '" alt="@kavya_craft"><div><h4 class="p-title">Seller Studio · ' + esc(PROFILES.kavya.handle) + '</h4><p class="p-subtitle">Synced in real time with Buyer Checkout (' + esc(SHOP_STEPS[state.shop.orderStep]) + ')</p></div></div>' +
+            '<span class="p1-badge is-warn">MONEY_DISABLED</span>' +
+          '</div>' +
+          sparkPublishedBanner +
+          '<blockquote class="p-quote">"I never imagined my handmade work could find its first customer through one connected experience."<cite>— @kavya_craft · Fictional Maker Story</cite></blockquote>' +
+          '<div class="p-card-soft p-stack">' +
+            '<strong>Incoming Demo Order from ' + esc(PROFILES.asha.handle) + '</strong>' +
+            '<p class="p-subtitle">Current Stage (' + (state.shop.orderStep + 1) + '/12): <strong>' + esc(SHOP_STEPS[state.shop.orderStep]) + '</strong></p>' +
+            '<div class="p-row">' +
+              '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep >= 11 ? ' disabled' : '') + '>Advance Fulfillment Step</button>' +
+              '<button type="button" class="p-btn" data-shop-step="reset">Reset 12-Step Demo</button>' +
+              '<button type="button" class="p-btn" data-jump-tab="spark">Draft with Spark AI</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      );
+    } else if (state.shop.subView === 'lifecycle') {
+      var stepsHtml = SHOP_STEPS.map(function (st, idx) {
+        var cls = idx < state.shop.orderStep ? 'spark-step is-done' : (idx === state.shop.orderStep ? 'spark-step is-current' : 'spark-step');
+        return '<button type="button" class="' + cls + '" data-shop-set-step="' + idx + '">' + esc(st) + '</button>';
+      }).join('');
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<h4 class="p-title">12-Step Buyer &amp; Seller Order Lifecycle</h4>' +
+          '<p class="p-subtitle">Tap any stage to inspect synced buyer + seller fulfillment without real payments (`MONEY_DISABLED=true`).</p>' +
+          '<div class="spark-pipeline">' + stepsHtml + '</div>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep >= 11 ? ' disabled' : '') + '>Next Stage -></button>' +
+            '<button type="button" class="p-btn" data-shop-sub="seller">Open Seller Console</button>' +
+          '</div>' +
+        '</div>'
+      );
+    } else {
+      bodyHtml = (
+        sparkPublishedBanner +
+        '<div class="p-card p-stack">' +
+          '<div class="p-chip-bar">' +
+            categories.map(function (c) {
+              return '<button type="button" class="p-chip' + (state.shop.category === c ? ' is-active' : '') + '" data-shop-cat="' + esc(c) + '">' + esc(c) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<input type="search" class="p-input" placeholder="Search Shop categories, crochet, millet crates, starter kits..." value="' + esc(state.shop.query) + '" data-shop-search aria-label="Search Shop">' +
+          '<div class="p-grid-2">' +
+            filtered.map(function (it) {
+              return (
+                '<button type="button" class="p-card-soft" style="text-align:left;cursor:pointer;' + (it.id === selected.id ? 'border-color:var(--h-primary);background:var(--h-primary-soft);' : '') + '" data-shop-select="' + esc(it.id) + '">' +
+                  '<strong>' + esc(it.title) + '</strong>' +
+                  '<div class="p-meta">' + esc(it.category) + ' · ' + esc((PROFILES[it.sellerKey] || PROFILES.kavya).handle) + '</div>' +
+                '</button>'
+              );
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="p-card p-stack">' +
+          '<img class="p-media-img" src="' + activeImg + '" alt="' + esc(selected.title) + '">' +
+          '<div class="p-chip-bar">' +
+            selected.images.map(function (im, i) {
+              return '<button type="button" class="p-chip' + (i === state.shop.selectedImgIdx ? ' is-active' : '') + '" data-shop-img="' + i + '">Photo ' + (i + 1) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="p-row">' +
+            '<div><h4 class="p-title">' + esc(selected.title) + '</h4><p class="p-subtitle">Seller: ' + esc(seller.handle) + ' · ' + esc(selected.priceLabel) + '</p></div>' +
+            '<span class="p1-badge is-ok">Order Step ' + (state.shop.orderStep + 1) + '/12</span>' +
+          '</div>' +
+          '<p class="p-subtitle">' + esc(selected.story) + '</p>' +
+          '<div class="p-chip-bar">' +
+            selected.variants.map(function (v) {
+              return '<button type="button" class="p-chip' + (state.shop.selectedVariant === v ? ' is-active' : '') + '" data-shop-variant="' + esc(v) + '">' + esc(v) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-shop-step="next">' + (state.shop.orderStep < 5 ? 'Advance Demo Order -> Step ' + (state.shop.orderStep + 2) : 'View / Advance Step ' + (state.shop.orderStep + 2)) + '</button>' +
+            '<button type="button" class="p-btn" data-jump-tab="vibe">Watch Maker Clip</button>' +
+          '</div>' +
+          '<blockquote class="p-quote">"I never imagined my handmade work could find its first customer through one connected experience."<cite>— @kavya_craft · Maker Story Quote</cite></blockquote>' +
+        '</div>' +
+        '<div class="p-card p-stack">' +
+          '<strong>Verified Demo Product Reviews (' + state.shop.reviews.length + ')</strong>' +
+          state.shop.reviews.map(function (rv) {
+            var ra = PROFILES[rv.authorKey] || PROFILES.nitin;
+            return '<div class="comment-item"><img class="p-avatar" src="' + ra.avatar + '" alt="' + esc(ra.handle) + '"><div><strong>' + esc(ra.handle) + ' · ★' + rv.rating + '/5</strong><p class="p-subtitle">' + esc(rv.text) + '</p></div></div>';
+          }).join('') +
+          '<form class="p-row" data-shop-review-form>' +
+            '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add demo review as @asha_demo..." required>' +
+            '<button type="submit" class="p-btn">Post Review</button>' +
+          '</form>' +
+        '</div>'
+      );
+    }
+
+    return (
+      renderTopBar('Shop', 'DEMO SHOP · MONEY_DISABLED', 'warn') +
+      '<div class="app-body">' +
+        '<div class="p-chip-bar">' +
+          '<button type="button" class="p-chip' + (state.shop.subView === 'buyer' ? ' is-active' : '') + '" data-shop-sub="buyer">Buyer Marketplace</button>' +
+          '<button type="button" class="p-chip' + (state.shop.subView === 'seller' ? ' is-active' : '') + '" data-shop-sub="seller">Seller Studio (@kavya_craft)</button>' +
+          '<button type="button" class="p-chip' + (state.shop.subView === 'lifecycle' ? ' is-active' : '') + '" data-shop-sub="lifecycle">12-Step Lifecycle</button>' +
+        '</div>' +
+        bodyHtml +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderSparkScreen() {
+    var sc = state.spark.scenario;
+    var pipelineHtml = SPARK_STAGE_NAMES.map(function (name, idx) {
+      var cls = idx < state.spark.stageIndex ? 'spark-step is-done' : (idx === state.spark.stageIndex ? 'spark-step is-current' : 'spark-step');
+      return '<span class="' + cls + '">' + (idx + 1) + '. ' + esc(name) + '</span>';
+    }).join('');
+
+    var subHtml = '';
+    if (state.spark.subView === 'ai-gateway') {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row"><h4 class="p-title">Connect Your AI Gateway</h4><span class="p1-badge is-ok">Zero Keys / Zero Passwords Collected</span></div>' +
+          '<p class="p-subtitle">Spark routes tasks cleanly with transparent capability statuses and explicit human permission toggles.</p>' +
+          state.spark.providers.map(function (pv) {
+            var bCls = pv.status === 'Available' ? 'is-ok' : (pv.status === 'Unavailable' ? 'is-danger' : 'is-warn');
+            return (
+              '<div class="p-card-soft p-row">' +
+                '<div><strong>' + esc(pv.name) + '</strong><p class="p-subtitle">' + esc(pv.note) + '</p></div>' +
+                '<span class="p1-badge ' + bCls + '">' + esc(pv.status) + '</span>' +
+              '</div>'
+            );
+          }).join('') +
+          '<div class="p-card-soft p-stack">' +
+            '<strong>Permission Boundaries</strong>' +
+            '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.drafts ? 'checked' : '') + ' data-spark-perm="drafts"> Allow Spark to prepare Seller/Work drafts (manual confirm always required)</label>' +
+            '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.learn ? 'checked' : '') + ' data-spark-perm="learn"> Personalize Learn study plans locally in session</label>' +
+            '<label class="p-row-start"><input type="checkbox" checked disabled> Never store passwords, API keys, or initiate charges (Enforced)</label>' +
+          '</div>' +
+        '</div>'
+      );
+    } else {
+      var scenContent = '';
+      if (sc === 'seller') {
+        var copy = SPARK_COPY[state.spark.lang] || SPARK_COPY.EN;
+        scenContent = (
+          '<div class="p-card p-stack">' +
+            '<div class="p-row">' +
+              '<strong>Seller Draft Assistant (' + esc(PROFILES.kavya.handle) + ')</strong>' +
+              '<div class="p-chip-bar">' +
+                '<button type="button" class="p-chip' + (state.spark.lang === 'EN' ? ' is-active' : '') + '" data-spark-lang="EN">English (EN)</button>' +
+                '<button type="button" class="p-chip' + (state.spark.lang === 'TE' ? ' is-active' : '') + '" data-spark-lang="TE">తెలుగు (TE)</button>' +
+                '<button type="button" class="p-chip' + (state.spark.lang === 'HI' ? ' is-active' : '') + '" data-spark-lang="HI">हिन्दी (HI)</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="p-card-soft p-stack">' +
+              '<span class="p1-badge">' + esc(state.spark.lang) + ' Draft Preview — Pending Seller Confirmation</span>' +
+              '<strong>' + esc(copy.title) + '</strong>' +
+              '<p class="p-subtitle">' + esc(copy.desc) + '</p>' +
+              '<p class="p-meta">' + esc(copy.hint) + '</p>' +
+            '</div>' +
+            '<div class="p-row">' +
+              (state.spark.sellerApproved ? (
+                '<span class="p1-badge is-ok">Approved &amp; Sent to Shop Seller Studio</span>' +
+                '<div class="p-row-start"><button type="button" class="p-btn is-primary" data-jump-tab="shop">View Published Draft in Shop</button><button type="button" class="p-btn" data-spark-unapprove>Revoke Draft</button></div>'
+              ) : (
+                '<button type="button" class="p-btn is-primary" data-spark-approve>Approve &amp; Publish Demo Listing to Shop</button>' +
+                '<span class="p-meta">Gate active: Spark never writes to Shop until clicked.</span>'
+              )) +
+            '</div>' +
+          '</div>'
+        );
+      } else if (sc === 'farmer') {
+        scenContent = (
+          '<div class="p-card p-stack">' +
+            '<strong>Kisan Field Planner (' + esc(PROFILES.suresh.handle) + ')</strong>' +
+            '<p class="p-subtitle">Draft AI Observation: Check morning topsoil moisture 4 cm deep before turning drip valve on Onion Block B.</p>' +
+            '<div class="p-card-soft" style="border-color: var(--h-warn-border); background: var(--h-warn-bg);">' +
+              '<span class="p1-badge is-warn">OFFICIAL ADVISORY BOUNDARY</span>' +
+              '<p class="p-subtitle" style="margin-top:6px;">Spark suggestions are non-binding planning drafts. Always verify dosage, sprays, or seed advisories with your local Krishi Vigyan Kendra (KVK) or State Agriculture Officer.</p>' +
+            '</div>' +
+            '<div class="p-row">' +
+              '<button type="button" class="p-btn is-primary" data-spark-farmer-check>' + (state.spark.farmerChecklistDone ? 'Field Checklist Verified ✓' : 'Confirm Local KVK Check') + '</button>' +
+              '<button type="button" class="p-btn" data-open-kisan-learn>Open Kisan Doorway in Learn</button>' +
+            '</div>' +
+          '</div>'
+        );
+      } else if (sc === 'student') {
+        scenContent = (
+          '<div class="p-card p-stack">' +
+            '<strong>Student Learning Schedule (' + esc(PROFILES.asha.handle) + ')</strong>' +
+            '<p class="p-subtitle">Plan: 15 mins crochet loop mechanics -> 1 quiz check -> draft your first eco-craft card in School OS / Learn.</p>' +
+            '<button type="button" class="p-btn is-primary" data-jump-tab="learn">Launch Learn Study Track</button>' +
+          '</div>'
+        );
+      } else if (sc === 'worker') {
+        scenContent = (
+          '<div class="p-card p-stack">' +
+            '<strong>Worker Quote Verification (' + esc(PROFILES.rafi.handle) + ')</strong>' +
+            '<p class="p-subtitle">Breaks fan installation labor + earthing check into transparent line items for customer sign-off before arrival.</p>' +
+            '<button type="button" class="p-btn is-primary" data-jump-tab="work">Inspect Quote in Work</button>' +
+          '</div>'
+        );
+      } else {
+        scenContent = (
+          '<div class="p-card p-stack">' +
+            '<strong>Everyday Neighbor Plan (' + esc(PROFILES.asha.handle) + ')</strong>' +
+            '<p class="p-subtitle">Organizes 1 handmade gift from @kavya_craft, 1 short afternoon Move demo hop with @rafi_demo, and zero unexpected charges.</p>' +
+            '<button type="button" class="p-btn is-primary" data-jump-tab="home">Sync to Home Continuation</button>' +
+          '</div>'
+        );
+      }
+
+      subHtml = (
+        '<div class="p-chip-bar">' +
+          '<button type="button" class="p-chip' + (sc === 'seller' ? ' is-active' : '') + '" data-spark-scen="seller">Seller (EN/TE/HI)</button>' +
+          '<button type="button" class="p-chip' + (sc === 'farmer' ? ' is-active' : '') + '" data-spark-scen="farmer">Farmer (Kisan)</button>' +
+          '<button type="button" class="p-chip' + (sc === 'student' ? ' is-active' : '') + '" data-spark-scen="student">Student</button>' +
+          '<button type="button" class="p-chip' + (sc === 'worker' ? ' is-active' : '') + '" data-spark-scen="worker">Worker Quote</button>' +
+          '<button type="button" class="p-chip' + (sc === 'normal' ? ' is-active' : '') + '" data-spark-scen="normal">Normal Day</button>' +
+        '</div>' +
+        '<div class="p-card-soft p-stack">' +
+          '<span class="p-meta">8-Stage Human-Gated Spark Flow</span>' +
+          '<div class="spark-pipeline">' + pipelineHtml + '</div>' +
+        '</div>' +
+        scenContent
+      );
+    }
+
+    return (
+      renderTopBar('Spark', 'SPARK COMMAND CENTRE · SAFE DEMO', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-card p-stack">' +
+          '<h4 class="p-title">One Spark. Many AI capabilities. More possibilities.</h4>' +
+          '<div class="p-chip-bar">' +
+            '<button type="button" class="p-chip' + (state.spark.subView === 'tasks' ? ' is-active' : '') + '" data-spark-sub="tasks">Task Workflows</button>' +
+            '<button type="button" class="p-chip' + (state.spark.subView === 'ai-gateway' ? ' is-active' : '') + '" data-spark-sub="ai-gateway">Connect Your AI (Gateway)</button>' +
+          '</div>' +
+        '</div>' +
+        subHtml +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderMoveScreen() {
+    var statusText = state.move.cancelled ? 'Cancelled' : state.move.unavailable ? 'No Demo Driver Available' : MOVE_STATES[state.move.stepIdx];
+    var subHtml = '';
+    if (state.move.subView === 'driver') {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_demo"><div><strong>Driver View · ' + esc(PROFILES.rafi.handle) + '</strong><div class="p-meta">Paired with Rider ' + esc(PROFILES.asha.handle) + '</div></div></div><span class="p1-badge">' + esc(statusText) + '</span></div>' +
+          '<p class="p-subtitle">Pickup: Indiranagar Metro Gate -> Drop: Ulsoor Craft Studio (2.6 km simulated leg).</p>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-move-action="advance"' + (state.move.cancelled || state.move.unavailable || state.move.stepIdx >= MOVE_STATES.length - 1 ? ' disabled' : '') + '>Advance Driver Stage -></button>' +
+            '<button type="button" class="p-btn" data-move-action="reset">Reset Trip</button>' +
+          '</div>' +
+        '</div>'
+      );
+    } else if (state.move.subView === 'safety') {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<strong>Move Trip Safety &amp; Zero-Charge Receipt Preview</strong>' +
+          '<div class="p-card-soft p-stack">' +
+            '<span><strong>Route Reference:</strong> Indiranagar -> Ulsoor (DEMO ONLY · Live dispatch blocked)</span>' +
+            '<span><strong>Estimated Distance:</strong> 2.6 km · <strong>Charge Collected:</strong> INR 0 (MONEY_DISABLED=true)</span>' +
+          '</div>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-move-action="safety">' + (state.move.safetyShared ? 'Route Shared to Trusted Circle ✓' : 'Share Demo Route to Family Circle') + '</button>' +
+            '<span class="p-meta">Live emergency &amp; dispatch require real production onboarding.</span>' +
+          '</div>' +
+        '</div>'
+      );
+    } else {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.asha.avatar + '" alt="@asha_demo"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_demo"><div><strong>Rider ' + esc(PROFILES.asha.handle) + ' + Driver ' + esc(PROFILES.rafi.handle) + '</strong><div class="p-meta">Current State: ' + esc(statusText) + '</div></div></div><span class="p1-badge is-warn">LIVE RIDES BLOCKED</span></div>' +
+          '<div class="spark-pipeline">' +
+            MOVE_STATES.map(function (st, idx) {
+              var cls = !state.move.cancelled && !state.move.unavailable && idx === state.move.stepIdx ? 'spark-step is-current' : (!state.move.cancelled && idx < state.move.stepIdx ? 'spark-step is-done' : 'spark-step');
+              return '<span class="' + cls + '">' + esc(st) + '</span>';
+            }).join('') +
+          '</div>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-move-action="advance"' + (state.move.cancelled || state.move.unavailable || state.move.stepIdx >= MOVE_STATES.length - 1 ? ' disabled' : '') + '>Advance Trip Stage</button>' +
+            '<button type="button" class="p-btn" data-move-action="cancel">Simulate Cancel</button>' +
+            '<button type="button" class="p-btn" data-move-action="unavailable">Simulate Unavailable</button>' +
+            '<button type="button" class="p-btn" data-move-action="reset">Reset</button>' +
+          '</div>' +
+          '<blockquote class="p-quote">"Having pickup requests, Shop parcel drops, and electrical Work gigs in one honest app saves two hours every morning."<cite>— @rafi_demo · Fictional Partner Quote</cite></blockquote>' +
+        '</div>'
+      );
+    }
+
+    return (
+      renderTopBar('Move', 'ISOLATED DEMO · LIVE RIDES BLOCKED', 'warn') +
+      '<div class="app-body">' +
+        '<div class="p-chip-bar">' +
+          '<button type="button" class="p-chip' + (state.move.subView === 'rider' ? ' is-active' : '') + '" data-move-sub="rider">Rider View (@asha_demo)</button>' +
+          '<button type="button" class="p-chip' + (state.move.subView === 'driver' ? ' is-active' : '') + '" data-move-sub="driver">Driver View (@rafi_demo)</button>' +
+          '<button type="button" class="p-chip' + (state.move.subView === 'safety' ? ' is-active' : '') + '" data-move-sub="safety">Receipt &amp; Safety</button>' +
+        '</div>' +
+        subHtml +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderWorkScreen() {
+    var statusText = state.work.cancelled ? 'Job Cancelled' : state.work.unavailable ? 'Worker Unavailable' : WORK_STATES[state.work.stepIdx];
+    return (
+      renderTopBar('Work', 'INDEPENDENT PILLAR · DEMO', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-chip-bar">' +
+          '<button type="button" class="p-chip' + (state.work.subView === 'requester' ? ' is-active' : '') + '" data-work-sub="requester">Customer View (@asha_demo)</button>' +
+          '<button type="button" class="p-chip' + (state.work.subView === 'worker' ? ' is-active' : '') + '" data-work-sub="worker">Technician View (@rafi_demo)</button>' +
+        '</div>' +
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_demo"><div><h4 class="p-title">' + (state.work.subView === 'worker' ? 'Worker Console · @rafi_demo' : 'Ceiling Fan Installation &amp; Wiring Check') + '</h4><p class="p-subtitle">Work stays independent of Connect social feeds · Status: <strong>' + esc(statusText) + '</strong></p></div></div>' +
+            '<span class="p1-badge is-warn">MONEY_DISABLED</span>' +
+          '</div>' +
+          '<div class="spark-pipeline">' +
+            WORK_STATES.map(function (st, idx) {
+              var cls = !state.work.cancelled && !state.work.unavailable && idx === state.work.stepIdx ? 'spark-step is-current' : (!state.work.cancelled && idx < state.work.stepIdx ? 'spark-step is-done' : 'spark-step');
+              return '<span class="' + cls + '">' + esc(st) + '</span>';
+            }).join('') +
+          '</div>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-work-action="advance"' + (state.work.cancelled || state.work.unavailable || state.work.stepIdx >= WORK_STATES.length - 1 ? ' disabled' : '') + '>Advance Work State</button>' +
+            '<button type="button" class="p-btn" data-work-action="cancel">Cancel Request</button>' +
+            '<button type="button" class="p-btn" data-work-action="unavailable">Test Unavailable</button>' +
+            '<button type="button" class="p-btn" data-work-action="reset">Reset</button>' +
+          '</div>' +
+          '<blockquote class="p-quote">"Upfront scope and zero hidden middleman commissions give technicians confidence to accept nearby jobs fairly."<cite>— @rafi_demo · Fictional Worker Quote</cite></blockquote>' +
+        '</div>' +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderLearnScreen() {
+    var doneCount = [1, 2, 3].filter(function (i) { return state.learn.lessonDone[i]; }).length + (state.learn.quizPassed ? 1 : 0);
+    var pct = Math.round((doneCount / 4) * 100);
+    var subHtml = '';
+    if (state.learn.subView === 'kisan') {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<span class="p1-badge is-ok">KISAN DOORWAY (UNDER SPARK &amp; LEARN/WORK)</span>' +
+          '<h4 class="p-title">Soil Moisture, Drip Schedules &amp; FPO Catalog Prep</h4>' +
+          '<p class="p-subtitle">Explore short seasonal modules built for @suresh_kisan_demo. Direct farm-gate discovery flows into Shop while chemical guidance stays verified with local KVK advisories.</p>' +
+          '<div class="p-row"><button type="button" class="p-btn is-primary" data-open-kisan>Open Kisan Planner in Spark</button><button type="button" class="p-btn" data-jump-tab="shop">View Farm Listing in Shop</button></div>' +
+        '</div>'
+      );
+    } else if (state.learn.subView === 'schoolos') {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<span class="p1-badge">SCHOOL OS DOORWAY</span>' +
+          '<h4 class="p-title">Structured Organization Learning · Sample Classroom</h4>' +
+          '<p class="p-subtitle">Accessed via Learn and approved School organization routes — keeps verified timetables, homework check-ins, and parent notes inside safe circle permissions.</p>' +
+          '<div class="p-card-soft p-stack"><strong>Today\'s Sample Modules</strong><span>• Class 8 Mathematics: Linear Equations Practice (18/25 completed)</span><span>• Vernacular Science Lab: Soil Filtration Worksheet</span></div>' +
+        '</div>'
+      );
+    } else {
+      subHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.meera.avatar + '" alt="@meera_makes"><div><h4 class="p-title">Crochet Micro-Business in 15 Minutes</h4><p class="p-subtitle">Instructor: ' + esc(PROFILES.meera.handle) + ' · Progress: ' + pct + '%</p></div></div><button type="button" class="p-btn" data-jump-tab="vibe">Watch Companion Vibe</button></div>' +
+          '<div class="p-stack">' +
+            '<label class="p-card-soft p-row-start"><input type="checkbox"' + (state.learn.lessonDone[1] ? ' checked' : '') + ' data-learn-lesson="1"> Lesson 1: Even Stitch Tension &amp; Natural Cotton Cord Prep (5 min)</label>' +
+            '<label class="p-card-soft p-row-start"><input type="checkbox"' + (state.learn.lessonDone[2] ? ' checked' : '') + ' data-learn-lesson="2"> Lesson 2: Handle Reinforcement for 5 kg Grocery Loads (5 min)</label>' +
+            '<label class="p-card-soft p-row-start"><input type="checkbox"' + (state.learn.lessonDone[3] ? ' checked' : '') + ' data-learn-lesson="3"> Lesson 3: Fair Zero-Hidden-Fee Packaging &amp; Photo Card (5 min)</label>' +
+          '</div>' +
+          '<div class="p-card-soft p-stack">' +
+            '<strong>Quick Knowledge Check</strong>' +
+            '<div class="p-chip-bar">' +
+              '<button type="button" class="p-chip' + (state.learn.quizChoice === 'cotton' ? ' is-active' : '') + '" data-learn-quiz="cotton">Double-reinforced unbleached cotton cord</button>' +
+              '<button type="button" class="p-chip' + (state.learn.quizChoice === 'plastic' ? ' is-active' : '') + '" data-learn-quiz="plastic">Thin single-ply nylon</button>' +
+            '</div>' +
+            (state.learn.quizPassed ? '<div class="p-row"><span class="p1-badge is-ok">Course Completed! Seller Listing Unlocked</span><button type="button" class="p-btn is-primary" data-jump-tab="spark">Draft First Tote in Spark -> Shop</button></div>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    return (
+      renderTopBar('Learn', 'DEMO LEARN · ' + pct + '% COMPLETE', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-chip-bar">' +
+          '<button type="button" class="p-chip' + (state.learn.subView === 'crochet' ? ' is-active' : '') + '" data-learn-sub="crochet">Crochet -> Shop Course</button>' +
+          '<button type="button" class="p-chip' + (state.learn.subView === 'kisan' ? ' is-active' : '') + '" data-learn-sub="kisan">Kisan Learning Doorway</button>' +
+          '<button type="button" class="p-chip' + (state.learn.subView === 'schoolos' ? ' is-active' : '') + '" data-learn-sub="schoolos">School OS Preview</button>' +
+        '</div>' +
+        subHtml +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderMyHowdiScreen() {
+    var caps = Object.keys(state.myhowdi.capabilities).map(function (role) {
+      var locked = role === 'CUSTOMER';
+      var active = !!state.myhowdi.capabilities[role];
+      return (
+        '<button type="button" class="p-chip' + (active ? ' is-active' : '') + '" data-cap-toggle="' + esc(role) + '"' + (locked ? ' disabled title="CUSTOMER is the permanent base role"' : '') + '>' +
+          esc(role) + (locked ? ' (Base Locked)' : active ? ' ✓' : '') +
+        '</button>'
+      );
+    }).join('');
+
+    return (
+      renderTopBar('My HOWDI', 'IDENTITY &amp; SPACES · SAFE DEMO', 'ok') +
+      '<div class="app-body">' +
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-lg" src="' + PROFILES.asha.avatar + '" alt="@asha_demo"><div><h4 class="p-title">' + esc(PROFILES.asha.name) + ' · ' + esc(PROFILES.asha.handle) + '</h4><p class="p-subtitle">Public handle only · Zero internal database/UUID IDs exposed.</p></div></div>' +
+            '<button type="button" class="p-btn is-primary" data-action="dock-toggle">Customize Dock (⋯)</button>' +
+          '</div>' +
+          '<strong>My Capabilities (No internal staff roles ever listed)</strong>' +
+          '<div class="p-chip-bar">' + caps + '</div>' +
+        '</div>' +
+        '<div class="p-card p-stack">' +
+          '<div class="p-row"><strong>Trusted Spaces &amp; Privacy Control</strong><span class="p1-badge">' + esc(state.privacyMode) + '</span></div>' +
+          '<div class="p-chip-bar">' +
+            ['Public Circle', 'Trusted Circle', 'Private Only'].map(function (pm) {
+              return '<button type="button" class="p-chip' + (state.privacyMode === pm ? ' is-active' : '') + '" data-privacy-mode="' + esc(pm) + '">' + esc(pm) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<form class="p-row" data-add-space-form>' +
+            '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add a Trusted Space name (demo)..." required>' +
+            '<button type="submit" class="p-btn">Create Space</button>' +
+          '</form>' +
+        '</div>' +
+        '<div class="p-card-soft p-stack">' +
+          '<span class="p1-badge is-danger">HPAY &amp; LIVE MONEY FLOWS LOCKED (MONEY_DISABLED=true)</span>' +
+          '<p class="p-subtitle">Zero wallets, cards, UPI transfers, or paid bookings can run from this public preview site.</p>' +
+        '</div>' +
+      '</div>' +
+      renderDock()
+    );
+  }
+
+  function renderPanel(tabId) {
+    var panel = document.getElementById('demo-panel-' + tabId);
+    if (!panel) return;
+    var screen = panel.querySelector('.demo-screen');
+    if (!screen) return;
+
+    var html = '';
+    if (tabId === 'home') html = renderHomeScreen();
+    else if (tabId === 'connect') html = renderConnectScreen();
+    else if (tabId === 'vibe') html = renderVibeScreen();
+    else if (tabId === 'shop') html = renderShopScreen();
+    else if (tabId === 'spark') html = renderSparkScreen();
+    else if (tabId === 'move') html = renderMoveScreen();
+    else if (tabId === 'work') html = renderWorkScreen();
+    else if (tabId === 'learn') html = renderLearnScreen();
+    else html = renderMyHowdiScreen();
+
+    screen.innerHTML = html;
+
+    if (tabId === 'vibe') {
+      bindVideoElement();
+    }
+  }
+
+  function bindVideoElement() {
+    var video = document.getElementById('vibe-video-player');
+    var playBtn = document.getElementById('vibe-play-btn');
+    var muteBtn = document.getElementById('vibe-mute-btn');
+    var scrubber = document.getElementById('vibe-scrubber');
+    var readout = document.getElementById('vibe-time-readout');
+    if (!video) return;
+
+    function safeDur() {
+      return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (state.vibe.duration || 6);
+    }
+
+    function fmtTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '0:06';
+      var s = Math.floor(sec);
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
+
+    function syncReadout() {
+      var dur = safeDur();
+      var cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      if (scrubber && dur > 0) scrubber.value = String(Math.min(100, Math.round((cur / dur) * 100)));
+      if (readout) readout.textContent = fmtTime(cur) + ' / ' + fmtTime(dur);
+    }
+
+    video.muted = !!state.vibe.muted;
+    video.addEventListener('loadedmetadata', function () {
+      state.vibe.duration = safeDur();
+      syncReadout();
+    });
+    video.addEventListener('durationchange', function () {
+      state.vibe.duration = safeDur();
+      syncReadout();
+    });
+    video.addEventListener('timeupdate', function () {
+      state.vibe.currentTime = video.currentTime;
+      syncReadout();
+    });
+    video.addEventListener('play', function () {
+      state.vibe.playing = true;
+      if (playBtn) playBtn.textContent = 'Pause';
+    });
+    video.addEventListener('pause', function () {
+      state.vibe.playing = false;
+      if (playBtn) playBtn.textContent = 'Play Video';
+    });
+    video.addEventListener('error', function () {
+      state.vibe.error = true;
+      renderPanel('vibe');
+    });
+    if (muteBtn) muteBtn.textContent = video.muted ? 'Unmute' : 'Mute';
+    if (scrubber) {
+      scrubber.addEventListener('input', function () {
+        video.currentTime = (Number(scrubber.value) / 100) * safeDur();
+        syncReadout();
+      });
+    }
+    syncReadout();
+  }
+
+  function handleGlobalClick(e) {
+    var target = e.target.closest('button, [data-open-profile]');
+    if (!target) return;
+
+    var tabJump = target.getAttribute('data-jump-tab');
+    if (tabJump) {
+      e.preventDefault();
+      switchTab(tabJump);
+      return;
+    }
+
+    if (target.matches('[data-action="go-home"]')) {
+      e.preventDefault();
+      switchTab('home');
+      return;
+    }
+    if (target.matches('[data-action="go-myhowdi"]')) {
+      e.preventDefault();
+      switchTab('myhowdi');
+      return;
+    }
+    if (target.matches('[data-action="toggle-notifs"]')) {
+      state.notificationsOpen = !state.notificationsOpen;
+      renderPanel(state.activeTab);
+      return;
+    }
+    if (target.matches('[data-set-space]')) {
+      state.activeSpace = target.getAttribute('data-set-space');
+      renderPanel(state.activeTab);
+      return;
+    }
+    if (target.matches('[data-action="dock-toggle"]')) {
+      state.dockEditorOpen = !state.dockEditorOpen;
+      renderPanel(state.activeTab);
+      return;
+    }
+    if (target.matches('[data-action="dock-reset"]')) {
+      state.dockSlots = defaultDockSlots();
+      renderPanel(state.activeTab);
+      return;
+    }
+    if (target.matches('[data-dock-move]')) {
+      var parts = target.getAttribute('data-dock-move').split(':');
+      var idx = Number(parts[0]);
+      var dir = Number(parts[1]);
+      var dest = idx + dir;
+      if (dest === 2) dest += dir; // Keep index 2 strictly reserved for Spark!
+      if (idx !== 2 && dest >= 0 && dest < 6 && dest !== 2) {
+        var tmp = state.dockSlots[idx];
+        state.dockSlots[idx] = state.dockSlots[dest];
+        state.dockSlots[dest] = tmp;
+        renderPanel(state.activeTab);
+      }
+      return;
+    }
+    if (target.matches('[data-dock-slot]')) {
+      var dKey = target.getAttribute('data-dest-key');
+      var cfg = DESTINATIONS[dKey] || DESTINATIONS.connect;
+      switchTab(cfg.tab, cfg.subView ? { subView: cfg.subView } : null);
+      return;
+    }
+
+    // Connect
+    if (target.matches('[data-connect-sub]')) {
+      state.connectSubView = target.getAttribute('data-connect-sub');
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-open-profile]')) {
+      state.openProfileKey = target.getAttribute('data-open-profile');
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-close-profile]')) {
+      state.openProfileKey = null;
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-follow-key]')) {
+      var fk = target.getAttribute('data-follow-key');
+      state.following[fk] = !state.following[fk];
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-like-post]')) {
+      var pid = target.getAttribute('data-like-post');
+      state.posts.forEach(function (p) {
+        if (p.id === pid) {
+          p.liked = !p.liked;
+          p.likes += p.liked ? 1 : -1;
+        }
+      });
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-save-post]')) {
+      var spid = target.getAttribute('data-save-post');
+      state.posts.forEach(function (p) {
+        if (p.id === spid) p.saved = !p.saved;
+      });
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-toggle-news]')) {
+      state.showNewsSample = !state.showNewsSample;
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-open-kisan]')) {
+      state.spark.subView = 'tasks';
+      state.spark.scenario = 'farmer';
+      switchTab('spark');
+      return;
+    }
+    if (target.matches('[data-open-schoolos]')) {
+      state.learn.subView = 'schoolos';
+      switchTab('learn');
+      return;
+    }
+    if (target.matches('[data-open-kisan-learn]')) {
+      state.learn.subView = 'kisan';
+      switchTab('learn');
+      return;
+    }
+    if (target.matches('[data-msg-partner]')) {
+      state.msgPartnerKey = target.getAttribute('data-msg-partner');
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-msg-attach]')) {
+      var kind = target.getAttribute('data-msg-attach');
+      var msgMap = {
+        voice: 'Voice Note (0:09 · demo): Requesting gift wrapping without plastic ribbon.',
+        product: 'Shared Shop Card: Braided Table Coaster & Cup Basket Set',
+        order: 'Order Status Sync: ' + SHOP_STEPS[state.shop.orderStep],
+        location: 'Demo Location Pin: Indiranagar Metro Pickup Point (live GPS off)',
+        hpay: 'HPAY REFUSED (MONEY_DISABLED=true): Payment collection is disabled on this preview website.'
+      };
+      state.messages.push({ id: 'm-' + Date.now(), from: 'asha', type: kind, text: msgMap[kind] || '' });
+      renderPanel('connect');
+      return;
+    }
+
+    // Vibe actions
+    if (target.matches('[data-vibe-action]')) {
+      var va = target.getAttribute('data-vibe-action');
+      var vid = document.getElementById('vibe-video-player');
+      if (va === 'play' && vid) {
+        if (vid.paused) {
+          var playPromise = vid.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(function () { state.vibe.playing = false; });
           }
-        },
-      }, [el('span', { 'aria-hidden': 'true', text: icon }), el('span', { text: label })])
-    ));
-  }
-
-  function renderTopBar(sectionTitle, rightNode) {
-    return el('div', { class: 'screen-topline' }, [
-      el('button', {
-        type: 'button',
-        class: 'screen-brand-btn',
-        'aria-label': 'HOWDI Home',
-        onClick: () => switchGalleryTab('home'),
-      }, [
-        el('span', { class: 'screen-logo', text: 'H' }),
-        el('span', { text: sectionTitle ? `HOWDI · ${sectionTitle}` : 'HOWDI' }),
-      ]),
-      rightNode || el('span', { class: 'screen-user', text: '@asha_demo · demo' }),
-    ]);
-  }
-
-  function switchGalleryTab(tabKey) {
-    state.activeTab = tabKey;
-    const root = document.querySelector('[data-demo-gallery]');
-    if (!root) return;
-    const tabs = [...root.querySelectorAll('[data-demo-tab]')];
-    const panels = [...root.querySelectorAll('[data-demo-panel]')];
-    tabs.forEach((t) => {
-      const on = t.dataset.demoTab === tabKey;
-      t.classList.toggle('is-active', on);
-      t.setAttribute('aria-selected', String(on));
-      t.tabIndex = on ? 0 : -1;
-    });
-    panels.forEach((p) => {
-      p.hidden = p.dataset.demoPanel !== tabKey;
-    });
-    renderAll();
-  }
-
-  function renderHomePanel() {
-    const host = document.getElementById('demo-panel-home');
-    if (!host) return;
-    const screen = host.querySelector('.demo-screen');
-    if (!screen) return;
-
-    const bagCount = state.bag.reduce((sum, item) => sum + item.qty, 0);
-    const doneLessons = state.learnLessons.filter(Boolean).length;
-    const latestOrder = state.orders[0] || null;
-
-    const wrap = el('div', { class: 'screen-inner p1-wrap' }, [
-      el('div', { class: 'p1-row-between' }, [
-        el('div', {}, [
-          el('div', { class: 'screen-eyebrow', text: 'HOME · PERSONALIZED DEMO' }),
-          el('h3', { text: 'Good morning, Asha.' }),
-        ]),
-        el('button', {
-          type: 'button',
-          class: 'p1-btn',
-          id: 'p1-home-reset',
-          onClick: () => {
-            state = createInitialState();
-            switchGalleryTab('home');
-          },
-        }, 'Reset demo'),
-      ]),
-      el('p', { class: 'p1-muted', text: 'Open Connect, Shop, or Learn below — every action updates your Home activity immediately (local demo only).' }),
-
-      el('div', { class: 'p1-chip-row', role: 'group', 'aria-label': 'Quick jump across Phase 1 pillars' }, [
-        el('button', { type: 'button', class: 'p1-btn is-primary', onClick: () => switchGalleryTab('connect') }, 'Open Connect →'),
-        el('button', { type: 'button', class: 'p1-btn', onClick: () => switchGalleryTab('shop') }, `Open Shop (${bagCount} in bag) →`),
-        el('button', { type: 'button', class: 'p1-btn', onClick: () => switchGalleryTab('learn') }, `Open Learn (${doneLessons}/3) →`),
-      ]),
-
-      el('div', { class: 'p1-card-soft' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Your six pillars' }),
-          el('span', { class: 'p1-badge', text: `Spark centered · ${state.homeFeaturePillar}` }),
-        ]),
-        el('div', { class: 'home-pillar-grid', role: 'group', 'aria-label': 'Explore the six HOWDI pillars in this local demo' },
-          [
-            ['Connect', '♡', 'connect'],
-            ['Shop', '▢', 'shop'],
-            ['Spark', '✦', 'spark'],
-            ['Move', '➤', 'home'],
-            ['Work', '⌘', 'work'],
-            ['Learn', '⌂', 'learn'],
-          ].map(([name, ico, target]) => el('button', {
-            type: 'button',
-            class: `home-pillar${state.homeFeaturePillar === name ? ' is-selected' : ''}`,
-            'aria-pressed': String(state.homeFeaturePillar === name),
-            onClick: () => {
-              state.homeFeaturePillar = name;
-              if (name === 'Move') renderAll();
-              else switchGalleryTab(target);
-            },
-          }, [el('span', { text: ico }), name]))
-        ),
-        state.homeFeaturePillar === 'Move'
-          ? el('p', { class: 'p1-muted', text: 'Move paired rider/passenger demo is scheduled for Phase 2. Preview remains non-booking.' })
-          : null,
-      ]),
-
-      latestOrder ? el('div', { class: 'p1-card' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: `Latest Shop order · ${latestOrder.orderId}` }),
-          el('span', { class: `p1-badge ${latestOrder.status === 'Delivered' ? 'is-ok' : ''}`, text: latestOrder.status }),
-        ]),
-        el('p', { class: 'p1-muted', text: `${latestOrder.title} (${latestOrder.variant}) × ${latestOrder.qty} · ₹${latestOrder.totalPrice} · Seller ${latestOrder.sellerHandle}` }),
-        el('button', {
-          type: 'button',
-          class: 'p1-link',
-          onClick: () => {
-            state.shopSubView = 'orders';
-            switchGalleryTab('shop');
-          },
-        }, 'Inspect shared buyer & seller order →'),
-      ]) : null,
-
-      el('div', { class: 'p1-card' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Recent activity on your demo' }),
-          el('span', { class: 'p1-badge is-warn', text: 'MONEY_DISABLED=true' }),
-        ]),
-        el('div', { class: 'p1-activity-list', id: 'p1-home-activity' }, state.activity.map((item) =>
-          el('div', { class: 'p1-activity-item' }, [
-            el('span', { text: item.text }),
-            el('button', { type: 'button', class: 'p1-link', onClick: () => switchGalleryTab(item.tab) }, 'View'),
-          ])
-        )),
-      ]),
-    ]);
-
-    screen.replaceChildren(
-      renderTopBar('HOME'),
-      wrap,
-      renderDock(null)
-    );
-  }
-
-  function renderConnectPanel() {
-    const host = document.getElementById('demo-panel-connect');
-    if (!host) return;
-    const screen = host.querySelector('.demo-screen');
-    if (!screen) return;
-
-    const topRight = el('div', { style: 'display:flex;align-items:center;gap:6px;' }, [
-      el('span', { class: 'screen-user', text: state.connectDestination }),
-      el('button', {
-        type: 'button',
-        class: 'p1-plus-btn',
-        id: 'p1-connect-plus',
-        'aria-expanded': String(state.connectPlusOpen),
-        onClick: () => {
-          state.connectPlusOpen = !state.connectPlusOpen;
-          renderConnectPanel();
-        },
-      }, '+'),
-    ]);
-
-    const plusSheet = state.connectPlusOpen ? el('div', { class: 'p1-plus-sheet', id: 'p1-plus-sheet', role: 'region', 'aria-label': 'Connect actions and destinations' }, [
-      el('div', { class: 'p1-plus-group-label', text: 'Create (Actions)' }),
-      el('div', { class: 'p1-chip-row' }, [
-        ['New Post', () => { state.connectComposer = 'post'; state.connectDestination = 'Feed'; state.connectPlusOpen = false; }],
-        ['New Story', () => { state.connectComposer = 'story'; state.connectDestination = 'Feed'; state.connectPlusOpen = false; }],
-        ['Vibe Preview', () => { state.connectPlusOpen = false; switchGalleryTab('vibe'); }],
-        ['New Message', () => { state.connectDestination = 'Messages'; state.connectPlusOpen = false; }],
-      ].map(([label, handler]) => el('button', { type: 'button', class: 'p1-btn is-primary', onClick: () => { handler(); renderConnectPanel(); } }, label))),
-      el('div', { class: 'p1-plus-group-label', text: 'Destinations (Explore Connect)' }),
-      el('div', { class: 'p1-chip-row' }, Object.keys(CONNECT_DESTINATIONS).map((dest) =>
-        el('button', {
-          type: 'button',
-          class: `p1-chip${state.connectDestination === dest ? ' is-selected' : ''}`,
-          'aria-pressed': String(state.connectDestination === dest),
-          onClick: () => {
-            if (dest === 'Vibe') {
-              state.connectPlusOpen = false;
-              switchGalleryTab('vibe');
-              return;
-            }
-            state.connectDestination = dest;
-            state.connectPlusOpen = false;
-            addActivity(`Opened Connect → ${dest}.`, 'connect');
-            renderConnectPanel();
-          },
-        }, dest)
-      )),
-    ]) : null;
-
-    const selectedProfile = state.selectedProfileHandle
-      ? (() => {
-        const isKavya = state.selectedProfileHandle === '@kavya_craft';
-        const isMeera = state.selectedProfileHandle === '@meera_makes';
-        return el('div', { class: 'p1-card-soft', id: 'p1-connect-profile-card' }, [
-          el('div', { class: 'p1-row-between' }, [
-            el('strong', { text: `${state.selectedProfileHandle} · Fictional profile` }),
-            el('button', { type: 'button', class: 'p1-link', onClick: () => { state.selectedProfileHandle = null; renderConnectPanel(); } }, 'Close'),
-          ]),
-          el('p', { class: 'p1-muted', text: isKavya ? 'Kavya · Handmade crochet artist & verified demo seller.' : isMeera ? 'Meera · Learning crochet in Learn & Earn to launch her first Shop product.' : 'Fictional HOWDI community profile. Public @username only.' }),
-          el('div', { class: 'p1-chip-row' }, [
-            (isKavya || (isMeera && state.meeraDraft.approved)) ? el('button', {
-              type: 'button',
-              class: 'p1-btn is-primary',
-              onClick: () => {
-                const targetProd = state.products.find((pr) => pr.makerHandle === state.selectedProfileHandle);
-                if (targetProd) {
-                  state.selectedProductId = targetProd.id;
-                  state.selectedVariant = targetProd.variants[0];
-                  state.shopSubView = 'detail';
-                }
-                switchGalleryTab('shop');
-              },
-            }, 'Open Shop storefront →') : null,
-            el('button', {
-              type: 'button',
-              class: 'p1-btn',
-              onClick: () => {
-                if (state.threads[state.selectedProfileHandle]) state.activeChatHandle = state.selectedProfileHandle;
-                state.connectDestination = 'Messages';
-                state.selectedProfileHandle = null;
-                renderConnectPanel();
-              },
-            }, 'Message'),
-          ]),
-        ]);
-      })()
-      : null;
-
-    const selectedStory = state.selectedStoryHandle
-      ? (() => {
-        const s = state.stories.find((x) => x.handle === state.selectedStoryHandle);
-        if (!s) return null;
-        return el('div', { class: 'p1-card-soft', id: 'p1-story-viewer' }, [
-          el('div', { class: 'p1-row-between' }, [
-            el('strong', { text: `${s.name} (${s.handle}) · Story` }),
-            el('button', { type: 'button', class: 'p1-link', onClick: () => { state.selectedStoryHandle = null; renderConnectPanel(); } }, 'Close'),
-          ]),
-          el('p', { style: 'margin:0;font-weight:650;', text: s.title }),
-          el('p', { class: 'p1-muted', text: s.note }),
-        ]);
-      })()
-      : null;
-
-    let bodyNode;
-    if (state.connectDestination === 'Messages') {
-      const chatHandles = Object.keys(state.threads);
-      const msgs = state.threads[state.activeChatHandle] || [];
-      const inputId = 'p1-chat-input';
-      bodyNode = el('div', { class: 'p1-card' }, [
-        el('div', { class: 'p1-chip-row' }, chatHandles.map((h) =>
-          el('button', {
-            type: 'button',
-            class: `p1-chip${state.activeChatHandle === h ? ' is-selected' : ''}`,
-            onClick: () => { state.activeChatHandle = h; renderConnectPanel(); },
-          }, h)
-        )),
-        el('div', { class: 'chat-demo-thread', id: 'p1-chat-thread' }, msgs.map((m) =>
-          el('div', { class: `chat-bubble ${m.from === 'me' ? 'mine' : 'theirs'}`, text: m.text })
-        )),
-        el('form', {
-          class: 'chat-demo-composer',
-          onSubmit: (e) => {
-            e.preventDefault();
-            const inp = document.getElementById(inputId);
-            const val = inp ? inp.value.trim() : '';
-            if (!val) return;
-            state.threads[state.activeChatHandle].push({ from: 'me', text: val });
-            addActivity(`Messaged ${state.activeChatHandle} in Connect.`, 'connect');
-            renderConnectPanel();
-          },
-        }, [
-          el('label', { class: 'sr-only', for: inputId, text: 'Write a demo message' }),
-          el('input', { id: inputId, class: 'p1-input', maxlength: '140', placeholder: `Message ${state.activeChatHandle}…`, required: true }),
-          el('button', { type: 'submit', class: 'p1-btn is-primary', text: 'Send' }),
-        ]),
-      ]);
-    } else if (state.connectDestination !== 'Feed') {
-      bodyNode = el('div', { class: 'p1-card', id: 'p1-connect-dest-card' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: state.connectDestination }),
-          el('button', { type: 'button', class: 'p1-link', onClick: () => { state.connectDestination = 'Feed'; renderConnectPanel(); } }, '← Back to Feed'),
-        ]),
-        el('p', { class: 'p1-muted', text: CONNECT_DESTINATIONS[state.connectDestination] }),
-        el('span', { class: 'p1-badge', text: 'Fictional preview destination · local only' }),
-      ]);
-    } else {
-      const composerNode = state.connectComposer === 'post'
-        ? el('form', {
-          class: 'p1-card-soft',
-          onSubmit: (e) => {
-            e.preventDefault();
-            const inp = document.getElementById('p1-new-post-text');
-            const val = inp ? inp.value.trim() : '';
-            if (!val) return;
-            state.posts.unshift({
-              id: `post-${Date.now()}`,
-              authorName: 'Asha',
-              handle: '@asha_demo',
-              role: 'Shopper (You · Demo)',
-              avatar: 'AS',
-              tone: 'blue',
-              time: 'Just now',
-              copy: val,
-              productId: null,
-              likes: 1,
-              liked: true,
-              comments: [],
-            });
-            state.connectComposer = null;
-            addActivity('Shared a new Connect post as @asha_demo.', 'connect');
-            renderConnectPanel();
-          },
-        }, [
-          el('strong', { text: 'Create a Connect post (@asha_demo)' }),
-          el('input', { id: 'p1-new-post-text', class: 'p1-input', maxlength: '180', placeholder: 'Share a demo post with your circle…', required: true }),
-          el('div', { class: 'p1-chip-row' }, [
-            el('button', { type: 'submit', class: 'p1-btn is-primary', text: 'Post locally' }),
-            el('button', { type: 'button', class: 'p1-btn', text: 'Cancel', onClick: () => { state.connectComposer = null; renderConnectPanel(); } }),
-          ]),
-        ])
-        : state.connectComposer === 'story'
-          ? el('form', {
-            class: 'p1-card-soft',
-            onSubmit: (e) => {
-              e.preventDefault();
-              const inp = document.getElementById('p1-new-story-text');
-              const val = inp ? inp.value.trim() : '';
-              if (!val) return;
-              state.stories.unshift({ handle: '@asha_demo', name: 'Asha', title: 'New demo story', note: val });
-              state.selectedStoryHandle = '@asha_demo';
-              state.connectComposer = null;
-              addActivity('Added a Connect story under @asha_demo.', 'connect');
-              renderConnectPanel();
-            },
-          }, [
-            el('strong', { text: 'Create a Story (@asha_demo)' }),
-            el('input', { id: 'p1-new-story-text', class: 'p1-input', maxlength: '120', placeholder: 'Write a quick story caption…', required: true }),
-            el('div', { class: 'p1-chip-row' }, [
-              el('button', { type: 'submit', class: 'p1-btn is-primary', text: 'Add story' }),
-              el('button', { type: 'button', class: 'p1-btn', text: 'Cancel', onClick: () => { state.connectComposer = null; renderConnectPanel(); } }),
-            ]),
-          ])
-          : null;
-
-      bodyNode = el('div', { class: 'p1-wrap' }, [
-        composerNode,
-        ...state.posts.map((post) => {
-          const linkedProd = post.productId ? state.products.find((pr) => pr.id === post.productId) : null;
-          const replyId = `reply-${post.id}`;
-          return el('article', { class: 'demo-post', 'data-post-id': post.id }, [
-            el('div', { class: 'demo-post-author' }, [
-              el('span', { class: `demo-avatar ${post.tone}`, text: post.avatar }),
-              el('span', {}, [
-                el('strong', { text: post.authorName }),
-                ' ',
-                el('button', {
-                  type: 'button',
-                  class: 'p1-link',
-                  onClick: () => { state.selectedProfileHandle = post.handle; renderConnectPanel(); },
-                }, post.handle),
-                el('small', { style: 'display:block;', text: `${post.role} · ${post.time}` }),
-              ]),
-            ]),
-            el('p', { class: 'demo-post-copy', text: post.copy }),
-            linkedProd ? el('div', { class: 'p1-shop-embed' }, [
-              el('div', {}, [
-                el('strong', { style: 'display:block;font-size:.85rem;', text: linkedProd.title }),
-                el('small', { class: 'p1-muted', text: `₹${linkedProd.price} · by ${linkedProd.makerHandle} · Shop listing` }),
-              ]),
-              el('button', {
-                type: 'button',
-                class: 'p1-btn is-primary',
-                'data-open-shop-product': linkedProd.id,
-                onClick: () => {
-                  state.selectedProductId = linkedProd.id;
-                  state.selectedVariant = linkedProd.variants[0];
-                  state.selectedQty = 1;
-                  state.shopSubView = 'detail';
-                  addActivity(`Opened ${linkedProd.title} from ${post.handle}'s Connect post.`, 'shop');
-                  switchGalleryTab('shop');
-                },
-              }, 'View in Shop →'),
-            ]) : null,
-            el('div', { class: 'demo-post-actions' }, [
-              el('button', {
-                type: 'button',
-                class: 'demo-reaction',
-                'aria-pressed': String(post.liked),
-                onClick: () => {
-                  post.liked = !post.liked;
-                  post.likes += post.liked ? 1 : -1;
-                  if (post.liked) addActivity(`Liked ${post.handle}'s post in Connect.`, 'connect');
-                  renderConnectPanel();
-                },
-              }, `${post.liked ? '♥' : '♡'} ${post.likes}`),
-              el('span', { class: 'p1-muted', text: `${post.comments.length} replies` }),
-            ]),
-            post.comments.length ? el('div', { class: 'demo-comments' }, post.comments.map((c) =>
-              el('div', { class: 'demo-comment-row' }, [
-                el('div', {}, [
-                  el('strong', { text: c.handle }),
-                  el('p', { text: c.text }),
-                ]),
-              ])
-            )) : null,
-            el('form', {
-              class: 'chat-demo-composer',
-              onSubmit: (e) => {
-                e.preventDefault();
-                const inp = document.getElementById(replyId);
-                const val = inp ? inp.value.trim() : '';
-                if (!val) return;
-                post.comments.push({ handle: '@asha_demo', text: val });
-                addActivity(`Replied to ${post.handle} in Connect.`, 'connect');
-                renderConnectPanel();
-              },
-            }, [
-              el('label', { class: 'sr-only', for: replyId, text: `Reply to ${post.handle}` }),
-              el('input', { id: replyId, class: 'p1-input', maxlength: '140', placeholder: `Reply to ${post.handle}…` }),
-              el('button', { type: 'submit', class: 'p1-btn', text: 'Reply' }),
-            ]),
-          ]);
-        }),
-      ]);
-    }
-
-    const wrap = el('div', { class: 'screen-inner p1-wrap' }, [
-      el('div', { class: 'connect-view-toggle', role: 'group', 'aria-label': 'Connect quick views' }, [
-        ['Feed', 'Feed'],
-        ['Messages', 'Messages'],
-        ['Stories', 'Stories'],
-      ].map(([dest, label]) => el('button', {
-        type: 'button',
-        class: `connect-view${state.connectDestination === dest ? ' is-selected' : ''}`,
-        'aria-pressed': String(state.connectDestination === dest),
-        onClick: () => { state.connectDestination = dest; state.connectPlusOpen = false; renderConnectPanel(); },
-      }, label))),
-      plusSheet,
-      el('div', { class: 'p1-stories', 'aria-label': 'Connect stories' }, state.stories.map((s) =>
-        el('button', {
-          type: 'button',
-          class: 'p1-story-pill',
-          onClick: () => { state.selectedStoryHandle = s.handle; renderConnectPanel(); },
-        }, `${s.name} · ${s.handle}`)
-      )),
-      selectedStory,
-      selectedProfile,
-      bodyNode,
-    ]);
-
-    screen.replaceChildren(
-      renderTopBar('CONNECT', topRight),
-      wrap,
-      renderDock('Connect')
-    );
-  }
-
-  function renderShopPanel() {
-    const host = document.getElementById('demo-panel-shop');
-    if (!host) return;
-    const screen = host.querySelector('.demo-screen');
-    if (!screen) return;
-
-    const bagCount = state.bag.reduce((sum, item) => sum + item.qty, 0);
-    const bagTotal = state.bag.reduce((sum, item) => sum + item.price * item.qty, 0);
-
-    const topRight = el('div', { class: 'p1-chip-row' }, [
-      el('button', {
-        type: 'button',
-        class: `p1-chip${state.shopSubView === 'browse' ? ' is-selected' : ''}`,
-        onClick: () => { state.shopSubView = 'browse'; renderShopPanel(); },
-      }, 'Discover'),
-      el('button', {
-        type: 'button',
-        class: `p1-chip${state.shopSubView === 'bag' ? ' is-selected' : ''}`,
-        id: 'shop-demo-bag',
-        onClick: () => { state.shopSubView = 'bag'; renderShopPanel(); },
-      }, `Demo bag · ${bagCount}`),
-      el('button', {
-        type: 'button',
-        class: `p1-chip${state.shopSubView === 'orders' ? ' is-selected' : ''}`,
-        id: 'p1-shop-orders-tab',
-        onClick: () => { state.shopSubView = 'orders'; renderShopPanel(); },
-      }, `Orders (${state.orders.length})`),
-    ]);
-
-    let content;
-    if (state.shopSubView === 'detail') {
-      const prod = state.products.find((p) => p.id === state.selectedProductId) || state.products[0];
-      if (!prod.variants.includes(state.selectedVariant)) state.selectedVariant = prod.variants[0];
-      content = el('div', { class: 'p1-card', id: 'p1-shop-detail' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('button', { type: 'button', class: 'p1-link', onClick: () => { state.shopSubView = 'browse'; renderShopPanel(); } }, '← Back to Shop'),
-          el('span', { class: 'p1-badge is-warn', text: 'MONEY_DISABLED=true · Preview' }),
-        ]),
-        el('div', { class: 'p1-product-thumb' }, productArtSvg(prod.art)),
-        el('strong', { style: 'font-size:1.05rem;', text: prod.title }),
-        el('p', { class: 'p1-muted', text: `${prod.makerName} (${prod.makerHandle}) · ${prod.makerBio}` }),
-        el('p', { style: 'margin:0;font-size:.86rem;', text: prod.desc }),
-        el('strong', { text: `Sample price: ₹${prod.price}` }),
-        el('div', { class: 'p1-plus-group-label', text: 'Choose variant' }),
-        el('div', { class: 'p1-chip-row', role: 'group', 'aria-label': 'Product variants' }, prod.variants.map((v) =>
-          el('button', {
-            type: 'button',
-            class: `p1-chip${state.selectedVariant === v ? ' is-selected' : ''}`,
-            'aria-pressed': String(state.selectedVariant === v),
-            onClick: () => { state.selectedVariant = v; renderShopPanel(); },
-          }, v)
-        )),
-        el('div', { class: 'p1-row-between' }, [
-          el('div', { style: 'display:flex;align-items:center;gap:8px;' }, [
-            el('span', { class: 'p1-muted', text: 'Quantity:' }),
-            el('button', { type: 'button', class: 'p1-btn', 'aria-label': 'Decrease quantity', onClick: () => { state.selectedQty = Math.max(1, state.selectedQty - 1); renderShopPanel(); } }, '−'),
-            el('strong', { id: 'p1-shop-qty', text: String(state.selectedQty) }),
-            el('button', { type: 'button', class: 'p1-btn', 'aria-label': 'Increase quantity', onClick: () => { state.selectedQty = Math.min(10, state.selectedQty + 1); renderShopPanel(); } }, '+'),
-          ]),
-          el('button', {
-            type: 'button',
-            class: 'p1-btn is-primary',
-            id: 'p1-add-to-bag',
-            onClick: () => {
-              const existing = state.bag.find((b) => b.productId === prod.id && b.variant === state.selectedVariant);
-              if (existing) existing.qty += state.selectedQty;
-              else state.bag.push({ productId: prod.id, title: prod.title, sellerHandle: prod.makerHandle, variant: state.selectedVariant, price: prod.price, qty: state.selectedQty });
-              addActivity(`Added ${state.selectedQty} × ${prod.title} (${state.selectedVariant}) to demo bag.`, 'shop');
-              state.shopSubView = 'bag';
-              renderShopPanel();
-            },
-          }, 'Add to demo bag'),
-        ]),
-      ]);
-    } else if (state.shopSubView === 'bag') {
-      content = el('div', { class: 'p1-card', id: 'p1-shop-bag-view' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Demo Bag & Checkout Preview' }),
-          el('span', { class: 'p1-badge is-warn', text: `MONEY_DISABLED=${MONEY_DISABLED} · No real charge` }),
-        ]),
-        state.bag.length === 0
-          ? el('div', { class: 'p1-card-soft' }, [
-            el('p', { class: 'p1-muted', text: 'Your demo bag is empty. Pick a handmade item from Kavya or Meera to test the full order flow.' }),
-            el('button', { type: 'button', class: 'p1-btn is-primary', onClick: () => { state.shopSubView = 'browse'; renderShopPanel(); } }, 'Browse handmade shelf'),
-          ])
-          : el('div', { class: 'p1-wrap' }, [
-            ...state.bag.map((item, idx) => el('div', { class: 'p1-activity-item' }, [
-              el('div', {}, [
-                el('strong', { text: `${item.title} (${item.variant})` }),
-                el('small', { class: 'p1-muted', style: 'display:block;', text: `Qty ${item.qty} × ₹${item.price} = ₹${item.qty * item.price} · Seller ${item.sellerHandle}` }),
-              ]),
-              el('button', {
-                type: 'button',
-                class: 'p1-link',
-                onClick: () => { state.bag.splice(idx, 1); renderShopPanel(); },
-              }, 'Remove'),
-            ])),
-            el('div', { class: 'p1-row-between' }, [
-              el('strong', { text: `Preview total: ₹${bagTotal}` }),
-              el('button', {
-                type: 'button',
-                class: 'p1-btn is-primary',
-                id: 'p1-place-demo-order',
-                onClick: () => {
-                  const first = state.bag[0];
-                  const orderId = `ORD-DEMO-${4082 + state.orders.length}`;
-                  state.orders.unshift({
-                    orderId,
-                    productId: first.productId,
-                    title: first.title,
-                    variant: first.variant,
-                    qty: first.qty,
-                    unitPrice: first.price,
-                    totalPrice: first.price * first.qty,
-                    buyerHandle: '@asha_demo',
-                    sellerHandle: first.sellerHandle,
-                    status: 'Placed',
-                  });
-                  state.bag = [];
-                  state.shopSubView = 'orders';
-                  addActivity(`Placed demo order ${orderId} for ${first.title} (${first.variant}).`, 'shop');
-                  renderAll();
-                },
-              }, 'Place demo order (Preview)'),
-            ]),
-          ]),
-      ]);
-    } else if (state.shopSubView === 'orders') {
-      content = el('div', { class: 'p1-wrap', id: 'p1-shop-orders-view' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Shared Customer & Vendor Order Records' }),
-          el('div', { class: 'p1-chip-row' }, [
-            el('button', { type: 'button', class: `p1-chip${state.orderPersona === 'customer' ? ' is-selected' : ''}`, onClick: () => { state.orderPersona = 'customer'; renderShopPanel(); } }, 'Customer (@asha_demo)'),
-            el('button', { type: 'button', class: `p1-chip${state.orderPersona === 'seller' ? ' is-selected' : ''}`, onClick: () => { state.orderPersona = 'seller'; renderShopPanel(); } }, 'Seller View'),
-          ]),
-        ]),
-        state.orders.length === 0
-          ? el('div', { class: 'p1-card' }, [
-            el('p', { class: 'p1-muted', text: 'No demo orders placed yet. Add an item to your demo bag and place a preview order.' }),
-          ])
-          : el('div', { class: 'p1-wrap' }, state.orders.map((ord) =>
-            el('div', { class: 'p1-card', 'data-order-id': ord.orderId }, [
-              el('div', { class: 'p1-row-between' }, [
-                el('strong', { text: `${ord.orderId} · ${state.orderPersona === 'customer' ? `Buyer ${ord.buyerHandle}` : `Seller ${ord.sellerHandle}`}` }),
-                el('span', { class: `p1-badge ${ord.status === 'Delivered' ? 'is-ok' : ''}`, text: ord.status }),
-              ]),
-              el('p', { style: 'margin:0;font-size:.84rem;', text: `${ord.title} · Variant: ${ord.variant} · Qty: ${ord.qty} · Preview price: ₹${ord.totalPrice}` }),
-              el('p', { class: 'p1-muted', text: `Synced record across ${ord.buyerHandle} (Customer) and ${ord.sellerHandle} (Seller). MONEY_DISABLED=true.` }),
-              el('div', { class: 'p1-chip-row' }, [
-                ord.status === 'Placed' ? el('button', {
-                  type: 'button',
-                  class: 'p1-btn is-primary',
-                  onClick: () => {
-                    ord.status = 'Shipped';
-                    addActivity(`${ord.sellerHandle} marked ${ord.orderId} as Shipped.`, 'shop');
-                    renderAll();
-                  },
-                }, 'Seller: Mark shipped') : null,
-                ord.status === 'Shipped' ? el('button', {
-                  type: 'button',
-                  class: 'p1-btn is-primary',
-                  onClick: () => {
-                    ord.status = 'Delivered';
-                    addActivity(`Delivery confirmed for ${ord.orderId} — ${ord.sellerHandle} completed a demo sale!`, 'shop');
-                    renderAll();
-                  },
-                }, 'Customer: Confirm delivery') : null,
-                ord.status === 'Delivered' ? el('span', { class: 'p1-badge is-ok', text: `✓ ${ord.sellerHandle} · First Completed Sale (Demo)` }) : null,
-              ]),
-            ])
-          )),
-      ]);
-    } else {
-      const cats = ['All', 'Crochet', 'Bags', 'Home & Craft'];
-      const q = state.shopSearch.trim().toLowerCase();
-      const filtered = state.products.filter((p) => {
-        const catOk = state.shopCategory === 'All' || p.category === state.shopCategory;
-        const qOk = !q || p.title.toLowerCase().includes(q) || p.makerHandle.toLowerCase().includes(q);
-        return catOk && qOk;
-      });
-      content = el('div', { class: 'p1-wrap' }, [
-        el('div', { class: 'p1-chip-row' }, cats.map((c) =>
-          el('button', {
-            type: 'button',
-            class: `p1-chip${state.shopCategory === c ? ' is-selected' : ''}`,
-            onClick: () => { state.shopCategory = c; renderShopPanel(); },
-          }, c)
-        )),
-        el('input', {
-          type: 'search',
-          class: 'p1-input',
-          id: 'p1-shop-search',
-          value: state.shopSearch,
-          placeholder: 'Search crochet, bags, or @handle…',
-          'aria-label': 'Search sample Shop products',
-          onInput: (e) => { state.shopSearch = e.target.value; renderShopPanel(); },
-        }),
-        el('div', { class: 'p1-product-grid' }, filtered.map((p) =>
-          el('article', { class: 'p1-product-card', 'data-product-id': p.id }, [
-            el('div', { class: 'p1-product-thumb' }, productArtSvg(p.art)),
-            el('strong', { style: 'font-size:.86rem;', text: p.title }),
-            el('small', { class: 'p1-muted', text: `${p.makerHandle} · ₹${p.price} (sample)` }),
-            el('button', {
-              type: 'button',
-              class: 'p1-btn is-primary',
-              onClick: () => {
-                state.selectedProductId = p.id;
-                state.selectedVariant = p.variants[0];
-                state.selectedQty = 1;
-                state.shopSubView = 'detail';
-                renderShopPanel();
-              },
-            }, 'Choose variant'),
-          ])
-        )),
-      ]);
-    }
-
-    screen.replaceChildren(
-      renderTopBar('SHOP', topRight),
-      el('div', { class: 'screen-inner p1-wrap' }, [content]),
-      renderDock('Shop')
-    );
-  }
-
-  function renderLearnPanel() {
-    const host = document.getElementById('demo-panel-learn');
-    if (!host) return;
-    const screen = host.querySelector('.demo-screen');
-    if (!screen) return;
-
-    const doneCount = state.learnLessons.filter(Boolean).length;
-    const lessonsDone = doneCount === state.learnLessons.length;
-    const pct = Math.round((doneCount / state.learnLessons.length) * 100);
-    const meeraOrder = state.orders.find((o) => o.sellerHandle === '@meera_makes');
-    const meeraDelivered = meeraOrder && meeraOrder.status === 'Delivered';
-
-    const lessonLabels = [
-      'Lesson 1: Chain & Single Crochet Foundations',
-      'Lesson 2: Circular Coaster & Color Transitions',
-      'Lesson 3: Product Photos & Honest Descriptions',
-    ];
-
-    const wrap = el('div', { class: 'screen-inner p1-wrap' }, [
-      el('div', { class: 'p1-card-soft' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Meera (@meera_makes) · Skill Passport' }),
-          el('span', { class: `p1-badge ${lessonsDone ? 'is-ok' : ''}`, text: lessonsDone ? 'Crochet Skill Earned' : `${pct}% Complete` }),
-        ]),
-        el('div', { class: 'p1-progress-track' }, el('div', { class: 'p1-progress-fill', style: `width:${pct}%` })),
-        el('p', { class: 'p1-muted', text: 'Fictional homemaker journey: learn crochet → create product → seller review → first Shop sale.' }),
-      ]),
-
-      el('div', { class: 'p1-card' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Sample Live Class · Stitch Circle with @kavya_craft' }),
-          el('button', {
-            type: 'button',
-            class: `p1-btn${state.learnLiveRsvp ? ' is-primary' : ''}`,
-            onClick: () => {
-              state.learnLiveRsvp = !state.learnLiveRsvp;
-              addActivity(state.learnLiveRsvp ? 'Saved seat in sample live crochet class.' : 'Cleared live class RSVP.', 'learn');
-              renderLearnPanel();
-            },
-          }, state.learnLiveRsvp ? '✓ Reminder saved (demo)' : 'Preview class RSVP'),
-        ]),
-        el('small', { class: 'p1-muted', text: 'Sat 5:00 PM IST · Fictional class preview; no video stream.' }),
-      ]),
-
-      el('div', { class: 'p1-card' }, [
-        el('strong', { text: 'Step 1 · Complete Crochet Lessons' }),
-        el('div', { class: 'p1-steps' }, lessonLabels.map((label, idx) =>
-          el('label', { class: 'p1-step', style: 'cursor:pointer;' }, [
-            el('span', { style: 'font-size:.82rem;', text: label }),
-            el('input', {
-              type: 'checkbox',
-              checked: state.learnLessons[idx] ? true : null,
-              'aria-label': label,
-              onChange: (e) => {
-                state.learnLessons[idx] = e.target.checked;
-                addActivity(`Updated @meera_makes crochet lesson progress (${state.learnLessons.filter(Boolean).length}/3).`, 'learn');
-                renderAll();
-              },
-            }),
-          ])
-        )),
-      ]),
-
-      el('div', { class: 'p1-card' }, [
-        el('strong', { text: 'Step 2 & 3 · Create Product Draft & Seller Review' }),
-        el('label', { class: 'p1-muted', for: 'p1-meera-title', text: 'Product title' }),
-        el('input', {
-          id: 'p1-meera-title',
-          class: 'p1-input',
-          value: state.meeraDraft.title,
-          disabled: state.meeraDraft.approved,
-          onInput: (e) => { state.meeraDraft.title = e.target.value; },
-        }),
-        el('div', { class: 'p1-chip-row' }, [
-          !state.meeraDraft.submitted ? el('button', {
-            type: 'button',
-            class: 'p1-btn is-primary',
-            id: 'p1-meera-submit',
-            disabled: !lessonsDone,
-            onClick: () => {
-              state.meeraDraft.submitted = true;
-              addActivity('@meera_makes submitted her crochet product draft for seller review.', 'learn');
-              renderAll();
-            },
-          }, lessonsDone ? 'Submit for seller review' : 'Complete 3 lessons first') : null,
-          state.meeraDraft.submitted && !state.meeraDraft.approved ? el('button', {
-            type: 'button',
-            class: 'p1-btn is-primary',
-            id: 'p1-meera-approve',
-            onClick: () => {
-              state.meeraDraft.approved = true;
-              const title = state.meeraDraft.title.trim() || 'Terracotta Crochet Coaster Set';
-              if (!state.products.some((p) => p.id === 'prod-meera-coasters')) {
-                state.products.unshift({
-                  id: 'prod-meera-coasters',
-                  title,
-                  category: 'Crochet',
-                  makerName: 'Meera',
-                  makerHandle: '@meera_makes',
-                  makerBio: 'New crochet maker graduated from HOWDI Learn & Earn · Fictional seller',
-                  price: state.meeraDraft.price,
-                  variants: [state.meeraDraft.variant, 'Natural Cream'],
-                  art: 'coasters',
-                  desc: 'Hand-crocheted coaster set created during Meera’s Learn & Earn journey.',
-                });
-              }
-              addActivity(`Seller review approved! ${title} by @meera_makes is now live in Shop.`, 'shop');
-              renderAll();
-            },
-          }, 'Approve demo listing → Publish to Shop') : null,
-          state.meeraDraft.approved ? el('button', {
-            type: 'button',
-            class: 'p1-btn is-primary',
-            id: 'p1-open-meera-shop',
-            onClick: () => {
-              state.selectedProductId = 'prod-meera-coasters';
-              state.selectedVariant = state.meeraDraft.variant;
-              state.selectedQty = 1;
-              state.shopSubView = 'detail';
-              switchGalleryTab('shop');
-            },
-          }, 'Open Meera’s product in Shop →') : null,
-        ]),
-      ]),
-
-      el('div', { class: 'p1-card' }, [
-        el('div', { class: 'p1-row-between' }, [
-          el('strong', { text: 'Step 4 · First Shop Sale Status' }),
-          el('span', { class: `p1-badge ${meeraDelivered ? 'is-ok' : ''}`, text: meeraDelivered ? 'First Sale Completed' : meeraOrder ? `Order ${meeraOrder.orderId}: ${meeraOrder.status}` : 'Awaiting demo purchase' }),
-        ]),
-        el('p', {
-          class: 'p1-muted',
-          text: meeraDelivered
-            ? `Fictional earnings milestone: @asha_demo confirmed delivery for ${meeraOrder.orderId} (₹${meeraOrder.totalPrice} preview · MONEY_DISABLED=true).`
-            : 'Once published to Shop, buy Meera’s coasters as @asha_demo and confirm delivery to trigger her first demo sale.',
-        }),
-      ]),
-    ]);
-
-    screen.replaceChildren(
-      renderTopBar('LEARN & EARN', el('span', { class: 'screen-user', text: '@meera_makes · demo' })),
-      wrap,
-      renderDock('Learn')
-    );
-  }
-
-  function renderAll() {
-    renderHomePanel();
-    renderConnectPanel();
-    renderShopPanel();
-    renderLearnPanel();
-  }
-
-  function setupGalleryWiring() {
-    const root = document.querySelector('[data-demo-gallery]');
-    if (!root) return;
-    const tabs = [...root.querySelectorAll('[data-demo-tab]')];
-    tabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        state.activeTab = tab.dataset.demoTab;
-        renderAll();
-      });
-    });
-
-    const tryDemoBtn = document.getElementById('hero-try-demo');
-    if (tryDemoBtn) {
-      tryDemoBtn.addEventListener('click', () => {
-        switchGalleryTab('home');
-      });
-    }
-
-    // Wire dock & brand home buttons inside remaining static screens (Vibe, Spark, Work, My HOWDI)
-    const mapStaticScreen = {
-      'demo-panel-vibe': 'Connect',
-      'demo-panel-spark': 'Spark',
-      'demo-panel-work': 'Work',
-      'demo-panel-myhowdi': null,
-    };
-    Object.entries(mapStaticScreen).forEach(([panelId, dockLabel]) => {
-      const panel = document.getElementById(panelId);
-      if (!panel) return;
-      const topBrand = panel.querySelector('.screen-brand');
-      if (topBrand && !topBrand.dataset.homeWired) {
-        topBrand.dataset.homeWired = '1';
-        topBrand.style.cursor = 'pointer';
-        topBrand.setAttribute('role', 'button');
-        topBrand.setAttribute('tabindex', '0');
-        topBrand.setAttribute('aria-label', 'Return to HOWDI Home');
-        topBrand.addEventListener('click', () => switchGalleryTab('home'));
-        topBrand.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchGalleryTab('home'); }
-        });
+        } else {
+          vid.pause();
+        }
+        return;
       }
-      const oldDock = panel.querySelector('.demo-dock');
-      if (oldDock) oldDock.replaceWith(renderDock(dockLabel));
-    });
+      if (va === 'mute' && vid) {
+        vid.muted = !vid.muted;
+        state.vibe.muted = vid.muted;
+        target.textContent = vid.muted ? 'Unmute' : 'Mute';
+        return;
+      }
+      if (va === 'like') { state.vibe.liked = !state.vibe.liked; renderPanel('vibe'); return; }
+      if (va === 'save') { state.vibe.saved = !state.vibe.saved; renderPanel('vibe'); return; }
+    }
 
-    // Ensure keyboard navigation includes newly added Learn tab
-    tabs.forEach((tab, index) => {
-      tab.addEventListener('keydown', (event) => {
-        let next = null;
-        if (event.key === 'ArrowRight') next = tabs[(index + 1) % tabs.length];
-        if (event.key === 'ArrowLeft') next = tabs[(index - 1 + tabs.length) % tabs.length];
-        if (event.key === 'Home') next = tabs[0];
-        if (event.key === 'End') next = tabs[tabs.length - 1];
-        if (next) {
-          event.preventDefault();
-          switchGalleryTab(next.dataset.demoTab);
-          next.focus();
+    // Shop actions
+    if (target.matches('[data-shop-sub]')) { state.shop.subView = target.getAttribute('data-shop-sub'); renderPanel('shop'); return; }
+    if (target.matches('[data-shop-cat]')) { state.shop.category = target.getAttribute('data-shop-cat'); renderPanel('shop'); return; }
+    if (target.matches('[data-shop-select]')) {
+      state.shop.selectedId = target.getAttribute('data-shop-select');
+      state.shop.selectedImgIdx = 0;
+      renderPanel('shop');
+      return;
+    }
+    if (target.matches('[data-shop-img]')) { state.shop.selectedImgIdx = Number(target.getAttribute('data-shop-img')); renderPanel('shop'); return; }
+    if (target.matches('[data-shop-variant]')) { state.shop.selectedVariant = target.getAttribute('data-shop-variant'); renderPanel('shop'); return; }
+    if (target.matches('[data-shop-set-step]')) { state.shop.orderStep = Number(target.getAttribute('data-shop-set-step')); renderPanel('shop'); return; }
+    if (target.matches('[data-shop-step]')) {
+      var sAct = target.getAttribute('data-shop-step');
+      if (sAct === 'reset') state.shop.orderStep = 0;
+      else if (state.shop.orderStep < 11) state.shop.orderStep += 1;
+      renderPanel('shop');
+      return;
+    }
+
+    // Spark actions
+    if (target.matches('[data-spark-sub]')) { state.spark.subView = target.getAttribute('data-spark-sub'); renderPanel('spark'); return; }
+    if (target.matches('[data-spark-scen]')) { state.spark.scenario = target.getAttribute('data-spark-scen'); renderPanel('spark'); return; }
+    if (target.matches('[data-spark-lang]')) { state.spark.lang = target.getAttribute('data-spark-lang'); renderPanel('spark'); return; }
+    if (target.matches('[data-spark-approve]')) {
+      var chosen = SPARK_COPY[state.spark.lang] || SPARK_COPY.EN;
+      state.spark.sellerApproved = true;
+      state.spark.stageIndex = 7;
+      state.shop.sparkPublishedListing = { lang: state.spark.lang, title: chosen.title, desc: chosen.desc };
+      renderPanel('spark');
+      return;
+    }
+    if (target.matches('[data-spark-unapprove]')) {
+      state.spark.sellerApproved = false;
+      state.spark.stageIndex = 4;
+      state.shop.sparkPublishedListing = null;
+      renderPanel('spark');
+      return;
+    }
+    if (target.matches('[data-spark-farmer-check]')) {
+      state.spark.farmerChecklistDone = !state.spark.farmerChecklistDone;
+      renderPanel('spark');
+      return;
+    }
+
+    // Move actions
+    if (target.matches('[data-move-sub]')) { state.move.subView = target.getAttribute('data-move-sub'); renderPanel('move'); return; }
+    if (target.matches('[data-move-action]')) {
+      var ma = target.getAttribute('data-move-action');
+      if (ma === 'advance' && state.move.stepIdx < MOVE_STATES.length - 1) state.move.stepIdx += 1;
+      else if (ma === 'cancel') state.move.cancelled = true;
+      else if (ma === 'unavailable') state.move.unavailable = true;
+      else if (ma === 'safety') state.move.safetyShared = !state.move.safetyShared;
+      else if (ma === 'reset') { state.move.stepIdx = 0; state.move.cancelled = false; state.move.unavailable = false; }
+      renderPanel('move');
+      return;
+    }
+
+    // Work actions
+    if (target.matches('[data-work-sub]')) { state.work.subView = target.getAttribute('data-work-sub'); renderPanel('work'); return; }
+    if (target.matches('[data-work-action]')) {
+      var wa = target.getAttribute('data-work-action');
+      if (wa === 'advance' && state.work.stepIdx < WORK_STATES.length - 1) state.work.stepIdx += 1;
+      else if (wa === 'cancel') state.work.cancelled = true;
+      else if (wa === 'unavailable') state.work.unavailable = true;
+      else if (wa === 'reset') { state.work.stepIdx = 0; state.work.cancelled = false; state.work.unavailable = false; }
+      renderPanel('work');
+      return;
+    }
+
+    // Learn & My HOWDI
+    if (target.matches('[data-learn-sub]')) { state.learn.subView = target.getAttribute('data-learn-sub'); renderPanel('learn'); return; }
+    if (target.matches('[data-learn-quiz]')) {
+      var qv = target.getAttribute('data-learn-quiz');
+      state.learn.quizChoice = qv;
+      state.learn.quizPassed = (qv === 'cotton');
+      renderPanel('learn');
+      return;
+    }
+    if (target.matches('[data-cap-toggle]')) {
+      var rKey = target.getAttribute('data-cap-toggle');
+      if (rKey !== 'CUSTOMER') state.myhowdi.capabilities[rKey] = !state.myhowdi.capabilities[rKey];
+      renderPanel('myhowdi');
+      return;
+    }
+    if (target.matches('[data-privacy-mode]')) {
+      state.privacyMode = target.getAttribute('data-privacy-mode');
+      renderPanel('myhowdi');
+      return;
+    }
+  }
+
+  function handleGlobalInput(e) {
+    var t = e.target;
+    if (t.matches('[data-home-search]')) {
+      state.homeQuery = t.value;
+      renderPanel('home');
+      var inp = document.querySelector('#demo-panel-home [data-home-search]');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      return;
+    }
+    if (t.matches('[data-shop-search]')) {
+      state.shop.query = t.value;
+      renderPanel('shop');
+      var sinp = document.querySelector('#demo-panel-shop [data-shop-search]');
+      if (sinp) { sinp.focus(); sinp.setSelectionRange(sinp.value.length, sinp.value.length); }
+      return;
+    }
+    if (t.matches('[data-dock-rename]')) {
+      var idx = Number(t.getAttribute('data-dock-rename'));
+      if (idx !== 2 && state.dockSlots[idx]) {
+        state.dockSlots[idx].label = t.value.slice(0, 14) || DESTINATIONS[state.dockSlots[idx].key].defaultLabel;
+        var labelEl = document.querySelector('#demo-panel-' + state.activeTab + ' [data-dock-slot="' + idx + '"] .howdi-dock-v2-label');
+        if (labelEl) labelEl.textContent = state.dockSlots[idx].label;
+      }
+      return;
+    }
+  }
+
+  function handleGlobalChange(e) {
+    var t = e.target;
+    if (t.matches('[data-dock-replace]')) {
+      var idx = Number(t.getAttribute('data-dock-replace'));
+      var key = t.value;
+      if (idx !== 2 && key !== 'spark' && DESTINATIONS[key]) {
+        state.dockSlots[idx] = { key: key, label: DESTINATIONS[key].defaultLabel };
+        renderPanel(state.activeTab);
+      }
+      return;
+    }
+    if (t.matches('[data-learn-lesson]')) {
+      var ln = t.getAttribute('data-learn-lesson');
+      state.learn.lessonDone[ln] = !!t.checked;
+      renderPanel('learn');
+      return;
+    }
+    if (t.matches('[data-spark-perm]')) {
+      var pk = t.getAttribute('data-spark-perm');
+      state.spark.permissions[pk] = !!t.checked;
+      renderPanel('spark');
+      return;
+    }
+  }
+
+  function handleGlobalSubmit(e) {
+    var form = e.target;
+    if (form.matches('[data-comment-form]')) {
+      e.preventDefault();
+      var pid = form.getAttribute('data-comment-form');
+      var txt = (form.querySelector('input').value || '').trim();
+      if (!txt) return;
+      state.posts.forEach(function (p) {
+        if (p.id === pid) p.comments.push({ id: 'c-' + Date.now(), authorKey: 'asha', text: txt, replies: [] });
+      });
+      renderPanel('connect');
+      return;
+    }
+    if (form.matches('[data-reply-form]')) {
+      e.preventDefault();
+      var ids = form.getAttribute('data-reply-form').split(':');
+      var rTxt = (form.querySelector('input').value || '').trim();
+      if (!rTxt) return;
+      state.posts.forEach(function (p) {
+        if (p.id === ids[0]) {
+          p.comments.forEach(function (c) {
+            if (c.id === ids[1]) c.replies.push({ id: 'r-' + Date.now(), authorKey: 'asha', text: rTxt });
+          });
+        }
+      });
+      renderPanel('connect');
+      return;
+    }
+    if (form.matches('[data-new-post-form]')) {
+      e.preventDefault();
+      var nTxt = (form.querySelector('textarea').value || '').trim();
+      if (!nTxt) return;
+      state.posts.unshift({
+        id: 'post-' + Date.now(),
+        authorKey: 'asha',
+        time: 'Just now',
+        space: state.activeSpace,
+        text: nTxt,
+        image: null,
+        ctaTab: 'myhowdi',
+        ctaLabel: 'View Space',
+        likes: 1,
+        liked: true,
+        saved: false,
+        comments: []
+      });
+      state.connectSubView = 'feed';
+      renderPanel('connect');
+      return;
+    }
+    if (form.matches('[data-msg-form]')) {
+      e.preventDefault();
+      var mTxt = (form.querySelector('input').value || '').trim();
+      if (!mTxt) return;
+      state.messages.push({ id: 'm-' + Date.now(), from: 'asha', type: 'text', text: mTxt });
+      renderPanel('connect');
+      return;
+    }
+    if (form.matches('[data-shop-review-form]')) {
+      e.preventDefault();
+      var srTxt = (form.querySelector('input').value || '').trim();
+      if (!srTxt) return;
+      state.shop.reviews.unshift({ authorKey: 'asha', rating: 5, text: srTxt + ' (Demo Review)' });
+      renderPanel('shop');
+      return;
+    }
+    if (form.matches('[data-add-space-form]')) {
+      e.preventDefault();
+      var spName = (form.querySelector('input').value || '').trim();
+      if (!spName) return;
+      state.spaces.push(spName);
+      state.activeSpace = spName;
+      renderPanel('myhowdi');
+      return;
+    }
+  }
+
+  function wirePageFormsAndHero() {
+    // 1. Hero Orbital pillar clicks jump straight into Interactive Ecosystem Demo
+    var heroTabOrder = ['connect', 'shop', 'spark', 'move', 'work', 'learn'];
+    var satellites = document.querySelectorAll('.orbital .satellite');
+    Array.prototype.forEach.call(satellites, function (sat, idx) {
+      var targetTab = heroTabOrder[idx] || 'home';
+      sat.setAttribute('role', 'button');
+      sat.setAttribute('tabindex', '0');
+      sat.addEventListener('click', function () {
+        switchTab(targetTab);
+        var gallery = document.getElementById('onboarding') || document.querySelector('.demo-gallery');
+        if (gallery) gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      sat.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          sat.click();
         }
       });
     });
 
-    renderAll();
-  }
-
-  function setupWaitlistPreviewEnhancement() {
-    const form = document.getElementById('howdi-interest-form');
-    if (!form) return;
-    const seenEmails = new Set();
-
-    const previewBtn = el('button', {
-      type: 'button',
-      class: 'btn early-copy',
-      id: 'join-preview-submit',
-      text: 'Preview Submission (Demo)',
-    });
-    const statusBox = el('div', {
-      id: 'join-preview-status',
-      class: 'p1-waitlist-status',
-      hidden: true,
-      role: 'status',
-      'aria-live': 'polite',
-    });
-
-    const actions = form.querySelector('.early-actions');
-    if (actions) actions.append(previewBtn);
-    form.append(statusBox);
-
-    function showStatus(kind, msg, showRetry = false) {
-      statusBox.hidden = false;
-      statusBox.className = `p1-waitlist-status${kind === 'dup' ? ' is-dup' : kind === 'err' ? ' is-err' : ''}`;
-      statusBox.replaceChildren(
-        el('span', { text: msg }),
-        showRetry ? el('button', {
-          type: 'button',
-          class: 'p1-link',
-          onClick: () => {
-            statusBox.hidden = true;
-            document.getElementById('join-email')?.focus();
-          },
-        }, 'Edit & retry') : null
-      );
+    // 2. Demo tab bar click delegation (capturing phase to beat stale listeners cleanly)
+    var tabBar = document.querySelector('.demo-tabs');
+    if (tabBar) {
+      tabBar.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('.demo-tab');
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        var tid = resolveTabIdFromButton(btn);
+        if (tid) switchTab(tid);
+      }, true);
     }
 
-    previewBtn.addEventListener('click', () => {
-      if (!form.reportValidity()) {
-        showStatus('err', 'Preview Submission validation: complete required fields and consent checkbox first.', true);
-        return;
+    // 3. Waitlist Role Pills -> smooth jump + clear visual selection
+    var roleBtns = document.querySelectorAll('[data-join-role]');
+    Array.prototype.forEach.call(roleBtns, function (rb) {
+      rb.addEventListener('click', function () {
+        Array.prototype.forEach.call(roleBtns, function (b) {
+          var isMe = b === rb;
+          b.classList.toggle('is-selected', isMe);
+          b.setAttribute('aria-pressed', isMe ? 'true' : 'false');
+        });
+      });
+    });
+
+    // 4. Honest Waitlist Local Preview Feedback
+    var joinForm = document.getElementById('howdi-interest-form');
+    if (joinForm) {
+      var joinStatus = document.getElementById('join-preview-status') || joinForm.querySelector('.early-feedback');
+      if (!joinStatus) {
+        joinStatus = document.createElement('p');
+        joinStatus.id = 'join-preview-status';
+        joinStatus.className = 'early-feedback';
+        joinStatus.setAttribute('role', 'status');
+        joinStatus.setAttribute('hidden', '');
+        joinForm.appendChild(joinStatus);
       }
-      const email = (document.getElementById('join-email')?.value || '').trim().toLowerCase();
-      const role = document.getElementById('join-role')?.value || 'Member';
-      if (seenEmails.has(email)) {
-        showStatus('dup', `Duplicate check (Preview Submission): ${email} was already previewed in this session.`, true);
-        return;
+      joinStatus.setAttribute('data-waitlist-status', '1');
+      var joinSubmit = document.getElementById('join-preview-submit') || joinForm.querySelector('button[type="submit"], input[type="submit"]');
+      var updateWaitlistMsg = function () {
+        var emailEl = joinForm.querySelector('input[type="email"], input[name*="email"], input[name*="contact"]');
+        var nameEl = joinForm.querySelector('input[name="name"], input[type="text"]');
+        var emailVal = emailEl ? emailEl.value.trim().toLowerCase() : '';
+        var nameVal = nameEl ? nameEl.value.trim() : '';
+        if (!emailVal && !nameVal) {
+          joinStatus.className = 'early-feedback is-warn';
+          joinStatus.textContent = 'Please enter your name and email or phone before testing waitlist confirmation.';
+          joinStatus.removeAttribute('hidden');
+          return;
+        }
+        var seen = [];
+        try { seen = JSON.parse(localStorage.getItem('howdi_waitlist_demo') || '[]'); } catch (err) { seen = []; }
+        var key = emailVal || nameVal.toLowerCase();
+        var isDup = key && seen.indexOf(key) !== -1;
+        if (key && !isDup) {
+          seen.push(key);
+          try { localStorage.setItem('howdi_waitlist_demo', JSON.stringify(seen)); } catch (err2) {}
+        }
+        joinStatus.className = isDup ? 'early-feedback is-warn' : 'early-feedback is-ok';
+        joinStatus.textContent = isDup
+          ? 'Preview Duplicate Check: "' + key + '" was already tested in this browser session. No live server queue was charged or overwritten.'
+          : 'DEMO PREVIEW CONFIRMED: Interest validated locally in your browser (no live account or payment created). Thank you for testing HOWDI Early Access!';
+        joinStatus.removeAttribute('hidden');
+      };
+
+      if (joinSubmit) {
+        joinSubmit.addEventListener('click', function () {
+          if (!joinForm.checkValidity()) {
+            joinStatus.className = 'early-feedback is-warn';
+            joinStatus.textContent = 'Please complete the required waitlist fields and accept the preview notice.';
+            joinStatus.removeAttribute('hidden');
+          }
+        });
       }
-      seenEmails.add(email);
-      showStatus('ok', `Preview Submission recorded locally for ${email} (${role}). No registration endpoint connected yet.`, true);
+      joinForm.addEventListener('submit', function () {
+        updateWaitlistMsg();
+      });
+    }
+
+    // 5. Honest Developer Brief Feedback (mailto draft clarification)
+    var briefForm = document.getElementById('website-interest-form');
+    var briefFeedback = document.getElementById('brief-feedback');
+    if (briefForm && briefFeedback) {
+      briefForm.addEventListener('submit', function () {
+        briefFeedback.className = 'early-feedback is-ok';
+        briefFeedback.textContent = 'Email draft prepared via your device mail app (mailto:support@howdi.in). This static preview does not submit briefs directly to a server.';
+        briefFeedback.removeAttribute('hidden');
+      });
+    }
+  }
+
+  function init() {
+    var gallery = document.querySelector('.demo-gallery');
+    if (gallery) {
+      gallery.addEventListener('click', handleGlobalClick);
+      gallery.addEventListener('input', handleGlobalInput);
+      gallery.addEventListener('change', handleGlobalChange);
+      gallery.addEventListener('submit', handleGlobalSubmit);
+    }
+
+    wirePageFormsAndHero();
+    switchTab('home');
+    setTimeout(function () {
+      if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
+        switchTab(state.activeTab);
+      }
+    }, 50);
+    window.addEventListener('load', function () {
+      if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
+        switchTab(state.activeTab);
+      }
     });
   }
 
-  setupGalleryWiring();
-  setupWaitlistPreviewEnhancement();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();

@@ -1390,17 +1390,17 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
       </a>
       <nav class="navlinks" aria-label="Main navigation">
         <a href="#pillars">Six pillars</a>
-        <a href="#onboarding">Onboarding</a>
-        <a href="#early-access">Join early</a>
+        <a href="#onboarding">Interactive demo</a>
+        <a href="#early-access">Waitlist</a>
         <a href="#identity">HOWDI Pass</a>
         <a href="#site-studio">Site Studio</a>
-        <a href="#everyone">Who it's for</a>
+        <a href="#trust-status">Trust &amp; status</a>
       </nav>
       <a class="nav-cta" href="#early-access">Join early access <span aria-hidden="true">↗</span></a>
       <button type="button" class="menu-toggle" aria-controls="mobile-nav" aria-expanded="false" aria-label="Open menu">☰</button>
     </div>
     <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden>
-      <a href="#pillars">Six pillars</a><a href="#onboarding">Onboarding</a><a href="#early-access">Join early</a><a href="#identity">HOWDI Pass</a><a href="#site-studio">Site Studio</a><a href="#everyone">Who it's for</a><a href="#hpay">HPay</a><a href="#contact">Contact</a>
+      <a href="#pillars">Six pillars</a><a href="#onboarding">Interactive demo</a><a href="#early-access">Waitlist &amp; roles</a><a href="#identity">HOWDI Pass</a><a href="#site-studio">Site Studio</a><a href="#everyone">Who it's for</a><a href="#hpay">HPay</a><a href="#trust-status">Trust &amp; status</a><a href="#contact">Contact</a>
     </nav>
   </header>
 
@@ -1611,12 +1611,13 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <span class="demo-badge"><i aria-hidden="true"></i> Interactive demo · local only</span>
         </div>
         <div class="demo-gallery reveal" data-demo-gallery>
-          <div class="demo-tabs" role="tablist" aria-label="Explore seven HOWDI screen demos">
+          <div class="demo-tabs" role="tablist" aria-label="Explore all interactive HOWDI pillar demos">
             <button type="button" class="demo-tab" id="demo-tab-home" role="tab" aria-selected="false" aria-controls="demo-panel-home" tabindex="-1" data-demo-tab="home">⌂ Home</button>
             <button type="button" class="demo-tab is-active" id="demo-tab-connect" role="tab" aria-selected="true" aria-controls="demo-panel-connect" tabindex="0" data-demo-tab="connect">♡ Connect</button>
-            <button type="button" class="demo-tab" id="demo-tab-vibe" role="tab" aria-selected="false" aria-controls="demo-panel-vibe" tabindex="-1" data-demo-tab="vibe">▶ Vibe Video</button>
+            <button type="button" class="demo-tab" id="demo-tab-vibe" role="tab" aria-selected="false" aria-controls="demo-panel-vibe" tabindex="-1" data-demo-tab="vibe">▶ Vibe</button>
             <button type="button" class="demo-tab" id="demo-tab-shop" role="tab" aria-selected="false" aria-controls="demo-panel-shop" tabindex="-1" data-demo-tab="shop">▢ Shop</button>
             <button type="button" class="demo-tab" id="demo-tab-spark" role="tab" aria-selected="false" aria-controls="demo-panel-spark" tabindex="-1" data-demo-tab="spark">✦ Spark</button>
+            <button type="button" class="demo-tab" id="demo-tab-move" role="tab" aria-selected="false" aria-controls="demo-panel-move" tabindex="-1" data-demo-tab="move">➤ Move</button>
             <button type="button" class="demo-tab" id="demo-tab-work" role="tab" aria-selected="false" aria-controls="demo-panel-work" tabindex="-1" data-demo-tab="work">⌘ Work</button>
             <button type="button" class="demo-tab" id="demo-tab-learn" role="tab" aria-selected="false" aria-controls="demo-panel-learn" tabindex="-1" data-demo-tab="learn">★ Learn</button>
             <button type="button" class="demo-tab" id="demo-tab-myhowdi" role="tab" aria-selected="false" aria-controls="demo-panel-myhowdi" tabindex="-1" data-demo-tab="myhowdi">◎ My HOWDI</button>
@@ -1655,42 +1656,25 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 </div><aside class="screen-summary"><span class="summary-kicker">02 / CONNECT</span><h3>Conversations with room to respond.</h3><p>Switch between a fictional post thread and a sample message conversation. Like, reply, react or add a message.</p><div class="summary-note">Reactions and new messages are temporary page state. No account or API is involved.</div><span class="summary-source">ConnectHomeV2 · PostActions · MessagesV2</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-vibe" role="tabpanel" aria-labelledby="demo-tab-vibe" data-demo-panel="vibe" hidden>
-                <div class="preview-layout"><div class="demo-screen">
-                  <div class="screen-topline"><span class="screen-brand"><span class="screen-logo">H</span> VIBE</span><span class="screen-user">video preview · demo</span></div>
-                  <div class="vibe-demo-layout"><div class="vibe-poster" id="vibe-poster"><span class="vibe-poster-stamp">ILLUSTRATIVE POSTER · NO VIDEO STREAM</span><div class="vibe-sky-orb"></div><div class="vibe-cloud cloud-left"></div><div class="vibe-cloud cloud-right"></div><div class="vibe-land land-back"></div><div class="vibe-land land-front"></div><div class="vibe-path"></div><div class="vibe-person"><i></i><b></b><span></span></div><button type="button" class="vibe-play" id="vibe-demo-play" aria-pressed="false" aria-label="Play local Vibe motion demo">▶</button><span class="vibe-demo-state" id="vibe-demo-state" role="status" aria-live="polite">Paused poster · demo only</span></div>
-                    <div class="vibe-caption"><span class="demo-avatar blue">MS</span><div><strong>Mina Sample</strong><small>@mina_demo · fictional creator</small><p>A little colour on the way home. 🌤</p></div></div><div class="vibe-actions"><button type="button" class="demo-reaction" id="vibe-demo-react" aria-pressed="false">♡ React</button><button type="button" id="vibe-comments-open">Comments</button><span>Demo interactions</span></div><div class="vibe-mini-comments" id="vibe-mini-comments" hidden><strong>Sample comment</strong><p>Ravi Demo: That sky looks like a painting.</p><label class="sr-only" for="vibe-demo-comment">Add a sample comment</label><input id="vibe-demo-comment" placeholder="Write a demo comment…"><button type="button" id="vibe-demo-comment-add">Add locally</button><p class="demo-feedback" id="vibe-demo-feedback" role="status" aria-live="polite">No comment sent.</p></div>
-                  </div><div class="demo-dock"><b>Connect</b><span>Shop</span><span>Spark</span><span>Move</span><span>Work</span><span>Learn</span></div>
-                </div><aside class="screen-summary"><span class="summary-kicker">03 / VIBE VIDEO</span><h3>A full-frame moment, without pretend playback.</h3><p>Tap play to animate this CSS illustration. It is a motion demo, not a video file; the creator and caption are fictional.</p><div class="summary-note">No external media is loaded. Reaction and comment actions update this demo only.</div><span class="summary-source">VibeFeedV2 · local fixture reference</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">03 / VIBE VIDEO</span><h3>Playable vertical craft moments.</h3><p>Play or pause the local 9:16 craft clip with captions, mute toggle, scrubber, comments, save, and direct product &amp; lesson jump links.</p><div class="summary-note">Same-origin demo media only. Clicking the linked product opens Shop directly; no real money moves.</div><span class="summary-source">VibeFeedV2 · Playable local demo clip</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-shop" role="tabpanel" aria-labelledby="demo-tab-shop" data-demo-panel="shop" hidden>
-                <div class="preview-layout"><div class="demo-screen">
-                  <div class="screen-topline"><span class="screen-brand"><span class="screen-logo">H</span> SHOP</span><span class="shop-demo-bag" id="shop-demo-bag">Demo bag · 0</span></div><div class="screen-inner"><div class="screen-eyebrow">DISCOVER · FICTIONAL ITEMS</div><h3>Good finds, close to home.</h3><p class="screen-muted">Sample storefront · no live inventory or prices</p>
-                    <div class="demo-product-grid" role="group" aria-label="Three fictional sample products; browse the product cards">
-                      <article class="demo-product-card"><div class="product-art product-art-tote" aria-hidden="true"><svg viewBox="0 0 120 92"><path d="M35 34v-9a25 25 0 0 1 50 0v9" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M24 34h72l-7 50H31z" fill="currentColor" opacity=".88"/><path d="M43 39v-8m34 8v-8" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M42 57c10-9 24-9 36 0" stroke="#fff" stroke-width="3" fill="none"/></svg><span>SAMPLE</span></div><div class="product-info"><strong>Indigo day tote</strong><small>Fictional maker</small><button type="button" class="product-add" data-add-product="Indigo day tote" aria-pressed="false">Add to demo bag</button></div></article>
-                      <article class="demo-product-card"><div class="product-art product-art-cup" aria-hidden="true"><svg viewBox="0 0 120 92"><path d="M33 20h52l-5 53a12 12 0 0 1-12 11H50a12 12 0 0 1-12-11z" fill="currentColor"/><path d="M81 31h12a13 13 0 0 1 0 26h-9" fill="none" stroke="currentColor" stroke-width="6"/><path d="M43 38h33M47 50h24" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".84"/></svg><span>SAMPLE</span></div><div class="product-info"><strong>Cloudline ceramic cup</strong><small>Fictional maker</small><button type="button" class="product-add" data-add-product="Cloudline ceramic cup" aria-pressed="false">Add to demo bag</button></div></article>
-                      <article class="demo-product-card"><div class="product-art product-art-basket" aria-hidden="true"><svg viewBox="0 0 120 92"><path d="M27 39h66l-7 42H34z" fill="currentColor"/><path d="M40 40c2-26 38-26 40 0" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><path d="M37 52h46M35 65h49M45 42l-4 36M60 40v40M75 42l5 36" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg><span>SAMPLE</span></div><div class="product-info"><strong>Market-day basket</strong><small>Fictional maker</small><button type="button" class="product-add" data-add-product="Market-day basket" aria-pressed="false">Add to demo bag</button></div></article>
-                    </div><p class="demo-feedback shop-feedback" id="shop-demo-feedback" role="status" aria-live="polite">Sample products only · no checkout or payment.</p>
-                  </div><div class="demo-dock"><span>Connect</span><b>Shop</b><span>Spark</span><span>Move</span><span>Work</span><span>Learn</span></div>
-                </div><aside class="screen-summary"><span class="summary-kicker">04 / SHOP</span><h3>Browse a sample shelf.</h3><p>Add fictional items to a page-only demo bag. No live listings, prices, cart writes or checkout actions.</p><div class="summary-note">Shop structure references the existing source; all sample products are fictional.</div><span class="summary-source">ZenShop · ShopBrowse · ShopStore</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">04 / SHOP</span><h3>Connected buyer &amp; seller fulfillment.</h3><p>Explore handmade crochet beside everyday categories. Choose variants, inspect maker @kavya_craft, place a demo order, advance packing to delivery, and inspect synced buyer &amp; seller records.</p><div class="summary-note">All prices and sales are illustrative demo state (MONEY_DISABLED=true).</div><span class="summary-source">ZenShop · ShopBrowse · Shared Order Fixture</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-spark" role="tabpanel" aria-labelledby="demo-tab-spark" data-demo-panel="spark" hidden>
-                <div class="preview-layout"><div class="demo-screen demo-spark-screen">
-                  <div class="screen-topline"><span class="screen-brand"><span class="spark-mark">✦</span> SPARK</span><span class="spark-demo-status">SAMPLE MODE</span></div><div class="spark-demo-body"><div class="spark-welcome"><span class="spark-avatar">✦</span><div><strong>What can I help you find?</strong><small>Choose a sample prompt for a local suggestion.</small></div></div>
-                    <div class="spark-prompt-list"><button type="button" data-spark-prompt="Find a handmade gift nearby">⌖ <span>Find a handmade gift</span><i>›</i></button><button type="button" data-spark-prompt="Explore local services">⌘ <span>Explore local services</span><i>›</i></button><button type="button" data-spark-prompt="Find a beginner drawing class">⌂ <span>Find a learning path</span><i>›</i></button></div><form class="spark-demo-form" id="spark-demo-form"><label class="sr-only" for="spark-demo-input">Ask a sample HOWDI question</label><input id="spark-demo-input" maxlength="90" placeholder="Try a sample question…"><button type="submit">Show sample</button></form><div class="spark-sample-answer" id="spark-sample-answer" hidden><span class="answer-tag">SAMPLE SUGGESTION · NOT LIVE AI</span><p id="spark-sample-copy"></p></div><p class="demo-feedback" id="spark-demo-feedback" role="status" aria-live="polite">No request has been sent.</p></div><div class="demo-dock"><span>Connect</span><span>Shop</span><b>Spark</b><span>Move</span><span>Work</span><span>Learn</span></div>
-                </div><aside class="screen-summary"><span class="summary-kicker">05 / SPARK</span><h3>A guided starting point.</h3><p>Pick a prompt or type your own. A locally authored suggestion appears; no model or service is called.</p><div class="summary-note">References the approved Ask Spark frame; this is not a live assistant response.</div><span class="summary-source">ZenSpark · SparkAurora · SP02 Ask Spark</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen demo-spark-screen"></div><aside class="screen-summary"><span class="summary-kicker">05 / SPARK AI</span><h3>One Spark. Many AI capabilities.</h3><p>Run task assistants across Seller (EN/TE/HI draft with manual Shop review gate), Student, Farmer (Kisan), and Worker workflows, and inspect the Connect Your AI gateway architecture.</p><div class="summary-note">Preview only. Shows Available, Requires Setup, Planned, and Unavailable boundaries without collecting API keys or passwords.</div><span class="summary-source">ZenSpark · SparkAurora · Multi-AI Gateway Concept</span></aside></div>
+              </section>
+              <section class="demo-panel" id="demo-panel-move" role="tabpanel" aria-labelledby="demo-tab-move" data-demo-panel="move" hidden>
+                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">06 / MOVE</span><h3>Isolated passenger &amp; rider pairing.</h3><p>Request a fictional ride as @asha_demo, switch to rider @rafi_demo to accept, arrive, start and complete the trip, and view the synchronized receipt and safety controls.</p><div class="summary-note">Live GPS dispatch and rides remain blocked on this site until safety and operations gates complete (MONEY_DISABLED=true).</div><span class="summary-source">ZenMove · Isolated Fictional Ride Demo</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-work" role="tabpanel" aria-labelledby="demo-tab-work" data-demo-panel="work" hidden>
-                <div class="preview-layout"><div class="demo-screen">
-                  <div class="screen-topline"><span class="screen-brand"><span class="screen-logo">H</span> WORK</span><span class="screen-user">sample services · demo</span></div><div class="screen-inner"><div class="screen-eyebrow">LOCAL SKILLS · FICTIONAL LISTINGS</div><h3>Find help for a small job.</h3><p class="screen-muted">Choose a sample service to see a preview.</p><div class="work-demo-list"><button type="button" class="work-service is-selected" data-work-service="Home repair"><span class="service-icon service-blue">⌁</span><span><strong>Home repair</strong><small>Ravi Demo · fictional provider</small></span><i>›</i></button><button type="button" class="work-service" data-work-service="Clothing alterations"><span class="service-icon service-violet">✂</span><span><strong>Clothing alterations</strong><small>Meera Sample · fictional provider</small></span><i>›</i></button><button type="button" class="work-service" data-work-service="Garden care"><span class="service-icon service-green">✿</span><span><strong>Garden care</strong><small>Hari Demo · fictional provider</small></span><i>›</i></button></div><div class="work-demo-detail" id="work-demo-detail"><strong>Home repair · sample profile</strong><p>Fictional service preview. No availability, price or booking is shown.</p><button type="button" id="work-demo-request">Preview request</button></div><p class="demo-feedback" id="work-demo-feedback" role="status" aria-live="polite">No request was sent.</p></div><div class="demo-dock"><span>Connect</span><span>Shop</span><span>Spark</span><span>Move</span><b>Work</b><span>Learn</span></div>
-                </div><aside class="screen-summary"><span class="summary-kicker">06 / WORK</span><h3>Explore a service preview.</h3><p>Select a fictional service to reveal its sample details. Nothing checks availability or creates a booking.</p><div class="summary-note">The request control updates local demo feedback only.</div><span class="summary-source">ZenWork · ZenWorkWorker</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">07 / WORK</span><h3>Independent customer &amp; provider desk.</h3><p>Submit a service job, test provider acceptance, scope confirmation, scheduling, completion, review, or unavailability/cancellation on synced buyer &amp; worker records.</p><div class="summary-note">Works remains its own canonical pillar separate from Connect (MONEY_DISABLED=true).</div><span class="summary-source">ZenWork · ZenWorkWorker · Paired Desk</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-myhowdi" role="tabpanel" aria-labelledby="demo-tab-myhowdi" data-demo-panel="myhowdi" hidden>
-                <div class="preview-layout"><div class="demo-screen">
-                  <div class="screen-topline"><span class="screen-brand"><span class="screen-logo">H</span> MY HOWDI</span><span class="screen-user">account preview</span></div><div class="screen-inner"><div class="account-demo-banner"><span class="account-demo-avatar">A</span><div><strong>Asha Sample</strong><small>@asha_demo · fictional profile</small></div><span class="account-demo-chip">DEMO</span></div><div class="account-demo-tabs" role="group" aria-label="My HOWDI demo sections"><button type="button" class="account-demo-tab is-selected" data-myhowdi-tab="profile" aria-pressed="true">Profile</button><button type="button" class="account-demo-tab" data-myhowdi-tab="roles" aria-pressed="false">Roles</button><button type="button" class="account-demo-tab" data-myhowdi-tab="activity" aria-pressed="false">Activity</button></div><div class="account-demo-content" id="myhowdi-demo-content" aria-live="polite"><div class="account-demo-row"><span class="account-row-icon">◎</span><span><strong>Profile &amp; roles</strong><small>Your public profile and roles you choose to add.</small></span><i>›</i></div><div class="account-demo-row"><span class="account-row-icon">▤</span><span><strong>Personal or organisation</strong><small>Choose the space that fits your next step.</small></span><i>›</i></div><div class="account-demo-row"><span class="account-row-icon">◷</span><span><strong>Activity &amp; receipts</strong><small>Review your own account activity.</small></span><i>›</i></div></div><a class="account-pass-link" href="#identity">See the HOWDI Pass sample ↗</a><p class="demo-feedback" id="myhowdi-demo-feedback" role="status" aria-live="polite">Sample profile · no personal or internal ID is shown.</p></div><div class="demo-dock"><span>Connect</span><span>Shop</span><span>Spark</span><span>Move</span><span>Work</span><span>Learn</span></div>
-                </div><aside class="screen-summary"><span class="summary-kicker">07 / MY HOWDI</span><h3>Your profile, roles and spaces.</h3><p>Switch account sections and follow the link to the separate HOWDI Pass sample. No private or internal account ID is shown.</p><div class="summary-note">All labels and contents are fictional. This is not an authenticated profile.</div><span class="summary-source">HowdiMyHowdi · G06 account screen</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">09 / MY HOWDI &amp; SPACES</span><h3>One identity across Roles &amp; Spaces.</h3><p>Inspect @asha_demo profile, switch active Spaces (Personal, Business Storefront, Kisan, School OS), customize the bottom dock (NG47), and review privacy commitments.</p><div class="summary-note">Public @username only. Internal database, session and UUID identifiers are never exposed.</div><span class="summary-source">HowdiMyHowdi · Spaces · NG47 Customize</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-learn" role="tabpanel" aria-labelledby="demo-tab-learn" data-demo-panel="learn" hidden>
-                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">08 / LEARN &amp; EARN</span><h3>From crochet lesson to first Shop sale.</h3><p>Follow fictional homemaker Meera (@meera_makes) as she finishes crochet lessons, submits her product draft, passes seller review, and receives her first demo sale in Shop.</p><div class="summary-note">Cross-pillar local state with Shop and Home. MONEY_DISABLED=true.</div><span class="summary-source">ZenLearn · SkillPassport · ShopFirstSale</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">08 / LEARN &amp; EARN</span><h3>Learn, practice, prove &amp; earn.</h3><p>Complete @meera_makes's crochet Skill Passport, submit for seller review, publish to Shop, and trigger her first demo sale — plus Kisan &amp; School OS doorways.</p><div class="summary-note">Crochet is the flagship story alongside multi-skill paths. Cross-pillar local state with Shop and Home (MONEY_DISABLED=true).</div><span class="summary-source">ZenLearn · SkillPassport · Kisan · School OS</span></aside></div>
               </section>
             </div>
           </div><p class="gallery-footnote">Demo content is fictional and temporary. This page does not log in, post, send messages, load video, use live AI, show real inventory, make bookings or process payments.</p>
@@ -1874,7 +1858,8 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
               <label>Website type<select name="type" id="brief-type" required><option value="Online store">Online store</option><option value="Services and local business">Services and local business</option><option value="Portfolio or personal brand">Portfolio or personal brand</option><option value="School or organisation">School or organisation</option><option value="Other website">Something else</option></select></label>
               <label>What kind of help?<select name="help" id="brief-help" required><option value="Explore Site Studio">Explore Site Studio</option><option value="Hire a frontend developer">Find a frontend developer</option><option value="Both options">Explore both paths</option></select></label>
               <label class="wide">Briefly describe your idea<textarea id="brief-message" name="message" maxlength="900" placeholder="For example: I want a modern storefront for my local clothing brand with a product catalogue..." required></textarea></label>
-              <div class="form-actions"><p>This button opens an email draft to <strong>support@howdi.in</strong> in your email app. Nothing is stored or submitted by this webpage.</p><button type="submit" class="btn btn-primary">Prepare my inquiry <span aria-hidden="true">↗</span></button></div>
+              <div class="form-actions"><p>This button opens an email draft to <strong>support@howdi.in</strong> in your email app. Nothing is stored or submitted by this webpage.</p><button type="submit" class="btn btn-primary" id="brief-submit-btn">Prepare email draft <span aria-hidden="true">↗</span></button></div>
+              <p class="early-feedback" id="brief-feedback" role="status" aria-live="polite" style="grid-column:1/-1"></p>
             </form>
           </div>
         </div>
@@ -1910,6 +1895,39 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           </div>
         </div>
         <p class="contact-note reveal">HOWDI is coming soon. Early onboarding interest can be sent to HOWDI support for review. This page does not create an account or enable payments.</p>
+      </div>
+    </section>
+
+    <!-- TRANSPARENCY: LIVE VS DEMO VS PLANNED & PRIVACY -->
+    <section class="section trust-section" id="trust-status" aria-labelledby="trust-title">
+      <div class="wrap">
+        <div class="section-heading-wide reveal">
+          <span class="section-label">PLATFORM TRANSPARENCY &amp; PRIVACY</span>
+          <h2 class="section-title" id="trust-title">Honest status.<br><em>Built on trust.</em></h2>
+          <p>HOWDI clearly separates what is live in protected beta, what is an interactive preview on this page, and what stays gated behind safety, privacy, and licensing approvals.</p>
+        </div>
+        <div class="trust-grid reveal">
+          <article class="trust-card">
+            <span class="p1-badge is-ok">LIVE (BETA)</span>
+            <h3>Authenticated beta shell</h3>
+            <p>Core identity, public <code>@username</code> profiles, welcome flows, and gated testing routes run on <strong>beta.howdi.in</strong> under Cloudflare Access.</p>
+          </article>
+          <article class="trust-card">
+            <span class="p1-badge">INTERACTIVE DEMO</span>
+            <h3>This ecosystem showcase</h3>
+            <p>Explore Connect, Vibe Video, Shop, Spark workflows, Move, Work, Learn, Kisan, and dock customization locally in memory. Zero external calls or server writes.</p>
+          </article>
+          <article class="trust-card">
+            <span class="p1-badge is-warn">PLANNED / BLOCKED</span>
+            <h3>Payments, dispatch &amp; AI keys</h3>
+            <p><code>MONEY_DISABLED=true</code>. HPay settlements, live ride dispatch, consumer AI password/key import, and Site Studio public publishing stay disabled until gates pass.</p>
+          </article>
+          <article class="trust-card">
+            <span class="p1-badge">PRIVACY &amp; IDENTITY</span>
+            <h3>Your data stays protected</h3>
+            <p>Only public <code>@username</code> identities appear. Internal database IDs, session tokens, private phone/email records, and AI API keys are never exposed.</p>
+          </article>
+        </div>
       </div>
     </section>
 

@@ -1886,8 +1886,14 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 </div>
               </div>
               <div class="pass-fq-links">
-                <a class="p-btn" href="https://x.com/bhaskarriazz" target="_blank" rel="noopener noreferrer">Follow on X →</a>
-                <a class="p-btn" href="https://www.linkedin.com/in/bhaskar-badavath" target="_blank" rel="noopener noreferrer">LinkedIn →</a>
+                <a class="p-btn social-icon-btn" href="https://x.com/bhaskarriazz" target="_blank" rel="noopener noreferrer">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="none" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                  <span>Follow on X</span>
+                </a>
+                <a class="p-btn social-icon-btn" href="https://www.linkedin.com/in/bhaskar-badavath" target="_blank" rel="noopener noreferrer">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="none" aria-hidden="true"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>
+                  <span>LinkedIn</span>
+                </a>
               </div>
             </div>
           </div>
@@ -1906,15 +1912,29 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <h3 class="section-title" style="font-size:clamp(28px,3.2vw,42px);">One identity. <em>Wherever you connect.</em></h3>
           <p>See how a single public HOWDI Pass connects social moments, creators, work, learning, communities, schools and businesses—with privacy controls you set yourself.</p>
         </div>
-        <div class="pass-scenarios-grid">
-          <article class="pass-scenario-card"><strong>Social connection</strong><p>Meet someone at an event, scan their HOWDI Pass and discover their public profile and communities.</p></article>
-          <article class="pass-scenario-card"><strong>Creator identity</strong><p>Share a profile, published content, creator portfolio and Shop links.</p></article>
-          <article class="pass-scenario-card"><strong>Professional networking</strong><p>Introduce skills, approved credentials, public work and professional interests.</p></article>
-          <article class="pass-scenario-card"><strong>Learning and skills</strong><p>Share a public Skill Passport and achievements when authorized.</p></article>
-          <article class="pass-scenario-card"><strong>Business and storefront</strong><p>Connect a verified business profile or public store without exposing private account data.</p></article>
-          <article class="pass-scenario-card"><strong>Community and events</strong><p>Help people discover relevant HOWDI communities, group activities and events.</p></article>
-          <article class="pass-scenario-card"><strong>Partnership and collaboration</strong><p>Introduce a business, creative project or service portfolio to a potential collaborator.</p></article>
-          <article class="pass-scenario-card"><strong>School and college</strong><p>Show only age-appropriate, institution-approved identity information. Minors are never exposed to unrestricted public discovery.</p></article>
+        <div class="pass-scenarios-grid" role="group" aria-label="Explore HOWDI Pass everyday utility examples">
+          <button type="button" class="pass-scenario-card is-active" data-pass-case="social" aria-pressed="true"><strong>Social connection</strong><p>Meet someone at an event, scan their HOWDI Pass and discover their public profile and communities.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="creator" aria-pressed="false"><strong>Creator identity</strong><p>Share a profile, published content, creator portfolio and Shop links.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="networking" aria-pressed="false"><strong>Professional networking</strong><p>Introduce skills, approved credentials, public work and professional interests.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="learning" aria-pressed="false"><strong>Learning and skills</strong><p>Share a public Skill Passport and achievements when authorized.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="business" aria-pressed="false"><strong>Business and storefront</strong><p>Connect a verified business profile or public store without exposing private account data.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="community" aria-pressed="false"><strong>Community and events</strong><p>Help people discover relevant HOWDI communities, group activities and events.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="partnership" aria-pressed="false"><strong>Partnership and collaboration</strong><p>Introduce a business, creative project or service portfolio to a potential collaborator.</p><span class="pass-case-chip">Explore example →</span></button>
+          <button type="button" class="pass-scenario-card" data-pass-case="school" aria-pressed="false"><strong>School and college</strong><p>Show only age-appropriate, institution-approved identity information. Minors are never exposed to unrestricted public discovery.</p><span class="pass-case-chip">Explore example →</span></button>
+        </div>
+        <div class="pass-case-detail" id="pass-case-detail" aria-live="polite">
+          <div class="pass-case-detail-copy">
+            <span class="p1-badge is-ok" id="pass-case-badge">USE CASE · SOCIAL CONNECTION</span>
+            <h4 id="pass-case-title">Meet &amp; connect in one scan</h4>
+            <p id="pass-case-desc">Shares your display name, public @username, bio and chosen community circles while phone numbers and email stay strictly private.</p>
+            <div class="pass-case-meta">
+              <span><strong>Shown fields:</strong> <em id="pass-case-fields">@username · Bio · Communities</em></span>
+              <span><strong>Connected features:</strong> <em id="pass-case-features">Connect Feed · Trusted Spaces · QR Concept</em></span>
+            </div>
+          </div>
+          <div class="pass-case-detail-actions">
+            <button type="button" class="p-btn is-primary" id="pass-case-action-btn">Preview Connect Community →</button>
+          </div>
         </div>
         <div class="pass-journey-banner">
           <div>
@@ -1982,7 +2002,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
       <div class="early-form-body">
         <div class="early-form-heading"><div><span class="mini-label">START YOUR HOWDI JOURNEY</span><h3>Join HOWDI Early.</h3></div><span class="early-mini-tag">Email request · Opens mail app</span></div>
         <form id="howdi-interest-form" class="early-form" novalidate data-api-url="" data-turnstile-sitekey="">
-          <label class="field wide" for="join-role">I'm interested in joining as
+          <label class="field wide" for="join-role"><span class="field-label-text">I'm interested in joining as</span>
             <select id="join-role" name="role" required>
               <option value="" selected disabled>Choose your role</option>
               <option value="Vendor / Seller">Vendor / Seller</option>
@@ -1990,25 +2010,26 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
               <option value="Teacher">Teacher</option>
               <option value="Worker / Professional">Worker / Professional</option>
               <option value="Content Creator">Content Creator</option>
+              <option value="Partnership / Collaboration">Partnership / Collaboration</option>
               <option value="Beta User / Tester">Early Explorer / Beta User</option>
             </select>
           </label>
-          <label class="field" for="join-name">Your name
+          <label class="field" for="join-name"><span class="field-label-text">Your name</span>
             <input id="join-name" name="name" type="text" autocomplete="name" maxlength="90" placeholder="Your full name" required>
           </label>
-          <label class="field" for="join-email">Email address
+          <label class="field" for="join-email"><span class="field-label-text">Email address</span>
             <input id="join-email" name="email" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" required>
           </label>
-          <label class="field" for="join-city">City / location
+          <label class="field" for="join-city"><span class="field-label-text">City / location</span>
             <input id="join-city" name="location" type="text" autocomplete="address-level2" maxlength="100" placeholder="City, state or country" required>
           </label>
-          <label class="field" for="join-phone">Phone / WhatsApp <span class="optional">(optional)</span>
+          <label class="field" for="join-phone"><span class="field-label-text">Phone / WhatsApp <span class="optional">(optional)</span></span>
             <input id="join-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="Include country code">
           </label>
-          <label class="field wide" for="join-org">Business, school, channel or skill <span class="optional">(optional)</span>
+          <label class="field wide" for="join-org"><span class="field-label-text">Business, school, channel or skill <span class="optional">(optional)</span></span>
             <input id="join-org" name="affiliation" type="text" maxlength="130" placeholder="For example: my shop, teaching subject, trade or creator channel">
           </label>
-          <label class="field wide" for="join-message">Tell us about your interest <span class="optional">(optional)</span>
+          <label class="field wide" for="join-message"><span class="field-label-text">Tell us about your interest <span class="optional">(optional)</span></span>
             <textarea id="join-message" name="message" maxlength="800" placeholder="What would you like to do with HOWDI? Tell us about your business, idea or community."></textarea>
           </label>
           <label class="early-agree" for="join-consent"><input id="join-consent" name="consent" type="checkbox" required><span id="join-consent-text">I understand this button prepares an email draft addressed to support@howdi.in in my mail app—no information is stored on this webpage until I press Send.</span></label>
@@ -2037,10 +2058,54 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <button class="studio-choice" type="button" aria-pressed="false" data-studio="service"><span>◎</span> Services & work <span style="margin-left:auto">↗</span></button>
             <button class="studio-choice" type="button" aria-pressed="false" data-studio="portfolio"><span>✳</span> Creator portfolio <span style="margin-left:auto">↗</span></button>
             <button class="studio-choice" type="button" aria-pressed="false" data-studio="school"><span>▥</span> School & institute <span style="margin-left:auto">↗</span></button>
-            <div class="studio-tip">Site Studio Preview · Public website publishing and hosted custom domains are coming soon.</div>
+            <div class="studio-status-panel" role="status">
+              <span class="studio-status-icon" aria-hidden="true">✦</span>
+              <div class="studio-status-copy">
+                <strong>Design previews available</strong>
+                <span>Publishing and custom domains coming soon</span>
+              </div>
+            </div>
           </div>
-          <div class="site-browser" id="site-preview" data-theme="shop" aria-live="polite">
-            <div class="browser-chrome"><div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div><div class="address-bar">yourbrand.example · design preview</div><span class="preview-status">Preview</span></div>
+          <div class="site-browser" id="site-preview" data-theme="shop" data-studio-accent="ocean" data-studio-font="sans" data-studio-layout="split" aria-live="polite">
+            <div class="browser-chrome">
+              <div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="address-bar">yourbrand.example · design preview</div>
+              <button type="button" class="preview-status preview-tune-btn" id="studio-personalize-toggle" aria-expanded="false" aria-controls="studio-personalizer">Customize ▾</button>
+            </div>
+            <div class="studio-personalizer" id="studio-personalizer" hidden>
+              <div class="studio-pers-row">
+                <label>Theme Color
+                  <div class="studio-color-dots" role="group" aria-label="Site Studio preview accent color">
+                    <button type="button" class="studio-color-dot is-active" data-studio-accent="ocean" aria-label="Ocean Blue" aria-pressed="true"></button>
+                    <button type="button" class="studio-color-dot" data-studio-accent="coral" aria-label="Warm Coral" aria-pressed="false"></button>
+                    <button type="button" class="studio-color-dot" data-studio-accent="violet" aria-label="Royal Violet" aria-pressed="false"></button>
+                    <button type="button" class="studio-color-dot" data-studio-accent="forest" aria-label="Emerald Sage" aria-pressed="false"></button>
+                  </div>
+                </label>
+                <label>Typography
+                  <select id="studio-font-select" class="p-select">
+                    <option value="sans">Modern Sans</option>
+                    <option value="serif">Editorial Serif</option>
+                    <option value="mono">Minimal Mono</option>
+                  </select>
+                </label>
+                <label>Layout Style
+                  <select id="studio-layout-select" class="p-select">
+                    <option value="split">Split Hero + Art</option>
+                    <option value="centered">Centered Editorial</option>
+                    <option value="compact">Compact Card</option>
+                  </select>
+                </label>
+              </div>
+              <div class="studio-pers-row studio-pers-inputs">
+                <label>Brand / Site Title
+                  <input type="text" id="studio-brand-input" class="p-input" maxlength="28" value="AURA GOODS.">
+                </label>
+                <label>Hero Tagline
+                  <input type="text" id="studio-tagline-input" class="p-input" maxlength="90" value="A beautiful storefront for everyday discoveries and independent brands.">
+                </label>
+              </div>
+            </div>
             <div class="preview-website">
               <div class="preview-web-nav"><strong class="preview-web-brand" id="studio-brand">AURA GOODS.</strong><span>Home</span><span>Discover</span><span>About</span><span>Contact</span></div>
               <div class="preview-web-hero"><div class="web-hero-copy"><span class="web-eyebrow" id="studio-eyebrow">A NEW WAY TO SHOP</span><h3 id="studio-headline">Good things.<br/>Made for you.</h3><p id="studio-desc">A beautiful storefront for everyday discoveries and independent brands.</p><span class="web-mini-cta" id="studio-button">Explore collection ↗</span></div><div class="web-hero-art"><div class="web-product-orb" id="studio-art" aria-hidden="true">✦</div></div></div>
@@ -2052,26 +2117,46 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         <div class="section-heading-wide reveal" style="margin-top:52px;margin-bottom:22px"><span class="section-label">BUILD OR COLLABORATE</span><h2 class="section-title">Build it yourself.<br><em>Or find the right collaborator.</em></h2><p>Create your own digital presence in Site Studio or connect with designers and frontend developers as HOWDI expands.</p></div>
         <div class="bid-layout">
           <article class="bid-card reveal">
-            <span class="preview-status">Site Studio · Coming soon</span>
+            <span class="preview-status">Site Studio · Interactive preview</span>
             <h3>Your idea deserves a beautiful digital home.</h3>
             <p>Shape your brand, explore beautiful designs and imagine a digital space that grows with your ambitions.</p>
-            <div class="bid-flow"><span>Choose a template</span><i>→</i><span>Personalize</span><i>→</i><span>Preview</span></div>
-            <a class="btn btn-plain" href="#site-preview">Explore Site Studio ↗</a>
+            <div class="bid-flow" role="group" aria-label="Site Studio workflow steps">
+              <button type="button" class="bid-step-btn is-active" data-studio-step="template" aria-pressed="true">Choose a template</button>
+              <i aria-hidden="true">→</i>
+              <button type="button" class="bid-step-btn" data-studio-step="personalize" aria-pressed="false">Personalize</button>
+              <i aria-hidden="true">→</i>
+              <button type="button" class="bid-step-btn" data-studio-step="preview" aria-pressed="false">Preview</button>
+            </div>
+            <button type="button" class="btn btn-plain" id="explore-site-studio-btn">Explore Site Studio ↗</button>
             <p class="foot">Live publishing and custom domains launch in upcoming phases (Coming soon).</p>
           </article>
           <article class="bid-card reveal" data-delay="1">
             <span class="preview-status">Collaboration Marketplace · Coming soon</span>
             <h3>Great ideas deserve great collaborators.</h3>
             <p>Bring your vision to life by discovering creative talent, technical expertise and new opportunities to build together.</p>
-            <div class="bid-flow"><span>Share your brief</span><i>→</i><span>Discover talent</span><i>→</i><span>Build together</span></div>
-            <a class="btn btn-plain" href="#website-brief">Explore Collaboration ↗</a>
+            <div class="bid-flow" role="group" aria-label="Collaboration workflow steps">
+              <button type="button" class="bid-step-btn" data-collab-step="brief" aria-pressed="false">Share your brief</button>
+              <i aria-hidden="true">→</i>
+              <button type="button" class="bid-step-btn" data-collab-step="discover" aria-pressed="false">Discover talent</button>
+              <i aria-hidden="true">→</i>
+              <button type="button" class="bid-step-btn" data-collab-step="build" aria-pressed="false">Build together</button>
+            </div>
+            <div class="collab-discovery-panel" id="collab-discovery-panel" hidden>
+              <span class="p1-badge is-warn">COLLABORATION DIRECTORY · COMING SOON</span>
+              <p>Verified frontend developers, brand designers, and implementation helpers will become browsable when Collaboration opens. No live directory profiles are shown yet—use the brief form below to request early matching.</p>
+              <button type="button" class="p-btn is-primary" data-collab-step="brief">Open Project Brief ↓</button>
+            </div>
+            <button type="button" class="btn btn-plain" id="explore-collab-btn">Explore Collaboration ↗</button>
             <p class="foot">The planned collaborator marketplace is coming soon; you can send a project inquiry draft below today.</p>
           </article>
           <div class="bid-form-card reveal" id="website-brief">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:22px"><div><span class="mini-label">SHARE YOUR IDEA</span><h3 style="font-size:24px;letter-spacing:-.04em;margin:8px 0 0">Your website starts with a conversation.</h3></div><span class="preview-status">Opens email inquiry · Free</span></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:22px">
+              <div><span class="mini-label">SHARE YOUR IDEA</span><h3 style="font-size:24px;letter-spacing:-.04em;margin:8px 0 0">Your website starts with a conversation.</h3></div>
+              <span class="preview-status" id="brief-context-badge">Opens email inquiry · Free</span>
+            </div>
             <form id="website-interest-form">
               <label>Website type<select name="type" id="brief-type" required><option value="Online store">Online store</option><option value="Services and local business">Services and local business</option><option value="Portfolio or personal brand">Portfolio or personal brand</option><option value="School or organisation">School or organisation</option><option value="Other website">Something else</option></select></label>
-              <label>What kind of help?<select name="help" id="brief-help" required><option value="Explore Site Studio">Explore Site Studio</option><option value="Hire a frontend developer">Find a frontend developer</option><option value="Both options">Explore both paths</option></select></label>
+              <label>What kind of help?<select name="help" id="brief-help" required><option value="Explore Site Studio">Explore Site Studio</option><option value="Find a frontend developer">Find a frontend developer</option><option value="Both options">Explore both paths</option></select></label>
               <label class="wide">Briefly describe your idea<textarea id="brief-message" name="message" maxlength="900" placeholder="For example: I want a modern storefront for my local brand with a clean product catalogue..." required></textarea></label>
               <div class="form-actions"><p>Preparing a draft opens your email app addressed to <strong>support@howdi.in</strong>. Nothing is saved on this webpage.</p><button type="submit" class="btn btn-primary" id="brief-submit-btn">Prepare email inquiry <span aria-hidden="true">↗</span></button></div>
               <p class="early-feedback" id="brief-feedback" role="status" aria-live="polite" style="grid-column:1/-1"></p>
@@ -2097,17 +2182,25 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <p>HOWDI welcomes creators, local businesses, educational institutions, agricultural cooperatives, developers and ecosystem partners exploring regional pilots.</p>
         </div>
         <div class="partner-grid">
-          <article class="trust-card">
-            <span class="p1-badge is-ok">OPEN FOR INQUIRIES</span>
-            <h3>Partner With HOWDI</h3>
-            <p>Collaborate across local commerce, community programs, creator networks, School OS pilots, Kisan initiatives, or technical integrations.</p>
-            <a class="p-btn is-primary" style="margin-top:12px;" href="mailto:support@howdi.in?subject=Partner%20With%20HOWDI%20Inquiry">Start a partner conversation ↗</a>
+          <article class="trust-card partner-card is-active" id="partner-with-card" data-partner-card="partner-inquiry" tabindex="0">
+            <div>
+              <span class="p1-badge is-ok">OPEN FOR INQUIRIES</span>
+              <h3>Partner With HOWDI</h3>
+              <p>Collaborate across local commerce, community programs, creator networks, School OS pilots, Kisan initiatives, or technical integrations.</p>
+            </div>
+            <div class="partner-card-foot">
+              <button type="button" class="p-btn is-primary partner-action-btn" data-partner-action="partner-inquiry">Start a partner conversation ↗</button>
+            </div>
           </article>
-          <article class="trust-card" id="find-partner">
-            <span class="p1-badge">COMING SOON</span>
-            <h3>Find a Partner</h3>
-            <p>A browsable directory of verified web builders, design collaborators, training facilitators and regional onboarding partners will open as the ecosystem launches.</p>
-            <a class="p-btn" style="margin-top:12px;" href="#website-brief">Share a collaboration brief ↗</a>
+          <article class="trust-card partner-card" id="find-partner" data-partner-card="find-partner" tabindex="0">
+            <div>
+              <span class="p1-badge is-warn">COMING SOON</span>
+              <h3>Find a Partner</h3>
+              <p>A browsable directory of verified web builders, design collaborators, training facilitators and regional onboarding partners will open as the ecosystem launches.</p>
+            </div>
+            <div class="partner-card-foot">
+              <button type="button" class="p-btn partner-action-btn" data-partner-action="find-partner">Share a collaboration brief ↗</button>
+            </div>
           </article>
         </div>
       </div>
@@ -2163,8 +2256,14 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
               <span class="contact-label">Founder's desk</span>
               <a class="contact-value" href="mailto:bhaskarriazz@howdi.in">bhaskarriazz@howdi.in <span aria-hidden="true">↗</span></a>
               <div class="contact-inline-links">
-                <a class="contact-mini-pill" href="https://x.com/bhaskarriazz" target="_blank" rel="noopener noreferrer">X ↗</a>
-                <a class="contact-mini-pill" href="https://www.linkedin.com/in/bhaskar-badavath" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
+                <a class="contact-mini-pill social-icon-btn" href="https://x.com/bhaskarriazz" target="_blank" rel="noopener noreferrer">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                  <span>@bhaskarriazz</span>
+                </a>
+                <a class="contact-mini-pill social-icon-btn" href="https://www.linkedin.com/in/bhaskar-badavath" target="_blank" rel="noopener noreferrer">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" stroke="none" aria-hidden="true"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>
+                  <span>LinkedIn</span>
+                </a>
               </div>
             </div>
           </div>
@@ -2188,38 +2287,62 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <h2 class="section-title" id="trust-title">Designed for clarity.<br><em>Built on trust.</em></h2>
           <p>HOWDI is committed to respectful identity controls, clear availability information, and zero surprise collection on this preview site.</p>
         </div>
+        <div class="trust-seq-bar reveal" id="trust-seq-bar">
+          <div class="trust-seq-status">
+            <span class="p1-badge is-ok" id="trust-step-count">1 of 4</span>
+            <span id="trust-step-label">Privacy Policy · Reviewing does not accept terms automatically</span>
+          </div>
+          <div class="trust-seq-steps" role="group" aria-label="Privacy and trust journey steps">
+            <button type="button" class="trust-step-pill is-active" data-trust-goto="0" aria-pressed="true">1 · Privacy</button>
+            <button type="button" class="trust-step-pill" data-trust-goto="1" aria-pressed="false">2 · Terms</button>
+            <button type="button" class="trust-step-pill" data-trust-goto="2" aria-pressed="false">3 · Rollout</button>
+            <button type="button" class="trust-step-pill" data-trust-goto="3" aria-pressed="false">4 · Boundaries</button>
+          </div>
+        </div>
         <div class="trust-grid reveal">
-          <article class="trust-card is-active" id="privacy" data-trust-card tabindex="0" role="button" aria-pressed="true">
+          <article class="trust-card is-active" id="privacy" data-trust-card data-trust-step="0" tabindex="0" aria-pressed="true">
             <div>
-              <span class="p1-badge is-ok">PRIVACY POLICY</span>
+              <span class="p1-badge is-ok">PRIVACY POLICY · STEP 1 OF 4</span>
               <h3>Your privacy comes first</h3>
               <p>No names, email addresses or phone numbers entered into preview forms are saved on this webpage. Interactive actions stay temporary on your screen, and public HOWDI Pass concepts show only chosen public profile details.</p>
             </div>
-            <div class="trust-card-foot"><span class="trust-tag-hint">Privacy controls active</span><span class="trust-arrow" aria-hidden="true">→</span></div>
+            <div class="trust-card-foot">
+              <span class="trust-tag-hint">Next: Terms of Service</span>
+              <button type="button" class="trust-arrow" data-trust-next="1" aria-label="Next step: Terms of Service">→</button>
+            </div>
           </article>
-          <article class="trust-card" id="terms" data-trust-card tabindex="0" role="button" aria-pressed="false">
+          <article class="trust-card" id="terms" data-trust-card data-trust-step="1" tabindex="0" aria-pressed="false">
             <div>
-              <span class="p1-badge">TERMS OF SERVICE</span>
+              <span class="p1-badge">TERMS OF SERVICE · STEP 2 OF 4</span>
               <h3>Preview usage terms</h3>
               <p>This site demonstrates upcoming HOWDI experiences. Live payments, ride bookings, account registration and commercial transactions are not offered on this preview page.</p>
             </div>
-            <div class="trust-card-foot"><span class="trust-tag-hint">Preview terms</span><span class="trust-arrow" aria-hidden="true">→</span></div>
+            <div class="trust-card-foot">
+              <span class="trust-tag-hint">Next: Staged rollout</span>
+              <button type="button" class="trust-arrow" data-trust-next="2" aria-label="Next step: Staged rollout">→</button>
+            </div>
           </article>
-          <article class="trust-card" data-trust-card tabindex="0" role="button" aria-pressed="false">
+          <article class="trust-card" id="trust-rollout" data-trust-card data-trust-step="2" tabindex="0" aria-pressed="false">
             <div>
-              <span class="p1-badge is-warn">COMING SOON</span>
+              <span class="p1-badge is-warn">COMING SOON · STEP 3 OF 4</span>
               <h3>Staged rollout</h3>
               <p>HPay connected payments, live Move dispatch, external AI account linking, and hosted domains in Site Studio launch progressively as regional operations and partner approvals open.</p>
             </div>
-            <div class="trust-card-foot"><span class="trust-tag-hint">Partner rollout</span><span class="trust-arrow" aria-hidden="true">→</span></div>
+            <div class="trust-card-foot">
+              <span class="trust-tag-hint">Next: Public vs. private boundaries</span>
+              <button type="button" class="trust-arrow" data-trust-next="3" aria-label="Next step: Public vs. private boundaries">→</button>
+            </div>
           </article>
-          <article class="trust-card" data-trust-card tabindex="0" role="button" aria-pressed="false">
+          <article class="trust-card" id="trust-boundaries" data-trust-card data-trust-step="3" tabindex="0" aria-pressed="false">
             <div>
-              <span class="p1-badge">IDENTITY &amp; SAFETY</span>
+              <span class="p1-badge">IDENTITY &amp; SAFETY · STEP 4 OF 4</span>
               <h3>Public vs. private boundaries</h3>
               <p>Your public @username introduces you across communities while private account credentials stay protected, and student spaces in School OS follow institution rules.</p>
             </div>
-            <div class="trust-card-foot"><span class="trust-tag-hint">Identity boundaries</span><span class="trust-arrow" aria-hidden="true">→</span></div>
+            <div class="trust-card-foot">
+              <span class="trust-tag-hint">Return to Privacy</span>
+              <button type="button" class="trust-arrow" data-trust-next="0" aria-label="Return to Privacy Policy">↺</button>
+            </div>
           </article>
         </div>
       </div>
@@ -2521,6 +2644,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
     document.getElementById('studio-button').textContent=content.button;
     document.getElementById('studio-art').textContent=content.art;
     document.getElementById('studio-strip').replaceChildren(...content.strip.map(s=>{const el=document.createElement('span');el.textContent=s;return el;}));
+    window.dispatchEvent(new CustomEvent('howdi:studio-template',{detail:{key,content}}));
   }));
   const form=document.getElementById('website-interest-form');
   if(form){form.addEventListener('submit',(event)=>{

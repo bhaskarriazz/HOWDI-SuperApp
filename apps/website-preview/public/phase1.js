@@ -2488,24 +2488,390 @@
     // 7. Interactive HOWDI Pass Customizer & QR Profile Preview
     initHowdiPassCustomizer();
 
-    // 8. Interactive Trust Card Glow Highlight
-    var trustCards = document.querySelectorAll('#trust-status [data-trust-card]');
-    Array.prototype.forEach.call(trustCards, function (tc) {
-      var activateTrust = function () {
-        Array.prototype.forEach.call(trustCards, function (card) {
-          var active = card === tc;
-          card.classList.toggle('is-active', active);
-          card.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-      };
-      tc.addEventListener('click', activateTrust);
-      tc.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter' || ev.key === ' ') {
+    function scrollElWithHeader(el) {
+      if (!el) return;
+      var header = document.querySelector('.topnav');
+      var navOffset = header ? header.getBoundingClientRect().height + 14 : 84;
+      var top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - navOffset);
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: top, behavior: reduce ? 'auto' : 'smooth' });
+    }
+
+    // 8. Sequential Privacy & Trust Journey (explicitly read-only, never implies legal consent)
+    var trustCards = Array.prototype.slice.call(document.querySelectorAll('#trust-status [data-trust-card]'));
+    var trustStepPills = Array.prototype.slice.call(document.querySelectorAll('#trust-status [data-trust-goto]'));
+    var trustStepCount = document.getElementById('trust-step-count');
+    var trustStepLabel = document.getElementById('trust-step-label');
+    var TRUST_STEP_NOTES = [
+      'Privacy Policy · Reviewing does not accept terms automatically',
+      'Terms of Service · Preview terms (reading never records consent)',
+      'Staged rollout · Coming soon roadmap info (no sign-up recorded)',
+      'Public vs. private boundaries · Safety & institution rules'
+    ];
+
+    function setActiveTrustStep(idx, scrollOnAdvance) {
+      if (!trustCards.length) return;
+      var safeIdx = ((idx % trustCards.length) + trustCards.length) % trustCards.length;
+      trustCards.forEach(function (card, i) {
+        var active = i === safeIdx;
+        card.classList.toggle('is-active', active);
+        card.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      trustStepPills.forEach(function (pill, i) {
+        var active = i === safeIdx;
+        pill.classList.toggle('is-active', active);
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (trustStepCount) trustStepCount.textContent = (safeIdx + 1) + ' of ' + trustCards.length;
+      if (trustStepLabel) trustStepLabel.textContent = TRUST_STEP_NOTES[safeIdx] || '';
+      if (scrollOnAdvance && window.innerWidth <= 850) {
+        scrollElWithHeader(trustCards[safeIdx]);
+      }
+    }
+
+    trustCards.forEach(function (tc, idx) {
+      var arrowBtn = tc.querySelector('[data-trust-next]');
+      if (arrowBtn) {
+        arrowBtn.addEventListener('click', function (ev) {
           ev.preventDefault();
-          activateTrust();
+          ev.stopPropagation();
+          var nextIdx = Number(arrowBtn.getAttribute('data-trust-next'));
+          setActiveTrustStep(Number.isFinite(nextIdx) ? nextIdx : idx + 1, true);
+          var nextCard = trustCards[(Number.isFinite(nextIdx) ? nextIdx : idx + 1) % trustCards.length];
+          if (nextCard) {
+            try { nextCard.focus({ preventScroll: true }); } catch (_) {}
+          }
+        });
+      }
+      tc.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest('[data-trust-next]')) return;
+        setActiveTrustStep(idx, false);
+      });
+      tc.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          setActiveTrustStep(idx + 1, true);
+        } else if (ev.key === 'ArrowLeft') {
+          ev.preventDefault();
+          setActiveTrustStep(idx - 1, true);
+        } else if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          setActiveTrustStep(tc.classList.contains('is-active') ? idx + 1 : idx, true);
         }
       });
     });
+
+    trustStepPills.forEach(function (pill) {
+      pill.addEventListener('click', function () {
+        var gotoIdx = Number(pill.getAttribute('data-trust-goto'));
+        if (Number.isFinite(gotoIdx)) setActiveTrustStep(gotoIdx, window.innerWidth <= 850);
+      });
+    });
+
+    // 9. Partner With HOWDI & Find a Partner Interactive Cards
+    var partnerCards = Array.prototype.slice.call(document.querySelectorAll('.partner-card'));
+    function handlePartnerAction(action, activeCard) {
+      partnerCards.forEach(function (c) {
+        c.classList.toggle('is-active', c === activeCard);
+      });
+      if (action === 'partner-inquiry') {
+        var joinCard = document.getElementById('join-form-card');
+        var roleSelect = document.getElementById('join-role');
+        var joinFeedback = document.getElementById('join-feedback') || document.getElementById('join-preview-status');
+        var joinName = document.getElementById('join-name');
+        if (roleSelect) roleSelect.value = 'Partnership / Collaboration';
+        if (joinFeedback) {
+          joinFeedback.className = 'early-feedback is-ok';
+          joinFeedback.textContent = 'Partnership inquiry preselected — add your details to prepare a draft email to support@howdi.in.';
+          joinFeedback.removeAttribute('hidden');
+        }
+        scrollElWithHeader(joinCard);
+        if (joinName) setTimeout(function () { try { joinName.focus({ preventScroll: true }); } catch (_) {} }, 250);
+      } else if (action === 'find-partner') {
+        var briefCard = document.getElementById('website-brief');
+        var helpSel = document.getElementById('brief-help');
+        var ctxBadge = document.getElementById('brief-context-badge');
+        var discPanel = document.getElementById('collab-discovery-panel');
+        var briefMsgInp = document.getElementById('brief-message');
+        if (helpSel) helpSel.value = 'Find a frontend developer';
+        if (ctxBadge) ctxBadge.textContent = 'Find a Partner · Collaboration Brief (Coming soon directory)';
+        if (discPanel) discPanel.hidden = false;
+        scrollElWithHeader(briefCard);
+        if (briefMsgInp) setTimeout(function () { try { briefMsgInp.focus({ preventScroll: true }); } catch (_) {} }, 250);
+      }
+    }
+
+    partnerCards.forEach(function (card) {
+      var act = card.getAttribute('data-partner-card');
+      card.addEventListener('click', function () {
+        handlePartnerAction(act, card);
+      });
+      card.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          handlePartnerAction(act, card);
+        }
+      });
+    });
+
+    // 10. Interactive Site Studio (Choose a template -> Personalize -> Preview) & Collaboration Steps
+    var sitePreviewEl = document.getElementById('site-preview');
+    var studioSidebarEl = document.querySelector('.studio-sidebar');
+    var studioPersonalizerEl = document.getElementById('studio-personalizer');
+    var studioPersToggleBtn = document.getElementById('studio-personalize-toggle');
+    var studioAccentBtns = Array.prototype.slice.call(document.querySelectorAll('[data-studio-accent]'));
+    var studioFontSel = document.getElementById('studio-font-select');
+    var studioLayoutSel = document.getElementById('studio-layout-select');
+    var studioBrandInp = document.getElementById('studio-brand-input');
+    var studioTaglineInp = document.getElementById('studio-tagline-input');
+    var studioStepBtns = Array.prototype.slice.call(document.querySelectorAll('[data-studio-step]'));
+    var exploreStudioBtn = document.getElementById('explore-site-studio-btn');
+    var studioCustom = { editedBrand: false, editedDesc: false };
+
+    function setPersonalizerOpen(open) {
+      if (!studioPersonalizerEl || !studioPersToggleBtn) return;
+      studioPersonalizerEl.hidden = !open;
+      studioPersToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      studioPersToggleBtn.textContent = open ? 'Customize ▴' : 'Customize ▾';
+    }
+
+    function setStudioStep(stepKey) {
+      studioStepBtns.forEach(function (b) {
+        var on = b.getAttribute('data-studio-step') === stepKey;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (studioSidebarEl) studioSidebarEl.classList.toggle('is-highlighted', stepKey === 'template');
+      if (sitePreviewEl) sitePreviewEl.classList.toggle('is-highlighted', stepKey === 'preview');
+      if (stepKey === 'template') {
+        scrollElWithHeader(studioSidebarEl);
+        var activeChoice = document.querySelector('.studio-choice[aria-pressed="true"]') || document.querySelector('.studio-choice');
+        if (activeChoice) setTimeout(function () { try { activeChoice.focus({ preventScroll: true }); } catch (_) {} }, 220);
+      } else if (stepKey === 'personalize') {
+        setPersonalizerOpen(true);
+        scrollElWithHeader(sitePreviewEl);
+        if (studioBrandInp) setTimeout(function () { try { studioBrandInp.focus({ preventScroll: true }); } catch (_) {} }, 220);
+      } else if (stepKey === 'preview') {
+        scrollElWithHeader(sitePreviewEl);
+      }
+    }
+
+    if (studioPersToggleBtn) {
+      studioPersToggleBtn.addEventListener('click', function () {
+        var nextOpen = studioPersonalizerEl ? studioPersonalizerEl.hidden : true;
+        setPersonalizerOpen(nextOpen);
+      });
+    }
+    studioStepBtns.forEach(function (b) {
+      b.addEventListener('click', function () { setStudioStep(b.getAttribute('data-studio-step')); });
+    });
+    if (exploreStudioBtn) {
+      exploreStudioBtn.addEventListener('click', function () { setStudioStep('preview'); });
+    }
+    studioAccentBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var acc = btn.getAttribute('data-studio-accent') || 'ocean';
+        if (sitePreviewEl) sitePreviewEl.setAttribute('data-studio-accent', acc);
+        studioAccentBtns.forEach(function (x) {
+          var on = x === btn;
+          x.classList.toggle('is-active', on);
+          x.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      });
+    });
+    if (studioFontSel) {
+      studioFontSel.addEventListener('change', function () {
+        if (sitePreviewEl) sitePreviewEl.setAttribute('data-studio-font', studioFontSel.value || 'sans');
+      });
+    }
+    if (studioLayoutSel) {
+      studioLayoutSel.addEventListener('change', function () {
+        if (sitePreviewEl) sitePreviewEl.setAttribute('data-studio-layout', studioLayoutSel.value || 'split');
+      });
+    }
+    if (studioBrandInp) {
+      studioBrandInp.addEventListener('input', function () {
+        studioCustom.editedBrand = !!studioBrandInp.value.trim();
+        var brandEl = document.getElementById('studio-brand');
+        if (brandEl && studioBrandInp.value.trim()) brandEl.textContent = studioBrandInp.value.trim();
+      });
+    }
+    if (studioTaglineInp) {
+      studioTaglineInp.addEventListener('input', function () {
+        studioCustom.editedDesc = !!studioTaglineInp.value.trim();
+        var descEl = document.getElementById('studio-desc');
+        if (descEl && studioTaglineInp.value.trim()) descEl.textContent = studioTaglineInp.value.trim();
+      });
+    }
+    window.addEventListener('howdi:studio-template', function (ev) {
+      var d = (ev && ev.detail && ev.detail.content) || {};
+      var brandEl = document.getElementById('studio-brand');
+      var descEl = document.getElementById('studio-desc');
+      if (studioCustom.editedBrand && studioBrandInp && studioBrandInp.value.trim() && brandEl) {
+        brandEl.textContent = studioBrandInp.value.trim();
+      } else if (studioBrandInp && d.brand) {
+        studioBrandInp.value = d.brand;
+      }
+      if (studioCustom.editedDesc && studioTaglineInp && studioTaglineInp.value.trim() && descEl) {
+        descEl.textContent = studioTaglineInp.value.trim();
+      } else if (studioTaglineInp && d.desc) {
+        studioTaglineInp.value = d.desc;
+      }
+    });
+
+    var collabStepBtns = Array.prototype.slice.call(document.querySelectorAll('[data-collab-step]'));
+    var collabDiscPanel = document.getElementById('collab-discovery-panel');
+    var exploreCollabBtn = document.getElementById('explore-collab-btn');
+    function handleCollabStep(step) {
+      collabStepBtns.forEach(function (b) {
+        var on = b.getAttribute('data-collab-step') === step;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      var briefCard = document.getElementById('website-brief');
+      var helpSel = document.getElementById('brief-help');
+      var ctxBadge = document.getElementById('brief-context-badge');
+      var msgInp = document.getElementById('brief-message');
+      if (step === 'discover') {
+        if (collabDiscPanel) collabDiscPanel.hidden = false;
+      } else if (step === 'brief') {
+        if (ctxBadge) ctxBadge.textContent = 'Project Brief · Free email inquiry';
+        scrollElWithHeader(briefCard);
+        if (msgInp) setTimeout(function () { try { msgInp.focus({ preventScroll: true }); } catch (_) {} }, 220);
+      } else if (step === 'build') {
+        if (helpSel) helpSel.value = 'Both options';
+        if (ctxBadge) ctxBadge.textContent = 'Build Together · Collaboration inquiry';
+        scrollElWithHeader(briefCard);
+        if (msgInp) setTimeout(function () { try { msgInp.focus({ preventScroll: true }); } catch (_) {} }, 220);
+      }
+    }
+    collabStepBtns.forEach(function (b) {
+      b.addEventListener('click', function () { handleCollabStep(b.getAttribute('data-collab-step')); });
+    });
+    if (exploreCollabBtn) {
+      exploreCollabBtn.addEventListener('click', function () { handleCollabStep('brief'); });
+    }
+
+    // 11. Interactive 8 HOWDI Pass Use Cases (#where-pass)
+    var PASS_USE_CASES = {
+      social: {
+        badge: 'USE CASE · SOCIAL CONNECTION',
+        title: 'Meet & connect in one scan',
+        desc: 'Shares your display name, public @username, bio and chosen community circles while phone numbers and email stay strictly private.',
+        fields: '@username · Bio · Public Communities',
+        features: 'Connect Feed · Trusted Spaces · QR Preview',
+        btn: 'Preview Connect Community →',
+        tab: 'connect'
+      },
+      creator: {
+        badge: 'USE CASE · CREATOR IDENTITY',
+        title: 'Link Vibe stories, portfolio & Shop crafts',
+        desc: 'Lets followers discover a creator handle, recent reels, handmade storefront items, and social links on one public card.',
+        fields: 'Display Name · @handle · Creator Bio · Shop Link',
+        features: 'Vibe Clips · Shop Storefront · Connect',
+        btn: 'Open Vibe & Creator Preview →',
+        tab: 'vibe'
+      },
+      networking: {
+        badge: 'USE CASE · PROFESSIONAL NETWORKING',
+        title: 'Introduce skills & public work cleanly',
+        desc: 'Showcases trade categories, approved skills, service availability, and portfolio highlights without leaking private contact numbers.',
+        fields: 'Trade / Role Tags · City Circle · Work Portfolio',
+        features: 'Work Console · Collaboration Brief · Pass QR',
+        btn: 'Preview Work Opportunities →',
+        tab: 'work'
+      },
+      learning: {
+        badge: 'USE CASE · LEARNING AND SKILLS',
+        title: 'Carry a verifiable Skill Passport',
+        desc: 'Displays completed micro-courses and creator badges alongside learning tracks in one public profile.',
+        fields: 'Skill Badges · Mentor Credits · Learning Circles',
+        features: 'Learn Lessons · Quiz Certificates · Shop Studio',
+        btn: 'Open Learn & Earn →',
+        tab: 'learn'
+      },
+      business: {
+        badge: 'USE CASE · BUSINESS AND STOREFRONT',
+        title: 'Connect buyers directly to your storefront',
+        desc: 'Links neighborhood shoppers from a physical card or QR scan straight into your curated Shop catalog and delivery flow.',
+        fields: 'Storefront Brand · Catalog Link · Guild Circle',
+        features: 'Shop Catalog · Buyer-Seller Sync · Spark Drafts',
+        btn: 'Open @kavya_craft Storefront →',
+        tab: 'shop'
+      },
+      community: {
+        badge: 'USE CASE · COMMUNITY AND EVENTS',
+        title: 'Discover local guilds & neighborhood circles',
+        desc: 'Surfaces public event updates, maker guilds, and Kisan or civic interest circles opted in by the member.',
+        fields: 'Joined Spaces · Event Notes · @handle',
+        features: 'Trusted Spaces · Feed · Messages',
+        btn: 'Preview Trusted Spaces →',
+        tab: 'myhowdi'
+      },
+      partnership: {
+        badge: 'USE CASE · PARTNERSHIP AND COLLABORATION',
+        title: 'Introduce projects & co-build proposals',
+        desc: 'Gives partners, designers, and institutions a clear snapshot of what you are building and how to collaborate.',
+        fields: 'Project Summary · Collaboration Roles · Public Links',
+        features: 'Partner Inquiries · Collaboration Brief · Site Studio',
+        btn: 'Go to Partner & Collaboration →',
+        sectionId: 'partner'
+      },
+      school: {
+        badge: 'USE CASE · SCHOOL AND COLLEGE',
+        title: 'Institution-approved, age-safe identity',
+        desc: 'Shows only institution-sanctioned campus tags and supervised classroom circles; minor profiles never appear in open public discovery.',
+        fields: 'Institution Tag · Approved Class Circle ONLY (Private details hidden)',
+        features: 'School OS · Supervised Classrooms · Strict Privacy Lock',
+        btn: 'Open School OS in Learn →',
+        tab: 'learn',
+        subAction: 'schoolos'
+      }
+    };
+    var activePassCaseKey = 'social';
+    var caseCards = Array.prototype.slice.call(document.querySelectorAll('[data-pass-case]'));
+    var caseBadge = document.getElementById('pass-case-badge');
+    var caseTitle = document.getElementById('pass-case-title');
+    var caseDesc = document.getElementById('pass-case-desc');
+    var caseFields = document.getElementById('pass-case-fields');
+    var caseFeatures = document.getElementById('pass-case-features');
+    var caseActionBtn = document.getElementById('pass-case-action-btn');
+
+    function selectPassUseCase(key) {
+      var item = PASS_USE_CASES[key] || PASS_USE_CASES.social;
+      activePassCaseKey = PASS_USE_CASES[key] ? key : 'social';
+      caseCards.forEach(function (c) {
+        var on = c.getAttribute('data-pass-case') === activePassCaseKey;
+        c.classList.toggle('is-active', on);
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (caseBadge) caseBadge.textContent = item.badge;
+      if (caseTitle) caseTitle.textContent = item.title;
+      if (caseDesc) caseDesc.textContent = item.desc;
+      if (caseFields) caseFields.textContent = item.fields;
+      if (caseFeatures) caseFeatures.textContent = item.features;
+      if (caseActionBtn) caseActionBtn.textContent = item.btn;
+    }
+
+    caseCards.forEach(function (c) {
+      c.addEventListener('click', function () {
+        selectPassUseCase(c.getAttribute('data-pass-case'));
+      });
+    });
+    if (caseActionBtn) {
+      caseActionBtn.addEventListener('click', function () {
+        var item = PASS_USE_CASES[activePassCaseKey] || PASS_USE_CASES.social;
+        if (item.sectionId) {
+          scrollElWithHeader(document.getElementById(item.sectionId));
+          return;
+        }
+        if (item.subAction === 'schoolos') {
+          state.learn.subView = 'schoolos';
+        }
+        switchTab(item.tab || 'connect');
+        scrollOnboardingCleanly();
+      });
+    }
   }
 
   function resolvePillarFromLocation() {

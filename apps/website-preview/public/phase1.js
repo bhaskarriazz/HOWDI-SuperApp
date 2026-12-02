@@ -2872,6 +2872,94 @@
         scrollOnboardingCleanly();
       });
     }
+
+    // 12. Founder Story Interactive Timeline (#our-story)
+    var storyTabs = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-step]'));
+    var storyChapters = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-chapter]'));
+    var storyFill = document.getElementById('story-timeline-fill');
+    var storyBadge = document.getElementById('story-milestone-badge');
+    var storyGrid = document.getElementById('story-chapters-grid');
+    var storyModeBtns = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-mode]'));
+    var storyGotoBtns = Array.prototype.slice.call(document.querySelectorAll('#our-story [data-story-goto]'));
+    var STORY_STEP_LABELS = [
+      '1 of 4 · 2019 — The Beginning',
+      '2 of 4 · 2021 — The Pause',
+      '3 of 4 · 2026 — The Comeback',
+      '4 of 4 · The Next Chapter — Khammam Pilot'
+    ];
+    var STORY_FILL_PCTS = ['12.5%', '37.5%', '62.5%', '100%'];
+
+    function setActiveStoryStep(idx, moveFocus, scrollChapter) {
+      if (!storyTabs.length) return;
+      var safeIdx = ((idx % storyTabs.length) + storyTabs.length) % storyTabs.length;
+      storyTabs.forEach(function (tab, i) {
+        var active = i === safeIdx;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        tab.setAttribute('tabindex', active ? '0' : '-1');
+        if (active && moveFocus) {
+          try { tab.focus({ preventScroll: true }); } catch (_) {}
+        }
+      });
+      storyChapters.forEach(function (ch, i) {
+        var active = i === safeIdx;
+        ch.classList.toggle('is-active', active);
+      });
+      if (storyFill) storyFill.style.width = STORY_FILL_PCTS[safeIdx] || '12.5%';
+      if (storyBadge) storyBadge.textContent = STORY_STEP_LABELS[safeIdx] || '';
+      if (scrollChapter && storyChapters[safeIdx]) {
+        scrollElWithHeader(storyChapters[safeIdx]);
+      }
+    }
+
+    storyTabs.forEach(function (tab, idx) {
+      tab.addEventListener('click', function () {
+        var isFocusMode = storyGrid && storyGrid.getAttribute('data-story-view') === 'focus';
+        setActiveStoryStep(idx, false, !isFocusMode && window.innerWidth <= 850);
+      });
+      tab.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          setActiveStoryStep(idx + 1, true, false);
+        } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          setActiveStoryStep(idx - 1, true, false);
+        } else if (ev.key === 'Home') {
+          ev.preventDefault();
+          setActiveStoryStep(0, true, false);
+        } else if (ev.key === 'End') {
+          ev.preventDefault();
+          setActiveStoryStep(storyTabs.length - 1, true, false);
+        }
+      });
+    });
+
+    storyChapters.forEach(function (ch, idx) {
+      ch.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest('[data-story-goto]')) return;
+        setActiveStoryStep(idx, false, false);
+      });
+    });
+
+    storyGotoBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextIdx = Number(btn.getAttribute('data-story-goto'));
+        if (!Number.isFinite(nextIdx)) return;
+        setActiveStoryStep(nextIdx, false, true);
+      });
+    });
+
+    storyModeBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.getAttribute('data-story-mode') === 'focus' ? 'focus' : 'all';
+        if (storyGrid) storyGrid.setAttribute('data-story-view', mode);
+        storyModeBtns.forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      });
+    });
   }
 
   function resolvePillarFromLocation() {

@@ -43,6 +43,16 @@
       bio: 'Teaches bite-sized textile & crochet workflows that turn hobbies into sustainable micro-shops.',
       followers: 915
     },
+    founder: {
+      handle: '@bhaskarriazz',
+      name: 'Bhaskar Badavath',
+      role: 'Founder, HOWDI',
+      city: 'Hyderabad, Telangana',
+      avatar: 'assets/founder-bhaskar-real.jpg',
+      bio: 'Building HOWDI — one connected lifecycle across Connect, Shop, Spark, Move, Work, and Learn.',
+      followers: 1240,
+      verified: true
+    },
     bhaskar: {
       handle: '@bhaskar_rao',
       name: 'Bhaskar Rao',
@@ -179,8 +189,28 @@
       sellerKey: 'kavya',
       priceLabel: 'Handmade Showcase · Interactive Preview',
       variants: ['Indigo Earth', 'Natural Ecru', 'Terracotta Trim'],
-      images: ['assets/prod-tote.webp', 'assets/prod-coasters.webp', 'assets/prod-cup-basket.webp', 'assets/vibe-crochet-poster.webp'],
+      images: ['assets/prod-tote.webp', 'assets/craft-styled-hat.jpg', 'assets/prod-coasters.webp', 'assets/vibe-crochet-poster.webp'],
       story: 'Handcrafted in 4 hours using unbleached Kochi cotton yarn.'
+    },
+    {
+      id: 'halter',
+      category: 'Handmade Crafts',
+      title: 'Sunny Squares Crochet Halter & Hat Set',
+      sellerKey: 'kavya',
+      priceLabel: 'Maker Lookbook · Interactive Preview',
+      variants: ['Granny Square Multi', 'Beach Straw + Trim'],
+      images: ['assets/craft-summer-halter.jpg', 'assets/craft-styled-hat.jpg', 'assets/prod-tote.webp'],
+      story: 'Small-batch festival crochet styled by community makers across coastal craft guilds.'
+    },
+    {
+      id: 'cardigan',
+      category: 'Handmade Crafts',
+      title: 'Pastel Daisy & Rose Stitch Crochet Cardigan',
+      sellerKey: 'meera',
+      priceLabel: 'Artisan Apparel · Interactive Preview',
+      variants: ['Daisy Knit Cream', 'Blush Rose Motif'],
+      images: ['assets/craft-daisy-cardigan.jpg', 'assets/craft-rose-cardigan.jpg', 'assets/vibe-crochet-poster.webp'],
+      story: 'Designed alongside the 15-minute Learn pattern module for aspiring maker shops.'
     },
     {
       id: 'coasters',
@@ -199,7 +229,7 @@
       sellerKey: 'meera',
       priceLabel: 'Starter Kit · Interactive Preview',
       variants: ['Hook + Yarn Bundle', 'Pattern Guide Only'],
-      images: ['assets/prod-cup-basket.webp', 'assets/vibe-crochet-poster.webp', 'assets/prod-tote.webp'],
+      images: ['assets/prod-cup-basket.webp', 'assets/vibe-crochet-poster.webp', 'assets/craft-daisy-cardigan.jpg'],
       story: 'Includes step-by-step pattern notes aligned to the 15-minute Learn module.'
     },
     {
@@ -241,39 +271,73 @@
     spaces: ['Personal Feed', 'Family Circle', 'Indiranagar Craft Guild', 'Kisan Advisory Circle'],
     privacyMode: 'Trusted Circle',
     homeQuery: '',
-    following: { kavya: true, meera: true, suresh: true, bhaskar: false, rafi: true },
-    connectSubView: 'feed', // 'feed' | 'messages' | 'plus'
+    following: { founder: true, kavya: true, meera: true, suresh: true, bhaskar: false, rafi: true },
+    connectSubView: 'feed', // 'feed' | 'vibe' | 'live' | 'podcast' | 'spaces' | 'messages' | 'plus'
     openProfileKey: null,
     showNewsSample: false,
+    liveReminderSaved: false,
+    podcastPlaying: false,
+    podcastSec: 18,
+    shareNoticeId: null,
+    selectedPersonaHandle: '@asha_verma',
+    selectedPersonaSummary: 'All 6 HOWDI Pillars',
     posts: [
       {
-        id: 'post-1',
-        authorKey: 'kavya',
-        time: '12m ago',
-        space: 'Indiranagar Craft Guild',
-        text: 'Fresh morning batch of Indigo Earth crochet market totes finished! Zero plastic lining, tested with 5 kg groceries.',
-        image: 'assets/prod-tote.webp',
+        id: 'post-founder',
+        authorKey: 'founder',
+        time: '18m ago',
+        space: 'Personal Feed',
+        text: 'Building HOWDI has been a shared journey—turning a simple question into a connected ecosystem where everyday people can connect, shop local crafts, learn skills, find work, and move together.',
+        mosaic: [
+          { src: 'assets/craft-styled-hat.jpg', label: 'Makers' },
+          { src: 'assets/prod-tote.webp', label: 'Storefront' },
+          { src: 'assets/craft-daisy-cardigan.jpg', label: 'Community' }
+        ],
         ctaTab: 'shop',
-        ctaLabel: 'Open in Shop',
-        likes: 28,
+        ctaLabel: 'Explore Community Shop',
+        viewsLabel: '1.4k preview views',
+        shares: 42,
+        likes: 124,
         liked: false,
         saved: true,
         comments: [
-          { id: 'c1', authorKey: 'nitin', text: 'The handle stitching looks super neat. Can this ship cleanly in rain?', replies: [
-            { id: 'r1', authorKey: 'kavya', text: 'Yes! Double-wrapped cotton pouch and quick-dry cord included.' }
+          { id: 'cf1', authorKey: 'kavya', text: 'Having our crochet studio linked cleanly to Connect, Vibe, and Learn makes every story easy to follow!', replies: [
+            { id: 'rf1', authorKey: 'founder', text: 'So glad to see craft creators shaping HOWDI early!' }
+          ] }
+        ]
+      },
+      {
+        id: 'post-1',
+        authorKey: 'kavya',
+        time: '32m ago',
+        space: 'Indiranagar Craft Guild',
+        text: 'Fresh morning batch of Sunny Squares & Indigo Earth crochet pieces finished! Zero plastic lining, tested for everyday travel.',
+        image: 'assets/craft-summer-halter.jpg',
+        ctaTab: 'shop',
+        ctaLabel: 'Open in Shop',
+        viewsLabel: '860 preview views',
+        shares: 19,
+        likes: 48,
+        liked: false,
+        saved: true,
+        comments: [
+          { id: 'c1', authorKey: 'nitin', text: 'The weave texture and colors look super crisp!', replies: [
+            { id: 'r1', authorKey: 'kavya', text: 'Thank you! Wrapped in reusable cotton pouch.' }
           ] },
-          { id: 'c2', authorKey: 'aviana', text: 'Featuring this in my zero-plastic kitchen reel later today!', replies: [] }
+          { id: 'c2', authorKey: 'aviana', text: 'Featuring this lookbook in my creator reel later today!', replies: [] }
         ]
       },
       {
         id: 'post-2',
         authorKey: 'meera',
-        time: '38m ago',
+        time: '48m ago',
         space: 'Personal Feed',
-        text: 'New 15-minute crochet tension guide is up on Vibe + Learn! Follow along step-by-step and list your very first handmade piece.',
-        image: 'assets/vibe-crochet-poster.webp',
+        text: 'New 15-minute crochet & rose-stitch cardigan guide is up on Vibe + Learn! Follow along step-by-step and launch your first handmade piece.',
+        image: 'assets/craft-rose-cardigan.jpg',
         ctaTab: 'vibe',
         ctaLabel: 'Watch Vibe Clip',
+        viewsLabel: '620 preview views',
+        shares: 14,
         likes: 41,
         liked: true,
         saved: false,
@@ -290,6 +354,8 @@
         image: 'assets/prod-coasters.webp',
         ctaTab: 'spark',
         ctaLabel: 'Open Kisan via Spark',
+        viewsLabel: '390 preview views',
+        shares: 9,
         likes: 19,
         liked: false,
         saved: false,
@@ -304,6 +370,8 @@
         image: 'assets/prod-cup-basket.webp',
         ctaTab: 'myhowdi',
         ctaLabel: 'Explore Trusted Spaces',
+        viewsLabel: '510 preview views',
+        shares: 11,
         likes: 34,
         liked: false,
         saved: false,
@@ -608,8 +676,8 @@
         '<div class="p-card">' +
           '<div class="p-row">' +
             '<div>' +
-              '<h4 class="p-title">Welcome back, ' + esc(PROFILES.asha.handle) + '</h4>' +
-              '<p class="p-subtitle">Active Space: <strong>' + esc(state.activeSpace) + '</strong> · Tap HOWDI logo anytime to return Home.</p>' +
+              '<h4 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle || PROFILES.asha.handle) + '</h4>' +
+              '<p class="p-subtitle">Focus: <strong>' + esc(state.selectedPersonaSummary || 'All 6 HOWDI Pillars') + '</strong> · Space: <strong>' + esc(state.activeSpace) + '</strong></p>' +
             '</div>' +
             '<button type="button" class="p-btn" data-action="toggle-notifs">Notifications (' + state.notifications.length + ')</button>' +
           '</div>' +
@@ -748,6 +816,103 @@
           '</div>' +
         '</div>'
       );
+    } else if (state.connectSubView === 'vibe') {
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<div class="p-row-start">' +
+              '<img class="p-avatar p-avatar-md" src="' + PROFILES.meera.avatar + '" alt="@meera_makes">' +
+              '<div><strong>' + esc(PROFILES.meera.handle) + ' · HOWDI Vibe: Craft &amp; Community</strong><div class="p-meta">Playable Video Preview · Crochet Loop Tutorial</div></div>' +
+            '</div>' +
+            '<span class="p1-badge is-ok">Vibe Clip</span>' +
+          '</div>' +
+          '<div class="vibe-player-wrap">' +
+            '<video id="connect-vibe-video" class="vibe-video" controls playsinline preload="metadata" muted poster="assets/vibe-crochet-poster.webp">' +
+              '<source src="assets/vibe-crochet-demo.webm" type="video/webm">' +
+            '</video>' +
+          '</div>' +
+          '<div class="p-row">' +
+            '<div class="p-row-start">' +
+              '<button type="button" class="p-btn is-primary" data-jump-tab="vibe">Open Full Vibe Player →</button>' +
+              '<button type="button" class="p-btn" data-jump-tab="shop">Shop Crochet Crafts</button>' +
+            '</div>' +
+            '<button type="button" class="p-btn" data-jump-tab="learn">15-Min Lesson</button>' +
+          '</div>' +
+        '</div>'
+      );
+    } else if (state.connectSubView === 'live') {
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<span class="p1-badge is-warn">PREVIEW · SCHEDULED SESSION</span>' +
+            '<span class="p-meta">No live broadcast active on preview</span>' +
+          '</div>' +
+          '<h4 class="p-title">Building a Connected Lifecycle with HOWDI</h4>' +
+          '<p class="p-subtitle">Meet Founder @bhaskarriazz, craft seller @kavya_craft, and creator @meera_makes for an upcoming community Q&amp;A walkthrough.</p>' +
+          '<div class="p-row">' +
+            '<div class="p-row-start">' +
+              '<div class="connect-live-avatars">' +
+                '<img src="' + PROFILES.founder.avatar + '" alt="@bhaskarriazz">' +
+                '<img src="' + PROFILES.kavya.avatar + '" alt="@kavya_craft">' +
+                '<img src="' + PROFILES.meera.avatar + '" alt="@meera_makes">' +
+                '<img src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh">' +
+              '</div>' +
+              '<span class="p-meta">Hosts &amp; community builders</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn ' + (state.liveReminderSaved ? '' : 'is-primary') + '" data-connect-live-remind>' + (state.liveReminderSaved ? 'Reminder Noted (Preview) ✓' : 'Set Reminder (Preview)') + '</button>' +
+            '<button type="button" class="p-btn" data-connect-sub="messages">Send Topic Question →</button>' +
+          '</div>' +
+        '</div>'
+      );
+    } else if (state.connectSubView === 'podcast') {
+      var heights = [10, 18, 14, 22, 16, 20, 12, 24, 15, 19, 13, 21, 17, 11, 20, 15];
+      var litCount = Math.min(heights.length, Math.max(3, Math.floor((state.podcastSec % 48) / 3) + 3));
+      var mm = String(Math.floor(state.podcastSec / 60)).padStart(2, '0');
+      var ss = String(state.podcastSec % 60).padStart(2, '0');
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row">' +
+            '<span class="p1-badge is-ok">PODCAST PREVIEW</span>' +
+            '<span class="p-meta">Episode 01 · Audio Concept</span>' +
+          '</div>' +
+          '<h4 class="p-title">The HOWDI Builder Series — Ep. 01</h4>' +
+          '<p class="p-subtitle">From Idea to Lifecycle: how one @username connects communities, crafts, skills, mobility, and local opportunities.</p>' +
+          '<div class="p-row">' +
+            '<button type="button" class="p-btn is-primary" data-connect-podcast-toggle>' + (state.podcastPlaying ? '❚❚ Pause Sample' : '▶ Play Sample Preview') + '</button>' +
+            '<div class="connect-podcast-wave' + (state.podcastPlaying ? ' is-playing' : '') + '" aria-hidden="true">' +
+              heights.map(function (h, i) {
+                return '<span class="connect-podcast-bar' + (i < litCount ? ' is-lit' : '') + '" style="height:' + h + 'px;"></span>';
+              }).join('') +
+            '</div>' +
+            '<span class="p-meta">' + mm + ':' + ss + ' / 24:36</span>' +
+          '</div>' +
+          '<div class="p-row">' +
+            '<span class="p-meta">Chapters: 01 Origin · 02 Six Pillars · 03 Local Makers</span>' +
+            '<button type="button" class="p-btn" data-connect-sub="feed">Back to Feed →</button>' +
+          '</div>' +
+        '</div>'
+      );
+    } else if (state.connectSubView === 'spaces') {
+      bodyHtml = (
+        '<div class="p-card p-stack">' +
+          '<div class="p-row"><h4 class="p-title">Trusted Spaces &amp; Community Circles</h4><button type="button" class="p-btn is-primary" data-jump-tab="myhowdi">Manage Spaces →</button></div>' +
+          '<p class="p-subtitle">Switch how you explore Connect updates across personal, craft, and Kisan circles.</p>' +
+          '<div class="p-grid-2">' +
+            state.spaces.map(function (sp) {
+              var count = state.posts.filter(function (p) { return p.space === sp; }).length;
+              return (
+                '<div class="p-card-soft p-stack">' +
+                  '<strong>' + esc(sp) + '</strong>' +
+                  '<span class="p-meta">' + count + ' sample update' + (count === 1 ? '' : 's') + ' in feed</span>' +
+                  '<button type="button" class="p-btn ' + (state.activeSpace === sp ? 'is-primary' : '') + '" data-set-space="' + esc(sp) + '">' + (state.activeSpace === sp ? 'Active Circle ✓' : 'Select Circle') + '</button>' +
+                '</div>'
+              );
+            }).join('') +
+          '</div>' +
+        '</div>'
+      );
     } else {
       bodyHtml = state.posts.map(function (post) {
         var auth = PROFILES[post.authorKey] || PROFILES.kavya;
@@ -777,23 +942,46 @@
           );
         }).join('');
 
+        var mediaHtml = '';
+        if (post.mosaic && post.mosaic.length) {
+          mediaHtml = '<div class="connect-mosaic">' + post.mosaic.map(function (tile) {
+            return (
+              '<div class="connect-mosaic-card">' +
+                '<img src="' + esc(tile.src) + '" alt="' + esc(tile.label) + ' preview">' +
+                '<span class="connect-mosaic-tag">' + esc(tile.label) + '</span>' +
+              '</div>'
+            );
+          }).join('') + '</div>';
+        } else if (post.image) {
+          mediaHtml = '<img class="p-media-img" src="' + post.image + '" alt="' + esc(auth.handle) + ' post visual">';
+        }
+
+        var shareNotice = state.shareNoticeId === post.id
+          ? '<div class="connect-share-toast" role="status">Share link preview prepared for ' + esc(auth.handle) + ' (copy or explore across HOWDI).</div>'
+          : '';
+
         return (
           '<article class="p-card p-stack">' +
             '<div class="p-row">' +
               '<button type="button" class="p-row-start" style="background:none;border:0;padding:0;cursor:pointer;text-align:left;" data-open-profile="' + esc(post.authorKey) + '">' +
                 '<img class="p-avatar p-avatar-md" src="' + auth.avatar + '" alt="' + esc(auth.handle) + '">' +
                 '<div>' +
-                  '<strong>' + esc(auth.name) + ' <span class="p-meta">' + esc(auth.handle) + '</span></strong>' +
+                  '<strong>' + esc(auth.name) + (auth.verified ? ' <span class="p1-badge is-ok">Founder</span>' : '') + ' <span class="p-meta">' + esc(auth.handle) + '</span></strong>' +
                   '<div class="p-meta">' + esc(post.space) + ' · ' + esc(post.time) + '</div>' +
                 '</div>' +
               '</button>' +
               '<button type="button" class="p-btn" data-follow-key="' + esc(post.authorKey) + '">' + (state.following[post.authorKey] ? 'Following' : 'Follow') + '</button>' +
             '</div>' +
             '<p class="p-subtitle" style="color:var(--h-ink);">' + esc(post.text) + '</p>' +
-            (post.image ? '<img class="p-media-img" src="' + post.image + '" alt="' + esc(auth.handle) + ' post visual">' : '') +
+            mediaHtml +
+            '<div class="connect-post-stats">' +
+              '<span>' + esc(post.viewsLabel || 'Preview activity') + ' · ' + post.comments.length + ' comments · ' + (post.shares || 0) + ' shares</span>' +
+            '</div>' +
+            shareNotice +
             '<div class="p-row">' +
               '<div class="p-row-start">' +
                 '<button type="button" class="p-btn" data-like-post="' + esc(post.id) + '">' + (post.liked ? '♥ Liked' : '♡ Like') + ' (' + post.likes + ')</button>' +
+                '<button type="button" class="p-btn" data-share-post="' + esc(post.id) + '">↗ Share</button>' +
                 '<button type="button" class="p-btn" data-save-post="' + esc(post.id) + '">' + (post.saved ? 'Saved' : 'Save') + '</button>' +
                 '<button type="button" class="p-btn" data-connect-sub="messages">Message</button>' +
               '</div>' +
@@ -813,9 +1001,13 @@
       renderTopBar('Connect', 'INTERACTIVE PREVIEW · CONNECT', 'ok') +
       '<div class="app-body">' +
         '<div class="p-chip-bar">' +
-          '<button type="button" class="p-chip' + (state.connectSubView === 'feed' ? ' is-active' : '') + '" data-connect-sub="feed">Social Feed</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'feed' ? ' is-active' : '') + '" data-connect-sub="feed">Feed</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'vibe' ? ' is-active' : '') + '" data-connect-sub="vibe">Vibe</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'live' ? ' is-active' : '') + '" data-connect-sub="live">Live (Preview)</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'podcast' ? ' is-active' : '') + '" data-connect-sub="podcast">Podcast</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'spaces' ? ' is-active' : '') + '" data-connect-sub="spaces">Spaces</button>' +
           '<button type="button" class="p-chip' + (state.connectSubView === 'messages' ? ' is-active' : '') + '" data-connect-sub="messages">Messages (' + state.messages.length + ')</button>' +
-          '<button type="button" class="p-chip' + (state.connectSubView === 'plus' ? ' is-active' : '') + '" data-connect-sub="plus">+ Create &amp; Destinations</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'plus' ? ' is-active' : '') + '" data-connect-sub="plus">+ Create</button>' +
         '</div>' +
         profileDrawer +
         bodyHtml +
@@ -1518,6 +1710,40 @@
       renderPanel('connect');
       return;
     }
+    if (target.matches('[data-share-post]')) {
+      var shid = target.getAttribute('data-share-post');
+      state.posts.forEach(function (p) {
+        if (p.id === shid) p.shares = (p.shares || 0) + 1;
+      });
+      state.shareNoticeId = state.shareNoticeId === shid ? null : shid;
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-connect-live-remind]')) {
+      state.liveReminderSaved = !state.liveReminderSaved;
+      renderPanel('connect');
+      return;
+    }
+    if (target.matches('[data-connect-podcast-toggle]')) {
+      state.podcastPlaying = !state.podcastPlaying;
+      if (window._howdiPodcastTimer) {
+        clearInterval(window._howdiPodcastTimer);
+        window._howdiPodcastTimer = null;
+      }
+      if (state.podcastPlaying) {
+        window._howdiPodcastTimer = setInterval(function () {
+          if (!state.podcastPlaying || state.activeTab !== 'connect' || state.connectSubView !== 'podcast') {
+            clearInterval(window._howdiPodcastTimer);
+            window._howdiPodcastTimer = null;
+            return;
+          }
+          state.podcastSec = state.podcastSec >= 1476 ? 0 : state.podcastSec + 1;
+          renderPanel('connect');
+        }, 1000);
+      }
+      renderPanel('connect');
+      return;
+    }
     if (target.matches('[data-toggle-news]')) {
       state.showNewsSample = !state.showNewsSample;
       renderPanel('connect');
@@ -1815,7 +2041,7 @@
         handle: '@bhaskarriazz',
         tagline: 'Connecting people, ideas and opportunities.',
         roles: ['Founder', 'Builder', 'Community'],
-        portrait: 'assets/avatar-bhaskar.webp',
+        portrait: 'assets/founder-bhaskar-real.jpg',
         summary: 'Bio · Communities · Storefront · Portfolio · Skills · Public Social Links',
         socials: 'X (@bhaskarriazz) · LinkedIn (Bhaskar Badavath)',
         actionTab: 'connect',
@@ -1890,9 +2116,20 @@
     var elPrivacyNote = document.getElementById('pass-back-privacy-note');
     var elFlipBtn = document.getElementById('pass-flip-btn');
     var elScanBtn = document.getElementById('pass-scan-btn');
+    var elQrCardViewBtn = document.getElementById('pass-qr-card-view-btn');
+    var elQrCardName = document.getElementById('pass-qr-card-name');
+    var elQrCardHandle = document.getElementById('pass-qr-card-handle');
+    var elQrCardSummary = document.getElementById('pass-qr-card-summary');
+    var elTaglineCount = document.getElementById('pass-tagline-count');
+    var elAdvGroup = document.getElementById('pass-advanced-group');
     var elKavyaTrigger = document.getElementById('kavya-journey-trigger');
     var elProfileRoute = document.getElementById('pass-profile-route');
     var elProfileCard = document.getElementById('pass-public-profile-card');
+    var layoutPills = document.querySelectorAll('[data-pass-layout]');
+
+    if (elAdvGroup && window.innerWidth <= 768) {
+      elAdvGroup.removeAttribute('open');
+    }
 
     function normHandle(raw) {
       var h = String(raw || '').trim();
@@ -2010,6 +2247,16 @@
           ? 'Private details stay hidden'
           : 'QR preview hidden — share @handle directly';
       }
+      if (elTaglineCount) elTaglineCount.textContent = safeTagline.length + ' / 64';
+      if (elLayout && elLayout.value !== passState.layout) elLayout.value = passState.layout;
+      Array.prototype.forEach.call(layoutPills, function (lp) {
+        var on = lp.getAttribute('data-pass-layout') === passState.layout;
+        lp.classList.toggle('is-active', on);
+        lp.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (elQrCardName) elQrCardName.textContent = safeName;
+      if (elQrCardHandle) elQrCardHandle.textContent = passState.showHandle ? safeHandle : 'Public QR profile';
+      if (elQrCardSummary) elQrCardSummary.textContent = passState.summary;
       if (elProfileRoute && !elProfileRoute.hidden) {
         renderProfilePreview();
       }
@@ -2046,6 +2293,13 @@
       });
     });
 
+    Array.prototype.forEach.call(layoutPills, function (btn) {
+      btn.addEventListener('click', function () {
+        passState.layout = btn.getAttribute('data-pass-layout') || 'signature';
+        renderPassCard();
+      });
+    });
+
     if (elLayout) elLayout.addEventListener('change', function () { passState.layout = elLayout.value; renderPassCard(); });
     if (elFont) elFont.addEventListener('change', function () { passState.font = elFont.value; renderPassCard(); });
     if (elPattern) elPattern.addEventListener('change', function () { passState.pattern = elPattern.value; renderPassCard(); });
@@ -2061,10 +2315,20 @@
         passFlip.click();
       });
     }
+    var openProfileRoute = function (note) {
+      renderProfilePreview(note || 'QR Scan Result · HOWDI Public Profile');
+      if (elProfileRoute) {
+        elProfileRoute.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    };
     if (elScanBtn) {
       elScanBtn.addEventListener('click', function () {
-        renderProfilePreview('QR Scan Result · HOWDI Public Profile');
-        if (elProfileRoute) elProfileRoute.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        openProfileRoute('QR Scan Result · HOWDI Public Profile');
+      });
+    }
+    if (elQrCardViewBtn) {
+      elQrCardViewBtn.addEventListener('click', function () {
+        openProfileRoute('Your Public Profile · HOWDI Pass Preview');
       });
     }
     if (elKavyaTrigger) {
@@ -2115,16 +2379,43 @@
       }, true);
     }
 
-    // 3. Footer pillar navigation links
+    // 3. Footer pillar navigation links & direct pillar deep-links (#pillar-shop, #pillar-connect...)
+    function scrollOnboardingCleanly() {
+      var gallery = document.getElementById('onboarding') || document.querySelector('.demo-gallery');
+      if (!gallery) return;
+      var header = document.querySelector('.topnav');
+      var navOffset = header ? header.getBoundingClientRect().height + 12 : 84;
+      var targetTop = Math.max(0, gallery.getBoundingClientRect().top + window.scrollY - navOffset);
+      window.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }
+
     Array.prototype.forEach.call(document.querySelectorAll('[data-open-pillar]'), function (link) {
       link.addEventListener('click', function (ev) {
         var pid = link.getAttribute('data-open-pillar');
         if (!pid) return;
         ev.preventDefault();
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', '#pillar-' + pid);
+        } else {
+          window.location.hash = 'pillar-' + pid;
+        }
         switchTab(pid);
-        var gallery = document.getElementById('onboarding') || document.querySelector('.demo-gallery');
-        if (gallery) gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollOnboardingCleanly();
       });
+    });
+
+    window.addEventListener('howdi:persona-change', function (ev) {
+      var detail = (ev && ev.detail) || {};
+      var rawHandle = String(detail.handle || '').trim().replace(/^@+/, '');
+      if (rawHandle && rawHandle !== 'yourname') {
+        state.selectedPersonaHandle = '@' + rawHandle;
+      }
+      if (Array.isArray(detail.labels) && detail.labels.length) {
+        state.selectedPersonaSummary = detail.labels.join(' · ');
+      }
+      if (state.activeTab === 'home') {
+        renderPanel('home');
+      }
     });
 
     // 4. Waitlist Role Pills -> smooth jump + clear visual selection
@@ -2217,6 +2508,42 @@
     });
   }
 
+  function resolvePillarFromLocation() {
+    var allowed = { home: 1, connect: 1, vibe: 1, shop: 1, spark: 1, move: 1, work: 1, learn: 1, myhowdi: 1 };
+    var rawHash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    if (rawHash.indexOf('pillar-') === 0) {
+      var fromHash = rawHash.replace('pillar-', '');
+      if (allowed[fromHash]) return fromHash;
+    }
+    try {
+      var params = new URLSearchParams(window.location.search || '');
+      var qPillar = (params.get('pillar') || '').toLowerCase();
+      if (allowed[qPillar]) return qPillar;
+    } catch (_) {}
+    return '';
+  }
+
+  function jumpToDeepLinkedPillar(instantScroll) {
+    var deep = resolvePillarFromLocation();
+    if (!deep) return false;
+    switchTab(deep);
+    var gallery = document.getElementById('onboarding') || document.querySelector('.demo-gallery');
+    if (gallery) {
+      var alignScroll = function () {
+        var header = document.querySelector('.topnav');
+        var navOffset = header ? header.getBoundingClientRect().height + 12 : 84;
+        var targetTop = Math.max(0, gallery.getBoundingClientRect().top + window.scrollY - navOffset);
+        try {
+          window.scrollTo({ top: targetTop, behavior: instantScroll ? 'instant' : 'smooth' });
+        } catch (_) {
+          window.scrollTo(0, targetTop);
+        }
+      };
+      requestAnimationFrame(alignScroll);
+    }
+    return true;
+  }
+
   function init() {
     var gallery = document.querySelector('.demo-gallery');
     if (gallery) {
@@ -2227,16 +2554,23 @@
     }
 
     wirePageFormsAndHero();
-    switchTab('home');
+    if (!jumpToDeepLinkedPillar(true)) {
+      switchTab('home');
+    }
+    window.addEventListener('hashchange', function () {
+      jumpToDeepLinkedPillar(false);
+    });
     setTimeout(function () {
       if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
         switchTab(state.activeTab);
       }
-    }, 50);
+      if (resolvePillarFromLocation()) jumpToDeepLinkedPillar(true);
+    }, 80);
     window.addEventListener('load', function () {
       if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
         switchTab(state.activeTab);
       }
+      if (resolvePillarFromLocation()) jumpToDeepLinkedPillar(true);
     });
   }
 

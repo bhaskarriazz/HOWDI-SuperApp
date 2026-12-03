@@ -4944,6 +4944,13 @@ button.trust-arrow:hover {
   color: #7DD3FC;
 }
 
+.story-closing-attribution {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #E2EEFF;
+}
+
 /* =========================================================================
    9. P0/P1 UI COHESION POLISH: HOME JOURNEY PREVIEW, PASS RAIL & CONTROLS,
       WHY HOWDI 8-CARD PARITY, SITE STUDIO STEPPER, PARTNER SYMMETRY & CONTACT

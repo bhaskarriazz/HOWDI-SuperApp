@@ -3607,7 +3607,7 @@
       }
     }
 
-    var storyOpening = false;
+    var pendingStoryOpen = null;
 
     function setStoryResourceState(message, retry) {
       if (!storyResourceStatus) return;
@@ -3625,50 +3625,67 @@
         retryBtn.className = 'demo-resource-retry';
         retryBtn.textContent = 'Retry loading story';
         retryBtn.addEventListener('click', function () {
-          retryBtn.disabled = true;
+          if (pendingStoryOpen) return;
+          if (interactionStylesSettled) {
+            openStoryBook(0);
+            return;
+          }
+          retryBtn.setAttribute('aria-disabled', 'true');
           status.textContent = 'Retrying the interactive story…';
-          storyOpening = true;
-          retryInteractionStyles().then(function (loaded) {
-            storyOpening = false;
-            if (loaded) {
-              storyResourceStatus.hidden = true;
-              openStoryBook(0, true);
-            } else {
-              setStoryResourceState('The interactive story is still unavailable. Check your connection and try again.', true);
-            }
-          });
+          waitForStoryStyles(retryBtn, 0, retryInteractionStyles);
         });
         storyResourceStatus.appendChild(retryBtn);
+        return retryBtn;
       }
     }
 
-    function openStoryBook(startIdx, focusAfterOpen) {
+    function waitForStoryStyles(control, startIdx, loadStyles) {
+      control.focus({ preventScroll: true });
+      var request = { scrollTop: window.scrollY, startedAt: performance.now() };
+      pendingStoryOpen = request;
+      loadStyles().then(function (loaded) {
+        if (pendingStoryOpen !== request) return;
+        pendingStoryOpen = null;
+        control.removeAttribute('aria-disabled');
+
+        // A late response must not expand the reader below a user who has moved on.
+        if (document.activeElement !== control || Math.abs(window.scrollY - request.scrollTop) > 2) {
+          if (storyResourceStatus) storyResourceStatus.hidden = true;
+          return;
+        }
+        if (loaded) {
+          // Keep the current view stable after a slow load. A fresh activation
+          // opens the reader once the user is ready to move into it.
+          if (performance.now() - request.startedAt >= 350) {
+            if (control !== storyOpenBtn) control.textContent = 'Read Our Story';
+            var status = storyResourceStatus && storyResourceStatus.querySelector('[role="status"]');
+            if (status) status.textContent = 'The story is ready to open.';
+            return;
+          }
+          openStoryBook(startIdx);
+        } else {
+          var retryBtn = setStoryResourceState('The interactive story could not load. Check your connection and try again.', true);
+          if (control !== storyOpenBtn && retryBtn) retryBtn.focus({ preventScroll: true });
+        }
+      });
+    }
+
+    function openStoryBook(startIdx) {
       if (!storyBookShell) return;
-      var shouldFocus = focusAfterOpen !== false;
       if (!interactionStylesSettled) {
         if (interactionStylesFailed) {
           setStoryResourceState('The interactive story could not load. Check your connection and try again.', true);
           return;
         }
-        if (storyOpening) return;
-        storyOpening = true;
-        setStoryResourceState(interactionStylesFailed ? 'The interactive story could not load its styles.' : 'Loading the interactive story…', interactionStylesFailed);
-        loadInteractionStyles().then(function (loaded) {
-          storyOpening = false;
-          if (!loaded) {
-            setStoryResourceState('The interactive story could not load. Check your connection and try again.', true);
-            return;
-          }
-          if (storyResourceStatus) storyResourceStatus.hidden = true;
-          openStoryBook(startIdx, shouldFocus && document.activeElement === storyOpenBtn);
-        });
+        setStoryResourceState('Loading the interactive story…', false);
+        waitForStoryStyles(storyOpenBtn, startIdx, loadInteractionStyles);
         return;
       }
       if (storyResourceStatus) storyResourceStatus.hidden = true;
       storyBookShell.hidden = false;
       if (storyOpenBtn) storyOpenBtn.setAttribute('aria-expanded', 'true');
-      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, shouldFocus, true);
-      if (shouldFocus) scrollElWithHeader(storyTabs[activeStoryIdx] || storyBookShell, true);
+      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, true, true);
+      scrollElWithHeader(storyTabs[activeStoryIdx] || storyBookShell, true);
     }
 
     function closeStoryBook() {
@@ -3709,7 +3726,7 @@
           if (activeTab) activeTab.focus({ preventScroll: true });
           scrollElWithHeader(activeTab || storyBookShell, true);
         } else {
-          openStoryBook(0, document.activeElement === storyOpenBtn);
+          openStoryBook(0);
         }
       });
     }

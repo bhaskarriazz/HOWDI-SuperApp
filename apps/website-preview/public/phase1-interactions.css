@@ -1,5 +1,5 @@
 /* Styles for the generated demo controls and the closed Story book.
-   Loaded before phase1.css in cascade order so existing responsive overrides still win. */
+   Inserted before #phase1-styles so the responsive overrides still win. */
 
 /* HTML5 Video Vibe Player */
 .vibe-player-wrap {

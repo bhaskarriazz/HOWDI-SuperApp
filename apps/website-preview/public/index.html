@@ -1354,10 +1354,19 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
   html.motion-managed main > section:not(.motion-visible),
   html.motion-managed main > section:not(.motion-visible)::before,
   html.motion-managed main > section:not(.motion-visible)::after { animation-play-state: paused !important; }
+  @supports (animation-timeline: scroll(root block)) {
+    @keyframes scroll-progress-fill { to { transform: scaleX(1); } }
+    .scroll-progress {
+      /* Direct scroll feedback also works when ambient motion is reduced. */
+      animation: scroll-progress-fill linear both !important;
+      animation-duration: auto !important;
+      animation-timeline: scroll(root block) !important;
+    }
+  }
   .email-draft textarea { display: block; width: 100%; min-height: 8rem; margin-block: .5rem; }
   .email-draft a { display: inline-flex; align-items: center; min-height: 44px; }
 </style>
-<link rel="stylesheet" href="phase1.css">
+<link rel="stylesheet" href="phase1.css" id="phase1-styles">
 </head>
 <body>
   <!-- Shared Icon & Brand Logo Symbols -->
@@ -2026,13 +2035,13 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
     </div>
     <div class="early-form-shell reveal" id="join-form-card">
       <aside class="early-form-aside" aria-label="How early onboarding works">
-        <div><span class="early-aside-num">01 / YOUR NEXT CHAPTER</span><h3>One small hello.<br>A big possibility.</h3><p>Share how you hope to use or build with HOWDI. Choosing Join HOWDI Early prepares an email draft directly to support@howdi.in.</p></div>
+        <div><span class="early-aside-num">01 / YOUR NEXT CHAPTER</span><h3>One small hello.<br>A big possibility.</h3><p>Share how you hope to use or build with HOWDI. Prepare a draft here, then copy it into your email app to send it to HOWDI support.</p></div>
         <div class="early-route-visual" aria-label="Illustrative journey from hello to onboarding request" role="img">
           <div class="early-route-glow"></div><svg class="early-route-track" viewBox="0 0 355 185" aria-hidden="true"><path d="M35 128C108 24 160 30 203 85S289 146 329 42" fill="none" stroke="#72dfff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 11"/><circle cx="35" cy="128" r="6" fill="#5ef6e9"/><circle cx="329" cy="42" r="6" fill="#bb9cff"/><circle class="early-route-progress" cx="35" cy="128" r="8" fill="#fff" stroke="#50c8ff" stroke-width="3"/></svg>
           <div class="early-journey-emblem">✦<small>HOWDI</small></div>
           <div class="early-mini-notification"><span>✉</span><div><strong>Your next chapter</strong><small id="early-selected-role">Choose your role</small></div><span class="early-mini-check">✓</span></div>
         </div>
-        <ol class="early-guide"><li>Choose your role</li><li>Add your contact details</li><li>Send the email draft to HOWDI</li></ol>
+        <ol class="early-guide"><li>Choose your role</li><li>Add your contact details</li><li>Copy the draft and send it yourself</li></ol>
         <div class="early-morning-quote">
           <span class="early-quote-kicker">☀ HOW DO I? HOWDI. · MORNING LIFECYCLE</span>
           <blockquote>“Every morning begins with a simple hello—and one connected lifecycle to turn today’s first question into real momentum across Connect, Shop, Spark, Move, Work and Learn.”</blockquote>
@@ -2040,7 +2049,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         </div>
       </aside>
       <div class="early-form-body">
-        <div class="early-form-heading"><div><span class="mini-label">START YOUR HOWDI JOURNEY</span><h3>Join HOWDI Early.</h3></div><span class="early-mini-tag">Email request · Opens mail app</span></div>
+        <div class="early-form-heading"><div><span class="mini-label">START YOUR HOWDI JOURNEY</span><h3>Join HOWDI Early.</h3></div><span class="early-mini-tag">Early access inquiry</span></div>
         <form id="howdi-interest-form" class="early-form" method="post" data-api-url="" data-turnstile-sitekey="">
           <label class="field wide" for="join-role"><span class="field-label-text">I'm interested in joining as</span>
             <select id="join-role" required>
@@ -2052,6 +2061,11 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
               <option value="Content Creator">Content Creator</option>
               <option value="Partnership / Collaboration">Partnership / Collaboration</option>
               <option value="Beta User / Tester">Early Explorer / Beta User</option>
+              <optgroup label="Partner inquiry interests">
+                <option value="Logistics">Logistics</option>
+                <option value="Agri Operations">Agri Operations</option>
+                <option value="Theme Creators">Theme Creators</option>
+              </optgroup>
             </select>
           </label>
           <label class="field" for="join-name"><span class="field-label-text">Your name</span>
@@ -2077,7 +2091,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <p class="early-feedback" id="join-feedback" role="status" aria-live="polite"></p>
         <noscript><p>To make an inquiry, email <a href="mailto:support@howdi.in">HOWDI support</a>.</p></noscript>
         </form>
-        <p class="early-hint" id="join-hint">Nothing is stored by this webpage. Submitting opens a ready-to-send email draft to <strong>support@howdi.in</strong> in your mail client, or use <strong>Copy request instead</strong>.</p>
+        <p class="early-hint" id="join-hint">Prepare the draft on this page or select <strong>Copy request instead</strong>. Paste it into your email app and send it to <strong>support@howdi.in</strong>. HOWDI receives your inquiry only after you send it.</p>
       </div>
     </div>
     <p class="early-footer-note reveal">Early onboarding opens in phases based on city readiness and category availability.</p>
@@ -2221,7 +2235,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
 
     <!-- HPAY -->
     <section class="hpay" id="hpay" aria-labelledby="hpay-title"><div class="wrap"><div class="hpay-panel">
-      <div class="hpay-copy reveal"><span class="section-label">COMING SOON</span><h2 class="section-title" id="hpay-title">Meet HPay.<br><em>One connected payment experience.</em></h2><p class="section-intro">Imagine a simpler way to manage payments across shopping, services, learning and everyday opportunities—all within your HOWDI world.</p><span class="hpay-status">Coming soon</span></div>
+      <div class="hpay-copy reveal"><span class="section-label">HPAY PREVIEW</span><h2 class="section-title" id="hpay-title">Meet HPay.<br><em>One connected payment experience.</em></h2><p class="section-intro">Explore the HPay concept for shopping, services and learning. Any future payment services would be provided through licensed partners, subject to availability and applicable approvals.</p><span class="hpay-status">Live payments disabled</span></div>
       <div class="payment-art" aria-hidden="true"><div class="card-a"><span class="card-name">hpay.</span><span class="card-symbol"><span></span><span></span></span><span class="card-bottom">CONNECTED POSSIBILITIES</span></div><div class="card-b"><span class="card-name">HPay</span><span class="card-symbol"><span></span><span></span></span><span class="card-dots"><i></i><i></i><i></i></span><span class="card-bottom">ONE CONNECTED EXPERIENCE</span></div></div>
     </div></div></section>
 
@@ -2238,7 +2252,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <div>
               <span class="p1-badge is-ok">OPEN FOR INQUIRIES</span>
               <h3>Partner With HOWDI</h3>
-              <p>Collaborate across local commerce, community programs, creator networks, School OS pilots, Kisan initiatives, or technical integrations.</p>
+              <p>Tell us where you would like to collaborate. Select Logistics, Agri Operations, Theme Creators, or another relevant role in the inquiry form. Sending an inquiry does not confirm a partnership.</p>
             </div>
             <div class="partner-card-foot">
               <button type="button" class="p-btn partner-action-btn" data-partner-action="partner-inquiry" aria-pressed="true">Start a partner conversation ↗</button>
@@ -2276,7 +2290,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           </details>
           <details class="faq-item">
             <summary><span>How do HPay, Move and Site Studio work right now?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
-            <p>This website lets you explore an interactive product preview. HPay connected payments, live Move ride dispatch and live custom-domain publishing in Site Studio are coming soon and remain disabled in this preview.</p>
+            <p>This website is an interactive preview. HPay payments, live Move ride dispatch, and Site Studio custom-domain publishing are disabled here. Any future HPay payment services would be provided through licensed partners.</p>
           </details>
           <details class="faq-item">
             <summary><span>How does Spark AI respect user control?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
@@ -2377,7 +2391,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <div>
               <span class="p1-badge is-warn">COMING SOON · STEP 3 OF 4</span>
               <h3>Staged rollout</h3>
-              <p>HPay connected payments, live Move dispatch, external AI account linking, and hosted domains in Site Studio launch progressively as regional operations and partner approvals open.</p>
+              <p>Any rollout of HPay through licensed partners, live Move dispatch, external AI account linking, or hosted Site Studio domains would depend on operational readiness and applicable approvals.</p>
             </div>
             <div class="trust-card-foot">
               <span class="trust-tag-hint">Next: Public vs. private boundaries</span>

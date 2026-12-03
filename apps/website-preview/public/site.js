@@ -30,7 +30,7 @@ function showEmailDraft(form, status, { subject, body }) {
   draft.hidden = false;
   const text = draft.querySelector('textarea');
   text.value = ['Subject: ' + subject, '', body].join('\n');
-  status.textContent = 'Draft ready to copy. Send it from your email app to submit your inquiry.';
+  status.textContent = 'Draft ready to copy. Paste it into your email app, then send it to submit your inquiry.';
   text.focus();
   text.select();
 }
@@ -192,17 +192,39 @@ function showEmailDraft(form, status, { subject, body }) {
         });
       });
 
-      // Scroll Progress (zero hero transform shift to avoid layout movement)
+      // Keep measurements out of paint frames in browsers without scroll timelines.
       const progress=document.getElementById('scroll-progress');
-      let raf=0;
-      const updateScroll=()=>{
-        const max=Math.max(1,document.documentElement.scrollHeight-window.innerHeight);
-        const y=Math.max(0,window.scrollY||0);
-        if(progress)progress.style.transform='scaleX('+Math.min(1,y/max)+')';
-        raf=0;
-      };
-      window.addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(updateScroll)},{passive:true});
-      window.addEventListener('resize',()=>{if(!raf)raf=requestAnimationFrame(updateScroll)},{passive:true});
+      if(progress&&!window.CSS?.supports('animation-timeline: scroll(root block)')){
+        const root=document.documentElement;
+        let frame=0;
+        let scrollTop=0;
+        let scrollRange=1;
+
+        function updateScroll(){
+          frame=0;
+          progress.style.transform='scaleX('+Math.min(1,scrollTop/scrollRange)+')';
+        }
+
+        function captureScroll(){
+          scrollTop=Math.max(0,window.scrollY);
+          if(!frame)frame=requestAnimationFrame(updateScroll);
+        }
+
+        function refreshGeometry(){
+          scrollRange=Math.max(1,root.scrollHeight-root.clientHeight);
+          captureScroll();
+        }
+
+        window.addEventListener('scroll',captureScroll,{passive:true});
+        window.addEventListener('resize',refreshGeometry,{passive:true});
+        window.addEventListener('pageshow',refreshGeometry);
+        if('ResizeObserver' in window){
+          // Includes images, font metrics, expanded disclosures and demo panel changes.
+          const resizeObserver=new ResizeObserver(refreshGeometry);
+          resizeObserver.observe(root);
+          resizeObserver.observe(document.body);
+        }
+      }
     })();
 
 /* HOWDI static showcase extensions: no network requests or local storage */
@@ -283,7 +305,7 @@ function showEmailDraft(form, status, { subject, body }) {
   }
 })();
 
-/* Static onboarding request flow — opens a user-controlled email draft, never claims successful submission. */
+/* Static onboarding request flow — prepares a draft for the user to copy and send. */
 (function(){
   'use strict';
   const form=document.getElementById('howdi-interest-form');
@@ -298,7 +320,7 @@ function showEmailDraft(form, status, { subject, body }) {
       btn.setAttribute('aria-pressed',String(selected));
     });
     const label=document.getElementById('early-selected-role');
-    if(label)label.textContent=value ? value+' · Ready to apply' : 'Choose your role';
+    if(label)label.textContent=value ? value+' · Interest selected' : 'Choose your role';
   }
   cards.forEach(btn=>btn.addEventListener('click',()=>{
     selection.value=btn.dataset.joinRole;

@@ -1620,7 +1620,44 @@
     );
   }
 
+  var interactionStyles;
+  var interactionStylesSettled = false;
+  var pendingDemoTab;
+
+  function loadInteractionStyles() {
+    if (!interactionStyles) {
+      interactionStyles = new Promise(function (resolve) {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'phase1-interactions.css';
+        function finish() {
+          interactionStylesSettled = true;
+          resolve();
+        }
+        link.addEventListener('load', finish, { once: true });
+        link.addEventListener('error', function () {
+          console.warn('HOWDI preview interaction styles could not be loaded.');
+          finish();
+        }, { once: true });
+        var base = document.getElementById('phase1-styles');
+        document.head.insertBefore(link, base);
+      });
+    }
+    return interactionStyles;
+  }
+
   function renderPanel(tabId) {
+    if (!interactionStylesSettled) {
+      if (!pendingDemoTab) {
+        loadInteractionStyles().then(function () {
+          var tab = pendingDemoTab;
+          pendingDemoTab = undefined;
+          if (tab === state.activeTab) renderPanel(tab);
+        });
+      }
+      pendingDemoTab = tabId;
+      return;
+    }
     var panel = document.getElementById('demo-panel-' + tabId);
     if (!panel) return;
     var screen = panel.querySelector('.demo-screen');
@@ -3424,8 +3461,19 @@
       }
     }
 
+    var storyOpening = false;
+
     function openStoryBook(startIdx) {
       if (!storyBookShell) return;
+      if (!interactionStylesSettled) {
+        if (storyOpening) return;
+        storyOpening = true;
+        loadInteractionStyles().then(function () {
+          storyOpening = false;
+          openStoryBook(startIdx);
+        });
+        return;
+      }
       storyBookShell.hidden = false;
       if (storyOpenBtn) storyOpenBtn.setAttribute('aria-expanded', 'true');
       setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, true, true);

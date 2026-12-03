@@ -610,7 +610,7 @@
       '<section class="howdi-dock-v2-editor" aria-label="Customize Shortcuts">' +
         '<div class="p-row">' +
           '<div>' +
-            '<h4 class="p-title">Customize Shortcuts</h4>' +
+            '<h3 class="p-title">Customize Shortcuts</h3>' +
             '<p class="p-subtitle">Rename shortcut labels (up to 14 chars) or swap slots. Spark stays centered for instant assistance across HOWDI.</p>' +
           '</div>' +
           '<div class="p-row-start">' +
@@ -683,7 +683,7 @@
         '<div class="p-card">' +
           '<div class="p-row">' +
             '<div>' +
-              '<h4 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle || PROFILES.nitin.handle) + '</h4>' +
+              '<h3 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle || PROFILES.nitin.handle) + '</h3>' +
               '<p class="p-subtitle">Focus: <strong>' + esc(state.selectedPersonaSummary || 'All 6 HOWDI Pillars') + '</strong> · Space: <strong>' + esc(state.activeSpace) + '</strong></p>' +
             '</div>' +
             '<button type="button" class="p-btn" data-action="toggle-notifs">Notifications (' + state.notifications.length + ')</button>' +
@@ -699,7 +699,7 @@
           '<div class="p-row">' +
             '<div>' +
               '<span class="p1-badge">Active Journey</span>' +
-              '<h4 class="p-title" style="margin-top:6px;">' + esc(cont.label) + '</h4>' +
+              '<h3 class="p-title" style="margin-top:6px;">' + esc(cont.label) + '</h3>' +
               '<p class="p-subtitle">' + esc(cont.detail) + '</p>' +
             '</div>' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="' + esc(cont.tab) + '">' + esc(cont.btn) + '</button>' +
@@ -758,7 +758,7 @@
             '<div class="p-row-start">' +
               '<img class="p-avatar p-avatar-lg" src="' + pr.avatar + '" alt="' + esc(pr.handle) + '">' +
               '<div>' +
-                '<h4 class="p-title">' + esc(pr.name) + ' · ' + esc(pr.handle) + '</h4>' +
+                '<h3 class="p-title">' + esc(pr.name) + ' · ' + esc(pr.handle) + '</h3>' +
                 '<p class="p-subtitle">' + esc(pr.role) + ' · ' + esc(pr.city) + '</p>' +
               '</div>' +
             '</div>' +
@@ -819,7 +819,7 @@
     } else if (state.connectSubView === 'plus') {
       bodyHtml = (
         '<div class="p-card p-stack">' +
-          '<h4 class="p-title">+ Action Sheet: Create vs Destinations</h4>' +
+          '<h3 class="p-title">+ Action Sheet: Create vs Destinations</h3>' +
           '<div class="p-card-soft p-stack">' +
             '<strong>1. Creation (Publish in Preview)</strong>' +
             '<form class="p-stack" data-new-post-form>' +
@@ -881,7 +881,7 @@
             '<span class="p1-badge is-warn">PREVIEW · SCHEDULED SESSION</span>' +
             '<span class="p-meta">No live broadcast active on preview</span>' +
           '</div>' +
-          '<h4 class="p-title">Building Local Community Circles with HOWDI</h4>' +
+          '<h3 class="p-title">Building Local Community Circles with HOWDI</h3>' +
           '<p class="p-subtitle">Meet demo member @nithin_reddy, craft seller @kavya_craft, and creator @meera_makes for a sample community Q&amp;A walkthrough.</p>' +
           '<div class="p-row">' +
             '<div class="p-row-start">' +
@@ -911,7 +911,7 @@
             '<span class="p1-badge is-ok">PODCAST PREVIEW</span>' +
             '<span class="p-meta">Episode 01 · Audio Concept</span>' +
           '</div>' +
-          '<h4 class="p-title">The HOWDI Builder Series — Ep. 01</h4>' +
+          '<h3 class="p-title">The HOWDI Builder Series — Ep. 01</h3>' +
           '<p class="p-subtitle">From Idea to Lifecycle: how one @username connects communities, crafts, skills, mobility, and local opportunities.</p>' +
           '<div class="p-row">' +
             '<button type="button" class="p-btn is-primary" data-connect-podcast-toggle>' + (state.podcastPlaying ? '❚❚ Pause Sample' : '▶ Play Sample Preview') + '</button>' +
@@ -931,7 +931,7 @@
     } else if (state.connectSubView === 'spaces') {
       bodyHtml = (
         '<div class="p-card p-stack">' +
-          '<div class="p-row"><h4 class="p-title">Trusted Spaces &amp; Community Circles</h4><button type="button" class="p-btn is-primary" data-jump-tab="myhowdi">Manage Spaces →</button></div>' +
+          '<div class="p-row"><h3 class="p-title">Trusted Spaces &amp; Community Circles</h3><button type="button" class="p-btn is-primary" data-jump-tab="myhowdi">Manage Spaces →</button></div>' +
           '<p class="p-subtitle">Switch how you explore Connect updates across personal, craft, and Kisan circles.</p>' +
           '<div class="p-grid-2">' +
             state.spaces.map(function (sp) {
@@ -1112,7 +1112,7 @@
     var sparkPublishedBanner = state.shop.sparkPublishedListing ? (
       '<div class="p-card" style="border-color: var(--h-ok-border); background: var(--h-ok-bg);">' +
         '<span class="p1-badge is-ok">Spark Approved &amp; Published to Seller Studio (' + esc(state.shop.sparkPublishedListing.lang) + ')</span>' +
-        '<h4 class="p-title" style="margin-top:6px;">' + esc(state.shop.sparkPublishedListing.title) + '</h4>' +
+        '<h3 class="p-title" style="margin-top:6px;">' + esc(state.shop.sparkPublishedListing.title) + '</h3>' +
         '<p class="p-subtitle">' + esc(state.shop.sparkPublishedListing.desc) + '</p>' +
       '</div>'
     ) : '';
@@ -1122,7 +1122,7 @@
       bodyHtml = (
         '<div class="p-card p-stack">' +
           '<div class="p-row">' +
-            '<div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.kavya.avatar + '" alt="@kavya_craft"><div><h4 class="p-title">Seller Studio · ' + esc(PROFILES.kavya.handle) + '</h4><p class="p-subtitle">Synced in real time with Buyer Checkout (' + esc(SHOP_STEPS[state.shop.orderStep]) + ')</p></div></div>' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.kavya.avatar + '" alt="@kavya_craft"><div><h3 class="p-title">Seller Studio · ' + esc(PROFILES.kavya.handle) + '</h3><p class="p-subtitle">Synced in real time with Buyer Checkout (' + esc(SHOP_STEPS[state.shop.orderStep]) + ')</p></div></div>' +
             '<span class="p1-badge is-ok">Interactive Preview</span>' +
           '</div>' +
           sparkPublishedBanner +
@@ -1145,7 +1145,7 @@
       }).join('');
       bodyHtml = (
         '<div class="p-card p-stack">' +
-          '<h4 class="p-title">12-Step Buyer &amp; Seller Order Lifecycle</h4>' +
+          '<h3 class="p-title">12-Step Buyer &amp; Seller Order Lifecycle</h3>' +
           '<p class="p-subtitle">Tap any stage to inspect synced buyer and seller progress across the full order journey.</p>' +
           '<div class="spark-pipeline">' + stepsHtml + '</div>' +
           '<div class="p-row">' +
@@ -1183,7 +1183,7 @@
             }).join('') +
           '</div>' +
           '<div class="p-row">' +
-            '<div><h4 class="p-title">' + esc(selected.title) + '</h4><p class="p-subtitle">Seller: ' + esc(seller.handle) + ' · ' + esc(selected.priceLabel) + '</p></div>' +
+            '<div><h3 class="p-title">' + esc(selected.title) + '</h3><p class="p-subtitle">Seller: ' + esc(seller.handle) + ' · ' + esc(selected.priceLabel) + '</p></div>' +
             '<span class="p1-badge is-ok">Order Step ' + (state.shop.orderStep + 1) + '/12</span>' +
           '</div>' +
           '<p class="p-subtitle">' + esc(selected.story) + '</p>' +
@@ -1253,7 +1253,7 @@
     if (state.spark.subView === 'ai-gateway') {
       subHtml = (
         '<div class="p-card p-stack">' +
-          '<div class="p-row"><h4 class="p-title">Spark AI Gateway · Proposed Integration Preview</h4><span class="p1-badge is-ok">Simulated Only · No Account Sign-In</span></div>' +
+          '<div class="p-row"><h3 class="p-title">Spark AI Gateway · Proposed Integration Preview</h3><span class="p1-badge is-ok">Simulated Only · No Account Sign-In</span></div>' +
           '<p class="p-subtitle">Gemini, ChatGPT, Claude and custom AI choices demonstrate the proposed integration experience—not an authenticated live connection. API keys and external accounts are never requested or connected here.</p>' +
           state.spark.providers.map(function (pv) {
             var isConn = pv.id === activePv.id;
@@ -1373,7 +1373,7 @@
       renderTopBar('Spark', 'SPARK ASSISTANT · PROPOSED AI PREVIEW', 'ok') +
       '<div class="app-body">' +
         '<div class="p-card p-stack">' +
-          '<h4 class="p-title">One Spark. Connect any AI. More possibilities.</h4>' +
+          '<h3 class="p-title">One Spark. Connect any AI. More possibilities.</h3>' +
           aiQuickBar +
           '<div class="p-chip-bar">' +
             '<button type="button" class="p-chip' + (state.spark.subView === 'tasks' ? ' is-active' : '') + '" data-spark-sub="tasks">Task Workflows</button>' +
@@ -1460,7 +1460,7 @@
         '</div>' +
         '<div class="p-card p-stack">' +
           '<div class="p-row">' +
-            '<div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh"><div><h4 class="p-title">' + (state.work.subView === 'worker' ? 'Worker Console · @rafi_shaikh' : 'Ceiling Fan Installation &amp; Wiring Check') + '</h4><p class="p-subtitle">Work stays independent and focused on skilled jobs · Status: <strong>' + esc(statusText) + '</strong></p></div></div>' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh"><div><h3 class="p-title">' + (state.work.subView === 'worker' ? 'Worker Console · @rafi_shaikh' : 'Ceiling Fan Installation &amp; Wiring Check') + '</h3><p class="p-subtitle">Work stays independent and focused on skilled jobs · Status: <strong>' + esc(statusText) + '</strong></p></div></div>' +
             '<span class="p1-badge is-ok">Preview Quote</span>' +
           '</div>' +
           '<div class="spark-pipeline">' +
@@ -1490,7 +1490,7 @@
       subHtml = (
         '<div class="p-card p-stack">' +
           '<span class="p1-badge is-ok">KISAN DOORWAY (UNDER SPARK &amp; LEARN/WORK)</span>' +
-          '<h4 class="p-title">Soil Moisture, Drip Schedules &amp; FPO Catalog Prep</h4>' +
+          '<h3 class="p-title">Soil Moisture, Drip Schedules &amp; FPO Catalog Prep</h3>' +
           '<p class="p-subtitle">Explore short seasonal modules built for @suresh_kisan. Direct farm-gate discovery flows into Shop while chemical guidance stays verified with local KVK advisories.</p>' +
           '<div class="p-row"><button type="button" class="p-btn is-primary" data-open-kisan>Open Kisan Planner in Spark</button><button type="button" class="p-btn" data-jump-tab="shop">View Farm Listing in Shop</button></div>' +
         '</div>'
@@ -1499,7 +1499,7 @@
       subHtml = (
         '<div class="p-card p-stack">' +
           '<span class="p1-badge">SCHOOL OS DOORWAY</span>' +
-          '<h4 class="p-title">Structured Organization Learning · Sample Classroom</h4>' +
+          '<h3 class="p-title">Structured Organization Learning · Sample Classroom</h3>' +
           '<p class="p-subtitle">Accessed via Learn and approved School organization routes — keeps verified timetables, homework check-ins, and parent notes inside safe circle permissions.</p>' +
           '<div class="p-card-soft p-stack"><strong>Today\'s Sample Modules</strong><span>• Class 8 Mathematics: Linear Equations Practice (18/25 completed)</span><span>• Vernacular Science Lab: Soil Filtration Worksheet</span></div>' +
         '</div>'
@@ -1507,7 +1507,7 @@
     } else {
       subHtml = (
         '<div class="p-card p-stack">' +
-          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.meera.avatar + '" alt="@meera_makes"><div><h4 class="p-title">Crochet Micro-Business in 15 Minutes</h4><p class="p-subtitle">Instructor: ' + esc(PROFILES.meera.handle) + ' · Progress: ' + pct + '%</p></div></div><button type="button" class="p-btn" data-jump-tab="vibe">Watch Companion Vibe</button></div>' +
+          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.meera.avatar + '" alt="@meera_makes"><div><h3 class="p-title">Crochet Micro-Business in 15 Minutes</h3><p class="p-subtitle">Instructor: ' + esc(PROFILES.meera.handle) + ' · Progress: ' + pct + '%</p></div></div><button type="button" class="p-btn" data-jump-tab="vibe">Watch Companion Vibe</button></div>' +
           '<div class="p-stack">' +
             '<label class="p-card-soft p-row-start"><input type="checkbox"' + (state.learn.lessonDone[1] ? ' checked' : '') + ' data-learn-lesson="1"> Lesson 1: Even Stitch Tension &amp; Natural Cotton Cord Prep (5 min)</label>' +
             '<label class="p-card-soft p-row-start"><input type="checkbox"' + (state.learn.lessonDone[2] ? ' checked' : '') + ' data-learn-lesson="2"> Lesson 2: Handle Reinforcement for 5 kg Grocery Loads (5 min)</label>' +
@@ -1526,7 +1526,7 @@
     }
 
     return (
-      renderTopBar('Learn', 'LEARN &amp; EARN · ' + pct + '% COMPLETE', 'ok') +
+      renderTopBar('Learn', 'LEARN & EARN · ' + pct + '% COMPLETE', 'ok') +
       '<div class="app-body">' +
         '<div class="p-chip-bar">' +
           '<button type="button" class="p-chip' + (state.learn.subView === 'crochet' ? ' is-active' : '') + '" data-learn-sub="crochet">Crochet -> Shop Course</button>' +
@@ -1555,7 +1555,7 @@
       '<div class="app-body">' +
         '<div class="p-card p-stack">' +
           '<div class="p-row">' +
-            '<div class="p-row-start"><img class="p-avatar p-avatar-lg" src="' + PROFILES.asha.avatar + '" alt="@asha_verma"><div><h4 class="p-title">Your world. Your way. One HOWDI.</h4><p class="p-subtitle">' + esc(PROFILES.asha.name) + ' · ' + esc(PROFILES.asha.handle) + ' · Your Profile · Your Communities · Your Spaces · Your Shortcuts</p></div></div>' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-lg" src="' + PROFILES.asha.avatar + '" alt="@asha_verma"><div><h3 class="p-title">Your world. Your way. One HOWDI.</h3><p class="p-subtitle">' + esc(PROFILES.asha.name) + ' · ' + esc(PROFILES.asha.handle) + ' · Your Profile · Your Communities · Your Spaces · Your Shortcuts</p></div></div>' +
             '<button type="button" class="p-btn is-primary" data-action="dock-toggle">Customize Shortcuts (⋯)</button>' +
           '</div>' +
           '<strong>My Roles &amp; Capabilities</strong>' +
@@ -1575,7 +1575,7 @@
         '</div>' +
         '<div class="p-card-soft p-stack">' +
           '<span class="p1-badge is-warn">HPay · Coming Soon</span>' +
-          '<h4 class="p-title">Meet HPay. One connected payment experience.</h4>' +
+          '<h3 class="p-title">Meet HPay. One connected payment experience.</h3>' +
           '<p class="p-subtitle">Imagine a simpler way to manage payments across shopping, services, learning and everyday opportunities—all within your HOWDI world.</p>' +
         '</div>' +
       '</div>' +
@@ -2177,14 +2177,21 @@
       activeBenefitIdx = idx;
       var key = BENEFIT_ORDER[idx] || 'username';
       var data = PASS_BENEFITS[key] || PASS_BENEFITS.username;
+      var activeBtnId = '';
       benefitButtons.forEach(function (btn) {
         var on = btn.getAttribute('data-pass-benefit') === key;
         btn.classList.toggle('is-active', on);
         btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        btn.setAttribute('tabindex', on ? '0' : '-1');
+        if (on) activeBtnId = btn.id || ('pass-tab-' + key);
         if (on && scrollPill) {
           try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (_) {}
         }
       });
+      var previewPanel = document.getElementById('pass-benefit-preview');
+      if (previewPanel && activeBtnId) {
+        previewPanel.setAttribute('aria-labelledby', activeBtnId);
+      }
       if (benefitTitleEl) benefitTitleEl.textContent = data.title;
       if (benefitDescEl) benefitDescEl.textContent = data.desc;
     }
@@ -2315,7 +2322,7 @@
         if (elProfileRoute && !elProfileRoute.hidden) {
           mode = 'qr';
         } else {
-          mode = passFlip.getAttribute('aria-pressed') === 'true' ? 'back' : 'front';
+          mode = passFlip.getAttribute('data-flipped') === 'true' ? 'back' : 'front';
         }
       }
       var controls = [
@@ -2334,7 +2341,7 @@
 
     function setPassFace(face) {
       var toBack = face === 'back';
-      passFlip.setAttribute('aria-pressed', toBack ? 'true' : 'false');
+      passFlip.setAttribute('data-flipped', toBack ? 'true' : 'false');
       if (elProfileRoute) elProfileRoute.hidden = true;
       syncPassControlButtons(toBack ? 'back' : 'front');
     }
@@ -2544,7 +2551,7 @@
     if (elKavyaTrigger) {
       elKavyaTrigger.addEventListener('click', function () {
         applyPreset('kavya');
-        passFlip.setAttribute('aria-pressed', 'true');
+        passFlip.setAttribute('data-flipped', 'true');
         renderProfilePreview('Meet Kavya at a Community Event · QR Scanned');
         if (elProfileRoute) elProfileRoute.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
@@ -2724,7 +2731,7 @@
       trustCards.forEach(function (card, i) {
         var active = i === safeIdx;
         card.classList.toggle('is-active', active);
-        card.setAttribute('aria-pressed', active ? 'true' : 'false');
+        card.setAttribute('data-trust-active', active ? 'true' : 'false');
       });
       trustStepPills.forEach(function (pill, i) {
         var active = i === safeIdx;
@@ -2745,10 +2752,12 @@
           ev.preventDefault();
           ev.stopPropagation();
           var nextIdx = Number(arrowBtn.getAttribute('data-trust-next'));
-          setActiveTrustStep(Number.isFinite(nextIdx) ? nextIdx : idx + 1, true);
-          var nextCard = trustCards[(Number.isFinite(nextIdx) ? nextIdx : idx + 1) % trustCards.length];
-          if (nextCard) {
-            try { nextCard.focus({ preventScroll: true }); } catch (_) {}
+          var targetIdx = Number.isFinite(nextIdx) ? nextIdx : idx + 1;
+          setActiveTrustStep(targetIdx, true);
+          var nextCard = trustCards[targetIdx % trustCards.length];
+          var nextArrow = nextCard && nextCard.querySelector('[data-trust-next]');
+          if (nextArrow) {
+            try { nextArrow.focus({ preventScroll: true }); } catch (_) {}
           }
         });
       }
@@ -3520,9 +3529,21 @@
       gallery.addEventListener('submit', handleGlobalSubmit);
     }
 
-    wirePageFormsAndHero();
-    if (!jumpToDeepLinkedPillar(true)) {
-      switchTab('home');
+    if (resolvePillarFromLocation()) {
+      wirePageFormsAndHero();
+      jumpToDeepLinkedPillar(true);
+    } else {
+      wirePageFormsAndHero();
+      var hydrateHome = function () {
+        if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
+          switchTab('home');
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function () { setTimeout(hydrateHome, 0); });
+      } else {
+        setTimeout(hydrateHome, 0);
+      }
     }
     window.addEventListener('hashchange', function () {
       jumpToDeepLinkedPillar(false);
@@ -3532,7 +3553,7 @@
         switchTab(state.activeTab);
       }
       if (resolvePillarFromLocation()) jumpToDeepLinkedPillar(true);
-    }, 80);
+    }, 120);
     window.addEventListener('load', function () {
       if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
         switchTab(state.activeTab);

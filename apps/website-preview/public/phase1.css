@@ -5680,3 +5680,36 @@ button.trust-arrow:hover {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   WEB-PREHOST-FIX-05: Below-the-fold paint/layout containment & GPU-safe motion
+   Allows the Hero title & primary visual to paint and register LCP immediately
+   without blocking behind 1,500+ offscreen DOM nodes, while preserving every
+   section, anchor jump, and animation once in or near viewport.
+   ============================================================================ */
+main > section:not(.hero) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
+.marquee-inner,
+.ring-dashed,
+.lifecycle-ring {
+  will-change: transform;
+}
+
+.lifecycle-ring {
+  filter: none !important;
+}
+
+.pulse-beam {
+  animation: none !important;
+  stroke-dasharray: 28 240;
+  opacity: 0.55;
+}
+
+.eyebrow .live-dot,
+.early-kicker:before {
+  animation: none !important;
+}
+

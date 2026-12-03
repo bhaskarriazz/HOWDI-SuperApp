@@ -1,0 +1,39 @@
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' mailto:; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Cache-Control: public, max-age=0, must-revalidate
+
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/favicon.ico
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/favicon-16x16.png
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/favicon-32x32.png
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/apple-touch-icon.png
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/robots.txt
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/sitemap.xml
+  ! Cache-Control
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/404.html
+  X-Robots-Tag: noindex

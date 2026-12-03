@@ -1139,7 +1139,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
 }
 
 #join-form-card .early-form :is(input:not([type="checkbox"]), select, textarea),
-#website-brief form :is(input, select, textarea) {
+#website-brief form :is(input:not([type="checkbox"]), select, textarea) {
   width: 100%;
   min-height: 46px;
   padding: 10px 12px;
@@ -1174,7 +1174,8 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
   box-shadow: none;
 }
 
-#join-form-card .early-agree input {
+#join-form-card .early-agree input,
+#website-brief .early-agree input {
   accent-color: var(--field-focus);
   width: 1.125rem;
   height: 1.125rem;
@@ -1346,6 +1347,15 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
     grid-column: span 1;
   }
 }
+  /* Keep continuous ambient effects idle outside the visible section. */
+  html.motion-managed main > section:not(.motion-visible) *,
+  html.motion-managed main > section:not(.motion-visible) *::before,
+  html.motion-managed main > section:not(.motion-visible) *::after,
+  html.motion-managed main > section:not(.motion-visible),
+  html.motion-managed main > section:not(.motion-visible)::before,
+  html.motion-managed main > section:not(.motion-visible)::after { animation-play-state: paused !important; }
+  .email-draft textarea { display: block; width: 100%; min-height: 8rem; margin-block: .5rem; }
+  .email-draft a { display: inline-flex; align-items: center; min-height: 44px; }
 </style>
 <link rel="stylesheet" href="phase1.css">
 </head>
@@ -1570,14 +1580,14 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <div class="beta-flow-left-copy">
               <h3>Welcome to HOWDI</h3>
               <p>One identity. Many opportunities.</p>
-              <button type="button" class="beta-flow-primary" data-beta-screen="signup">Create your HOWDI account <span>↗</span></button>
-              <p class="beta-flow-terms">By creating an account, you agree to HOWDI's Terms of Service and acknowledge our Privacy Policy.</p>
-              <div class="beta-flow-secondary">Already a member? <button type="button" data-beta-screen="login">Log in</button></div>
+              <button type="button" class="beta-flow-primary" data-beta-screen="signup">Preview account setup <span>↗</span></button>
+              <p class="beta-flow-terms">This preview does not create an account or sign you in.</p>
+              <div class="beta-flow-secondary"><button type="button" data-beta-screen="login">Preview sign-in</button></div>
             </div>
           </div>
           <div class="beta-flow-right">
             <div class="beta-flock-explore" id="beta-flock-explore">
-              <div class="beta-flock-grid" aria-label="Explore the six sections inside the actual HOWDI welcome screen">
+              <div class="beta-flock-grid" aria-label="Explore the six pillars in the HOWDI preview">
                 <button type="button" class="beta-flock-choice is-selected" data-flock="0"><svg aria-hidden="true"><use href="#ico-connect"/></svg><span>Connect</span></button>
                 <button type="button" class="beta-flock-choice" data-flock="1"><svg aria-hidden="true"><use href="#ico-shop"/></svg><span>Shop</span></button>
                 <button type="button" class="beta-flock-choice" data-flock="2"><svg aria-hidden="true"><use href="#ico-spark"/></svg><span>Spark</span></button>
@@ -1596,17 +1606,17 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 </div>
               </div>
               <div class="beta-ask-wrap"><label class="beta-ask-label" for="beta-ask-prompt">Ask Spark about HOWDI</label><div class="beta-ask-bar"><input id="beta-ask-prompt" type="text" placeholder="Try: Find an electrician" autocomplete="off" maxlength="100"/><button id="beta-ask-go" type="button" aria-label="See HOWDI guide suggestion">➜</button></div><p id="beta-ask-feedback" class="beta-ask-feedback">HOWDI guide · interactive preview</p></div>
-              <div class="beta-flock-footer"><span id="beta-footer-mood">Flock active · Connect · Click any pillar or Create Account to personalize</span><a href="https://beta.howdi.in/welcome" target="_blank" rel="noopener noreferrer">Open HOWDI beta ↗</a></div>
+              <div class="beta-flock-footer"><span id="beta-footer-mood">Flock active · Connect · Choose a pillar or preview account setup</span><a href="https://beta.howdi.in/welcome" target="_blank" rel="noopener noreferrer">Open HOWDI beta ↗</a></div>
             </div>
             <div class="beta-flow-account" id="beta-flow-account" hidden>
               <div class="beta-account-badge" id="beta-account-badge">HOWDI ACCOUNT · VISUAL WALKTHROUGH</div>
               <div class="beta-account-steps" aria-label="Onboarding preview steps"><span class="is-current">01</span><span>02</span><span>03</span><span>04</span></div>
               <div class="beta-account-body" aria-live="polite">
                 <div class="beta-account-symbol" id="beta-account-symbol">✦</div>
-                <h3 id="beta-account-title">Create your HOWDI account</h3>
+                <h3 id="beta-account-title">Preview account setup</h3>
                 <p id="beta-account-desc">One identity. Many opportunities. Personalize your onboarding preview below.</p>
                 <div class="beta-persona-box" id="beta-handle-step-box" hidden>
-                  <label class="beta-handle-row" for="beta-onb-handle"><span>@</span><input id="beta-onb-handle" type="text" maxlength="24" value="yourname" placeholder="yourname" aria-label="Preview your public @username"></label>
+                  <label class="beta-handle-row" for="beta-onb-handle"><span>@</span><input id="beta-onb-handle" type="text" maxlength="24" value="asha_verma" placeholder="asha_verma" aria-label="Preview your public @username"></label>
                 </div>
                 <div class="beta-persona-box" id="beta-persona-box" hidden>
                   <div class="beta-persona-grid" role="group" aria-label="Personalize your HOWDI experience">
@@ -1648,7 +1658,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
       <div class="story-detail reveal" data-delay="1"><span class="section-label">A SIMPLE QUESTION. A BIGGER WORLD.</span><h2 id="story-title">Every big possibility begins with a little question.</h2><p>How do I connect? How do I sell? How do I find work? How do I learn? We're building HOWDI around these everyday questions—so your next step feels closer.</p><div class="story-meta-actions"><span class="story-tag">HOW DO I? HOWDI. <span aria-hidden="true">✦</span></span><a class="story-jump-link" href="#our-story">Read Our Story →</a></div></div>
     </div></section>
 
-    <!-- Seven local HOWDI product demos. Sample data is fictional; no service calls are made. -->
+    <!-- Nine local HOWDI product demos. Sample data is fictional; no service calls are made. -->
     <section class="moment-section gallery-section" id="onboarding" aria-labelledby="moment-title">
       <div class="wrap">
         <div class="gallery-heading reveal">
@@ -1657,8 +1667,8 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         </div>
         <div class="demo-gallery reveal" data-demo-gallery>
           <div class="demo-tabs" role="tablist" aria-label="Explore all interactive HOWDI pillar previews">
-            <button type="button" class="demo-tab" id="demo-tab-home" role="tab" aria-selected="false" aria-controls="demo-panel-home" tabindex="-1" data-demo-tab="home">⌂ Home</button>
-            <button type="button" class="demo-tab is-active" id="demo-tab-connect" role="tab" aria-selected="true" aria-controls="demo-panel-connect" tabindex="0" data-demo-tab="connect">♡ Connect</button>
+            <button type="button" class="demo-tab is-active" id="demo-tab-home" role="tab" aria-selected="true" aria-controls="demo-panel-home" tabindex="0" data-demo-tab="home">⌂ Home</button>
+            <button type="button" class="demo-tab" id="demo-tab-connect" role="tab" aria-selected="false" aria-controls="demo-panel-connect" tabindex="-1" data-demo-tab="connect">♡ Connect</button>
             <button type="button" class="demo-tab" id="demo-tab-vibe" role="tab" aria-selected="false" aria-controls="demo-panel-vibe" tabindex="-1" data-demo-tab="vibe">▶ Vibe</button>
             <button type="button" class="demo-tab" id="demo-tab-shop" role="tab" aria-selected="false" aria-controls="demo-panel-shop" tabindex="-1" data-demo-tab="shop">▢ Shop</button>
             <button type="button" class="demo-tab" id="demo-tab-spark" role="tab" aria-selected="false" aria-controls="demo-panel-spark" tabindex="-1" data-demo-tab="spark">✦ Spark</button>
@@ -1669,10 +1679,10 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           </div>
           <div class="demo-frame"><div class="demo-frame-top"><div class="demo-frame-brand"><span class="demo-mark" aria-hidden="true">H</span><strong>HOWDI</strong><span>ECOSYSTEM EXPERIENCE</span></div><span class="demo-local-label">INTERACTIVE PREVIEW</span></div>
             <div class="demo-frame-body">
-              <section class="demo-panel" id="demo-panel-home" role="tabpanel" aria-labelledby="demo-tab-home" data-demo-panel="home" hidden>
+              <section class="demo-panel" id="demo-panel-home" role="tabpanel" aria-labelledby="demo-tab-home" data-demo-panel="home">
                 <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">01 / HOME</span><h3>A clear place to start.</h3><p>Open a personalized Home view to switch Spaces, track your active tasks across pillars, and pick up right where you left off.</p><div class="summary-note">Explore the experience: switch communities, search topics, and jump directly into any pillar.</div><span class="summary-source">Your Profile · Your Spaces · Six-Pillar Navigation</span></aside></div>
               </section>
-              <section class="demo-panel" id="demo-panel-connect" role="tabpanel" aria-labelledby="demo-tab-connect" data-demo-panel="connect">
+              <section class="demo-panel" id="demo-panel-connect" role="tabpanel" aria-labelledby="demo-tab-connect" data-demo-panel="connect" hidden>
                 <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">02 / CONNECT</span><h3>Conversations with room to respond.</h3><p>Explore how conversations, creativity, commerce and everyday opportunities come together in HOWDI. Comment, reply, follow creators and preview Spaces.</p><div class="summary-note">Interactive preview: replies and posts update live on this page so you can feel the social flow.</div><span class="summary-source">Feed · Profiles · Messages · Communities</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-vibe" role="tabpanel" aria-labelledby="demo-tab-vibe" data-demo-panel="vibe" hidden>
@@ -1731,7 +1741,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 <button type="button" id="pass-tab-roles" role="tab" aria-controls="pass-benefit-preview" tabindex="-1" class="pass-benefit-pill" data-pass-benefit="roles" aria-selected="false">⌘ Your HOWDI roles</button>
                 <button type="button" id="pass-tab-qr" role="tab" aria-controls="pass-benefit-preview" tabindex="-1" class="pass-benefit-pill" data-pass-benefit="qr" aria-selected="false">▣ Public profile QR (upcoming)</button>
               </div>
-              <div class="pass-benefit-preview" id="pass-benefit-preview" role="tabpanel" aria-labelledby="pass-tab-username" aria-live="polite">
+              <div class="pass-benefit-preview" id="pass-benefit-preview" role="tabpanel" tabindex="0" aria-labelledby="pass-tab-username" aria-live="polite">
                 <strong id="pass-benefit-title">Your public @username</strong>
                 <p id="pass-benefit-desc">One human-friendly handle represents you across Connect, Shop, Move, Work &amp; Learn—without exposing private phone numbers or internal IDs.</p>
               </div>
@@ -1744,7 +1754,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
               <span class="pass-face front">
                 <span class="pass-top"><img class="howdi-logo-asset" src="assets/howdi-logo.webp" alt="" width="240" height="235" loading="lazy" decoding="async"/><span>HOWDI PASS</span></span>
                 <span class="pass-member-row">
-                  <img id="pass-portrait" class="pass-portrait" src="assets/avatar-nitin.webp" alt="Nithin Reddy demo profile portrait">
+                  <img id="pass-portrait" class="pass-portrait" src="assets/avatar-nitin.webp" alt="Nithin Reddy demo profile portrait" loading="lazy" decoding="async">
                   <span class="pass-display">
                     <strong id="pass-front-name">NITHIN REDDY</strong>
                     <span id="pass-front-handle">@nithin_reddy</span>
@@ -1754,7 +1764,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 <span class="pass-role-chips" id="pass-front-roles"><span>Creator</span><span>Builder</span><span>Community</span></span>
                 <span class="pass-bottom"><span><strong>HOWDI PASS</strong><br/>One identity. Many possibilities.</span><span id="pass-front-theme-tag">Demo profile</span></span>
               </span>
-              <span class="pass-face back">
+              <span class="pass-face back" aria-hidden="true" inert>
                 <span class="pass-top"><img class="howdi-logo-asset" src="assets/howdi-logo.webp" alt="" width="240" height="235" loading="lazy" decoding="async"/><span>SCAN. DISCOVER. CONNECT.</span></span>
                 <span class="pass-back-body">
                   <span class="pass-back-copy">
@@ -2031,9 +2041,9 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
       </aside>
       <div class="early-form-body">
         <div class="early-form-heading"><div><span class="mini-label">START YOUR HOWDI JOURNEY</span><h3>Join HOWDI Early.</h3></div><span class="early-mini-tag">Email request · Opens mail app</span></div>
-        <form id="howdi-interest-form" class="early-form" novalidate data-api-url="" data-turnstile-sitekey="">
+        <form id="howdi-interest-form" class="early-form" method="post" data-api-url="" data-turnstile-sitekey="">
           <label class="field wide" for="join-role"><span class="field-label-text">I'm interested in joining as</span>
-            <select id="join-role" name="role" required>
+            <select id="join-role" required>
               <option value="" selected disabled>Choose your role</option>
               <option value="Vendor / Seller">Vendor / Seller</option>
               <option value="Rider">Rider</option>
@@ -2045,26 +2055,27 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             </select>
           </label>
           <label class="field" for="join-name"><span class="field-label-text">Your name</span>
-            <input id="join-name" name="name" type="text" autocomplete="name" maxlength="90" placeholder="Your full name" required>
+            <input id="join-name" type="text" autocomplete="name" maxlength="90" placeholder="Your full name" required>
           </label>
           <label class="field" for="join-email"><span class="field-label-text">Email address</span>
-            <input id="join-email" name="email" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" required>
+            <input id="join-email" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" required>
           </label>
           <label class="field" for="join-city"><span class="field-label-text">City / location</span>
-            <input id="join-city" name="location" type="text" autocomplete="address-level2" maxlength="100" placeholder="City, state or country" required>
+            <input id="join-city" type="text" autocomplete="address-level2" maxlength="100" placeholder="City, state or country" required>
           </label>
           <label class="field" for="join-phone"><span class="field-label-text">Phone / WhatsApp <span class="optional">(optional)</span></span>
-            <input id="join-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="Include country code">
+            <input id="join-phone" type="tel" autocomplete="tel" maxlength="30" placeholder="Include country code">
           </label>
           <label class="field wide" for="join-org"><span class="field-label-text">Business, school, channel or skill <span class="optional">(optional)</span></span>
-            <input id="join-org" name="affiliation" type="text" maxlength="130" placeholder="For example: my shop, teaching subject, trade or creator channel">
+            <input id="join-org" type="text" maxlength="130" placeholder="For example: my shop, teaching subject, trade or creator channel">
           </label>
           <label class="field wide" for="join-message"><span class="field-label-text">Tell us about your interest <span class="optional">(optional)</span></span>
-            <textarea id="join-message" name="message" maxlength="800" placeholder="What would you like to do with HOWDI? Tell us about your business, idea or community."></textarea>
+            <textarea id="join-message" maxlength="800" placeholder="What would you like to do with HOWDI? Tell us about your business, idea or community."></textarea>
           </label>
-          <label class="early-agree" for="join-consent"><input id="join-consent" name="consent" type="checkbox" required><span id="join-consent-text">I understand this button prepares an email draft addressed to support@howdi.in in my mail app—no information is stored on this webpage until I press Send.</span></label>
-          <div class="early-actions"><button type="submit" class="btn btn-primary" id="join-send">Join HOWDI Early <span aria-hidden="true">↗</span></button><button type="button" class="btn early-copy" id="join-copy">Copy request instead</button></div>
+          <label class="early-agree" for="join-consent"><input id="join-consent" type="checkbox" required><span id="join-consent-text">I agree to share these details with HOWDI support if I choose to send the prepared request from my email app.</span></label>
+          <div class="early-actions"><button type="submit" class="btn btn-primary" id="join-send" disabled>Prepare email request <span aria-hidden="true">↗</span></button><button type="button" class="btn early-copy" id="join-copy" disabled>Copy request instead</button></div>
           <p class="early-feedback" id="join-feedback" role="status" aria-live="polite"></p>
+        <noscript><p>To make an inquiry, email <a href="mailto:support@howdi.in">HOWDI support</a>.</p></noscript>
         </form>
         <p class="early-hint" id="join-hint">Nothing is stored by this webpage. Submitting opens a ready-to-send email draft to <strong>support@howdi.in</strong> in your mail client, or use <strong>Copy request instead</strong>.</p>
       </div>
@@ -2193,13 +2204,15 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
               <div><span class="mini-label">SHARE YOUR IDEA</span><h3 style="font-size:24px;letter-spacing:-.04em;margin:8px 0 0">Your website starts with a conversation.</h3></div>
               <span class="preview-status" id="brief-context-badge">Opens email inquiry · Free</span>
             </div>
-            <form id="website-interest-form">
-              <label>Website type<select name="type" id="brief-type" required><option value="Online store">Online store</option><option value="Services and local business">Services and local business</option><option value="Portfolio or personal brand">Portfolio or personal brand</option><option value="School or organisation">School or organisation</option><option value="Other website">Something else</option></select></label>
-              <label>What kind of help?<select name="help" id="brief-help" required><option value="Explore Site Studio">Explore Site Studio</option><option value="Find a frontend developer">Find a frontend developer</option><option value="Both options">Explore both paths</option></select></label>
-              <label class="wide">Briefly describe your idea<textarea id="brief-message" name="message" maxlength="900" placeholder="For example: I want a modern storefront for my local brand with a clean product catalogue..." required></textarea></label>
-              <div class="form-actions"><p>Preparing a draft opens your email app addressed to <strong>support@howdi.in</strong>. Nothing is saved on this webpage.</p><button type="submit" class="btn btn-primary" id="brief-submit-btn">Prepare email inquiry <span aria-hidden="true">↗</span></button></div>
+            <form id="website-interest-form" method="post">
+              <label>Website type<select id="brief-type" required><option value="Online store">Online store</option><option value="Services and local business">Services and local business</option><option value="Portfolio or personal brand">Portfolio or personal brand</option><option value="School or organisation">School or organisation</option><option value="Other website">Something else</option></select></label>
+              <label>What kind of help?<select id="brief-help" required><option value="Explore Site Studio">Explore Site Studio</option><option value="Find a frontend developer">Find a frontend developer</option><option value="Both options">Explore both paths</option></select></label>
+              <label class="wide">Briefly describe your idea<textarea id="brief-message" maxlength="900" placeholder="For example: I want a modern storefront for my local brand with a clean product catalogue..." required></textarea></label>
+              <label class="wide early-agree"><input id="brief-consent" type="checkbox" required><span>I agree to share this brief with HOWDI support if I send it by email.</span></label>
+              <div class="form-actions"><p>Prepare your brief here, then send it to HOWDI support from your email app.</p><button type="submit" class="btn btn-primary" id="brief-submit-btn" disabled>Prepare email inquiry <span aria-hidden="true">↗</span></button></div>
               <p class="early-feedback" id="brief-feedback" role="status" aria-live="polite" style="grid-column:1/-1"></p>
-            </form>
+            <noscript><p>To make an inquiry, email <a href="mailto:support@howdi.in">HOWDI support</a>.</p></noscript>
+        </form>
           </div>
         </div>
         <p class="site-note reveal" style="margin-top:24px">Frontend developer, designer or agency? <a href="mailto:support@howdi.in?subject=HOWDI%20Collaborator%20Interest">Connect with HOWDI Collaborations ↗</a></p>
@@ -2310,7 +2323,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <div class="contact-meta">
               <span class="contact-label">From the heart of India</span>
               <span class="contact-value">Hyderabad, Telangana, India 500076</span>
-              <span class="contact-sub">First community pilot coming soon to Khammam</span>
+              <span class="contact-sub">Community rollout updates will be shared here</span>
             </div>
           </div>
         </div>
@@ -2393,7 +2406,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         <div class="our-story-hero reveal">
           <aside class="founder-story-portrait-card" aria-label="Founder profile">
             <div class="our-story-portrait-frame">
-              <img src="assets/founder-bhaskar-real.jpg" alt="Bhaskar Badavath, Founder of HOWDI" class="our-story-photo">
+              <img src="assets/founder-bhaskar-real.jpg" alt="Bhaskar Badavath, Founder of HOWDI" class="our-story-photo" loading="lazy" decoding="async">
             </div>
             <div class="our-story-portrait-meta">
               <strong>Bhaskar Badavath</strong>
@@ -2402,7 +2415,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 <span>2019 Began</span>
                 <span>2021 Paused</span>
                 <span>2026 Returned</span>
-                <span>Soon in Khammam</span>
+                <span>Looking Ahead</span>
               </div>
             </div>
           </aside>
@@ -2428,7 +2441,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           <div class="story-book-topbar">
             <div class="story-book-title-wrap">
               <span class="mini-label">INTERACTIVE FOUNDER BOOK</span>
-              <span class="p1-badge is-ok" id="story-book-progress">Chapter 01 / 04 · 2019 — The Beginning</span>
+              <span class="p1-badge is-ok" id="story-book-progress" role="status">Chapter 01 / 04 · 2019 — The Beginning</span>
             </div>
             <button type="button" class="p-btn story-close-btn" id="story-close-btn">✕ Back to Chapters / Close Story</button>
           </div>
@@ -2442,32 +2455,32 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                   <small>A small e-commerce idea and the courage to begin.</small>
                 </span>
               </button>
-              <button type="button" class="story-milestone-btn" id="story-tab-1" role="tab" aria-selected="false" aria-controls="story-chapter-1" data-story-step="1">
+              <button type="button" class="story-milestone-btn" id="story-tab-1" role="tab" aria-selected="false" tabindex="-1" aria-controls="story-chapter-1" data-story-step="1">
                 <span class="story-node-num">02</span>
                 <span class="story-node-copy">
                   <strong>2021 — The Pause</strong>
                   <small>Financial difficulties stopped the project, not the dream.</small>
                 </span>
               </button>
-              <button type="button" class="story-milestone-btn" id="story-tab-2" role="tab" aria-selected="false" aria-controls="story-chapter-2" data-story-step="2">
+              <button type="button" class="story-milestone-btn" id="story-tab-2" role="tab" aria-selected="false" tabindex="-1" aria-controls="story-chapter-2" data-story-step="2">
                 <span class="story-node-num">03</span>
                 <span class="story-node-copy">
                   <strong>2026 — The Comeback</strong>
                   <small>HOWDI returns as a connected six-pillar ecosystem.</small>
                 </span>
               </button>
-              <button type="button" class="story-milestone-btn" id="story-tab-3" role="tab" aria-selected="false" aria-controls="story-chapter-3" data-story-step="3">
+              <button type="button" class="story-milestone-btn" id="story-tab-3" role="tab" aria-selected="false" tabindex="-1" aria-controls="story-chapter-3" data-story-step="3">
                 <span class="story-node-num">04</span>
                 <span class="story-node-copy">
-                  <strong>Soon in Khammam</strong>
-                  <small>Our first community pilot coming soon to Khammam, Telangana.</small>
+                  <strong>Looking Ahead</strong>
+                  <small>A look at what comes next for HOWDI communities.</small>
                 </span>
               </button>
             </nav>
 
             <div class="story-book-stage">
-              <div class="story-book-page" id="story-book-page" aria-live="polite">
-                <article class="story-chapter-card is-active" id="story-chapter-0" role="tabpanel" aria-labelledby="story-tab-0" data-story-chapter="0">
+              <div class="story-book-page" id="story-book-page">
+                <article class="story-chapter-card is-active" id="story-chapter-0" role="tabpanel" tabindex="0" aria-labelledby="story-tab-0" data-story-chapter="0">
                   <div class="story-chapter-top">
                     <span class="p1-badge">CHAPTER 01 · 2019 — THE BEGINNING</span>
                     <span class="story-page-tag">Page 01 / 04</span>
@@ -2478,7 +2491,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                   <p class="story-emphasis-line">I didn't have every resource I needed.<br><strong>But I had a dream.</strong></p>
                 </article>
 
-                <article class="story-chapter-card" id="story-chapter-1" role="tabpanel" aria-labelledby="story-tab-1" data-story-chapter="1" hidden>
+                <article class="story-chapter-card" id="story-chapter-1" role="tabpanel" tabindex="0" aria-labelledby="story-tab-1" data-story-chapter="1" hidden>
                   <div class="story-chapter-top">
                     <span class="p1-badge">CHAPTER 02 · 2021 — THE PAUSE</span>
                     <span class="story-page-tag">Page 02 / 04</span>
@@ -2492,7 +2505,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                   <p>That question became the heart of HOWDI.</p>
                 </article>
 
-                <article class="story-chapter-card" id="story-chapter-2" role="tabpanel" aria-labelledby="story-tab-2" data-story-chapter="2" hidden>
+                <article class="story-chapter-card" id="story-chapter-2" role="tabpanel" tabindex="0" aria-labelledby="story-tab-2" data-story-chapter="2" hidden>
                   <div class="story-chapter-top">
                     <span class="p1-badge">CHAPTER 03 · 2026 — THE COMEBACK</span>
                     <span class="story-page-tag">Page 03 / 04</span>
@@ -2509,13 +2522,13 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                   <p class="story-emphasis-line">I didn't return because the journey became easier.<br><strong>I returned because the vision became clearer.</strong></p>
                 </article>
 
-                <article class="story-chapter-card" id="story-chapter-3" role="tabpanel" aria-labelledby="story-tab-3" data-story-chapter="3" hidden>
+                <article class="story-chapter-card" id="story-chapter-3" role="tabpanel" tabindex="0" aria-labelledby="story-tab-3" data-story-chapter="3" hidden>
                   <div class="story-chapter-top">
-                    <span class="p1-badge is-ok">COMING SOON · KHAMMAM, TELANGANA</span>
+                    <span class="p1-badge is-ok">LOOKING AHEAD</span>
                     <span class="story-page-tag">Page 04 / 04</span>
                   </div>
-                  <h3>Chapter 04 — Soon in Khammam</h3>
-                  <p>Our first community pilot is coming soon to Khammam, Telangana.</p>
+                  <h3>Chapter 04 — Looking Ahead</h3>
+                  <p>HOWDI plans to introduce the experience in stages and share updates as plans are confirmed.</p>
                   <p>I want to start by understanding the everyday lives of real people—workers, riders, students, creators, shopkeepers, farmers, schools and communities.</p>
                   <ul class="story-principles-list">
                     <li>Listen to their problems.</li>
@@ -2656,7 +2669,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         <div class="story-founder-wrap" id="founder-connect">
           <div class="founder-card reveal">
             <div class="founder-profile-badge">
-              <img src="assets/founder-bhaskar-real.jpg" alt="Bhaskar Badavath, Founder of HOWDI" class="founder-portrait">
+              <img src="assets/founder-bhaskar-real.jpg" alt="Bhaskar Badavath, Founder of HOWDI" class="founder-portrait" loading="lazy" decoding="async">
               <strong>Bhaskar Badavath</strong>
               <span>Founder, HOWDI · @bhaskarriazz</span>
               <a href="mailto:bhaskarriazz@howdi.in" class="p-meta">bhaskarriazz@howdi.in</a>
@@ -2664,7 +2677,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <div class="founder-info">
               <span class="section-label">CONNECT WITH OUR FOUNDER</span>
               <h2 class="section-title" id="founder-title" style="font-size:clamp(26px,3.2vw,38px);">Let's build something <em>meaningful, together.</em></h2>
-              <p>Follow HOWDI's journey from Khammam to connected everyday communities, share your perspective or connect directly with Bhaskar Badavath.</p>
+              <p>Follow HOWDI's journey toward more connected everyday communities, share your perspective or connect directly with Bhaskar Badavath.</p>
               <div class="founder-actions">
                 <a class="p-btn is-primary founder-social-btn" href="https://x.com/bhaskarriazz" target="_blank" rel="noopener noreferrer">
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" stroke="none" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
@@ -2747,878 +2760,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
     </div>
   </div></footer>
 
-  <script>
-    (function(){
-      const year=document.getElementById('year');
-      if(year)year.textContent=new Date().getFullYear();
-
-      const reduce=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      // Synchronized Lifecycle Engine across Hero Orbital + Question Box + Pillar Grid
-      const stages=[
-        {pill:'01 · CONNECT',question:'find my people?',status:'Connect → Meet & share'},
-        {pill:'02 · SHOP',question:'grow my local shop?',status:'Shop → Discover & sell'},
-        {pill:'03 · SPARK',question:'spark a new idea?',status:'Spark → AI discovery'},
-        {pill:'04 · MOVE',question:'get moving smoothly?',status:'Move → Rides & delivery'},
-        {pill:'05 · WORK',question:'turn skills into work?',status:'Work → Skills & livelihoods'},
-        {pill:'06 · LEARN',question:'learn something real?',status:'Learn → Growth & mastery'}
-      ];
-
-      const qTarget=document.getElementById('howdi-question');
-      const pillTarget=document.getElementById('active-pillar-pill');
-      const statusTarget=document.getElementById('lifecycle-status-text');
-      const captionTarget=document.getElementById('lifecycle-caption');
-      const satellites=document.querySelectorAll('.satellite');
-      const spokes=document.querySelectorAll('.spoke-line');
-      const stepBtns=document.querySelectorAll('.cycle-step');
-      const pillarCards=document.querySelectorAll('.pillar-card');
-
-      let activeIdx=0;
-      let typeTimer=null;
-      let cycleTimer=null;
-
-      function typeText(text){
-        if(!qTarget)return;
-        if(typeTimer)clearInterval(typeTimer);
-        if(reduce){qTarget.textContent=text;return;}
-        let i=0;
-        qTarget.textContent='';
-        typeTimer=setInterval(()=>{
-          i++;
-          qTarget.textContent=text.slice(0,i);
-          if(i>=text.length)clearInterval(typeTimer);
-        },36);
-      }
-
-      function setLifecycleStage(idx,fromUser){
-        activeIdx=idx;
-        const s=stages[idx];
-        if(pillTarget)pillTarget.textContent=s.pill;
-        if(statusTarget)statusTarget.textContent=s.status;
-        if(captionTarget){
-          captionTarget.setAttribute('data-stage-idx',String(idx));
-          if(!reduce){
-            captionTarget.classList.remove('is-pulsing');
-            void captionTarget.offsetWidth;
-            captionTarget.classList.add('is-pulsing');
-          }
-        }
-        typeText(s.question);
-
-        satellites.forEach((el,i)=>el.classList.toggle('is-active',i===idx));
-        spokes.forEach((el,i)=>el.classList.toggle('active',i===idx));
-        stepBtns.forEach((el,i)=>el.classList.toggle('active',i===idx));
-        pillarCards.forEach((el,i)=>el.classList.toggle('is-highlighted',i===idx));
-
-        if(fromUser && !reduce){
-          clearInterval(cycleTimer);
-          startCycleLoop();
-        }
-      }
-
-      function startCycleLoop(){
-        if(reduce)return;
-        cycleTimer=setInterval(()=>{
-          setLifecycleStage((activeIdx+1)%stages.length,false);
-        },3600);
-      }
-
-      satellites.forEach(sat=>{
-        const idx=Number(sat.dataset.idx);
-        sat.addEventListener('mouseenter',()=>setLifecycleStage(idx,true));
-        sat.addEventListener('click',()=>setLifecycleStage(idx,true));
-      });
-
-      stepBtns.forEach(btn=>{
-        const idx=Number(btn.dataset.step);
-        btn.addEventListener('click',()=>setLifecycleStage(idx,true));
-      });
-
-      startCycleLoop();
-
-      // 3D Cursor Tilt on Hero Orbital Stage
-      const heroVisual=document.querySelector('.hero-visual');
-      const orbital=document.getElementById('orbital-stage');
-      if(heroVisual && orbital && !reduce){
-        heroVisual.addEventListener('mousemove',e=>{
-          if(window.innerWidth<=850)return;
-          const r=heroVisual.getBoundingClientRect();
-          const nx=(e.clientX-r.left)/r.width - .5;
-          const ny=(e.clientY-r.top)/r.height - .5;
-          orbital.style.transform=`rotateY(${(nx*12).toFixed(2)}deg) rotateX(${(-ny*12).toFixed(2)}deg)`;
-        });
-        heroVisual.addEventListener('mouseleave',()=>{
-          orbital.style.transform='rotateY(0deg) rotateX(0deg)';
-        });
-      }
-
-      // Cursor Spotlight on Pillar Cards
-      pillarCards.forEach(card=>{
-        card.addEventListener('mousemove',e=>{
-          const r=card.getBoundingClientRect();
-          card.style.setProperty('--mx',(e.clientX-r.left)+'px');
-          card.style.setProperty('--my',(e.clientY-r.top)+'px');
-        });
-      });
-
-      // Scroll Progress (zero hero transform shift to avoid layout movement)
-      const progress=document.getElementById('scroll-progress');
-      let raf=0;
-      const updateScroll=()=>{
-        const max=Math.max(1,document.documentElement.scrollHeight-window.innerHeight);
-        const y=Math.max(0,window.scrollY||0);
-        if(progress)progress.style.transform='scaleX('+Math.min(1,y/max)+')';
-        raf=0;
-      };
-      window.addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(updateScroll)},{passive:true});
-      window.addEventListener('resize',()=>{if(!raf)raf=requestAnimationFrame(updateScroll)},{passive:true});
-      requestAnimationFrame(updateScroll);
-
-      // Intersection Reveal
-      const reveal=document.querySelectorAll('.reveal');
-      if(!reduce && 'IntersectionObserver' in window){
-        const observer=new IntersectionObserver(entries=>{
-          for(const entry of entries){
-            if(entry.isIntersecting){
-              entry.target.classList.add('visible');
-              observer.unobserve(entry.target);
-            }
-          }
-        },{threshold:.08,rootMargin:'0px 0px -24px 0px'});
-        reveal.forEach(el=>observer.observe(el));
-      } else {
-        reveal.forEach(el=>el.classList.add('visible'));
-      }
-    })();
-  </script>
-<script>
-/* HOWDI static showcase extensions: no network requests or local storage */
-(function(){
-  'use strict';
-  const tabs=Array.from(document.querySelectorAll('[data-onb-step]'));
-  const panes=Array.from(document.querySelectorAll('[data-onb-pane]'));
-  function showOnboarding(i, focus){
-    tabs.forEach((tab,n)=>{const on=n===i;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;});
-    panes.forEach((pane,n)=>{const on=n===i;pane.hidden=!on;pane.classList.toggle('active',on);});
-    if(focus&&tabs[i])tabs[i].focus();
-  }
-  tabs.forEach((tab,i)=>{
-    tab.addEventListener('click',()=>showOnboarding(i,false));
-    tab.addEventListener('keydown',(event)=>{
-      if(!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-      event.preventDefault();
-      let next=i;
-      if(event.key==='Home')next=0;
-      else if(event.key==='End')next=tabs.length-1;
-      else if(['ArrowRight','ArrowDown'].includes(event.key))next=(i+1)%tabs.length;
-      else next=(i+tabs.length-1)%tabs.length;
-      showOnboarding(next,true);
-    });
-  });
-  document.querySelectorAll('[data-onb-next]').forEach((btn,i)=>btn.addEventListener('click',()=>showOnboarding((i+1)%tabs.length,false)));
-  document.querySelectorAll('[data-interest]').forEach(btn=>btn.addEventListener('click',()=>{
-    const on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',String(on));btn.classList.toggle('sel',on);
-  }));
-  const pass=document.getElementById('pass-flip');
-  if(pass){pass.addEventListener('click',()=>pass.setAttribute('data-flipped',String(pass.getAttribute('data-flipped')!=='true')));}
-  document.querySelectorAll('.pass-tone').forEach(btn=>btn.addEventListener('click',()=>{
-    document.querySelectorAll('.pass-tone').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));
-    if(pass)pass.dataset.theme=btn.dataset.theme;
-  }));
-  const site=document.getElementById('site-preview');
-  const studio={
-    shop:{brand:'AURA GOODS.',eyebrow:'A NEW WAY TO SHOP',headline:'Good things.<br>Made for you.',desc:'A beautiful storefront for everyday discoveries and independent brands.',button:'Explore collection ↗',art:'✦',strip:['✧ Curated discovery','✦ Your brand story','◎ Designed to grow']},
-    service:{brand:'LOCAL PRO.',eyebrow:'YOUR SKILLS. YOUR STAGE.',headline:'Great work.<br>Closer to you.',desc:'A crisp services website for local professionals and trusted teams.',button:'Explore services ↗',art:'⌘',strip:['◎ Service menu','✦ About your team','↗ Client inquiries']},
-    portfolio:{brand:'MAYA STUDIO.',eyebrow:'WORK WITH A STORY',headline:'Ideas worth<br>remembering.',desc:'A stylish portfolio space for creators, designers and makers.',button:'See selected work ↗',art:'✳',strip:['✧ Your projects','◎ Creative profile','✦ Contact showcase']},
-    school:{brand:'BRIGHT FUTURES.',eyebrow:'A PLACE TO GROW',headline:'Learning<br>starts here.',desc:'A welcoming digital front door for schools, colleges and institutes.',button:'Explore programs ↗',art:'✎',strip:['◎ Programs','✦ Community','↗ Get in touch']}
-  };
-  document.querySelectorAll('[data-studio]').forEach(btn=>btn.addEventListener('click',()=>{
-    const key=btn.dataset.studio;const content=studio[key];if(!site||!content)return;
-    document.querySelectorAll('[data-studio]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));
-    site.dataset.theme=key;
-    document.getElementById('studio-brand').textContent=content.brand;
-    document.getElementById('studio-eyebrow').textContent=content.eyebrow;
-    document.getElementById('studio-headline').innerHTML=content.headline; // fixed, authored strings only
-    document.getElementById('studio-desc').textContent=content.desc;
-    document.getElementById('studio-button').textContent=content.button;
-    document.getElementById('studio-art').textContent=content.art;
-    document.getElementById('studio-strip').replaceChildren(...content.strip.map(s=>{const el=document.createElement('span');el.textContent=s;return el;}));
-    window.dispatchEvent(new CustomEvent('howdi:studio-template',{detail:{key,content}}));
-  }));
-  const form=document.getElementById('website-interest-form');
-  if(form){form.addEventListener('submit',(event)=>{
-    event.preventDefault();
-    if(!form.reportValidity())return;
-    const kind=document.getElementById('brief-type').value;
-    const help=document.getElementById('brief-help').value;
-    const message=document.getElementById('brief-message').value.trim();
-    if(!message)return;
-    const subject='HOWDI Website Interest - '+kind;
-    const body='Hello HOWDI team,\n\nWebsite type: '+kind+'\nHelp requested: '+help+'\n\nMy idea:\n'+message+'\n\nPlease share information about future availability.\n\nSent from the HOWDI coming-soon showcase.';
-    window.location.href='mailto:support@howdi.in?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
-  });}
-  const toggle=document.querySelector('.menu-toggle');
-  const mobile=document.getElementById('mobile-nav');
-  if(toggle&&mobile){
-    toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')!=='true';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Close menu':'Open menu');mobile.classList.toggle('open',open);mobile.hidden=!open;});
-    mobile.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>{toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Open menu');mobile.classList.remove('open');mobile.hidden=true;}));
-  }
-})();
-
-</script>
-
-<script>
-/* Static onboarding request flow — opens a user-controlled email draft, never claims successful submission. */
-(function(){
-  'use strict';
-  const form=document.getElementById('howdi-interest-form');
-  if(!form)return;
-  const selection=document.getElementById('join-role');
-  const feedback=document.getElementById('join-feedback');
-  const cards=Array.from(document.querySelectorAll('[data-join-role]'));
-  function synchronizeRole(value){
-    cards.forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.joinRole===value)));
-    const label=document.getElementById('early-selected-role');
-    if(label)label.textContent=value ? value+' · Ready to apply' : 'Choose your role';
-  }
-  cards.forEach(btn=>btn.addEventListener('click',()=>{
-    selection.value=btn.dataset.joinRole;
-    synchronizeRole(selection.value);
-    feedback.textContent='Selected: '+selection.value+'. Complete the short form below.';
-    const target=document.getElementById('join-form-card');
-    if(target)target.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
-  }));
-  selection.addEventListener('change',()=>synchronizeRole(selection.value));
-  function application(){
-    const role=selection.value;
-    const name=document.getElementById('join-name').value.trim();
-    const email=document.getElementById('join-email').value.trim();
-    const city=document.getElementById('join-city').value.trim();
-    const phone=document.getElementById('join-phone').value.trim();
-    const affiliation=document.getElementById('join-org').value.trim();
-    const message=document.getElementById('join-message').value.trim();
-    const subject='HOWDI Early Onboarding Request | '+role;
-    const body=[
-      'Hello HOWDI Support Team,',
-      '',
-      'I would like to request early onboarding / beta access.',
-      '',
-      'Interested role: '+role,
-      'Name: '+name,
-      'Email: '+email,
-      'Location: '+city,
-      'Phone / WhatsApp: '+(phone||'Not provided'),
-      'Business / school / channel / skill: '+(affiliation||'Not provided'),
-      '',
-      'About my interest:',
-      message||'Please share information about the upcoming onboarding process.',
-      '',
-      'I agree to share these details with HOWDI support for onboarding follow-up.',
-      '',
-      'Prepared from the HOWDI.in early onboarding webpage.'
-    ].join('\n');
-    return {subject,body};
-  }
-  function isValid(){
-    if(!form.reportValidity()){
-      feedback.textContent='Please complete the required fields and consent checkbox first.';
-      return false;
-    }
-    return true;
-  }
-  const apiUrl=(form.dataset.apiUrl||'').trim();
-  const siteKey=(form.dataset.turnstileSitekey||'').trim();
-  const serverEnabled=Boolean(apiUrl && siteKey && window.location.protocol!=='file:');
-  const sender=document.getElementById('join-send');
-  if(serverEnabled){
-    sender.textContent='Send onboarding request ↗';
-    document.getElementById('join-consent-text').textContent='I agree to share the information I entered with HOWDI support for early onboarding follow-up. My request is sent securely for review; access is not guaranteed.';
-    document.getElementById('join-hint').textContent='Requests are sent to HOWDI support through the configured website service. If sending fails, use Copy request instead to email support@howdi.in yourself.';
-    const widget=document.createElement('div');
-    widget.className='cf-turnstile';
-    widget.dataset.sitekey=siteKey;
-    widget.dataset.action='early_onboarding';
-    widget.style.gridColumn='1 / -1';
-    form.querySelector('.early-agree').before(widget);
-    const js=document.createElement('script');
-    js.src='https://challenges.cloudflare.com/turnstile/v0/api.js';
-    js.async=true;js.defer=true;
-    document.head.appendChild(js);
-  }
-  form.addEventListener('submit',async function(event){
-    event.preventDefault();
-    if(!isValid())return;
-    const item=application();
-    if(!serverEnabled){
-      feedback.textContent='Your email app will open with a prepared request. Please press Send there to submit it to HOWDI.';
-      window.location.href='mailto:support@howdi.in?subject='+encodeURIComponent(item.subject)+'&body='+encodeURIComponent(item.body);
-      return;
-    }
-    const token=form.querySelector('[name="cf-turnstile-response"]')?.value||'';
-    if(!token){feedback.textContent='Please complete the security verification to send the request.';return;}
-    sender.disabled=true;
-    feedback.textContent='Submitting your request securely...';
-    const controller=new AbortController();
-    const stop=setTimeout(()=>controller.abort(),12000);
-    try{
-      const response=await fetch(apiUrl,{
-        method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',signal:controller.signal,
-        body:JSON.stringify({
-          role:selection.value,
-          name:document.getElementById('join-name').value.trim(),
-          email:document.getElementById('join-email').value.trim(),
-          location:document.getElementById('join-city').value.trim(),
-          phone:document.getElementById('join-phone').value.trim(),
-          affiliation:document.getElementById('join-org').value.trim(),
-          message:document.getElementById('join-message').value.trim(),
-          consent:true,turnstileToken:token
-        })
-      });
-      const result=await response.json().catch(()=>null);
-      if(!response.ok || result?.ok!==true)throw Error('Submission not confirmed');
-      form.reset();synchronizeRole('');
-      feedback.textContent='Your request was accepted for delivery to HOWDI support. Our team can review it for upcoming onboarding opportunities.';
-    }catch(_){
-      feedback.textContent='We could not confirm that your request was sent. Please try later or use Copy request instead and email support@howdi.in.';
-    }finally{
-      clearTimeout(stop);sender.disabled=false;
-      if(window.turnstile&&typeof window.turnstile.reset==='function')window.turnstile.reset();
-    }
-  });
-  const copy=document.getElementById('join-copy');
-  copy.addEventListener('click',async function(){
-    if(!isValid())return;
-    const request=application();
-    const value='To: support@howdi.in\nSubject: '+request.subject+'\n\n'+request.body;
-    try{
-      if(!navigator.clipboard || !navigator.clipboard.writeText)throw Error('clipboard unavailable');
-      await navigator.clipboard.writeText(value);
-      feedback.textContent='Request copied. Email it to support@howdi.in to complete your application.';
-    }catch(_){
-      const el=document.createElement('textarea');el.value=value;el.setAttribute('readonly','');el.style.cssText='position:fixed;left:-9999px;top:0';document.body.append(el);el.select();
-      let success=false;
-      try{success=document.execCommand('copy');}catch(__){}
-      el.remove();
-      feedback.textContent=success?'Request copied. Email it to support@howdi.in to apply.':'Copy is unavailable in this browser. Use Prepare email request instead.';
-    }
-  });
-})();
-</script>
-
-
-<script>
-/* Reactive HOWDI welcome snowman, flock birds & personalized onboarding walkthrough. */
-(function(){
- const root=document.getElementById('howdi-beta-flow');if(!root)return;
- const explore=document.getElementById('beta-flock-explore');
- const panel=document.getElementById('beta-flow-account');
- const choices=Array.from(root.querySelectorAll('[data-flock]'));
- const title=document.getElementById('beta-flock-title');
- const desc=document.getElementById('beta-flock-desc');
- const sugg=document.getElementById('beta-suggestions');
- const ask=document.getElementById('beta-ask-prompt');
- const feedback=document.getElementById('beta-ask-feedback');
- const sceneArt=document.getElementById('beta-scene-art');
- const sceneNote=document.getElementById('beta-scene-note');
- const headerPill=document.getElementById('beta-flow-status-pill');
- const footerMood=document.getElementById('beta-footer-mood');
- const bubbleL1=document.getElementById('beta-bubble-l1');
- const bubbleL2=document.getElementById('beta-bubble-l2');
- const scarf=document.getElementById('beta-snowman-scarf');
- const scarfTail=document.getElementById('beta-snowman-scarf-tail');
- const hat=document.getElementById('beta-snowman-hat');
- const badgeBg=document.getElementById('beta-snowman-badge-bg');
- const badgeTxt=document.getElementById('beta-snowman-badge-txt');
- const b1=document.getElementById('beta-bird-1-body'),w1=document.getElementById('beta-bird-1-wing');
- const b2=document.getElementById('beta-bird-2-body'),w2=document.getElementById('beta-bird-2-wing');
- const b3=document.getElementById('beta-bird-3-body'),w3=document.getElementById('beta-bird-3-wing');
- const bird1G=document.getElementById('beta-bird-1'),bird2G=document.getElementById('beta-bird-2'),bird3G=document.getElementById('beta-bird-3');
- const skyTop=document.getElementById('beta-sky-top'),skyBot=document.getElementById('beta-sky-bot');
-
- const handleBox=document.getElementById('beta-handle-step-box');
- const handleInp=document.getElementById('beta-onb-handle');
- const personaBox=document.getElementById('beta-persona-box');
- const personaCard=document.getElementById('beta-personalized-card');
- const personaBtns=Array.from(root.querySelectorAll('[data-persona]'));
-
- const SCENES={
-  connect:{mood:'connect',l1:"Hey, you're",l2:'back!',scarf:'#0a69c3',tail:'#0677d4',hat:'#153e68',badge:'#e8f3ff',sym:'♡',sky1:'#ceefff',sky2:'#f1fbff',birds:['#0c7fd1','#ffc24e','#8a6ad9','#d7abff','#15a6e7','#57c6ed'],note:'HOWDI welcome • Connect flock',foot:'Flock active · Connect · Discover people & communities'},
-  shop:{mood:'shop',l1:'Shop crafts,',l2:'go local!',scarf:'#0f766e',tail:'#0d9488',hat:'#134e4a',badge:'#ecfdf5',sym:'▣',sky1:'#d4f5ee',sky2:'#f3fcfa',birds:['#0d9488','#99f6e4','#0284c7','#7dd3fc','#f59e0b','#fde68a'],note:'HOWDI welcome • Shop flock',foot:'Flock active · Shop · Explore local storefronts & makers'},
-  spark:{mood:'spark',l1:'Ask Spark',l2:'anytime!',scarf:'#2563eb',tail:'#1d4ed8',hat:'#1e3a8a',badge:'#eff6ff',sym:'✦',sky1:'#dbeafe',sky2:'#f5f8ff',birds:['#2563eb','#93c5fd','#06b6d4','#a5f3fc','#7c3aed','#ddd6fe'],note:'HOWDI welcome • Spark guide',foot:'Flock active · Spark · Intelligent morning-to-night guide'},
-  move:{mood:'move',l1:'Safe rides',l2:'ahead!',scarf:'#d97706',tail:'#f59e0b',hat:'#78350f',badge:'#fffbeb',sym:'➤',sky1:'#e0f2fe',sky2:'#fffaf0',birds:['#0284c7','#bae6fd','#f59e0b','#fde68a','#0ea5e9','#7dd3fc'],note:'HOWDI welcome • Move flock',foot:'Flock active · Move · Connected local rides & parcel drops'},
-  work:{mood:'work',l1:'Find fair',l2:'work now!',scarf:'#4f46e5',tail:'#6366f1',hat:'#312e81',badge:'#eef2ff',sym:'⌘',sky1:'#e0e7ff',sky2:'#f8fafc',birds:['#4f46e5','#c7d2fe','#0ea5e9','#bae6fd','#14b8a6','#99f6e4'],note:'HOWDI welcome • Work flock',foot:'Flock active · Work · Skilled trades & trusted local services'},
-  learn:{mood:'learn',l1:'Learn daily,',l2:'grow fast!',scarf:'#16a34a',tail:'#22c55e',hat:'#14532d',badge:'#f0fdf4',sym:'★',sky1:'#dcfce7',sky2:'#f4fcf6',birds:['#16a34a','#bbf7d0','#0284c7','#bae6fd','#8b5cf6','#ddd6fe'],note:'HOWDI welcome • Learn flock',foot:'Flock active · Learn · Practical skills & School OS'},
-  creator:{mood:'creator',l1:'Create &',l2:'shine!',scarf:'#7c3aed',tail:'#8b5cf6',hat:'#4c1d95',badge:'#f5f3ff',sym:'✳',sky1:'#ede9fe',sky2:'#f8fafc',birds:['#7c3aed','#ddd6fe','#ec4899','#fbcfe8','#0ea5e9','#bae6fd'],note:'Personalized · Content Creator',foot:'Setup active · Content Creator · Vibe clips, audience & Shop links'},
-  student:{mood:'student',l1:'Learn,',l2:'shine bright!',scarf:'#0284c7',tail:'#0ea5e9',hat:'#0c4a6e',badge:'#e0f2fe',sym:'🎓',sky1:'#dbeafe',sky2:'#f0f9ff',birds:['#0284c7','#bae6fd','#22c55e','#bbf7d0','#6366f1','#c7d2fe'],note:'Personalized · Student path',foot:'Setup active · Student · Courses, Skill Passport & School OS'},
-  kisan:{mood:'kisan',l1:'Jai Kisan!',l2:'Grow smart!',scarf:'#15803d',tail:'#16a34a',hat:'#14532d',badge:'#dcfce7',sym:'🌱',sky1:'#dcfce7',sky2:'#fefce8',birds:['#15803d','#bbf7d0','#ca8a04','#fef08a','#0d9488','#99f6e4'],note:'Personalized · Kisan doorway',foot:'Setup active · Kisan · Farm advisories & direct harvest Shop'},
-  filmy:{mood:'filmy',l1:'Lights,',l2:'action!',scarf:'#be185d',tail:'#db2777',hat:'#831843',badge:'#fdf2f8',sym:'🎬',sky1:'#fce7f3',sky2:'#eff6ff',birds:['#db2777','#fbcfe8','#7c3aed','#ddd6fe','#f59e0b','#fde68a'],note:'Personalized · Filmy & Arts',foot:'Setup active · Filmy · Cinema, short stories & creator Vibe'},
-  civics:{mood:'civics',l1:'Trusted',l2:'neighbors!',scarf:'#0369a1',tail:'#0284c7',hat:'#0c4a6e',badge:'#e0f2fe',sym:'🏛',sky1:'#e0f2fe',sky2:'#f8fafc',birds:['#0369a1','#bae6fd','#0d9488','#99f6e4','#2563eb','#bfdbfe'],note:'Personalized · Civics circle',foot:'Setup active · Civics · Neighborhood circles & community events'},
-  rider:{mood:'rider',l1:'Rolling',l2:'safely!',scarf:'#ea580c',tail:'#f97316',hat:'#7c2d12',badge:'#fff7ed',sym:'🛵',sky1:'#ffedd5',sky2:'#f8fafc',birds:['#ea580c','#fed7aa','#0284c7','#bae6fd','#16a34a','#bbf7d0'],note:'Personalized · Rider path',foot:'Setup active · Rider · Connected pickups & parcel routes'},
-  workers:{mood:'workers',l1:'Skilled',l2:'& ready!',scarf:'#4338ca',tail:'#4f46e5',hat:'#312e81',badge:'#eef2ff',sym:'⚒',sky1:'#e0e7ff',sky2:'#f8fafc',birds:['#4338ca','#c7d2fe','#0f766e','#99f6e4','#2563eb','#bfdbfe'],note:'Personalized · Workers desk',foot:'Setup active · Workers · Upfront scope & local jobs'},
-  customer:{mood:'connect',l1:'Welcome,',l2:'neighbor!',scarf:'#155eef',tail:'#3b82f6',hat:'#1e3a8a',badge:'#eff6ff',sym:'◎',sky1:'#dbeafe',sky2:'#f8fafc',birds:['#155eef','#bfdbfe','#0ea5e9','#bae6fd','#8b5cf6','#ddd6fe'],note:'Personalized · Customer path',foot:'Setup active · Customer · Connect, Shop & neighborhood discovery'},
-  teacher:{mood:'learn',l1:'Inspire',l2:'learners!',scarf:'#0f766e',tail:'#14b8a6',hat:'#134e4a',badge:'#f0fdfa',sym:'✎',sky1:'#ccfbf1',sky2:'#f8fafc',birds:['#0f766e','#99f6e4','#0284c7','#bae6fd','#16a34a','#bbf7d0'],note:'Personalized · Teacher desk',foot:'Setup active · Teacher · Structured lessons & mentor spaces'},
-  school:{mood:'student',l1:'Campus',l2:'connected!',scarf:'#0284c7',tail:'#38bdf8',hat:'#0c4a6e',badge:'#e0f2fe',sym:'🏫',sky1:'#e0f2fe',sky2:'#f8fafc',birds:['#0284c7','#bae6fd','#16a34a','#bbf7d0','#f59e0b','#fde68a'],note:'Personalized · School OS',foot:'Setup active · School · Age-safe spaces & verified classes'},
-  institute:{mood:'student',l1:'Future',l2:'skills!',scarf:'#4f46e5',tail:'#6366f1',hat:'#312e81',badge:'#eef2ff',sym:'🏛',sky1:'#e0e7ff',sky2:'#f8fafc',birds:['#4f46e5','#c7d2fe','#0ea5e9','#bae6fd','#10b981','#a7f3d0'],note:'Personalized · Institute hub',foot:'Setup active · Institute · Skill cohorts & credentials'},
-  organisation:{mood:'civics',l1:'Teamwork',l2:'first!',scarf:'#1d4ed8',tail:'#2563eb',hat:'#1e3a8a',badge:'#eff6ff',sym:'▤',sky1:'#dbeafe',sky2:'#f8fafc',birds:['#1d4ed8','#bfdbfe','#0d9488','#99f6e4','#6366f1','#c7d2fe'],note:'Personalized · Organisation',foot:'Setup active · Organisation · Trusted Spaces & member roles'},
-  medical:{mood:'civics',l1:'Care',l2:'closer!',scarf:'#0d9488',tail:'#14b8a6',hat:'#115e59',badge:'#f0fdfa',sym:'✚',sky1:'#ccfbf1',sky2:'#f8fafc',birds:['#0d9488','#99f6e4','#0284c7','#bae6fd','#2563eb','#bfdbfe'],note:'Personalized · Care & clinics',foot:'Setup active · Medical · Community clinic updates & verified info'}
- };
-
- function applyScene(key,customHandle){
-  const s=SCENES[key]||SCENES.connect;
-  if(sceneArt)sceneArt.setAttribute('data-mood',s.mood);
-  if(bubbleL1)bubbleL1.textContent=customHandle?'Hi @'+customHandle.replace(/^@+/,'')+'!':s.l1;
-  if(bubbleL2)bubbleL2.textContent=customHandle?'Welcome!':s.l2;
-  if(scarf)scarf.setAttribute('stroke',s.scarf);
-  if(scarfTail)scarfTail.setAttribute('fill',s.tail);
-  if(hat)hat.setAttribute('stroke',s.hat);
-  if(badgeBg){badgeBg.setAttribute('fill',s.badge);badgeBg.setAttribute('stroke',s.scarf);}
-  if(badgeTxt){badgeTxt.textContent=s.sym;badgeTxt.setAttribute('fill',s.hat);}
-  if(skyTop)skyTop.setAttribute('stop-color',s.sky1);
-  if(skyBot)skyBot.setAttribute('stop-color',s.sky2);
-  if(b1)b1.setAttribute('fill',s.birds[0]);if(w1)w1.setAttribute('fill',s.birds[1]);
-  if(b2)b2.setAttribute('fill',s.birds[2]);if(w2)w2.setAttribute('fill',s.birds[3]);
-  if(b3)b3.setAttribute('fill',s.birds[4]);if(w3)w3.setAttribute('fill',s.birds[5]);
-  if(bird1G&&bird2G&&bird3G){
-   const n=Math.max(0,Object.keys(SCENES).indexOf(key))%3;
-   bird1G.style.opacity=n===0?'1':'0.88';
-   bird2G.style.opacity=n===1?'1':'0.88';
-   bird3G.style.opacity=n===2?'1':'0.88';
-  }
-  if(sceneNote)sceneNote.textContent=s.note;
-  if(headerPill)headerPill.textContent=s.note;
-  if(footerMood)footerMood.textContent=s.foot;
- }
-
- const flows={
-  signup:[
-   ['Create your HOWDI account','A new HOWDI account connects your public identity across every pillar.', '✦'],
-   ['Choose your public @username','Your public @handle is how people find you while personal details stay private.', '@'],
-   ['Personalize your HOWDI','Pick your interests & roles—Content Creator, Student, Kisan, Filmy, Civics, Rider, Workers, or Learn.', '✳'],
-   ['Your HOWDI home is ready','Here is how your snowman, flock and starter Spaces personalize around your selections.', '✓']
-  ],
-  login:[
-   ['Welcome back to HOWDI','Sign in seamlessly into your personalized HOWDI home and Spaces.', '✦'],
-   ['Confirm your public @username','Your chosen @handle carries your identity safely across communities and Shop.', '@'],
-   ['Tune your daily focus','Switch or highlight Content Creator, Student, Kisan, Filmy, Civics, Rider, Workers, or Learn anytime.', '✳'],
-   ['Personalized home restored','Your active flock and Space shortcuts adapt right as you log in.', '✓']
-  ]
- };
-
- let mode='signup',step=0,selectedPersonas=['creator'],activePillarKey='connect';
- const pillarKeys=['connect','shop','spark','move','work','learn'];
-
- function renderPersonalizedSummary(){
-  if(!personaCard)return;
-  const raw=(handleInp?handleInp.value:'').trim().replace(/^@+/,'')||'yourname';
-  const labels=selectedPersonas.map(k=>{
-   const btn=personaBtns.find(b=>b.dataset.persona===k);
-   return btn?btn.textContent.trim():k;
-  });
-  personaCard.innerHTML='';
-  const head=document.createElement('strong');
-  head.textContent='@'+raw+' · Personalized HOWDI Preview';
-  const sub=document.createElement('span');
-  sub.textContent='Focused Spaces: '+(labels.length?labels.join(' · '):'Explore All HOWDI Pillars');
-  const tip=document.createElement('span');
-  tip.textContent='Snowman crest & welcoming flock customized for your morning kickoff.';
-  personaCard.append(head,sub,tip);
- }
-
- const render=()=>{
-  const a=flows[mode][step];
-  document.getElementById('beta-account-title').textContent=a[0];
-  document.getElementById('beta-account-desc').textContent=a[1];
-  const sym=document.getElementById('beta-account-symbol');if(sym)sym.textContent=a[2];
-  root.querySelectorAll('.beta-account-steps span').forEach((e,i)=>e.classList.toggle('is-current',i<=step));
-  document.getElementById('beta-account-next').textContent=step===3?'Start again ↻':'Next step →';
-  document.getElementById('beta-account-prev').textContent=step===0?'← Welcome':'← Back';
-  if(handleBox)handleBox.hidden=(step!==1);
-  if(personaBox)personaBox.hidden=(step!==2);
-  if(personaCard){personaCard.hidden=(step!==3);if(step===3)renderPersonalizedSummary();}
-  if(step===1){applyScene(selectedPersonas[0]||activePillarKey,handleInp?handleInp.value:'yourname');}
-  else if(step>=2){applyScene(selectedPersonas[0]||activePillarKey,null);}
-  else{applyScene(activePillarKey,null);}
- };
-
- const showWelcome=()=>{panel.hidden=true;explore.hidden=false;applyScene(activePillarKey,null);};
- root.querySelectorAll('[data-beta-screen]').forEach(btn=>btn.addEventListener('click',()=>{
-  mode=btn.dataset.betaScreen;step=(mode==='login'?2:0);panel.hidden=false;explore.hidden=true;render();
- }));
- document.getElementById('beta-flow-restart').addEventListener('click',showWelcome);
- document.getElementById('beta-account-prev').addEventListener('click',()=>{if(step===0)showWelcome();else{step--;render()}});
- document.getElementById('beta-account-next').addEventListener('click',()=>{step=step===3?0:step+1;render()});
-
- if(handleInp){
-  handleInp.addEventListener('input',()=>{if(step===1)applyScene(selectedPersonas[0]||activePillarKey,handleInp.value);});
- }
-
- personaBtns.forEach(pb=>{
-  const k=pb.dataset.persona;
-  pb.classList.toggle('is-selected',selectedPersonas.includes(k));
-  pb.setAttribute('aria-pressed',String(selectedPersonas.includes(k)));
-  pb.addEventListener('click',()=>{
-   const i=selectedPersonas.indexOf(k);
-   if(i>=0&&selectedPersonas.length>1)selectedPersonas.splice(i,1);
-   else if(i<0)selectedPersonas=[k,...selectedPersonas];
-   personaBtns.forEach(b=>{
-    const on=selectedPersonas.includes(b.dataset.persona);
-    b.classList.toggle('is-selected',on);
-    b.setAttribute('aria-pressed',String(on));
-   });
-   applyScene(k,null);
-   const activeLabels=selectedPersonas.map(id=>{const match=personaBtns.find(x=>x.dataset.persona===id);return match?match.textContent.trim():id;});
-   window.dispatchEvent(new CustomEvent('howdi:persona-change',{detail:{persona:k,labels:activeLabels,handle:handleInp?handleInp.value:'yourname'}}));
-  });
- });
- const personaMoreBtn=document.getElementById('beta-persona-more-btn');
- if(personaMoreBtn&&personaBox){
-  personaMoreBtn.addEventListener('click',()=>{
-   const expanded=personaBox.classList.toggle('show-all');
-   personaMoreBtn.setAttribute('aria-expanded',String(expanded));
-   personaMoreBtn.textContent=expanded?'Show core roles ↑':'+ 6 more roles (Customer, Teacher, School, Medical...)';
-  });
- }
-
- const items=[
-  ['Meet the HOWDI flock.','Choose a pillar to meet its bird and explore HOWDI.',['Find communities','Share a story','Connect with creators']],
-  ['Discover HOWDI Shop.','Find shops, local sellers, and everyday products.',['Explore local vendors','Discover products','Find a shop']],
-  ['Ask HOWDI Spark.','Find the next step with the HOWDI guide.',['Find an electrician','Ask HOWDI','Explore services']],
-  ['Move with HOWDI.','Explore mobility and delivery experiences as they become available.',['Explore rides','Find riders','Discover Move']],
-  ['Find skills and opportunities.','Discover workers, services, and work opportunities.',['Find a worker','Offer services','Explore work']],
-  ['Learn and grow.','Discover classes, skills, teachers, and learning communities.',['Find a teacher','Learn a skill','Explore learning']]
- ];
- const select=i=>{
-  const a=items[i];
-  activePillarKey=pillarKeys[i]||'connect';
-  choices.forEach((el,j)=>{el.classList.toggle('is-selected',i===j);el.setAttribute('aria-pressed',String(i===j))});
-  title.textContent=a[0];desc.textContent=a[1];
-  sugg.replaceChildren(...a[2].map(label=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>{ask.value=label;feedback.textContent='Preview query: '+label+' · Open the real HOWDI beta for actual actions.';});return b}));
-  applyScene(activePillarKey,null);
- };
- choices.forEach(btn=>btn.addEventListener('click',()=>select(Number(btn.dataset.flock))));
- document.getElementById('beta-ask-go').addEventListener('click',()=>{feedback.textContent=(ask.value.trim()?'Preview question: '+ask.value.trim():'Enter a question to preview')+' · Spark guide preview.';});
- ask.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('beta-ask-go').click()}});
- select(0);
-})();
-</script>
-
-<script>
-/* Local-only demo interactions. No API, storage, login, checkout, camera, or media requests. */
-(() => {
-  const root = document.querySelector('[data-demo-gallery]');
-  if (!root) return;
-
-  const tabs = [...root.querySelectorAll('[data-demo-tab]')];
-  const panels = [...root.querySelectorAll('[data-demo-panel]')];
-  const activateTab = (tab, moveFocus = false) => {
-    tabs.forEach((item) => {
-      const active = item === tab;
-      item.classList.toggle('is-active', active);
-      item.setAttribute('aria-selected', String(active));
-      item.tabIndex = active ? 0 : -1;
-    });
-    panels.forEach((panel) => { panel.hidden = panel.dataset.demoPanel !== tab.dataset.demoTab; });
-    if (moveFocus) tab.focus();
-  };
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => activateTab(tab));
-    tab.addEventListener('keydown', (event) => {
-      let next = null;
-      if (event.key === 'ArrowRight') next = tabs[(index + 1) % tabs.length];
-      if (event.key === 'ArrowLeft') next = tabs[(index - 1 + tabs.length) % tabs.length];
-      if (event.key === 'Home') next = tabs[0];
-      if (event.key === 'End') next = tabs[tabs.length - 1];
-      if (next) { event.preventDefault(); activateTab(next, true); }
-    });
-  });
-
-  const status = (id, message) => {
-    const target = document.getElementById(id);
-    if (target) target.textContent = message;
-  };
-  const toggleReaction = (button) => {
-    const active = button.getAttribute('aria-pressed') !== 'true';
-    button.setAttribute('aria-pressed', String(active));
-    return active;
-  };
-
-  root.querySelector('#home-route-toggle')?.addEventListener('click', (event) => {
-    const button = event.currentTarget;
-    const expanded = button.getAttribute('aria-expanded') !== 'true';
-    button.setAttribute('aria-expanded', String(expanded));
-    const detail = root.querySelector('#home-route-copy');
-    if (detail) detail.hidden = !expanded;
-    button.textContent = expanded ? 'Hide route' : 'Explore route';
-  });
-  root.querySelector('#call-demo-toggle')?.addEventListener('click', (event) => {
-    const active = toggleReaction(event.currentTarget);
-    event.currentTarget.textContent = active ? 'Close call preview' : 'Preview call screen';
-    status('call-demo-feedback', active ? 'Sample call screen preview · camera and microphone remain off.' : 'Call preview closed · nothing was connected.');
-  });
-
-  const pillarCopy = {
-    Connect: 'Find your people and share a moment in Connect.',
-    Shop: 'Browse sample finds from independent makers.',
-    Spark: 'Start with a question and explore an idea.',
-    Move: 'See the Move pillar in the HOWDI dock.',
-    Work: 'Explore a local service preview in Work.',
-    Learn: 'Find a new skill or learning path in Learn.'
-  };
-  root.querySelectorAll('[data-home-pillar]').forEach((button) => {
-    button.addEventListener('click', () => {
-      root.querySelectorAll('[data-home-pillar]').forEach((other) => {
-        const active = other === button;
-        other.classList.toggle('is-selected', active);
-        other.setAttribute('aria-pressed', String(active));
-      });
-      const selected = button.dataset.homePillar;
-      root.querySelectorAll('[data-home-dock]').forEach((item) => item.classList.toggle('is-active', item.dataset.homeDock === selected));
-      const copy = root.querySelector('#home-feature-copy');
-      if (copy) copy.textContent = pillarCopy[selected] || 'Explore a HOWDI pillar.';
-    });
-  });
-
-  root.querySelectorAll('[data-connect-view]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const view = button.dataset.connectView;
-      root.querySelectorAll('[data-connect-view]').forEach((other) => {
-        const active = other === button;
-        other.classList.toggle('is-selected', active);
-        other.setAttribute('aria-pressed', String(active));
-      });
-      root.querySelectorAll('[data-connect-panel]').forEach((panel) => { panel.hidden = panel.dataset.connectPanel !== view; });
-    });
-  });
-
-  root.querySelectorAll('[data-connect-reaction]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const active = toggleReaction(button);
-      status('connect-demo-feedback', active ? 'Reaction added to this sample · local only.' : 'Reaction cleared from this sample.');
-    });
-  });
-  root.querySelectorAll('[data-connect-reply-open]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const composer = root.querySelector('#demo-reply-composer');
-      if (!composer) return;
-      composer.hidden = false;
-      root.querySelector('#demo-comment-input')?.focus();
-      status('connect-demo-feedback', 'Add a fictional comment below · nothing will be sent.');
-    });
-  });
-  const commentForm = root.querySelector('#demo-comment-form');
-  commentForm?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = root.querySelector('#demo-comment-input');
-    const value = input?.value.trim();
-    if (!value) { input?.focus(); return; }
-    const row = document.createElement('div');
-    row.className = 'demo-comment-row';
-    const avatar = document.createElement('span');
-    avatar.className = 'demo-avatar blue';
-    avatar.textContent = 'AS';
-    const body = document.createElement('div');
-    const name = document.createElement('strong');
-    name.textContent = 'Asha Sample · you';
-    const text = document.createElement('p');
-    text.textContent = value;
-    const react = document.createElement('button');
-    react.type = 'button';
-    react.className = 'demo-reaction';
-    react.setAttribute('aria-pressed', 'false');
-    react.textContent = '♡ React';
-    react.addEventListener('click', () => {
-      const active = toggleReaction(react);
-      status('connect-demo-feedback', active ? 'Reaction added to your sample comment.' : 'Reaction removed from your sample comment.');
-    });
-    body.append(name, text, react);
-    row.append(avatar, body);
-    root.querySelector('#demo-comment-list')?.append(row);
-    input.value = '';
-    status('connect-demo-feedback', 'Sample comment added on this page only.');
-  });
-
-  root.querySelectorAll('[data-chat-reaction], [data-chat-emoji]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const active = toggleReaction(button);
-      if (button.dataset.chatEmoji) {
-        status('chat-demo-feedback', active ? `${button.dataset.chatEmoji} added to the sample message.` : `${button.dataset.chatEmoji} removed from the sample message.`);
-      } else {
-        button.textContent = active ? '♥ Reacted to the last message' : '♡ React to the last message';
-        status('chat-demo-feedback', active ? 'Reaction added to the sample message · local only.' : 'Reaction removed from the sample message.');
-      }
-    });
-  });
-  root.querySelector('#chat-demo-form')?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = root.querySelector('#chat-demo-input');
-    const value = input?.value.trim();
-    if (!value) { input?.focus(); return; }
-    const bubble = document.createElement('div');
-    bubble.className = 'chat-bubble mine';
-    bubble.textContent = value;
-    root.querySelector('#chat-demo-thread')?.append(bubble);
-    input.value = '';
-    status('chat-demo-feedback', 'Demo message added to this page only · nothing was sent.');
-  });
-
-  const vibePoster = root.querySelector('#vibe-poster');
-  root.querySelector('#vibe-demo-play')?.addEventListener('click', (event) => {
-    const button = event.currentTarget;
-    const active = toggleReaction(button);
-    vibePoster?.classList.toggle('is-playing', active);
-    button.textContent = active ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label', active ? 'Pause local Vibe motion demo' : 'Play local Vibe motion demo');
-    status('vibe-demo-state', active ? 'Illustration in motion · preview' : 'Paused poster · preview');
-  });
-  root.querySelector('#vibe-demo-react')?.addEventListener('click', (event) => {
-    const active = toggleReaction(event.currentTarget);
-    event.currentTarget.textContent = active ? '♥ Reacted' : '♡ React';
-    status('vibe-demo-feedback', active ? 'Reaction added to this sample · local only.' : 'Sample reaction removed.');
-  });
-  root.querySelector('#vibe-comments-open')?.addEventListener('click', (event) => {
-    const panel = root.querySelector('#vibe-mini-comments');
-    if (!panel) return;
-    panel.hidden = !panel.hidden;
-    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
-    status('vibe-demo-feedback', panel.hidden ? 'Sample comments closed.' : 'Sample comments open · nothing will be sent.');
-    if (!panel.hidden) root.querySelector('#vibe-demo-comment')?.focus();
-  });
-  root.querySelector('#vibe-demo-comment-add')?.addEventListener('click', () => {
-    const input = root.querySelector('#vibe-demo-comment');
-    const value = input?.value.trim();
-    if (!value) { input?.focus(); status('vibe-demo-feedback', 'Write a short sample comment first.'); return; }
-    const entry = document.createElement('p');
-    entry.textContent = `You · ${value}`;
-    root.querySelector('#vibe-mini-comments')?.insertBefore(entry, input);
-    input.value = '';
-    status('vibe-demo-feedback', 'Sample comment added on this page only.');
-  });
-
-  const demoBag = new Set();
-  const bagLabel = root.querySelector('#shop-demo-bag');
-  root.querySelectorAll('[data-add-product]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const product = button.dataset.addProduct;
-      const added = !demoBag.has(product);
-      if (added) demoBag.add(product); else demoBag.delete(product);
-      button.setAttribute('aria-pressed', String(added));
-      button.textContent = added ? 'Remove from demo bag' : 'Add to demo bag';
-      if (bagLabel) bagLabel.textContent = `Demo bag · ${demoBag.size}`;
-      status('shop-demo-feedback', added ? `${product} added to the local demo bag.` : `${product} removed from the local demo bag.`);
-    });
-  });
-
-  const suggestions = [
-    'Try the sample Shop shelf for a handmade gift. All items here are fictional.',
-    'Explore a Work service preview. This demo does not check availability or book.',
-    'Start with a Learn idea and shape it into a small next step.',
-    'Open a sample Connect conversation to see comments and reactions.'
-  ];
-  const showSparkSample = (question) => {
-    const text = question.trim();
-    if (!text) { status('spark-demo-feedback', 'Choose a sample prompt or enter a question first.'); return; }
-    const normalized = text.toLowerCase();
-    const index = normalized.includes('gift') || normalized.includes('shop') ? 0 : normalized.includes('service') || normalized.includes('work') ? 1 : normalized.includes('class') || normalized.includes('learn') ? 2 : 3;
-    const answer = root.querySelector('#spark-sample-answer');
-    if (answer) answer.hidden = false;
-    const copy = root.querySelector('#spark-sample-copy');
-    if (copy) copy.textContent = suggestions[index];
-    status('spark-demo-feedback', 'Interactive suggestion ready — explore workflows below.');
-  };
-  root.querySelectorAll('[data-spark-prompt]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const input = root.querySelector('#spark-demo-input');
-      if (input) input.value = button.dataset.sparkPrompt;
-      showSparkSample(button.dataset.sparkPrompt || '');
-    });
-  });
-  root.querySelector('#spark-demo-form')?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    showSparkSample(root.querySelector('#spark-demo-input')?.value || '');
-  });
-
-  const workCopy = {
-    'Home repair': ['Ravi Demo · sample profile', 'Fictional home repair profile. No availability, price or booking is shown.'],
-    'Clothing alterations': ['Meera Sample · sample profile', 'Fictional alterations profile. No availability, price or booking is shown.'],
-    'Garden care': ['Hari Demo · sample profile', 'Fictional garden care profile. No availability, price or booking is shown.']
-  };
-  let selectedService = 'Home repair';
-  const workDetail = root.querySelector('#work-demo-detail');
-  const renderWorkDetail = () => {
-    if (!workDetail) return;
-    workDetail.replaceChildren();
-    const title = document.createElement('strong');
-    title.textContent = `${selectedService} · ${workCopy[selectedService][0]}`;
-    const copy = document.createElement('p');
-    copy.textContent = workCopy[selectedService][1];
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'work-demo-request';
-    button.textContent = 'Preview request';
-    button.addEventListener('click', () => status('work-demo-feedback', `${selectedService} preview opened · no booking was created.`));
-    workDetail.append(title, copy, button);
-  };
-  root.querySelectorAll('[data-work-service]').forEach((button) => {
-    button.addEventListener('click', () => {
-      selectedService = button.dataset.workService;
-      root.querySelectorAll('[data-work-service]').forEach((other) => {
-        const active = other === button;
-        other.classList.toggle('is-selected', active);
-        other.setAttribute('aria-pressed', String(active));
-      });
-      renderWorkDetail();
-      status('work-demo-feedback', `${selectedService} sample selected · no provider was contacted.`);
-    });
-  });
-  root.querySelector('#work-demo-request')?.addEventListener('click', () => status('work-demo-feedback', `${selectedService} preview opened · no booking was created.`));
-
-  const accountRows = {
-    profile: [
-      ['◎', 'Profile & roles', 'Your public profile and roles you choose to add.'],
-      ['▤', 'Personal or organisation', 'Choose the space that fits your next step.'],
-      ['◷', 'Membership / plans', 'Review membership details when available.']
-    ],
-    roles: [
-      ['♙', 'Role applications', 'Review the status of a role request.'],
-      ['✦', 'Your capabilities', 'See the roles connected to your account.'],
-      ['＋', 'Add a role', 'Choose a role to explore its request flow.']
-    ],
-    activity: [
-      ['▤', 'Activity & receipts', 'Review your own account activity.'],
-      ['◷', 'Recent activity', 'A private timeline belongs to the signed-in account.'],
-      ['⌂', 'Your spaces', 'See the personal or organisation space you use.']
-    ]
-  };
-  const accountContent = root.querySelector('#myhowdi-demo-content');
-  const renderAccountRows = (mode) => {
-    if (!accountContent) return;
-    accountContent.replaceChildren();
-    accountRows[mode].forEach(([icon, heading, detail]) => {
-      const row = document.createElement('div'); row.className = 'account-demo-row';
-      const mark = document.createElement('span'); mark.className = 'account-row-icon'; mark.textContent = icon;
-      const body = document.createElement('span');
-      const title = document.createElement('strong'); title.textContent = heading;
-      const copy = document.createElement('small'); copy.textContent = detail;
-      body.append(title, copy);
-      const arrow = document.createElement('i'); arrow.textContent = '›';
-      row.append(mark, body, arrow); accountContent.append(row);
-    });
-  };
-  root.querySelectorAll('[data-myhowdi-tab]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const mode = button.dataset.myhowdiTab;
-      root.querySelectorAll('[data-myhowdi-tab]').forEach((other) => {
-        const active = other === button;
-        other.classList.toggle('is-selected', active);
-        other.setAttribute('aria-pressed', String(active));
-      });
-      renderAccountRows(mode);
-      status('myhowdi-demo-feedback', `Sample ${mode} section · no personal account is connected.`);
-    });
-  });
-})();
-
-</script>
+<script defer src="site.js"></script>
 <script defer src="phase1.js"></script>
 </body>
 </html>

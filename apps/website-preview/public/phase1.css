@@ -2297,16 +2297,27 @@ button.secondary:hover,
   }
   .hero .orbital,
   .orbital {
-    --orb-size: min(410px, calc(100vw - 24px));
+    background: radial-gradient(circle at 50% 50%, rgba(31, 90, 246, 0.08) 0%, rgba(238, 245, 255, 0) 70%) !important;
+  }
+  .orbital .satellite .step-tag {
+    display: none !important;
+  }
+}
+
+/* Keep the existing circular layout when the hero column is narrower than the desktop artwork. */
+@media (max-width: 1120px) {
+  .hero .orbital,
+  .orbital {
+    --orb-size: min(410px, 100%);
     transform: none !important;
     position: relative !important;
     width: var(--orb-size) !important;
-    height: var(--orb-size) !important;
+    height: auto !important;
+    aspect-ratio: 1;
     max-width: none !important;
     padding: 0 !important;
     margin: 0 auto 12px !important;
     border-radius: 50% !important;
-    background: radial-gradient(circle at 50% 50%, rgba(31, 90, 246, 0.08) 0%, rgba(238, 245, 255, 0) 70%) !important;
     border: none !important;
     box-shadow: none !important;
     display: block !important;
@@ -2360,9 +2371,6 @@ button.secondary:hover,
   .orbital .satellite svg {
     width: 13px !important;
     height: 13px !important;
-  }
-  .orbital .satellite .step-tag {
-    display: none !important;
   }
   .orbital .sat-connect {
     left: 0 !important;
@@ -2423,7 +2431,7 @@ button.secondary:hover,
 @media (max-width: 430px) {
   .hero .orbital,
   .orbital {
-    --orb-size: min(352px, calc(100vw - 24px));
+    --orb-size: min(352px, 100%);
   }
   .orbital .hub {
     width: 108px !important;
@@ -4193,6 +4201,26 @@ button.trust-arrow:hover {
   }
 }
 
+@media (850px < width <= 1120px) {
+  .topnav .wrap {
+    height: auto;
+    min-height: 78px;
+    padding-block: 6px;
+    gap: 12px;
+  }
+  .topnav .navlinks {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .topnav .navlinks a {
+    padding-inline: 7px;
+  }
+  .topnav .nav-cta {
+    padding-inline: 12px;
+  }
+}
+
 .story-meta-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5711,5 +5739,53 @@ main > section:not(.hero) {
 .eyebrow .live-dot,
 .early-kicker:before {
   animation: none !important;
+}
+
+@media (max-width: 768px) {
+  .topnav .menu-toggle,
+  .topnav .nav-cta,
+  .topnav .mobile-nav a,
+  .hero .cta-group .btn,
+  .orbital .satellite,
+  #pillars .beta-original-flow button,
+  #pillars .beta-flow-link,
+  #onboarding button:not(.howdi-dock-v2-item),
+  #identity button,
+  #where-pass button,
+  #everyone button,
+  #site-studio button,
+  #trust-status button,
+  #our-story button {
+    min-inline-size: 44px;
+    min-block-size: 44px !important;
+  }
+
+  #pillars .beta-flow-header {
+    flex-wrap: wrap;
+    padding-inline: 14px;
+  }
+  #pillars .beta-flow-header-actions {
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+  }
+
+  .early-role-text {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .howdi-dock-v2-item.is-spark .howdi-dock-v2-icon-wrap {
+    max-inline-size: 100%;
+  }
+
+  /* These buttons keep their order and can wrap as a group inside each post. */
+  #demo-panel-connect .p-row-start:has(> [data-like-post]) {
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+  }
+  #demo-panel-spark .p1-badge {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 

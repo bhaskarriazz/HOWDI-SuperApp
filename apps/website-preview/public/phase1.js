@@ -47,7 +47,7 @@
       handle: '@nithin_reddy',
       name: 'Nithin Reddy',
       role: 'Creator & Community Builder (Demo profile)',
-      city: 'Khammam, Telangana',
+      city: 'Sample community',
       avatar: 'assets/avatar-nitin.webp',
       bio: 'Demo profile — exploring local makers, learning skills, shops & community circles across HOWDI.',
       followers: 842
@@ -74,7 +74,7 @@
       handle: '@nithin_reddy',
       name: 'Nithin Reddy',
       role: 'Creator & Community Builder (Demo profile)',
-      city: 'Khammam, Telangana',
+      city: 'Sample community',
       avatar: 'assets/avatar-nitin.webp',
       bio: 'Demo profile — exploring local makers, learning skills & community circles across HOWDI.',
       followers: 842
@@ -165,6 +165,7 @@
     '11. Buyer Confirmed',
     '12. Completed & Rated'
   ];
+  var LAST_SHOP_STEP = SHOP_STEPS.length - 1;
 
   var SPARK_STAGE_NAMES = [
     'Understand',
@@ -280,7 +281,7 @@
     podcastPlaying: false,
     podcastSec: 18,
     shareNoticeId: null,
-    selectedPersonaHandle: '@nithin_reddy',
+    selectedPersonaHandle: PROFILES.asha.handle,
     selectedPersonaSummary: 'All 6 HOWDI Pillars',
     posts: [
       {
@@ -380,12 +381,16 @@
       }
     ],
     msgPartnerKey: 'kavya',
-    messages: [
-      { id: 'm1', from: 'kavya', type: 'text', text: 'Hi @asha_verma! Saw your save on the Indigo Earth crochet tote.' },
-      { id: 'm2', from: 'asha', type: 'product', text: 'Attached Product Card: Hand-Crochet Organic Cotton Market Tote (Indigo Earth)' },
-      { id: 'm3', from: 'kavya', type: 'voice', text: 'Voice note (0:14): Stitching handles twice today so it stays ready by evening.' },
-      { id: 'm4', from: 'rafi', type: 'location', text: 'Shared Pickup Point: Indiranagar Metro Hub · 1.8 km away (Preview Route).' }
-    ],
+    messages: {
+      kavya: [
+        { id: 'm1', from: 'kavya', type: 'text', text: 'Hi! Saw your save on the Indigo Earth crochet tote.' },
+        { id: 'm2', from: 'demo-user', type: 'product', text: 'Attached Product Card: Hand-Crochet Organic Cotton Market Tote (Indigo Earth)' },
+        { id: 'm3', from: 'kavya', type: 'voice', text: 'Voice note (0:14): Stitching handles twice today so it stays ready by evening.' }
+      ],
+      rafi: [
+        { id: 'm4', from: 'rafi', type: 'location', text: 'Shared Pickup Point: Indiranagar Metro Hub · 1.8 km away (Preview Route).' }
+      ]
+    },
     vibe: {
       playing: false,
       muted: true,
@@ -402,7 +407,7 @@
       selectedId: 'tote',
       selectedImgIdx: 0,
       selectedVariant: 'Indigo Earth',
-      orderStep: 3, // 0..11 (3 = Added / Step 4 Address Ready)
+      orderStep: 3, // Step 4: Address Ready
       sparkPublishedListing: null,
       reviews: [
         { authorKey: 'nitin', rating: 5, text: 'Heavy-duty cotton feel and honest sizing. Arrived neatly wrapped in kraft paper.' }
@@ -496,6 +501,9 @@
   function switchTab(tabId, subOpt) {
     if (!tabId) return;
     if (tabId === 'hpay') tabId = 'myhowdi';
+    var leavingPanel = document.getElementById('demo-panel-' + state.activeTab);
+    var focusWasInPanel = tabId !== state.activeTab && leavingPanel && leavingPanel.contains(document.activeElement);
+    var selectedButton;
     state.activeTab = tabId;
     if (subOpt && subOpt.subView && tabId === 'connect') {
       state.connectSubView = subOpt.subView;
@@ -507,6 +515,8 @@
       var match = bid === tabId;
       btn.classList.toggle('is-active', match);
       btn.setAttribute('aria-selected', match ? 'true' : 'false');
+      btn.tabIndex = match ? 0 : -1;
+      if (match) selectedButton = btn;
     });
 
     var panels = document.querySelectorAll('.demo-panel');
@@ -522,6 +532,26 @@
     });
 
     renderPanel(tabId);
+    if (focusWasInPanel && selectedButton) selectedButton.focus({ preventScroll: true });
+  }
+
+  function demoAuthor(key, fallback) {
+    if (key === 'demo-user') {
+      return Object.assign({}, PROFILES.asha, { handle: state.selectedPersonaHandle });
+    }
+    return PROFILES[key] || fallback;
+  }
+
+  function previewMessageCount() {
+    return Object.keys(state.messages).reduce(function (count, partnerKey) {
+      return count + state.messages[partnerKey].length;
+    }, 0);
+  }
+
+  function appendDemoMessage(type, body) {
+    state.messages[state.msgPartnerKey].push({
+      id: 'm-' + Date.now(), from: 'demo-user', type: type, text: body
+    });
   }
 
   function continuationSummary() {
@@ -533,10 +563,10 @@
         btn: 'Review in Spark'
       };
     }
-    if (state.shop.orderStep < 11) {
+    if (state.shop.orderStep < LAST_SHOP_STEP) {
       return {
         label: 'Shop Order Journey: ' + SHOP_STEPS[state.shop.orderStep],
-        detail: 'Buyer @asha_verma + Seller @kavya_craft synced across 12 stages.',
+        detail: 'Buyer ' + state.selectedPersonaHandle + ' and seller @kavya_craft share a 12-stage preview.',
         tab: 'shop',
         btn: 'Resume Order'
       };
@@ -544,14 +574,14 @@
     if (state.move.stepIdx > 0 && state.move.stepIdx < MOVE_STATES.length - 1 && !state.move.cancelled) {
       return {
         label: 'Move Trip Journey: ' + MOVE_STATES[state.move.stepIdx],
-        detail: '@asha_verma paired with @rafi_shaikh along the craft studio route.',
+        detail: state.selectedPersonaHandle + ' paired with @rafi_shaikh along the craft studio route.',
         tab: 'move',
         btn: 'Track Move'
       };
     }
     return {
       label: 'Learn Crochet Lesson Progress',
-      detail: 'Complete quiz to unlock Skill Badge -> Shop Seller Studio.',
+      detail: 'Complete all three lessons and the knowledge check to finish the preview course.',
       tab: 'learn',
       btn: 'Continue Learn'
     };
@@ -567,8 +597,8 @@
         '<div class="p-row-start">' +
           '<span class="' + cls + '">' + esc(badgeText) + '</span>' +
           '<button type="button" class="app-user-chip" data-action="go-myhowdi" title="Open My HOWDI &amp; Trusted Spaces">' +
-            '<img src="' + PROFILES.asha.avatar + '" alt="@asha_verma portrait">' +
-            '<span>' + esc(PROFILES.asha.handle) + '</span>' +
+            '<img src="' + PROFILES.asha.avatar + '" alt="">' +
+            '<span>' + esc(state.selectedPersonaHandle) + '</span>' +
           '</button>' +
         '</div>' +
       '</header>'
@@ -655,7 +685,7 @@
       { id: 'shop', title: '@kavya_craft Crochet Tote', pillar: 'Shop', tab: 'shop', thumb: 'assets/prod-tote.webp', thumbAlt: 'Handmade cotton crochet tote preview', desc: '12-step Buyer + Seller order journey', previewTitle: 'Shop · Buyer & Seller Storefront', previewDesc: 'Explore @kavya_craft crafts, configure variants, and test simulated order handoff with zero real money flow.', simText: 'Simulated Shop draft added to preview cart for @nithin_reddy.' },
       { id: 'spark', title: 'Connect Any AI in Spark (Preview)', pillar: 'Spark', tab: 'spark', thumb: 'assets/prod-cup-basket.webp', thumbAlt: 'HOWDI Spark AI workflow preview', desc: 'Proposed Gemini, ChatGPT, Claude & custom AI flows', previewTitle: 'Spark AI · Proposed AI Connector + Approval Gate', previewDesc: 'Explore how Gemini, ChatGPT, Claude or custom AI assistants are planned to work inside Spark with manual approval before anything publishes.', simText: 'Spark preview paused cleanly — waiting for manual user approval.' },
       { id: 'learn', title: '15-Min Crochet Micro-Business Course', pillar: 'Learn', tab: 'learn', thumb: 'assets/craft-daisy-cardigan.jpg', thumbAlt: 'Crochet pattern craft lesson preview', desc: 'Skill badge -> Shop creator workflow + School OS', previewTitle: 'Learn & Earn · Skill Badges & School OS', previewDesc: 'Practice interactive lessons, earn a demo Skill Passport badge, or preview institutional School OS.', simText: 'Lesson 1 sample checkpoint marked ready inside Learn demo.' },
-      { id: 'move', title: '@rafi_shaikh Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', thumb: 'assets/avatar-rafi.webp', thumbAlt: 'Neighborhood rider and skilled worker preview', isPortrait: true, desc: 'Paired @asha_verma & @rafi_shaikh live journey', previewTitle: 'Move & Work · Upcoming Local Services', previewDesc: 'Walk through conceptual pickup handoffs and local technician request flows (live dispatch coming soon).', simText: 'Illustrative Move & Work request preview updated on screen.' },
+      { id: 'move', title: '@rafi_shaikh Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', thumb: 'assets/avatar-rafi.webp', thumbAlt: 'Neighborhood rider and skilled worker preview', isPortrait: true, desc: 'Sample journey with ' + state.selectedPersonaHandle + ' and @rafi_shaikh', previewTitle: 'Move & Work · Upcoming Local Services', previewDesc: 'Walk through conceptual pickup handoffs and local technician request flows (live dispatch coming soon).', simText: 'Illustrative Move & Work request preview updated on screen.' },
       { id: 'vibe', title: '@meera_makes Pattern Vibe Video', pillar: 'Vibe', tab: 'vibe', thumb: 'assets/vibe-crochet-poster.webp', thumbAlt: 'Creator crochet Vibe video poster', desc: 'Playable HTML5 captions + product link', previewTitle: 'Vibe · Creator Reels Linked to Shops', previewDesc: 'Watch HTML5 pattern clips with toggleable captions linked directly to artisan catalogs.', simText: 'Vibe reel queued for playback — tap Open Vibe Demo to watch.' },
       { id: 'connect', title: 'Community News, Kisan & Trusted Spaces', pillar: 'Connect / Spaces', tab: 'connect', thumb: 'assets/craft-rose-cardigan.jpg', thumbAlt: 'Community crafts and Trusted Spaces preview', desc: 'Circle updates, messages & community digest', previewTitle: 'Connect & Trusted Spaces · Community Circles', previewDesc: 'Switch between Personal Feed, Craft Guild and Kisan Advisory under your single public @username.', simText: 'Selected circle feed refreshed with latest community notes.' }
     ];
@@ -683,7 +713,7 @@
         '<div class="p-card">' +
           '<div class="p-row">' +
             '<div>' +
-              '<h3 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle || PROFILES.nitin.handle) + '</h3>' +
+            '<h3 class="p-title">Welcome back, ' + esc(state.selectedPersonaHandle) + '</h3>' +
               '<p class="p-subtitle">Focus: <strong>' + esc(state.selectedPersonaSummary || 'All 6 HOWDI Pillars') + '</strong> · Space: <strong>' + esc(state.activeSpace) + '</strong></p>' +
             '</div>' +
             '<button type="button" class="p-btn" data-action="toggle-notifs">Notifications (' + state.notifications.length + ')</button>' +
@@ -749,8 +779,8 @@
 
   function renderConnectScreen() {
     var profileDrawer = '';
-    if (state.openProfileKey && PROFILES[state.openProfileKey]) {
-      var pr = PROFILES[state.openProfileKey];
+    var pr = demoAuthor(state.openProfileKey, null);
+    if (pr) {
       var isF = !!state.following[state.openProfileKey];
       profileDrawer = (
         '<div class="p-card" style="border-color: var(--h-primary);">' +
@@ -763,7 +793,7 @@
               '</div>' +
             '</div>' +
             '<div class="p-row-start">' +
-              '<button type="button" class="p-btn ' + (isF ? 'is-primary' : '') + '" data-follow-key="' + esc(state.openProfileKey) + '">' + (isF ? 'Following' : 'Follow') + ' (' + (pr.followers + (isF ? 1 : 0)) + ')</button>' +
+              (state.openProfileKey !== 'demo-user' ? '<button type="button" class="p-btn ' + (isF ? 'is-primary' : '') + '" data-follow-key="' + esc(state.openProfileKey) + '">' + (isF ? 'Following' : 'Follow') + ' (' + (pr.followers + (isF ? 1 : 0)) + ')</button>' : '') +
               '<button type="button" class="p-btn" data-close-profile>Close</button>' +
             '</div>' +
           '</div>' +
@@ -779,22 +809,22 @@
         '<div class="p-card p-stack">' +
           '<div class="p-row">' +
             '<div class="p-row-start">' +
-              '<img class="p-avatar p-avatar-md" src="' + PROFILES.asha.avatar + '" alt="@asha_verma">' +
+              '<img class="p-avatar p-avatar-md" src="' + PROFILES.asha.avatar + '" alt="">' +
               '<img class="p-avatar p-avatar-md" src="' + partner.avatar + '" alt="' + esc(partner.handle) + '">' +
               '<div>' +
-                '<strong>' + esc(PROFILES.asha.handle) + ' ↔ ' + esc(partner.handle) + '</strong>' +
+                '<strong>' + esc(state.selectedPersonaHandle) + ' ↔ ' + esc(partner.handle) + '</strong>' +
                 '<div class="p-meta">Direct Thread · Switch chat: ' +
-                  '<button type="button" class="p-chip ' + (state.msgPartnerKey === 'kavya' ? 'is-active' : '') + '" data-msg-partner="kavya">@kavya_craft</button> ' +
-                  '<button type="button" class="p-chip ' + (state.msgPartnerKey === 'rafi' ? 'is-active' : '') + '" data-msg-partner="rafi">@rafi_shaikh</button>' +
+                  '<button type="button" class="p-chip ' + (state.msgPartnerKey === 'kavya' ? 'is-active' : '') + '" aria-pressed="' + (state.msgPartnerKey === 'kavya') + '" data-msg-partner="kavya">@kavya_craft</button> ' +
+                  '<button type="button" class="p-chip ' + (state.msgPartnerKey === 'rafi' ? 'is-active' : '') + '" aria-pressed="' + (state.msgPartnerKey === 'rafi') + '" data-msg-partner="rafi">@rafi_shaikh</button>' +
                 '</div>' +
               '</div>' +
             '</div>' +
-            '<span class="p1-badge is-ok">CONNECTED CHAT</span>' +
+            '<span class="p1-badge is-ok">CHAT PREVIEW</span>' +
           '</div>' +
           '<div class="msg-thread">' +
-            state.messages.map(function (m) {
-              var sender = PROFILES[m.from] || PROFILES.asha;
-              var isMe = m.from === 'asha';
+            state.messages[state.msgPartnerKey].map(function (m) {
+              var sender = demoAuthor(m.from, partner);
+              var isMe = m.from === 'demo-user';
               return (
                 '<div class="msg-row' + (isMe ? ' is-me' : '') + '">' +
                   '<img class="p-avatar" src="' + sender.avatar + '" alt="' + esc(sender.handle) + '">' +
@@ -811,7 +841,7 @@
             '<button type="button" class="p-btn" data-msg-attach="hpay">HPay (Coming Soon)</button>' +
           '</div>' +
           '<form class="p-row" data-msg-form>' +
-            '<input type="text" class="p-input" style="flex:1 1 180px;" placeholder="Send message as @asha_verma..." required>' +
+            '<input type="text" class="p-input" style="flex:1 1 180px;" aria-label="Demo message" placeholder="Write as ' + esc(state.selectedPersonaHandle) + '..." required>' +
             '<button type="submit" class="p-btn is-primary">Send</button>' +
           '</form>' +
         '</div>'
@@ -823,7 +853,7 @@
           '<div class="p-card-soft p-stack">' +
             '<strong>1. Creation (Publish in Preview)</strong>' +
             '<form class="p-stack" data-new-post-form>' +
-              '<textarea class="p-textarea" rows="2" placeholder="Share a neighborhood update as @asha_verma..." required></textarea>' +
+            '<textarea class="p-textarea" rows="2" placeholder="Share a neighborhood update as ' + esc(state.selectedPersonaHandle) + '..." required></textarea>' +
               '<div class="p-row">' +
                 '<button type="submit" class="p-btn is-primary">Post to Connect Feed</button>' +
                 '<button type="button" class="p-btn" data-jump-tab="vibe">Upload Vibe Clip</button>' +
@@ -949,11 +979,11 @@
       );
     } else {
       bodyHtml = state.posts.map(function (post) {
-        var auth = PROFILES[post.authorKey] || PROFILES.kavya;
+        var auth = demoAuthor(post.authorKey, PROFILES.kavya);
         var commentsHtml = post.comments.map(function (c) {
-          var ca = PROFILES[c.authorKey] || PROFILES.asha;
+          var ca = demoAuthor(c.authorKey, PROFILES.asha);
           var repHtml = (c.replies || []).map(function (r) {
-            var ra = PROFILES[r.authorKey] || PROFILES.kavya;
+            var ra = demoAuthor(r.authorKey, PROFILES.kavya);
             return (
               '<div class="comment-item comment-reply">' +
                 '<img class="p-avatar" src="' + ra.avatar + '" alt="' + esc(ra.handle) + '">' +
@@ -968,7 +998,7 @@
                 '<div><strong>' + esc(ca.handle) + '</strong> <span class="p-subtitle">' + esc(c.text) + '</span></div>' +
                 repHtml +
                 '<form class="p-row" style="margin-top:6px;" data-reply-form="' + esc(post.id) + ':' + esc(c.id) + '">' +
-                  '<input type="text" class="p-input" style="flex:1 1 130px;padding:4px 8px;" placeholder="Reply as @asha_verma..." required>' +
+                  '<input type="text" class="p-input" style="flex:1 1 130px;padding:4px 8px;" placeholder="Reply as ' + esc(state.selectedPersonaHandle) + '..." required>' +
                   '<button type="submit" class="p-btn" style="min-height:30px;padding:4px 10px;">Reply</button>' +
                 '</form>' +
               '</div>' +
@@ -1023,7 +1053,7 @@
             '</div>' +
             commentsHtml +
             '<form class="p-row" data-comment-form="' + esc(post.id) + '">' +
-              '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add comment as @asha_verma..." required>' +
+                '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add comment as ' + esc(state.selectedPersonaHandle) + '..." required>' +
               '<button type="submit" class="p-btn">Comment</button>' +
             '</form>' +
           '</article>'
@@ -1040,7 +1070,7 @@
           '<button type="button" class="p-chip' + (state.connectSubView === 'live' ? ' is-active' : '') + '" data-connect-sub="live">Live (Preview)</button>' +
           '<button type="button" class="p-chip' + (state.connectSubView === 'podcast' ? ' is-active' : '') + '" data-connect-sub="podcast">Podcast</button>' +
           '<button type="button" class="p-chip' + (state.connectSubView === 'spaces' ? ' is-active' : '') + '" data-connect-sub="spaces">Spaces</button>' +
-          '<button type="button" class="p-chip' + (state.connectSubView === 'messages' ? ' is-active' : '') + '" data-connect-sub="messages">Messages (' + state.messages.length + ')</button>' +
+          '<button type="button" class="p-chip' + (state.connectSubView === 'messages' ? ' is-active' : '') + '" data-connect-sub="messages">Messages (' + previewMessageCount() + ')</button>' +
           '<button type="button" class="p-chip' + (state.connectSubView === 'plus' ? ' is-active' : '') + '" data-connect-sub="plus">+ Create</button>' +
         '</div>' +
         profileDrawer +
@@ -1128,10 +1158,10 @@
           sparkPublishedBanner +
           '<blockquote class="p-quote">"I never imagined my handmade work could find its first customer through one connected experience."<cite>— @kavya_craft · Maker Story</cite></blockquote>' +
           '<div class="p-card-soft p-stack">' +
-            '<strong>Incoming Order from ' + esc(PROFILES.asha.handle) + '</strong>' +
+            '<strong>Sample Order from ' + esc(state.selectedPersonaHandle) + '</strong>' +
             '<p class="p-subtitle">Current Stage (' + (state.shop.orderStep + 1) + '/12): <strong>' + esc(SHOP_STEPS[state.shop.orderStep]) + '</strong></p>' +
             '<div class="p-row">' +
-              '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep >= 11 ? ' disabled' : '') + '>Advance Fulfillment Step</button>' +
+              '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep === LAST_SHOP_STEP ? ' disabled' : '') + '>Advance Fulfillment Step</button>' +
               '<button type="button" class="p-btn" data-shop-step="reset">Reset 12-Step Journey</button>' +
               '<button type="button" class="p-btn" data-jump-tab="spark">Draft with Spark AI</button>' +
             '</div>' +
@@ -1149,7 +1179,7 @@
           '<p class="p-subtitle">Tap any stage to inspect synced buyer and seller progress across the full order journey.</p>' +
           '<div class="spark-pipeline">' + stepsHtml + '</div>' +
           '<div class="p-row">' +
-            '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep >= 11 ? ' disabled' : '') + '>Next Stage -></button>' +
+            '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep === LAST_SHOP_STEP ? ' disabled' : '') + '>Next Stage -></button>' +
             '<button type="button" class="p-btn" data-shop-sub="seller">Open Seller Console</button>' +
           '</div>' +
         '</div>'
@@ -1193,7 +1223,7 @@
             }).join('') +
           '</div>' +
           '<div class="p-row">' +
-            '<button type="button" class="p-btn is-primary" data-shop-step="next">' + (state.shop.orderStep < 5 ? 'Advance Order -> Step ' + (state.shop.orderStep + 2) : 'View / Advance Step ' + (state.shop.orderStep + 2)) + '</button>' +
+            '<button type="button" class="p-btn is-primary" data-shop-step="next"' + (state.shop.orderStep === LAST_SHOP_STEP ? ' disabled>Preview journey complete' : '>Advance to Step ' + (state.shop.orderStep + 2)) + '</button>' +
             '<button type="button" class="p-btn" data-jump-tab="vibe">Watch Maker Clip</button>' +
           '</div>' +
           '<blockquote class="p-quote">"I never imagined my handmade work could find its first customer through one connected experience."<cite>— @kavya_craft · Maker Story</cite></blockquote>' +
@@ -1201,11 +1231,11 @@
         '<div class="p-card p-stack">' +
           '<strong>Community Product Reviews (' + state.shop.reviews.length + ')</strong>' +
           state.shop.reviews.map(function (rv) {
-            var ra = PROFILES[rv.authorKey] || PROFILES.nitin;
+            var ra = demoAuthor(rv.authorKey, PROFILES.nitin);
             return '<div class="comment-item"><img class="p-avatar" src="' + ra.avatar + '" alt="' + esc(ra.handle) + '"><div><strong>' + esc(ra.handle) + ' · ★' + rv.rating + '/5</strong><p class="p-subtitle">' + esc(rv.text) + '</p></div></div>';
           }).join('') +
           '<form class="p-row" data-shop-review-form>' +
-            '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add review as @asha_verma..." required>' +
+            '<input type="text" class="p-input" style="flex:1 1 160px;" placeholder="Add review as ' + esc(state.selectedPersonaHandle) + '..." required>' +
             '<button type="submit" class="p-btn">Post Review</button>' +
           '</form>' +
         '</div>'
@@ -1330,7 +1360,7 @@
       } else if (sc === 'student') {
         scenContent = (
           '<div class="p-card p-stack">' +
-            '<div class="p-row" style="width:100%;"><strong>Student Learning Schedule (' + esc(PROFILES.asha.handle) + ')</strong><span class="p1-badge is-ok">Active preview: ' + esc(activePv.short) + '</span></div>' +
+            '<div class="p-row" style="width:100%;"><strong>Student Learning Schedule (' + esc(state.selectedPersonaHandle) + ')</strong><span class="p1-badge is-ok">Active preview: ' + esc(activePv.short) + '</span></div>' +
             '<p class="p-subtitle">Example Plan (' + esc(activePv.short) + ' preview): 15 mins crochet loop mechanics -> 1 quiz check -> draft your first eco-craft card in School OS / Learn.</p>' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="learn">Launch Learn Study Track</button>' +
           '</div>'
@@ -1346,7 +1376,7 @@
       } else {
         scenContent = (
           '<div class="p-card p-stack">' +
-            '<div class="p-row" style="width:100%;"><strong>Everyday Neighbor Plan (' + esc(PROFILES.asha.handle) + ')</strong><span class="p1-badge is-ok">Active preview: ' + esc(activePv.short) + '</span></div>' +
+            '<div class="p-row" style="width:100%;"><strong>Everyday Neighbor Plan (' + esc(state.selectedPersonaHandle) + ')</strong><span class="p1-badge is-ok">Active preview: ' + esc(activePv.short) + '</span></div>' +
             '<p class="p-subtitle">Example summary (' + esc(activePv.short) + ' preview): 1 handmade gift from @kavya_craft, 1 short afternoon Move ride with @rafi_shaikh, and clear transparent steps.</p>' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="home">Sync to Home Continuation</button>' +
           '</div>'
@@ -1392,7 +1422,7 @@
     if (state.move.subView === 'driver') {
       subHtml = (
         '<div class="p-card p-stack">' +
-          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh"><div><strong>Driver View · ' + esc(PROFILES.rafi.handle) + '</strong><div class="p-meta">Paired with Rider ' + esc(PROFILES.asha.handle) + '</div></div></div><span class="p1-badge">' + esc(statusText) + '</span></div>' +
+          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh"><div><strong>Driver View · ' + esc(PROFILES.rafi.handle) + '</strong><div class="p-meta">Paired with Rider ' + esc(state.selectedPersonaHandle) + '</div></div></div><span class="p1-badge">' + esc(statusText) + '</span></div>' +
           '<p class="p-subtitle">Pickup: Indiranagar Metro Gate -> Drop: Ulsoor Craft Studio (2.6 km route preview).</p>' +
           '<div class="p-row">' +
             '<button type="button" class="p-btn is-primary" data-move-action="advance"' + (state.move.cancelled || state.move.unavailable || state.move.stepIdx >= MOVE_STATES.length - 1 ? ' disabled' : '') + '>Advance Driver Stage -></button>' +
@@ -1417,7 +1447,7 @@
     } else {
       subHtml = (
         '<div class="p-card p-stack">' +
-          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.asha.avatar + '" alt="@asha_verma"><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh"><div><strong>Rider ' + esc(PROFILES.asha.handle) + ' + Driver ' + esc(PROFILES.rafi.handle) + '</strong><div class="p-meta">Current State: ' + esc(statusText) + '</div></div></div><span class="p1-badge is-ok">PREVIEW ROUTE</span></div>' +
+          '<div class="p-row"><div class="p-row-start"><img class="p-avatar p-avatar-md" src="' + PROFILES.asha.avatar + '" alt=""><img class="p-avatar p-avatar-md" src="' + PROFILES.rafi.avatar + '" alt="@rafi_shaikh"><div><strong>Rider ' + esc(state.selectedPersonaHandle) + ' + Driver ' + esc(PROFILES.rafi.handle) + '</strong><div class="p-meta">Current State: ' + esc(statusText) + '</div></div></div><span class="p1-badge is-ok">PREVIEW ROUTE</span></div>' +
           '<div class="spark-pipeline">' +
             MOVE_STATES.map(function (st, idx) {
               var cls = !state.move.cancelled && !state.move.unavailable && idx === state.move.stepIdx ? 'spark-step is-current' : (!state.move.cancelled && idx < state.move.stepIdx ? 'spark-step is-done' : 'spark-step');
@@ -1439,7 +1469,7 @@
       renderTopBar('Move', 'MOBILITY PREVIEW · CONNECTED PARTNER', 'ok') +
       '<div class="app-body">' +
         '<div class="p-chip-bar">' +
-          '<button type="button" class="p-chip' + (state.move.subView === 'rider' ? ' is-active' : '') + '" data-move-sub="rider">Rider View (@asha_verma)</button>' +
+          '<button type="button" class="p-chip' + (state.move.subView === 'rider' ? ' is-active' : '') + '" data-move-sub="rider">Rider View (' + esc(state.selectedPersonaHandle) + ')</button>' +
           '<button type="button" class="p-chip' + (state.move.subView === 'driver' ? ' is-active' : '') + '" data-move-sub="driver">Driver View (@rafi_shaikh)</button>' +
           '<button type="button" class="p-chip' + (state.move.subView === 'safety' ? ' is-active' : '') + '" data-move-sub="safety">Receipt &amp; Safety</button>' +
         '</div>' +
@@ -1455,7 +1485,7 @@
       renderTopBar('Work', 'INDEPENDENT SERVICES · PREVIEW', 'ok') +
       '<div class="app-body">' +
         '<div class="p-chip-bar">' +
-          '<button type="button" class="p-chip' + (state.work.subView === 'requester' ? ' is-active' : '') + '" data-work-sub="requester">Customer View (@asha_verma)</button>' +
+          '<button type="button" class="p-chip' + (state.work.subView === 'requester' ? ' is-active' : '') + '" data-work-sub="requester">Customer View (' + esc(state.selectedPersonaHandle) + ')</button>' +
           '<button type="button" class="p-chip' + (state.work.subView === 'worker' ? ' is-active' : '') + '" data-work-sub="worker">Technician View (@rafi_shaikh)</button>' +
         '</div>' +
         '<div class="p-card p-stack">' +
@@ -1485,6 +1515,7 @@
   function renderLearnScreen() {
     var doneCount = [1, 2, 3].filter(function (i) { return state.learn.lessonDone[i]; }).length + (state.learn.quizPassed ? 1 : 0);
     var pct = Math.round((doneCount / 4) * 100);
+    var courseComplete = doneCount === 4;
     var subHtml = '';
     if (state.learn.subView === 'kisan') {
       subHtml = (
@@ -1519,7 +1550,13 @@
               '<button type="button" class="p-chip' + (state.learn.quizChoice === 'cotton' ? ' is-active' : '') + '" data-learn-quiz="cotton">Double-reinforced unbleached cotton cord</button>' +
               '<button type="button" class="p-chip' + (state.learn.quizChoice === 'plastic' ? ' is-active' : '') + '" data-learn-quiz="plastic">Thin single-ply nylon</button>' +
             '</div>' +
-            (state.learn.quizPassed ? '<div class="p-row"><span class="p1-badge is-ok">Course Completed! Seller Listing Unlocked</span><button type="button" class="p-btn is-primary" data-jump-tab="spark">Draft First Tote in Spark -> Shop</button></div>' : '') +
+            (courseComplete
+              ? '<div class="p-row"><span class="p1-badge is-ok">Course Completed · Preview</span><button type="button" class="p-btn is-primary" data-jump-tab="spark">Draft First Tote in Spark -> Shop</button></div>'
+              : state.learn.quizPassed
+                ? '<span class="p1-badge is-ok">Knowledge check passed · Finish all three lessons</span>'
+                : state.learn.quizChoice
+                  ? '<span class="p1-badge is-warn">Try the knowledge check again</span>'
+                  : '') +
           '</div>' +
         '</div>'
       );
@@ -1555,7 +1592,7 @@
       '<div class="app-body">' +
         '<div class="p-card p-stack">' +
           '<div class="p-row">' +
-            '<div class="p-row-start"><img class="p-avatar p-avatar-lg" src="' + PROFILES.asha.avatar + '" alt="@asha_verma"><div><h3 class="p-title">Your world. Your way. One HOWDI.</h3><p class="p-subtitle">' + esc(PROFILES.asha.name) + ' · ' + esc(PROFILES.asha.handle) + ' · Your Profile · Your Communities · Your Spaces · Your Shortcuts</p></div></div>' +
+            '<div class="p-row-start"><img class="p-avatar p-avatar-lg" src="' + PROFILES.asha.avatar + '" alt=""><div><h3 class="p-title">Your world. Your way. One HOWDI.</h3><p class="p-subtitle">' + esc(PROFILES.asha.name) + ' · ' + esc(state.selectedPersonaHandle) + ' · Your Profile · Your Communities · Your Spaces · Your Shortcuts</p></div></div>' +
             '<button type="button" class="p-btn is-primary" data-action="dock-toggle">Customize Shortcuts (⋯)</button>' +
           '</div>' +
           '<strong>My Roles &amp; Capabilities</strong>' +
@@ -1713,12 +1750,12 @@
     if (target.matches('[data-home-sim]')) {
       var simId = target.getAttribute('data-home-sim') || 'shop';
       var simMessages = {
-        shop: 'Simulated Shop draft queued for @nithin_reddy — no live checkout active.',
+        shop: 'Sample Shop draft prepared for ' + state.selectedPersonaHandle + ' on this page. Live checkout is disabled.',
         spark: 'Spark draft paused for manual user approval — nothing published automatically.',
         learn: 'Lesson 1 checkpoint previewed — progress stays local to this browser session.',
         move: 'Sample pickup route previewed between neighborhood circle points (coming soon).',
         vibe: 'Vibe HTML5 tutorial reel selected — tap Open Vibe Demo to watch & toggle captions.',
-        connect: 'Community digest updated for your active Space (@nithin_reddy).'
+        connect: 'Sample community digest previewed for ' + state.selectedPersonaHandle + '.'
       };
       state.homePreviewActionNote = simMessages[simId] || 'Simulated action preview updated.';
       renderPanel('home');
@@ -1857,7 +1894,9 @@
       return;
     }
     if (target.matches('[data-msg-partner]')) {
-      state.msgPartnerKey = target.getAttribute('data-msg-partner');
+      var partnerKey = target.getAttribute('data-msg-partner');
+      if (!Object.prototype.hasOwnProperty.call(state.messages, partnerKey)) return;
+      state.msgPartnerKey = partnerKey;
       renderPanel('connect');
       return;
     }
@@ -1870,7 +1909,7 @@
         location: 'Pickup Pin Shared: Indiranagar Metro Pickup Point',
         hpay: 'HPay Coming Soon: Live payments are not enabled in this preview experience.'
       };
-      state.messages.push({ id: 'm-' + Date.now(), from: 'asha', type: kind, text: msgMap[kind] || '' });
+      if (Object.prototype.hasOwnProperty.call(msgMap, kind)) appendDemoMessage(kind, msgMap[kind]);
       renderPanel('connect');
       return;
     }
@@ -1911,11 +1950,17 @@
     }
     if (target.matches('[data-shop-img]')) { state.shop.selectedImgIdx = Number(target.getAttribute('data-shop-img')); renderPanel('shop'); return; }
     if (target.matches('[data-shop-variant]')) { state.shop.selectedVariant = target.getAttribute('data-shop-variant'); renderPanel('shop'); return; }
-    if (target.matches('[data-shop-set-step]')) { state.shop.orderStep = Number(target.getAttribute('data-shop-set-step')); renderPanel('shop'); return; }
+    if (target.matches('[data-shop-set-step]')) {
+      var requestedStep = Number(target.getAttribute('data-shop-set-step'));
+      if (!Number.isInteger(requestedStep) || requestedStep < 0 || requestedStep > LAST_SHOP_STEP) return;
+      state.shop.orderStep = requestedStep;
+      renderPanel('shop');
+      return;
+    }
     if (target.matches('[data-shop-step]')) {
       var sAct = target.getAttribute('data-shop-step');
       if (sAct === 'reset') state.shop.orderStep = 0;
-      else if (state.shop.orderStep < 11) state.shop.orderStep += 1;
+      else if (sAct === 'next' && state.shop.orderStep < LAST_SHOP_STEP) state.shop.orderStep += 1;
       renderPanel('shop');
       return;
     }
@@ -2061,7 +2106,7 @@
       var txt = (form.querySelector('input').value || '').trim();
       if (!txt) return;
       state.posts.forEach(function (p) {
-        if (p.id === pid) p.comments.push({ id: 'c-' + Date.now(), authorKey: 'asha', text: txt, replies: [] });
+        if (p.id === pid) p.comments.push({ id: 'c-' + Date.now(), authorKey: 'demo-user', text: txt, replies: [] });
       });
       renderPanel('connect');
       return;
@@ -2074,7 +2119,7 @@
       state.posts.forEach(function (p) {
         if (p.id === ids[0]) {
           p.comments.forEach(function (c) {
-            if (c.id === ids[1]) c.replies.push({ id: 'r-' + Date.now(), authorKey: 'asha', text: rTxt });
+            if (c.id === ids[1]) c.replies.push({ id: 'r-' + Date.now(), authorKey: 'demo-user', text: rTxt });
           });
         }
       });
@@ -2087,7 +2132,7 @@
       if (!nTxt) return;
       state.posts.unshift({
         id: 'post-' + Date.now(),
-        authorKey: 'asha',
+        authorKey: 'demo-user',
         time: 'Just now',
         space: state.activeSpace,
         text: nTxt,
@@ -2107,7 +2152,7 @@
       e.preventDefault();
       var mTxt = (form.querySelector('input').value || '').trim();
       if (!mTxt) return;
-      state.messages.push({ id: 'm-' + Date.now(), from: 'asha', type: 'text', text: mTxt });
+      appendDemoMessage('text', mTxt);
       renderPanel('connect');
       return;
     }
@@ -2115,7 +2160,7 @@
       e.preventDefault();
       var srTxt = (form.querySelector('input').value || '').trim();
       if (!srTxt) return;
-      state.shop.reviews.unshift({ authorKey: 'asha', rating: 5, text: srTxt });
+      state.shop.reviews.unshift({ authorKey: 'demo-user', rating: 5, text: srTxt });
       renderPanel('shop');
       return;
     }
@@ -2169,7 +2214,7 @@
     var benefitTitleEl = document.getElementById('pass-benefit-title');
     var benefitDescEl = document.getElementById('pass-benefit-desc');
 
-    function setActivePassBenefit(idxOrKey, scrollPill) {
+    function setActivePassBenefit(idxOrKey, moveFocus) {
       if (!benefitButtons.length) return;
       var idx = typeof idxOrKey === 'number'
         ? ((idxOrKey % BENEFIT_ORDER.length) + BENEFIT_ORDER.length) % BENEFIT_ORDER.length
@@ -2184,8 +2229,9 @@
         btn.setAttribute('aria-selected', on ? 'true' : 'false');
         btn.setAttribute('tabindex', on ? '0' : '-1');
         if (on) activeBtnId = btn.id || ('pass-tab-' + key);
-        if (on && scrollPill) {
-          try { btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (_) {}
+        if (on && moveFocus) {
+          btn.focus({ preventScroll: true });
+          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         }
       });
       var previewPanel = document.getElementById('pass-benefit-preview');
@@ -2199,6 +2245,10 @@
     benefitButtons.forEach(function (btn, idx) {
       btn.addEventListener('click', function () {
         setActivePassBenefit(idx, true);
+      });
+      btn.addEventListener('keydown', function (event) {
+        var next = tabKeyboardIndex(event, idx, benefitButtons.length);
+        if (next !== null) setActivePassBenefit(next, true);
       });
     });
     if (benefitPrevBtn) {
@@ -2342,6 +2392,12 @@
     function setPassFace(face) {
       var toBack = face === 'back';
       passFlip.setAttribute('data-flipped', toBack ? 'true' : 'false');
+      var front = passFlip.querySelector('.pass-face.front');
+      var back = passFlip.querySelector('.pass-face.back');
+      front.toggleAttribute('inert', toBack);
+      back.toggleAttribute('inert', !toBack);
+      front.setAttribute('aria-hidden', String(toBack));
+      back.setAttribute('aria-hidden', String(!toBack));
       if (elProfileRoute) elProfileRoute.hidden = true;
       syncPassControlButtons(toBack ? 'back' : 'front');
     }
@@ -2517,10 +2573,7 @@
     if (elTogQr) elTogQr.addEventListener('change', function () { passState.showQr = !!elTogQr.checked; renderPassCard(); });
 
     passFlip.addEventListener('click', function () {
-      setTimeout(function () {
-        if (elProfileRoute && !elProfileRoute.hidden) elProfileRoute.hidden = true;
-        syncPassControlButtons();
-      }, 0);
+      setPassFace(passFlip.getAttribute('data-flipped') === 'true' ? 'front' : 'back');
     });
     if (elFrontBtn) {
       elFrontBtn.addEventListener('click', function () {
@@ -2551,7 +2604,7 @@
     if (elKavyaTrigger) {
       elKavyaTrigger.addEventListener('click', function () {
         applyPreset('kavya');
-        passFlip.setAttribute('data-flipped', 'true');
+        setPassFace('back');
         renderProfilePreview('Meet Kavya at a Community Event · QR Scanned');
         if (elProfileRoute) elProfileRoute.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
@@ -2559,6 +2612,48 @@
 
     renderPassCard();
     syncPassControlButtons('front');
+  }
+
+  function tabKeyboardIndex(event, index, length) {
+    var next;
+    if (event.key === 'ArrowRight') next = (index + 1) % length;
+    else if (event.key === 'ArrowLeft') next = (index + length - 1) % length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = length - 1;
+    else return null;
+    event.preventDefault();
+    return next;
+  }
+
+  function activateNear(id, initialize) {
+    var section = document.getElementById(id);
+    if (!section) return;
+    var observer;
+    var initialized = false;
+    function activate() {
+      if (initialized) return;
+      initialized = true;
+      window.removeEventListener('scroll', observe);
+      if (observer) observer.disconnect();
+      section.removeEventListener('focusin', activate, true);
+      section.removeEventListener('click', activate, true);
+      initialize();
+    }
+    if (!('IntersectionObserver' in window)) {
+      initialize();
+      return;
+    }
+    section.addEventListener('focusin', activate, true);
+    section.addEventListener('click', activate, true);
+    function observe() {
+      if (initialized) return;
+      observer = new IntersectionObserver(function (entries) {
+        if (entries.some(function (entry) { return entry.isIntersecting; })) activate();
+      }, { rootMargin: '160px 0px' });
+      observer.observe(section);
+    }
+    if (window.location.hash) observe();
+    else window.addEventListener('scroll', observe, { once: true, passive: true });
   }
 
   function wirePageFormsAndHero() {
@@ -2582,17 +2677,24 @@
       });
     });
 
-    // 2. Demo tab bar click delegation (capturing phase to beat stale listeners cleanly)
+    // Tabs own both selection and keyboard activation.
     var tabBar = document.querySelector('.demo-tabs');
     if (tabBar) {
       tabBar.addEventListener('click', function (ev) {
         var btn = ev.target.closest('.demo-tab');
         if (!btn) return;
-        ev.preventDefault();
-        ev.stopPropagation();
         var tid = resolveTabIdFromButton(btn);
         if (tid) switchTab(tid);
-      }, true);
+      });
+      tabBar.addEventListener('keydown', function (event) {
+        var tabs = getTabButtons();
+        var index = tabs.indexOf(event.target);
+        if (index === -1) return;
+        var next = tabKeyboardIndex(event, index, tabs.length);
+        if (next === null) return;
+        switchTab(resolveTabIdFromButton(tabs[next]));
+        tabs[next].focus();
+      });
     }
 
     // 3. Footer pillar navigation links & direct pillar deep-links (#pillar-shop, #pillar-connect...)
@@ -2623,96 +2725,158 @@
     window.addEventListener('howdi:persona-change', function (ev) {
       var detail = (ev && ev.detail) || {};
       var rawHandle = String(detail.handle || '').trim().replace(/^@+/, '');
-      if (rawHandle && rawHandle !== 'yourname') {
-        state.selectedPersonaHandle = '@' + rawHandle;
-      }
+      state.selectedPersonaHandle = rawHandle && rawHandle !== 'yourname' ? '@' + rawHandle : PROFILES.asha.handle;
       if (Array.isArray(detail.labels) && detail.labels.length) {
         state.selectedPersonaSummary = detail.labels.join(' · ');
       }
-      if (state.activeTab === 'home') {
-        renderPanel('home');
-      }
+      if (document.querySelector('#demo-panel-' + state.activeTab + ' .app-user-chip')) renderPanel(state.activeTab);
     });
 
-    // 4. Waitlist Role Pills -> smooth jump + clear visual selection
-    var roleBtns = document.querySelectorAll('[data-join-role]');
-    Array.prototype.forEach.call(roleBtns, function (rb) {
-      rb.addEventListener('click', function () {
-        Array.prototype.forEach.call(roleBtns, function (b) {
-          var isMe = b === rb;
-          b.classList.toggle('is-selected', isMe);
-          b.setAttribute('aria-pressed', isMe ? 'true' : 'false');
-        });
+
+    activateNear('identity', initHowdiPassCustomizer);
+
+    activateNear('trust-status', initTrustJourney);
+
+    activateNear('partner', initPartnerCards);
+
+    activateNear('site-studio', initSiteStudio);
+
+    activateNear('where-pass', initPassUseCases);
+
+    activateNear('our-story', initStoryBook);
+
+    activateNear('everyone', initAudiencePaths);
+  }
+
+  function initAudiencePaths() {
+    // 13. Why HOWDI 8 Uniform Audience Cards (#everyone)
+    var AUDIENCE_PATHS = {
+      users: {
+        eyebrow: 'EVERYDAY USERS · HOME & CONNECT',
+        title: 'Start with Home & Connect using one @username',
+        desc: 'Discover nearby circles, shops, skills and everyday tools inside one interactive demo.',
+        btn: 'Open Home & Connect Demo →',
+        tab: 'home'
+      },
+      sellers: {
+        eyebrow: 'SELLERS · SHOP & SPARK LISTINGS',
+        title: 'Turn handmade inventory into connected storefronts',
+        desc: 'Explore multilingual Spark catalog drafts, sample storefronts and Site Studio concepts.',
+        btn: 'Open Shop Demo →',
+        tab: 'shop'
+      },
+      creators: {
+        eyebrow: 'CREATORS · VIBE, PODCASTS & CIRCLES',
+        title: 'Share video stories directly connected to your work',
+        desc: 'Publish captioned Vibe reels and link community conversations back to your public Pass.',
+        btn: 'Open Vibe & Connect Demo →',
+        tab: 'vibe'
+      },
+      workers: {
+        eyebrow: 'WORKERS & RIDERS · UPCOMING SERVICE PATHS',
+        title: 'Connect skills and approved local opportunities cleanly',
+        desc: 'Walk through upcoming pickup and home-service flows with clear regional pilot boundaries.',
+        btn: 'Open Work & Move Demo →',
+        tab: 'work'
+      },
+      teachers: {
+        eyebrow: 'TEACHERS & LEARNERS · LEARN & EARN',
+        title: 'Practice skills, earn badges and grow classroom momentum',
+        desc: 'Explore interactive micro-courses, creator lessons and Skill Passport concepts.',
+        btn: 'Open Learn & Earn Demo →',
+        tab: 'learn'
+      },
+      institutions: {
+        eyebrow: 'INSTITUTIONS & BUSINESSES · TRUSTED SPACES & SCHOOL OS',
+        title: 'Age-safe classroom hubs and role-aware operations',
+        desc: 'See how Trusted Spaces and School OS keep institutional rules clear while protecting privacy.',
+        btn: 'Explore My HOWDI & Spaces →',
+        tab: 'myhowdi'
+      },
+      partners: {
+        eyebrow: 'PARTNERS & INVESTORS · REGIONAL PILOTS',
+        title: 'Collaborate on community pilots & ecosystem building',
+        desc: 'Review partner inquiry channels, open roadmap boundaries and ecosystem collaboration areas.',
+        btn: 'Explore Partner Opportunities →',
+        sectionId: 'partner'
+      },
+      rural: {
+        eyebrow: 'RURAL & LOCAL GUILDS · KISAN & REGIONAL ACCESS',
+        title: 'Bring Kisan workflows & hometown craft into one network',
+        desc: 'See bilingual Spark Kisan assistance alongside community-led rural discovery.',
+        btn: 'Open Kisan via Spark →',
+        tab: 'spark'
+      }
+    };
+    var audienceCards = Array.prototype.slice.call(document.querySelectorAll('#people-grid [data-audience]'));
+    var audEyebrowEl = document.getElementById('people-action-eyebrow');
+    var audTitleEl = document.getElementById('people-action-title');
+    var audDescEl = document.getElementById('people-action-desc');
+    var audExploreBtn = document.getElementById('people-action-explore');
+    var audEarlyBtn = document.getElementById('people-action-early');
+    var activeAudienceKey = 'users';
+
+    function selectAudiencePath(key) {
+      var info = AUDIENCE_PATHS[key] || AUDIENCE_PATHS.users;
+      activeAudienceKey = AUDIENCE_PATHS[key] ? key : 'users';
+      audienceCards.forEach(function (c) {
+        var on = c.getAttribute('data-audience') === activeAudienceKey;
+        c.classList.toggle('is-active', on);
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (audEyebrowEl) audEyebrowEl.textContent = info.eyebrow;
+      if (audTitleEl) audTitleEl.textContent = info.title;
+      if (audDescEl) audDescEl.textContent = info.desc;
+      if (audExploreBtn) audExploreBtn.textContent = info.btn;
+    }
+
+    audienceCards.forEach(function (card) {
+      card.addEventListener('click', function () {
+        selectAudiencePath(card.getAttribute('data-audience'));
       });
     });
 
-    // 5. Waitlist Feedback (no browser storage of personal contact details)
-    var joinForm = document.getElementById('howdi-interest-form');
-    if (joinForm) {
-      var joinStatus = document.getElementById('join-preview-status') || joinForm.querySelector('.early-feedback');
-      if (!joinStatus) {
-        joinStatus = document.createElement('p');
-        joinStatus.id = 'join-preview-status';
-        joinStatus.className = 'early-feedback';
-        joinStatus.setAttribute('role', 'status');
-        joinStatus.setAttribute('hidden', '');
-        joinForm.appendChild(joinStatus);
-      }
-      joinStatus.setAttribute('data-waitlist-status', '1');
-      var joinSubmit = document.getElementById('join-preview-submit') || joinForm.querySelector('button[type="submit"], input[type="submit"]');
-      var updateWaitlistMsg = function () {
-        var emailEl = joinForm.querySelector('input[type="email"], input[name*="email"], input[name*="contact"]');
-        var nameEl = joinForm.querySelector('input[name="name"], input[type="text"]');
-        var emailVal = emailEl ? emailEl.value.trim() : '';
-        var nameVal = nameEl ? nameEl.value.trim() : '';
-        if (!emailVal && !nameVal) {
-          joinStatus.className = 'early-feedback is-warn';
-          joinStatus.textContent = 'Please enter your name and email before requesting early access.';
-          joinStatus.removeAttribute('hidden');
+    if (audExploreBtn) {
+      audExploreBtn.addEventListener('click', function () {
+        var info = AUDIENCE_PATHS[activeAudienceKey] || AUDIENCE_PATHS.users;
+        if (info.sectionId) {
+          scrollElWithHeader(document.getElementById(info.sectionId));
           return;
         }
-        joinStatus.className = 'early-feedback is-ok';
-        joinStatus.textContent = 'Email draft ready: Opening an email inquiry to support@howdi.in from your mail app. Nothing is saved or stored in your browser.';
-        joinStatus.removeAttribute('hidden');
-      };
-
-      if (joinSubmit) {
-        joinSubmit.addEventListener('click', function () {
-          if (!joinForm.checkValidity()) {
-            joinStatus.className = 'early-feedback is-warn';
-            joinStatus.textContent = 'Please complete the required early access fields and confirm the notice.';
-            joinStatus.removeAttribute('hidden');
-          }
-        });
-      }
-      joinForm.addEventListener('submit', function () {
-        updateWaitlistMsg();
+        switchTab(info.tab || 'home');
+        scrollOnboardingCleanly();
       });
     }
 
-    // 6. Developer & Partner Brief Feedback (mailto draft clarification)
-    var briefForm = document.getElementById('website-interest-form');
-    var briefFeedback = document.getElementById('brief-feedback');
-    if (briefForm && briefFeedback) {
-      briefForm.addEventListener('submit', function () {
-        briefFeedback.className = 'early-feedback is-ok';
-        briefFeedback.textContent = 'Email draft prepared via your device mail app (mailto:support@howdi.in). This preview prepares a clean mail draft rather than saving form data.';
-        briefFeedback.removeAttribute('hidden');
+    if (audEarlyBtn) {
+      audEarlyBtn.addEventListener('click', function () {
+        var activeCard = document.querySelector('#people-grid [data-audience="' + activeAudienceKey + '"]');
+        var role = (activeCard && activeCard.getAttribute('data-early-role')) || 'Beta User / Tester';
+        var roleSelect = document.getElementById('join-role');
+        var label = document.getElementById('early-selected-role');
+        var joinFeedback = document.getElementById('join-feedback');
+        if (roleSelect) {
+          roleSelect.value = role;
+          roleSelect.dispatchEvent(new Event('change'));
+        }
+        if (label) label.textContent = role + ' · Ready to apply';
+        if (joinFeedback) joinFeedback.textContent = 'Selected: ' + role + '. Complete the short form below.';
+        scrollElWithHeader(document.getElementById('join-form-card'));
       });
     }
+    selectAudiencePath('users');
+  }
 
-    // 7. Interactive HOWDI Pass Customizer & QR Profile Preview
-    initHowdiPassCustomizer();
+  function scrollElWithHeader(el, immediate) {
+    if (!el) return;
+    var header = document.querySelector('.topnav');
+    var navOffset = header ? header.getBoundingClientRect().height + 14 : 84;
+    var top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - navOffset);
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: top, behavior: immediate || reduce ? 'instant' : 'smooth' });
+  }
 
-    function scrollElWithHeader(el) {
-      if (!el) return;
-      var header = document.querySelector('.topnav');
-      var navOffset = header ? header.getBoundingClientRect().height + 14 : 84;
-      var top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - navOffset);
-      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: top, behavior: reduce ? 'auto' : 'smooth' });
-    }
-
+  function initTrustJourney() {
     // 8. Sequential Privacy & Trust Journey (explicitly read-only, never implies legal consent)
     var trustCards = Array.prototype.slice.call(document.querySelectorAll('#trust-status [data-trust-card]'));
     var trustStepPills = Array.prototype.slice.call(document.querySelectorAll('#trust-status [data-trust-goto]'));
@@ -2785,7 +2949,9 @@
         if (Number.isFinite(gotoIdx)) setActiveTrustStep(gotoIdx, window.innerWidth <= 850);
       });
     });
+  }
 
+  function initPartnerCards() {
     // 9. Partner With HOWDI & Find a Partner Interactive Cards
     var partnerCards = Array.prototype.slice.call(document.querySelectorAll('.partner-card'));
     function handlePartnerAction(action, activeCard) {
@@ -2800,7 +2966,10 @@
         var roleSelect = document.getElementById('join-role');
         var joinFeedback = document.getElementById('join-feedback') || document.getElementById('join-preview-status');
         var joinName = document.getElementById('join-name');
-        if (roleSelect) roleSelect.value = 'Partnership / Collaboration';
+        if (roleSelect) {
+          roleSelect.value = 'Partnership / Collaboration';
+          roleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         if (joinFeedback) {
           joinFeedback.className = 'early-feedback is-ok';
           joinFeedback.textContent = 'Partnership inquiry preselected — add your details to prepare a draft email to support@howdi.in.';
@@ -2834,7 +3003,9 @@
         }
       });
     });
+  }
 
+  function initSiteStudio() {
     // 10. Interactive Site Studio (Up/Down + Click + Keyboard -> Personalize -> Preview) & Collaboration Steps
     var sitePreviewEl = document.getElementById('site-preview');
     var studioSidebarEl = document.querySelector('.studio-sidebar');
@@ -3062,7 +3233,9 @@
         handleCollabStep('brief', true);
       });
     }
+  }
 
+  function initPassUseCases() {
     // 11. Interactive 8 HOWDI Pass Use Cases (#where-pass)
     var PASS_USE_CASES = {
       social: {
@@ -3183,7 +3356,9 @@
         scrollOnboardingCleanly();
       });
     }
+  }
 
+  function initStoryBook() {
     // 12. Founder Story Interactive Book Reader (#our-story) & On-Demand Behind the Screens Rail
     var storyOpenBtn = document.getElementById('story-open-btn');
     var storyCloseBtn = document.getElementById('story-close-btn');
@@ -3209,7 +3384,7 @@
       'Chapter 01 / 04 · 2019 — The Beginning',
       'Chapter 02 / 04 · 2021 — The Pause',
       'Chapter 03 / 04 · 2026 — The Comeback',
-      'Chapter 04 / 04 · Soon in Khammam'
+        'Chapter 04 / 04 · A staged rollout'
     ];
     var BEHIND_LABELS = [
       '01 / 06 · LEARNING',
@@ -3253,8 +3428,8 @@
       if (!storyBookShell) return;
       storyBookShell.hidden = false;
       if (storyOpenBtn) storyOpenBtn.setAttribute('aria-expanded', 'true');
-      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, false, true);
-      scrollElWithHeader(storyBookShell);
+      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, true, true);
+      scrollElWithHeader(storyTabs[activeStoryIdx] || storyBookShell, true);
     }
 
     function closeStoryBook() {
@@ -3263,7 +3438,8 @@
       if (storyBookShell) storyBookShell.hidden = true;
       if (storyOpenBtn) {
         storyOpenBtn.setAttribute('aria-expanded', 'false');
-        try { storyOpenBtn.focus({ preventScroll: true }); } catch (_) {}
+        storyOpenBtn.focus({ preventScroll: true });
+        scrollElWithHeader(storyOpenBtn, true);
       }
     }
 
@@ -3290,7 +3466,9 @@
     if (storyOpenBtn) {
       storyOpenBtn.addEventListener('click', function () {
         if (storyBookShell && !storyBookShell.hidden) {
-          scrollElWithHeader(storyBookShell);
+          var activeTab = storyTabs[activeStoryIdx];
+          if (activeTab) activeTab.focus({ preventScroll: true });
+          scrollElWithHeader(activeTab || storyBookShell, true);
         } else {
           openStoryBook(0);
         }
@@ -3299,14 +3477,23 @@
     if (storyCloseBtn) {
       storyCloseBtn.addEventListener('click', closeStoryBook);
     }
+    if (storyBookShell) {
+      storyBookShell.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        closeStoryBook();
+      });
+    }
     if (storyPrevBtn) {
       storyPrevBtn.addEventListener('click', function () {
         setActiveStoryStep(activeStoryIdx - 1, false, true);
+        if (storyPrevBtn.disabled && storyNextBtn) storyNextBtn.focus();
       });
     }
     if (storyNextBtn) {
       storyNextBtn.addEventListener('click', function () {
         setActiveStoryStep(activeStoryIdx + 1, false, true);
+        if (storyNextBtn.disabled && storyPrevBtn) storyPrevBtn.focus();
       });
     }
     storyTabs.forEach(function (tab, idx) {
@@ -3365,123 +3552,6 @@
         setActiveBehindCard(activeBehindIdx + 1, true);
       });
     }
-
-    // 13. Why HOWDI 8 Uniform Audience Cards (#everyone)
-    var AUDIENCE_PATHS = {
-      users: {
-        eyebrow: 'EVERYDAY USERS · HOME & CONNECT',
-        title: 'Start with Home & Connect using one @username',
-        desc: 'Discover nearby circles, shops, skills and everyday tools inside one interactive demo.',
-        btn: 'Open Home & Connect Demo →',
-        tab: 'home'
-      },
-      sellers: {
-        eyebrow: 'SELLERS · SHOP & SPARK LISTINGS',
-        title: 'Turn handmade inventory into connected storefronts',
-        desc: 'Explore multilingual Spark catalog drafts, sample storefronts and Site Studio concepts.',
-        btn: 'Open Shop Demo →',
-        tab: 'shop'
-      },
-      creators: {
-        eyebrow: 'CREATORS · VIBE, PODCASTS & CIRCLES',
-        title: 'Share video stories directly connected to your work',
-        desc: 'Publish captioned Vibe reels and link community conversations back to your public Pass.',
-        btn: 'Open Vibe & Connect Demo →',
-        tab: 'vibe'
-      },
-      workers: {
-        eyebrow: 'WORKERS & RIDERS · UPCOMING SERVICE PATHS',
-        title: 'Connect skills and approved local opportunities cleanly',
-        desc: 'Walk through upcoming pickup and home-service flows with clear regional pilot boundaries.',
-        btn: 'Open Work & Move Demo →',
-        tab: 'work'
-      },
-      teachers: {
-        eyebrow: 'TEACHERS & LEARNERS · LEARN & EARN',
-        title: 'Practice skills, earn badges and grow classroom momentum',
-        desc: 'Explore interactive micro-courses, creator lessons and Skill Passport concepts.',
-        btn: 'Open Learn & Earn Demo →',
-        tab: 'learn'
-      },
-      institutions: {
-        eyebrow: 'INSTITUTIONS & BUSINESSES · TRUSTED SPACES & SCHOOL OS',
-        title: 'Age-safe classroom hubs and role-aware operations',
-        desc: 'See how Trusted Spaces and School OS keep institutional rules clear while protecting privacy.',
-        btn: 'Explore My HOWDI & Spaces →',
-        tab: 'myhowdi'
-      },
-      partners: {
-        eyebrow: 'PARTNERS & INVESTORS · REGIONAL PILOTS',
-        title: 'Collaborate on Khammam-first pilots & ecosystem building',
-        desc: 'Review partner inquiry channels, open roadmap boundaries and ecosystem collaboration areas.',
-        btn: 'Explore Partner Opportunities →',
-        sectionId: 'partner'
-      },
-      rural: {
-        eyebrow: 'RURAL & LOCAL GUILDS · KISAN & REGIONAL ACCESS',
-        title: 'Bring Kisan workflows & hometown craft into one network',
-        desc: 'See bilingual Spark Kisan assistance alongside community-led rural discovery.',
-        btn: 'Open Kisan via Spark →',
-        tab: 'spark'
-      }
-    };
-    var audienceCards = Array.prototype.slice.call(document.querySelectorAll('#people-grid [data-audience]'));
-    var audEyebrowEl = document.getElementById('people-action-eyebrow');
-    var audTitleEl = document.getElementById('people-action-title');
-    var audDescEl = document.getElementById('people-action-desc');
-    var audExploreBtn = document.getElementById('people-action-explore');
-    var audEarlyBtn = document.getElementById('people-action-early');
-    var activeAudienceKey = 'users';
-
-    function selectAudiencePath(key) {
-      var info = AUDIENCE_PATHS[key] || AUDIENCE_PATHS.users;
-      activeAudienceKey = AUDIENCE_PATHS[key] ? key : 'users';
-      audienceCards.forEach(function (c) {
-        var on = c.getAttribute('data-audience') === activeAudienceKey;
-        c.classList.toggle('is-active', on);
-        c.setAttribute('aria-pressed', on ? 'true' : 'false');
-      });
-      if (audEyebrowEl) audEyebrowEl.textContent = info.eyebrow;
-      if (audTitleEl) audTitleEl.textContent = info.title;
-      if (audDescEl) audDescEl.textContent = info.desc;
-      if (audExploreBtn) audExploreBtn.textContent = info.btn;
-    }
-
-    audienceCards.forEach(function (card) {
-      card.addEventListener('click', function () {
-        selectAudiencePath(card.getAttribute('data-audience'));
-      });
-    });
-
-    if (audExploreBtn) {
-      audExploreBtn.addEventListener('click', function () {
-        var info = AUDIENCE_PATHS[activeAudienceKey] || AUDIENCE_PATHS.users;
-        if (info.sectionId) {
-          scrollElWithHeader(document.getElementById(info.sectionId));
-          return;
-        }
-        switchTab(info.tab || 'home');
-        scrollOnboardingCleanly();
-      });
-    }
-
-    if (audEarlyBtn) {
-      audEarlyBtn.addEventListener('click', function () {
-        var activeCard = document.querySelector('#people-grid [data-audience="' + activeAudienceKey + '"]');
-        var role = (activeCard && activeCard.getAttribute('data-early-role')) || 'Beta User / Tester';
-        var roleSelect = document.getElementById('join-role');
-        var label = document.getElementById('early-selected-role');
-        var joinFeedback = document.getElementById('join-feedback');
-        if (roleSelect) {
-          roleSelect.value = role;
-          roleSelect.dispatchEvent(new Event('change'));
-        }
-        if (label) label.textContent = role + ' · Ready to apply';
-        if (joinFeedback) joinFeedback.textContent = 'Selected: ' + role + '. Complete the short form below.';
-        scrollElWithHeader(document.getElementById('join-form-card'));
-      });
-    }
-    selectAudiencePath('users');
   }
 
   function resolvePillarFromLocation() {
@@ -3529,36 +3599,15 @@
       gallery.addEventListener('submit', handleGlobalSubmit);
     }
 
-    if (resolvePillarFromLocation()) {
-      wirePageFormsAndHero();
-      jumpToDeepLinkedPillar(true);
-    } else {
-      wirePageFormsAndHero();
-      var hydrateHome = function () {
-        if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
-          switchTab('home');
-        }
-      };
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(function () { setTimeout(hydrateHome, 0); });
-      } else {
-        setTimeout(hydrateHome, 0);
-      }
+    wirePageFormsAndHero();
+    if (!jumpToDeepLinkedPillar(true)) {
+      activateNear('onboarding', function () {
+        var panel = document.getElementById('demo-panel-' + state.activeTab);
+        if (panel && !panel.querySelector('.howdi-dock-v2')) switchTab(state.activeTab);
+      });
     }
     window.addEventListener('hashchange', function () {
       jumpToDeepLinkedPillar(false);
-    });
-    setTimeout(function () {
-      if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
-        switchTab(state.activeTab);
-      }
-      if (resolvePillarFromLocation()) jumpToDeepLinkedPillar(true);
-    }, 120);
-    window.addEventListener('load', function () {
-      if (!document.querySelector('#demo-panel-' + state.activeTab + ' .howdi-dock-v2')) {
-        switchTab(state.activeTab);
-      }
-      if (resolvePillarFromLocation()) jumpToDeepLinkedPillar(true);
     });
   }
 

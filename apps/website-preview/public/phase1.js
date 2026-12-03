@@ -412,18 +412,22 @@
       subView: 'tasks', // 'tasks' | 'ai-gateway'
       scenario: 'seller', // 'seller' | 'normal' | 'student' | 'farmer' | 'worker'
       lang: 'EN',
+      activeProviderId: 'spark-core',
       stageIndex: 4, // 'Request approval'
       sellerApproved: false,
       farmerChecklistDone: false,
       providers: [
-        { name: 'Spark Guided Core (Built-In)', status: 'Available', note: 'Interactive workflow planner running inside this preview.' },
-        { name: 'External LLM Connector (BYO Account)', status: 'Requires Setup', note: 'Connects only after signed-in app authorization — never asks for keys on landing pages.' },
-        { name: 'Multimodal Craft & Kisan Vision', status: 'Planned', note: 'Upcoming capability for photo cataloging and crop diagnostics.' },
-        { name: 'HPay Automated Payment Agent', status: 'Coming Soon', note: 'Live payments and bank transfers remain paused until launch verification and explicit human confirmation.' }
+        { id: 'spark-core', short: '✦ Spark Core', name: 'HOWDI Spark Core (Built-In)', status: 'Connected', roleTag: 'Built-In Engine', note: 'Interactive ecosystem assistant running inside this preview across EN, TE & HI.', responseTip: 'Draft tailored cleanly using HOWDI Spark Core with manual publish gate.' },
+        { id: 'gemini', short: '◆ Gemini', name: 'Google Gemini (Connectable AI)', status: 'Connected Preview', roleTag: 'Multimodal & Indic', note: 'Connect your Gemini workspace inside Spark for craft photo tagging and regional translations.', responseTip: 'Prepared via connected Gemini preview — multilingual voice & catalog tags ready for review.' },
+        { id: 'chatgpt', short: '● ChatGPT', name: 'OpenAI ChatGPT (Connectable AI)', status: 'Connected Preview', roleTag: 'Conversational', note: 'Bring your ChatGPT connection into HOWDI without copying sensitive keys into chats.', responseTip: 'Prepared via connected ChatGPT preview — conversational buyer story & fair range structured.' },
+        { id: 'claude', short: '▲ Claude', name: 'Anthropic Claude (Connectable AI)', status: 'Connected Preview', roleTag: 'Structured Docs', note: 'Ideal for organized lesson outlines, artisan care notes, and clear work scope breakdowns.', responseTip: 'Prepared via connected Claude preview — crisp bulleted specification awaiting your sign-off.' },
+        { id: 'custom-local', short: '⚙ Any AI / Local', name: 'Any External or Local AI Model', status: 'Connectable', roleTag: 'BYO Model / Open Weights', note: 'Connect domain or open-weight models under identical permission boundaries and approval gates.', responseTip: 'Prepared via custom model connector preview — stays inside your chosen pillar permissions.' }
       ],
       permissions: {
         drafts: true,
         learn: true,
+        work: true,
+        connect: false,
         noPayments: true
       }
     },
@@ -648,12 +652,12 @@
     var cont = continuationSummary();
     var q = state.homeQuery.trim().toLowerCase();
     var allItems = [
-      { id: 'shop', title: '@kavya_craft Crochet Tote', pillar: 'Shop', tab: 'shop', desc: '12-step Buyer + Seller order journey', previewTitle: 'Shop · Buyer & Seller Storefront', previewDesc: 'Explore @kavya_craft crafts, configure variants, and test simulated order handoff with zero real money flow.', simText: 'Simulated Shop draft added to preview cart for @nithin_reddy.' },
-      { id: 'spark', title: 'One Spark EN/TE/HI Listing Assistant', pillar: 'Spark', tab: 'spark', desc: 'Multilingual draft with manual confirmation gate', previewTitle: 'Spark AI · Multilingual Draft + Approval Gate', previewDesc: 'Generate English, Telugu or Hindi drafts — Spark always pauses for your confirmation before publishing.', simText: 'Spark preview paused cleanly — waiting for manual user approval.' },
-      { id: 'learn', title: '15-Min Crochet Micro-Business Course', pillar: 'Learn', tab: 'learn', desc: 'Skill badge -> Shop creator workflow + School OS', previewTitle: 'Learn & Earn · Skill Badges & School OS', previewDesc: 'Practice interactive lessons, earn a demo Skill Passport badge, or preview institutional School OS.', simText: 'Lesson 1 sample checkpoint marked ready inside Learn demo.' },
-      { id: 'move', title: '@rafi_shaikh Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', desc: 'Paired @asha_verma & @rafi_shaikh live journey', previewTitle: 'Move & Work · Upcoming Local Services', previewDesc: 'Walk through conceptual pickup handoffs and local technician request flows (live dispatch coming soon).', simText: 'Illustrative Move & Work request preview updated on screen.' },
-      { id: 'vibe', title: '@meera_makes Pattern Vibe Video', pillar: 'Vibe', tab: 'vibe', desc: 'Playable HTML5 captions + product link', previewTitle: 'Vibe · Creator Reels Linked to Shops', previewDesc: 'Watch HTML5 pattern clips with toggleable captions linked directly to artisan catalogs.', simText: 'Vibe reel queued for playback — tap Open Vibe Demo to watch.' },
-      { id: 'connect', title: 'Community News, Kisan & Trusted Spaces', pillar: 'Connect / Spaces', tab: 'connect', desc: 'Circle updates, messages & community digest', previewTitle: 'Connect & Trusted Spaces · Community Circles', previewDesc: 'Switch between Personal Feed, Craft Guild and Kisan Advisory under your single public @username.', simText: 'Selected circle feed refreshed with latest community notes.' }
+      { id: 'shop', title: '@kavya_craft Crochet Tote', pillar: 'Shop', tab: 'shop', thumb: 'assets/prod-tote.webp', thumbAlt: 'Handmade cotton crochet tote preview', desc: '12-step Buyer + Seller order journey', previewTitle: 'Shop · Buyer & Seller Storefront', previewDesc: 'Explore @kavya_craft crafts, configure variants, and test simulated order handoff with zero real money flow.', simText: 'Simulated Shop draft added to preview cart for @nithin_reddy.' },
+      { id: 'spark', title: 'Connect Any AI in Spark', pillar: 'Spark', tab: 'spark', thumb: 'assets/prod-cup-basket.webp', thumbAlt: 'HOWDI Spark multi-AI listing preview', desc: 'Bring Gemini, ChatGPT, Claude or custom AI', previewTitle: 'Spark AI · Connect Any AI + Approval Gate', previewDesc: 'Connect any preferred AI right inside Spark for EN/TE/HI drafts, Kisan planning & quotes — always with your approval.', simText: 'Spark preview paused cleanly — waiting for manual user approval.' },
+      { id: 'learn', title: '15-Min Crochet Micro-Business Course', pillar: 'Learn', tab: 'learn', thumb: 'assets/craft-daisy-cardigan.jpg', thumbAlt: 'Crochet pattern craft lesson preview', desc: 'Skill badge -> Shop creator workflow + School OS', previewTitle: 'Learn & Earn · Skill Badges & School OS', previewDesc: 'Practice interactive lessons, earn a demo Skill Passport badge, or preview institutional School OS.', simText: 'Lesson 1 sample checkpoint marked ready inside Learn demo.' },
+      { id: 'move', title: '@rafi_shaikh Neighborhood Ride & Fan Work', pillar: 'Move / Work', tab: 'move', thumb: 'assets/avatar-rafi.webp', thumbAlt: 'Neighborhood rider and skilled worker preview', isPortrait: true, desc: 'Paired @asha_verma & @rafi_shaikh live journey', previewTitle: 'Move & Work · Upcoming Local Services', previewDesc: 'Walk through conceptual pickup handoffs and local technician request flows (live dispatch coming soon).', simText: 'Illustrative Move & Work request preview updated on screen.' },
+      { id: 'vibe', title: '@meera_makes Pattern Vibe Video', pillar: 'Vibe', tab: 'vibe', thumb: 'assets/vibe-crochet-poster.webp', thumbAlt: 'Creator crochet Vibe video poster', desc: 'Playable HTML5 captions + product link', previewTitle: 'Vibe · Creator Reels Linked to Shops', previewDesc: 'Watch HTML5 pattern clips with toggleable captions linked directly to artisan catalogs.', simText: 'Vibe reel queued for playback — tap Open Vibe Demo to watch.' },
+      { id: 'connect', title: 'Community News, Kisan & Trusted Spaces', pillar: 'Connect / Spaces', tab: 'connect', thumb: 'assets/craft-rose-cardigan.jpg', thumbAlt: 'Community crafts and Trusted Spaces preview', desc: 'Circle updates, messages & community digest', previewTitle: 'Connect & Trusted Spaces · Community Circles', previewDesc: 'Switch between Personal Feed, Craft Guild and Kisan Advisory under your single public @username.', simText: 'Selected circle feed refreshed with latest community notes.' }
     ];
     var items = allItems.filter(function (it) {
       return !q || it.title.toLowerCase().indexOf(q) !== -1 || it.pillar.toLowerCase().indexOf(q) !== -1 || it.desc.toLowerCase().indexOf(q) !== -1;
@@ -707,8 +711,12 @@
               var isSel = activeItem.id === it.id;
               return (
                 '<button type="button" class="p-card p-stack home-pillar-btn' + (isSel ? ' is-active' : '') + '" data-home-journey="' + esc(it.id) + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" style="text-align:left;">' +
-                  '<div class="p-row" style="width:100%;"><span class="p1-badge' + (isSel ? ' is-ok' : '') + '">' + esc(it.pillar) + '</span><span class="p-meta">' + (isSel ? 'Selected ✓' : 'Select →') + '</span></div>' +
-                  '<strong>' + esc(it.title) + '</strong>' +
+                  '<div class="home-pillar-media' + (it.isPortrait ? ' is-portrait' : '') + '">' +
+                    '<img src="' + esc(it.thumb) + '" alt="' + esc(it.thumbAlt) + '" loading="lazy">' +
+                    (it.isPortrait ? '<div class="home-portrait-meta"><strong>@rafi_shaikh</strong><span>Pickup · Electrical Work</span></div>' : '') +
+                    '<span class="p1-badge home-pillar-tag' + (isSel ? ' is-ok' : '') + '">' + esc(it.pillar) + '</span>' +
+                  '</div>' +
+                  '<div class="p-row" style="width:100%;"><strong>' + esc(it.title) + '</strong><span class="p-meta">' + (isSel ? 'Active ✓' : 'Open →') + '</span></div>' +
                   '<p class="p-subtitle">' + esc(it.desc) + '</p>' +
                 '</button>'
               );
@@ -720,10 +728,15 @@
         '<div class="home-journey-preview" id="home-journey-preview" aria-live="polite">' +
           '<div class="home-journey-preview-head">' +
             '<span class="p1-badge is-ok">SELECTED JOURNEY · ' + esc(activeItem.pillar.toUpperCase()) + '</span>' +
-            '<span class="p-meta">Simulated Home Preview</span>' +
+            '<span class="p-meta">Visual Product Preview</span>' +
           '</div>' +
-          '<strong>' + esc(activeItem.previewTitle) + '</strong>' +
-          '<p>' + esc(state.homePreviewActionNote || activeItem.previewDesc) + '</p>' +
+          '<div class="home-journey-visual-row">' +
+            '<img class="home-journey-thumb" src="' + esc(activeItem.thumb) + '" alt="' + esc(activeItem.thumbAlt) + '" loading="lazy">' +
+            '<div class="home-journey-copy">' +
+              '<strong>' + esc(activeItem.previewTitle) + '</strong>' +
+              '<p>' + esc(state.homePreviewActionNote || activeItem.previewDesc) + '</p>' +
+            '</div>' +
+          '</div>' +
           '<div class="home-journey-preview-actions">' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="' + esc(activeItem.tab) + '">Open ' + esc(activeItem.pillar) + ' Demo →</button>' +
             '<button type="button" class="p-btn" data-home-sim="' + esc(activeItem.id) + '">Preview Quick Action</button>' +
@@ -1215,6 +1228,22 @@
 
   function renderSparkScreen() {
     var sc = state.spark.scenario;
+    var activePv = state.spark.providers.filter(function (p) { return p.id === state.spark.activeProviderId; })[0] || state.spark.providers[0];
+    var aiQuickBar = (
+      '<div class="spark-ai-connector-bar">' +
+        '<div class="p-row" style="width:100%;margin-bottom:6px;">' +
+          '<span class="p-meta">Connect Any AI Inside Spark</span>' +
+          '<span class="p1-badge is-ok">Active: ' + esc(activePv.short) + '</span>' +
+        '</div>' +
+        '<div class="p-chip-bar" role="group" aria-label="Connect an AI inside HOWDI Spark">' +
+          state.spark.providers.map(function (pv) {
+            var on = pv.id === activePv.id;
+            return '<button type="button" class="p-chip spark-ai-chip' + (on ? ' is-active' : '') + '" data-spark-provider="' + esc(pv.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(pv.short) + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>'
+    );
+
     var pipelineHtml = SPARK_STAGE_NAMES.map(function (name, idx) {
       var cls = idx < state.spark.stageIndex ? 'spark-step is-done' : (idx === state.spark.stageIndex ? 'spark-step is-current' : 'spark-step');
       return '<span class="' + cls + '">' + (idx + 1) + '. ' + esc(name) + '</span>';
@@ -1224,22 +1253,27 @@
     if (state.spark.subView === 'ai-gateway') {
       subHtml = (
         '<div class="p-card p-stack">' +
-          '<div class="p-row"><h4 class="p-title">Connect Your AI Gateway</h4><span class="p1-badge is-ok">Zero Keys / Zero Passwords Collected</span></div>' +
-          '<p class="p-subtitle">Spark routes tasks cleanly with transparent capability statuses and explicit human permission toggles.</p>' +
+          '<div class="p-row"><h4 class="p-title">Connect Any AI Inside HOWDI Spark</h4><span class="p1-badge is-ok">Zero Keys / Passwords In Chats</span></div>' +
+          '<p class="p-subtitle">Bring Gemini, ChatGPT, Claude, or any custom AI into one Spark workspace. Choose which model assists you right now and set exact pillar permissions.</p>' +
           state.spark.providers.map(function (pv) {
-            var bCls = pv.status === 'Available' ? 'is-ok' : (pv.status === 'Unavailable' ? 'is-danger' : 'is-warn');
+            var isConn = pv.id === activePv.id;
             return (
-              '<div class="p-card-soft p-row">' +
-                '<div><strong>' + esc(pv.name) + '</strong><p class="p-subtitle">' + esc(pv.note) + '</p></div>' +
-                '<span class="p1-badge ' + bCls + '">' + esc(pv.status) + '</span>' +
+              '<div class="p-card-soft p-row spark-provider-row' + (isConn ? ' is-connected' : '') + '">' +
+                '<div style="min-width:0;flex:1 1 220px;">' +
+                  '<div class="p-row-start" style="flex-wrap:wrap;gap:6px;"><strong>' + esc(pv.name) + '</strong><span class="p1-badge ' + (isConn ? 'is-ok' : '') + '">' + esc(isConn ? 'Active in Spark ✓' : pv.roleTag) + '</span></div>' +
+                  '<p class="p-subtitle" style="margin-top:4px;">' + esc(pv.note) + '</p>' +
+                '</div>' +
+                '<button type="button" class="p-btn ' + (isConn ? 'is-primary' : '') + '" data-spark-provider="' + esc(pv.id) + '" aria-pressed="' + (isConn ? 'true' : 'false') + '">' + (isConn ? 'Connected ✓' : 'Use in Spark →') + '</button>' +
               '</div>'
             );
           }).join('') +
           '<div class="p-card-soft p-stack">' +
-            '<strong>Permission Boundaries</strong>' +
-            '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.drafts ? 'checked' : '') + ' data-spark-perm="drafts"> Allow Spark to prepare Seller/Work drafts (manual confirm always required)</label>' +
+            '<strong>Scoped Pillar Permissions (' + esc(activePv.short) + ')</strong>' +
+            '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.drafts ? 'checked' : '') + ' data-spark-perm="drafts"> Allow ' + esc(activePv.short) + ' to prepare Shop &amp; Kisan drafts (manual confirm required)</label>' +
             '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.learn ? 'checked' : '') + ' data-spark-perm="learn"> Personalize Learn study plans locally in session</label>' +
-            '<label class="p-row-start"><input type="checkbox" checked disabled> Never store passwords, API keys, or initiate charges (Enforced)</label>' +
+            '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.work ? 'checked' : '') + ' data-spark-perm="work"> Structure transparent Work scope &amp; quote line items</label>' +
+            '<label class="p-row-start"><input type="checkbox" ' + (state.spark.permissions.connect ? 'checked' : '') + ' data-spark-perm="connect"> Summarize Connect circle discussions into Home digest</label>' +
+            '<label class="p-row-start"><input type="checkbox" checked disabled> Keep API keys isolated &amp; never trigger live HPay payments (Enforced)</label>' +
           '</div>' +
         '</div>'
       );
@@ -1258,10 +1292,10 @@
               '</div>' +
             '</div>' +
             '<div class="p-card-soft p-stack">' +
-              '<span class="p1-badge">' + esc(state.spark.lang) + ' Draft Preview — Pending Seller Confirmation</span>' +
+              '<div class="p-row" style="width:100%;"><span class="p1-badge">' + esc(state.spark.lang) + ' Draft Preview — Pending Seller Confirmation</span><span class="p1-badge is-ok">' + esc(activePv.short) + '</span></div>' +
               '<strong>' + esc(copy.title) + '</strong>' +
               '<p class="p-subtitle">' + esc(copy.desc) + '</p>' +
-              '<p class="p-meta">' + esc(copy.hint) + '</p>' +
+              '<p class="p-meta">' + esc(copy.hint) + ' · ' + esc(activePv.responseTip) + '</p>' +
             '</div>' +
             '<div class="p-row">' +
               (state.spark.sellerApproved ? (
@@ -1277,8 +1311,8 @@
       } else if (sc === 'farmer') {
         scenContent = (
           '<div class="p-card p-stack">' +
-            '<strong>Kisan Field Planner (' + esc(PROFILES.suresh.handle) + ')</strong>' +
-            '<p class="p-subtitle">Draft AI Observation: Check morning topsoil moisture 4 cm deep before turning drip valve on Onion Block B.</p>' +
+            '<div class="p-row" style="width:100%;"><strong>Kisan Field Planner (' + esc(PROFILES.suresh.handle) + ')</strong><span class="p1-badge is-ok">' + esc(activePv.short) + '</span></div>' +
+            '<p class="p-subtitle">Draft AI Observation (' + esc(activePv.short) + '): Check morning topsoil moisture 4 cm deep before turning drip valve on Onion Block B.</p>' +
             '<div class="p-card-soft" style="border-color: var(--h-warn-border); background: var(--h-warn-bg);">' +
               '<span class="p1-badge is-warn">OFFICIAL ADVISORY BOUNDARY</span>' +
               '<p class="p-subtitle" style="margin-top:6px;">Spark suggestions are non-binding planning drafts. Always verify dosage, sprays, or seed advisories with your local Krishi Vigyan Kendra (KVK) or State Agriculture Officer.</p>' +
@@ -1292,24 +1326,24 @@
       } else if (sc === 'student') {
         scenContent = (
           '<div class="p-card p-stack">' +
-            '<strong>Student Learning Schedule (' + esc(PROFILES.asha.handle) + ')</strong>' +
-            '<p class="p-subtitle">Plan: 15 mins crochet loop mechanics -> 1 quiz check -> draft your first eco-craft card in School OS / Learn.</p>' +
+            '<div class="p-row" style="width:100%;"><strong>Student Learning Schedule (' + esc(PROFILES.asha.handle) + ')</strong><span class="p1-badge is-ok">' + esc(activePv.short) + '</span></div>' +
+            '<p class="p-subtitle">Plan (' + esc(activePv.short) + '): 15 mins crochet loop mechanics -> 1 quiz check -> draft your first eco-craft card in School OS / Learn.</p>' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="learn">Launch Learn Study Track</button>' +
           '</div>'
         );
       } else if (sc === 'worker') {
         scenContent = (
           '<div class="p-card p-stack">' +
-            '<strong>Worker Quote Verification (' + esc(PROFILES.rafi.handle) + ')</strong>' +
-            '<p class="p-subtitle">Breaks fan installation labor + earthing check into transparent line items for customer sign-off before arrival.</p>' +
+            '<div class="p-row" style="width:100%;"><strong>Worker Quote Verification (' + esc(PROFILES.rafi.handle) + ')</strong><span class="p1-badge is-ok">' + esc(activePv.short) + '</span></div>' +
+            '<p class="p-subtitle">Structured via ' + esc(activePv.short) + ': breaks fan installation labor + earthing check into transparent line items for customer sign-off before arrival.</p>' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="work">Inspect Quote in Work</button>' +
           '</div>'
         );
       } else {
         scenContent = (
           '<div class="p-card p-stack">' +
-            '<strong>Everyday Neighbor Plan (' + esc(PROFILES.asha.handle) + ')</strong>' +
-            '<p class="p-subtitle">Organizes 1 handmade gift from @kavya_craft, 1 short afternoon Move ride with @rafi_shaikh, and clear transparent steps.</p>' +
+            '<div class="p-row" style="width:100%;"><strong>Everyday Neighbor Plan (' + esc(PROFILES.asha.handle) + ')</strong><span class="p1-badge is-ok">' + esc(activePv.short) + '</span></div>' +
+            '<p class="p-subtitle">Coordinated via ' + esc(activePv.short) + ': 1 handmade gift from @kavya_craft, 1 short afternoon Move ride with @rafi_shaikh, and clear transparent steps.</p>' +
             '<button type="button" class="p-btn is-primary" data-jump-tab="home">Sync to Home Continuation</button>' +
           '</div>'
         );
@@ -1332,13 +1366,14 @@
     }
 
     return (
-      renderTopBar('Spark', 'SPARK ASSISTANT · HUMAN IN CONTROL', 'ok') +
+      renderTopBar('Spark', 'SPARK ASSISTANT · CONNECT ANY AI', 'ok') +
       '<div class="app-body">' +
         '<div class="p-card p-stack">' +
-          '<h4 class="p-title">One Spark. Many AI capabilities. More possibilities.</h4>' +
+          '<h4 class="p-title">One Spark. Connect any AI. More possibilities.</h4>' +
+          aiQuickBar +
           '<div class="p-chip-bar">' +
             '<button type="button" class="p-chip' + (state.spark.subView === 'tasks' ? ' is-active' : '') + '" data-spark-sub="tasks">Task Workflows</button>' +
-            '<button type="button" class="p-chip' + (state.spark.subView === 'ai-gateway' ? ' is-active' : '') + '" data-spark-sub="ai-gateway">Connect Your AI (Gateway)</button>' +
+            '<button type="button" class="p-chip' + (state.spark.subView === 'ai-gateway' ? ' is-active' : '') + '" data-spark-sub="ai-gateway">Connect Any AI (Gateway)</button>' +
           '</div>' +
         '</div>' +
         subHtml +
@@ -1883,6 +1918,15 @@
 
     // Spark actions
     if (target.matches('[data-spark-sub]')) { state.spark.subView = target.getAttribute('data-spark-sub'); renderPanel('spark'); return; }
+    if (target.matches('[data-spark-provider]')) { state.spark.activeProviderId = target.getAttribute('data-spark-provider') || 'spark-core'; renderPanel('spark'); return; }
+    if (target.matches('[data-spark-perm]')) {
+      var permKey = target.getAttribute('data-spark-perm');
+      if (permKey && permKey !== 'noPayments') {
+        state.spark.permissions[permKey] = !!target.checked;
+      }
+      renderPanel('spark');
+      return;
+    }
     if (target.matches('[data-spark-scen]')) { state.spark.scenario = target.getAttribute('data-spark-scen'); renderPanel('spark'); return; }
     if (target.matches('[data-spark-lang]')) { state.spark.lang = target.getAttribute('data-spark-lang'); renderPanel('spark'); return; }
     if (target.matches('[data-spark-approve]')) {
@@ -2902,7 +2946,12 @@
       b.addEventListener('click', function () { setStudioStep(b.getAttribute('data-studio-step')); });
     });
     if (exploreStudioBtn) {
-      exploreStudioBtn.addEventListener('click', function () { setStudioStep('preview'); });
+      exploreStudioBtn.setAttribute('aria-pressed', 'false');
+      exploreStudioBtn.addEventListener('click', function () {
+        exploreStudioBtn.classList.add('is-active');
+        exploreStudioBtn.setAttribute('aria-pressed', 'true');
+        setStudioStep('preview');
+      });
     }
     studioAccentBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -2961,16 +3010,22 @@
     var collabStepBtns = Array.prototype.slice.call(document.querySelectorAll('[data-collab-step]'));
     var collabDiscPanel = document.getElementById('collab-discovery-panel');
     var exploreCollabBtn = document.getElementById('explore-collab-btn');
-    function handleCollabStep(step) {
+    var briefCardEl = document.getElementById('website-brief');
+    function handleCollabStep(step, fromExplore) {
       collabStepBtns.forEach(function (b) {
         var on = b.getAttribute('data-collab-step') === step;
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
-      var briefCard = document.getElementById('website-brief');
+      if (exploreCollabBtn && typeof fromExplore === 'boolean') {
+        exploreCollabBtn.classList.toggle('is-active', fromExplore);
+        exploreCollabBtn.setAttribute('aria-pressed', fromExplore ? 'true' : 'false');
+      }
+      var briefCard = briefCardEl;
       var helpSel = document.getElementById('brief-help');
       var ctxBadge = document.getElementById('brief-context-badge');
       var msgInp = document.getElementById('brief-message');
+      if (briefCard) briefCard.classList.toggle('is-highlighted', step === 'brief' || step === 'build');
       if (step === 'discover') {
         if (collabDiscPanel) collabDiscPanel.hidden = false;
       } else if (step === 'brief') {
@@ -2985,10 +3040,14 @@
       }
     }
     collabStepBtns.forEach(function (b) {
-      b.addEventListener('click', function () { handleCollabStep(b.getAttribute('data-collab-step')); });
+      b.addEventListener('click', function () { handleCollabStep(b.getAttribute('data-collab-step'), false); });
     });
     if (exploreCollabBtn) {
-      exploreCollabBtn.addEventListener('click', function () { handleCollabStep('brief'); });
+      exploreCollabBtn.setAttribute('aria-pressed', 'false');
+      exploreCollabBtn.addEventListener('click', function () {
+        if (collabDiscPanel) collabDiscPanel.hidden = false;
+        handleCollabStep('brief', true);
+      });
     }
 
     // 11. Interactive 8 HOWDI Pass Use Cases (#where-pass)

@@ -266,16 +266,68 @@ button.secondary:hover,
   top: auto !important;
   bottom: auto !important;
   transform: none !important;
-  margin: 4px auto 0 !important;
-  background: var(--h-surface) !important;
-  border: 1px solid var(--h-border-strong) !important;
+  margin: 8px auto 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 9px 16px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(235, 245, 255, 0.94)) !important;
+  border: 1.5px solid rgba(31, 90, 246, 0.32) !important;
   color: var(--h-ink-2) !important;
-  box-shadow: var(--h-shadow-sm) !important;
-  font-size: 0.88rem !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16), 0 12px 26px rgba(22, 82, 232, 0.14) !important;
+  font-size: 0.9rem !important;
+  letter-spacing: -0.01em !important;
+  text-transform: none !important;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.lifecycle-caption.is-pulsing {
+  animation: lifecycleCaptionPulse 0.65s ease;
+}
+
+@keyframes lifecycleCaptionPulse {
+  0% {
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 12px 28px rgba(22, 82, 232, 0.28);
+  }
+  100% {
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16), 0 12px 26px rgba(22, 82, 232, 0.14);
+  }
+}
+
+.lifecycle-caption-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #EBF3FF;
+  border: 1px solid #C8DEFA;
+  color: #15459E;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lifecycle-glow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1652E8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28), 0 0 10px rgba(22, 82, 232, 0.7);
+  flex-shrink: 0;
 }
 
 .lifecycle-caption strong {
-  color: var(--h-primary-hover) !important;
+  color: #0B43B8 !important;
+  font-weight: 800 !important;
+  font-size: 0.94rem !important;
+  letter-spacing: -0.015em !important;
+  white-space: nowrap;
 }
 
 /* Generic Section & Card Contrast Floor */
@@ -773,7 +825,40 @@ button.secondary:hover,
 .gallery-footnote {
   color: var(--h-ink-2) !important;
   font-size: 0.88rem !important;
+  line-height: 1.58 !important;
   opacity: 1 !important;
+  margin: 18px auto 0 !important;
+  max-width: 880px;
+  padding: 13px 18px !important;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(241, 247, 255, 0.92));
+  border: 1px solid #CFE0F7;
+  box-shadow: 0 8px 20px rgba(15, 42, 94, 0.05);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  text-align: center;
+}
+
+.gallery-footnote-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #EAF2FF;
+  border: 1px solid #C6DBFA;
+  color: #15459E;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.demo-tab.is-active {
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25), 0 6px 14px rgba(22, 82, 232, 0.14) !important;
 }
 
 /* ============================================================================
@@ -1243,14 +1328,17 @@ button.secondary:hover,
 }
 
 .howdi-dock-v2-item.is-spark {
-  transform: translateY(-9px);
-  height: 56px;
+  transform: translateY(-6px);
+  height: auto;
+  min-height: 58px;
+  padding: 4px 3px 5px;
+  overflow: visible;
 }
 
 .howdi-dock-v2-item.is-spark .howdi-dock-v2-icon-wrap {
-  width: 48px;
-  height: 48px;
-  border-radius: 16px;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
   background: var(--h-dock-blue);
   color: #FFFFFF;
   box-shadow: 0 8px 18px rgba(44, 99, 207, 0.34);
@@ -1261,7 +1349,12 @@ button.secondary:hover,
 
 .howdi-dock-v2-item.is-spark.is-active .howdi-dock-v2-icon-wrap {
   background: var(--h-primary);
-  box-shadow: 0 10px 22px rgba(31, 90, 246, 0.42);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.38), 0 10px 22px rgba(31, 90, 246, 0.42);
+}
+
+.howdi-dock-v2-item.is-spark .howdi-dock-v2-label {
+  color: var(--h-primary-hover);
+  font-weight: 800;
 }
 
 .howdi-dock-v2-icon-wrap {
@@ -2313,11 +2406,17 @@ button.secondary:hover,
   }
   .hero-visual .lifecycle-caption,
   .lifecycle-caption {
-    margin: 4px auto 0 !important;
+    margin: 6px auto 0 !important;
     width: fit-content;
     max-width: 100%;
+    padding: 8px 14px !important;
+    gap: 6px 10px;
     white-space: normal !important;
     text-align: center;
+  }
+
+  .lifecycle-caption strong {
+    font-size: 0.88rem !important;
   }
 }
 
@@ -2402,25 +2501,30 @@ button.secondary:hover,
     flex: 1 1 auto;
     min-width: 0;
     grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-    gap: 3px;
-    padding: 6px 6px;
+    gap: 2px;
+    padding: 6px 5px 7px;
     border-radius: 20px;
   }
   .howdi-dock-v2-item {
-    height: 48px;
-    padding: 3px 2px;
+    min-height: 48px;
+    height: auto;
+    padding: 4px 1px;
   }
   .howdi-dock-v2-item.is-spark {
-    transform: translateY(-7px);
-    height: 52px;
+    transform: translateY(-4px);
+    min-height: 50px;
+    height: auto;
+    padding: 2px 1px 4px;
+    overflow: visible;
   }
   .howdi-dock-v2-item.is-spark .howdi-dock-v2-icon-wrap {
-    width: 40px;
-    height: 40px;
-    border-radius: 13px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
   }
   .howdi-dock-v2-label {
-    font-size: 10px;
+    font-size: 9.2px;
+    letter-spacing: -0.02em;
   }
   .howdi-dock-v2-edit {
     width: 32px;
@@ -3859,8 +3963,34 @@ button.trust-arrow:hover {
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55), 0 14px 32px rgba(31, 90, 246, 0.16) !important;
 }
 
-#site-preview.is-highlighted {
+#site-preview.is-highlighted,
+#website-brief.is-highlighted {
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55), 0 22px 46px rgba(31, 90, 246, 0.18) !important;
+  border-color: #1F5AF6 !important;
+}
+
+.bid-card .btn-plain {
+  min-height: 44px;
+  border-radius: 14px !important;
+  border: 1.5px solid #C6DAF5 !important;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+
+.bid-card .btn-plain:hover,
+.bid-card .btn-plain:focus-visible {
+  border-color: #1F5AF6 !important;
+  background: #EEF5FF !important;
+  color: #15459E !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3), 0 8px 18px rgba(31, 90, 246, 0.14) !important;
+  transform: translateY(-1px);
+}
+
+.bid-card .btn-plain.is-active,
+.bid-card .btn-plain[aria-pressed="true"] {
+  background: linear-gradient(135deg, #1652E8, #1D4ED8) !important;
+  border-color: #1652E8 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.36), 0 12px 24px rgba(22, 82, 232, 0.24) !important;
 }
 
 .bid-step-btn {
@@ -4819,10 +4949,85 @@ button.trust-arrow:hover {
       WHY HOWDI 8-CARD PARITY, SITE STUDIO STEPPER, PARTNER SYMMETRY & CONTACT
    ========================================================================= */
 
-/* Home interactive journey preview & active card glow */
+/* Home interactive journey preview with visuals & active card glow */
 .home-pillar-btn {
   cursor: pointer;
+  padding: 10px !important;
+  gap: 8px !important;
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.home-pillar-media {
+  position: relative;
+  width: 100%;
+  height: 82px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #EAF2FE;
+  border: 1px solid #D5E4FA;
+}
+
+.home-pillar-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.home-pillar-media.is-portrait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 10px 8px;
+  background: linear-gradient(135deg, #EEF5FF 0%, #F7FAFF 100%);
+}
+
+.home-pillar-media.is-portrait img {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: center 15%;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 3px 10px rgba(15, 42, 94, 0.14);
+  flex-shrink: 0;
+}
+
+.home-portrait-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-portrait-meta strong {
+  font-size: 0.78rem;
+  color: var(--h-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-portrait-meta span {
+  font-size: 0.7rem;
+  color: var(--h-ink-2);
+  font-weight: 600;
+}
+
+.home-pillar-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #15459E !important;
+  border: 1px solid #C6DBFA !important;
+  box-shadow: 0 3px 10px rgba(10, 30, 70, 0.14);
+}
+
+.home-pillar-btn.is-active .home-pillar-tag {
+  background: #1652E8 !important;
+  color: #FFFFFF !important;
+  border-color: #1652E8 !important;
 }
 
 .home-pillar-btn:hover,
@@ -4845,7 +5050,7 @@ button.trust-arrow:hover {
   padding: 13px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   box-shadow: 0 8px 20px rgba(15, 42, 94, 0.06);
 }
 
@@ -4856,13 +5061,34 @@ button.trust-arrow:hover {
   gap: 8px;
 }
 
+.home-journey-visual-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.home-journey-thumb {
+  width: 74px;
+  height: 74px;
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: center 22%;
+  border: 1px solid #C6DAF7;
+  box-shadow: 0 6px 14px rgba(15, 42, 94, 0.1);
+}
+
+.home-journey-copy {
+  min-width: 0;
+}
+
 .home-journey-preview strong {
   font-size: 0.96rem;
   color: var(--h-ink);
 }
 
 .home-journey-preview p {
-  margin: 0;
+  margin: 3px 0 0;
   font-size: 0.84rem;
   line-height: 1.48;
   color: var(--h-ink-2);
@@ -4873,6 +5099,29 @@ button.trust-arrow:hover {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 2px;
+}
+
+/* Spark Connect Any AI Bar & Gateway Interactive Cards */
+.spark-ai-connector-bar {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #F3F8FF 0%, #FFFFFF 100%);
+  border: 1px solid #CBE0FA;
+}
+
+.spark-ai-chip.is-active {
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.34), 0 6px 14px rgba(22, 82, 232, 0.18) !important;
+}
+
+.spark-provider-row {
+  gap: 10px;
+  align-items: center;
+}
+
+.spark-provider-row.is-connected {
+  border-color: #1F5AF6 !important;
+  background: linear-gradient(145deg, #FFFFFF 0%, #EEF5FF 100%) !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25), 0 8px 18px rgba(22, 82, 232, 0.1);
 }
 
 /* HOWDI Pass Benefits interactive horizontal selector */
@@ -5367,6 +5616,35 @@ button.trust-arrow:hover {
   #site-footer .footer-plain-link {
     font-size: 12px !important;
   }
+
+  #site-studio .bid-flow {
+    gap: 6px !important;
+    padding: 8px 10px !important;
+  }
+
+  #site-studio .bid-flow i {
+    display: none;
+  }
+
+  .gallery-footnote {
+    padding: 12px 14px !important;
+    font-size: 0.84rem !important;
+    gap: 8px;
+  }
+
+  .home-pillar-media {
+    height: 70px;
+  }
+
+  .home-journey-visual-row {
+    grid-template-columns: 60px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .home-journey-thumb {
+    width: 60px;
+    height: 60px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5381,6 +5659,8 @@ button.trust-arrow:hover {
   .behind-mini-card,
   .studio-choice-list .studio-choice,
   .bid-step-btn,
+  .bid-card .btn-plain,
+  .lifecycle-caption,
   .trust-step-pill,
   .trust-card,
   .trust-arrow,

@@ -1479,7 +1479,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
             <div class="satellite sat-work" data-idx="4"><span class="doticon"><svg><use href="#ico-work"/></svg></span>Work<span class="step-tag">05</span></div>
             <div class="satellite sat-learn" data-idx="5"><span class="doticon"><svg><use href="#ico-learn"/></svg></span>Learn<span class="step-tag">06</span></div>
           </div>
-          <div class="lifecycle-caption">Lifecycle flow: <strong id="lifecycle-status-text">Connect → Meet & share</strong></div>
+          <div class="lifecycle-caption" id="lifecycle-caption" data-stage-idx="0"><span class="lifecycle-caption-kicker"><i class="lifecycle-glow-dot" aria-hidden="true"></i>Lifecycle Flow</span><strong id="lifecycle-status-text">Connect → Meet &amp; share</strong></div>
         </div>
       </div>
     </section>
@@ -1666,7 +1666,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">04 / SHOP</span><h3>Connected buyer &amp; seller fulfillment.</h3><p>Explore handmade crafts beside everyday categories. Inspect maker stories, place a sample order, and follow synchronized packing through delivery.</p><div class="summary-note">Preview only — live checkout and real payment collection are coming soon.</div><span class="summary-source">Buyer Discovery · Seller Workspace · Synchronized Delivery</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-spark" role="tabpanel" aria-labelledby="demo-tab-spark" data-demo-panel="spark" hidden>
-                <div class="preview-layout"><div class="demo-screen demo-spark-screen"></div><aside class="screen-summary"><span class="summary-kicker">05 / SPARK AI</span><h3>One Spark. Many AI capabilities.</h3><p>See how intelligent assistance helps sellers draft listings in multiple languages, supports Kisan planning, helps learners organize lessons, and prepares transparent quotes with your confirmation.</p><div class="summary-note">Interactive preview: choose how Spark assists you, review drafts before they publish, and explore future AI connector capabilities.</div><span class="summary-source">Spark Assistant · Human-Gated Drafts · AI Gateway Vision</span></aside></div>
+                <div class="preview-layout"><div class="demo-screen demo-spark-screen"></div><aside class="screen-summary"><span class="summary-kicker">05 / SPARK AI</span><h3>One Spark. Connect any AI.</h3><p>Connect your preferred AI assistant—Gemini, ChatGPT, Claude, or custom models—right inside HOWDI Spark to draft multilingual listings, guide Kisan checks, organize study plans, and prepare quotes with explicit approval.</p><div class="summary-note">Interactive preview: switch active AI connectors inside Spark, configure pillar permissions, and review every draft before it goes live.</div><span class="summary-source">Connect Any AI · Human-Gated Drafts · Permission Controls</span></aside></div>
               </section>
               <section class="demo-panel" id="demo-panel-move" role="tabpanel" aria-labelledby="demo-tab-move" data-demo-panel="move" hidden>
                 <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">06 / MOVE</span><h3>Thoughtful local mobility and parcel delivery.</h3><p>Follow how a rider and driver coordinate pickup, arrival, route sharing with Trusted Circles, and a transparent trip summary.</p><div class="summary-note">Coming soon — live GPS dispatch and real ride bookings are not yet active in this preview.</div><span class="summary-source">Rider &amp; Driver Experience · Circle Safety Sharing</span></aside></div>
@@ -1681,7 +1681,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
                 <div class="preview-layout"><div class="demo-screen"></div><aside class="screen-summary"><span class="summary-kicker">08 / LEARN &amp; EARN</span><h3>Learn, practice, prove &amp; earn.</h3><p>Complete a practical craft lesson with @meera_makes, earn a skill badge, and connect skills directly into entrepreneurship—alongside Kisan and School OS pathways.</p><div class="summary-note">Explore the experience: learning, practicing, and launching real opportunities connect seamlessly across HOWDI.</div><span class="summary-source">Skill Courses · Kisan Entry · School OS Classrooms</span></aside></div>
               </section>
             </div>
-          </div><p class="gallery-footnote">Explore how conversations, creativity, commerce and everyday opportunities come together in HOWDI. Profiles, items and trips shown above are interactive product previews.</p>
+          </div><p class="gallery-footnote"><span class="gallery-footnote-tag">Interactive Product Previews</span><span>Explore how conversations, creativity, commerce and everyday opportunities come together in HOWDI. Profiles, items and trips shown above are interactive product previews.</span></p>
         </div>
       </div>
     </section>
@@ -2251,7 +2251,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
           </details>
           <details class="faq-item">
             <summary><span>How does Spark AI respect user control?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
-            <p>Spark assists sellers, students, farmers and service professionals by preparing drafts and structured suggestions—and always pauses for your confirmation before anything is published.</p>
+            <p>HOWDI Spark lets you connect your preferred AI model (such as Gemini, ChatGPT, Claude, or custom assistants) under one place while keeping credentials protected, limiting which pillars it assists, and always waiting for your manual approval before publishing anything.</p>
           </details>
           <details class="faq-item">
             <summary><span>Are Kisan and School OS included in the vision?</span><span class="faq-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><path d="M6 9l6 6 6-6"/></svg></span></summary>
@@ -2738,6 +2738,7 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
       const qTarget=document.getElementById('howdi-question');
       const pillTarget=document.getElementById('active-pillar-pill');
       const statusTarget=document.getElementById('lifecycle-status-text');
+      const captionTarget=document.getElementById('lifecycle-caption');
       const satellites=document.querySelectorAll('.satellite');
       const spokes=document.querySelectorAll('.spoke-line');
       const stepBtns=document.querySelectorAll('.cycle-step');
@@ -2765,6 +2766,14 @@ html{scroll-behavior:smooth;scroll-padding-top:84px}body{background:#f7f9ff;colo
         const s=stages[idx];
         if(pillTarget)pillTarget.textContent=s.pill;
         if(statusTarget)statusTarget.textContent=s.status;
+        if(captionTarget){
+          captionTarget.setAttribute('data-stage-idx',String(idx));
+          if(!reduce){
+            captionTarget.classList.remove('is-pulsing');
+            void captionTarget.offsetWidth;
+            captionTarget.classList.add('is-pulsing');
+          }
+        }
         typeText(s.question);
 
         satellites.forEach((el,i)=>el.classList.toggle('is-active',i===idx));

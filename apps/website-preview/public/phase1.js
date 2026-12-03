@@ -531,8 +531,9 @@
       }
     });
 
-    renderPanel(tabId);
+    var rendered = renderPanel(tabId);
     if (focusWasInPanel && selectedButton) selectedButton.focus({ preventScroll: true });
+    return rendered;
   }
 
   function demoAuthor(key, fallback) {
@@ -1622,46 +1623,89 @@
 
   var interactionStyles;
   var interactionStylesSettled = false;
-  var pendingDemoTab;
+  var interactionStylesFailed = false;
 
   function loadInteractionStyles() {
-    if (!interactionStyles) {
-      interactionStyles = new Promise(function (resolve) {
-        var link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = 'phase1-interactions.css';
-        function finish() {
-          interactionStylesSettled = true;
-          resolve();
-        }
-        link.addEventListener('load', finish, { once: true });
-        link.addEventListener('error', function () {
+    if (interactionStylesSettled) return Promise.resolve(true);
+    if (interactionStyles) return interactionStyles;
+    interactionStyles = new Promise(function (resolve) {
+      var link = document.createElement('link');
+      var finished = false;
+      link.rel = 'stylesheet';
+      link.href = 'phase1-interactions.css';
+      function finish(ok) {
+        if (finished) return;
+        finished = true;
+        interactionStylesSettled = ok;
+        interactionStylesFailed = !ok;
+        if (!ok) {
+          link.remove();
+          interactionStyles = null;
           console.warn('HOWDI preview interaction styles could not be loaded.');
-          finish();
-        }, { once: true });
-        var base = document.getElementById('phase1-styles');
-        document.head.insertBefore(link, base);
-      });
-    }
+        }
+        resolve(ok);
+      }
+      link.addEventListener('load', function () { finish(true); }, { once: true });
+      link.addEventListener('error', function () { finish(false); }, { once: true });
+      var base = document.getElementById('phase1-styles');
+      document.head.insertBefore(link, base);
+    });
     return interactionStyles;
   }
 
-  function renderPanel(tabId) {
-    if (!interactionStylesSettled) {
-      if (!pendingDemoTab) {
-        loadInteractionStyles().then(function () {
-          var tab = pendingDemoTab;
-          pendingDemoTab = undefined;
-          if (tab === state.activeTab) renderPanel(tab);
+  function retryInteractionStyles() {
+    interactionStyles = null;
+    interactionStylesSettled = false;
+    interactionStylesFailed = false;
+    return loadInteractionStyles();
+  }
+
+  function showDemoResourceState(panel, message, retry) {
+    var screen = panel && panel.querySelector('.demo-screen');
+    if (!screen) return;
+    var stateEl = document.createElement('div');
+    stateEl.className = 'demo-resource-state';
+    var status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
+    status.textContent = message;
+    stateEl.appendChild(status);
+    if (retry) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'demo-resource-retry';
+      button.textContent = 'Retry loading preview';
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        status.textContent = 'Retrying the interactive preview…';
+        retryInteractionStyles().then(function (loaded) {
+          if (loaded && stateEl.isConnected) renderPanel(stateEl.closest('.demo-panel').id.replace('demo-panel-', ''));
+          else if (stateEl.isConnected) showDemoResourceState(panel, 'The interactive preview is still unavailable. Check your connection and try again.', true);
         });
-      }
-      pendingDemoTab = tabId;
-      return;
+      });
+      stateEl.appendChild(button);
     }
+    screen.replaceChildren(stateEl);
+  }
+
+  function renderPanel(tabId) {
     var panel = document.getElementById('demo-panel-' + tabId);
     if (!panel) return;
     var screen = panel.querySelector('.demo-screen');
     if (!screen) return;
+    if (!interactionStylesSettled) {
+      showDemoResourceState(panel, interactionStylesFailed ? 'The interactive preview could not load its styles.' : 'Loading the interactive preview…', interactionStylesFailed);
+      if (interactionStylesFailed) return Promise.resolve(false);
+      return loadInteractionStyles().then(function (loaded) {
+        if (tabId !== state.activeTab) return loaded;
+        if (!loaded) {
+          showDemoResourceState(panel, 'The interactive preview could not load. Check your connection and try again.', true);
+          return false;
+        }
+        return renderPanel(tabId);
+      });
+    }
 
     var html = '';
     if (tabId === 'home') html = renderHomeScreen();
@@ -1679,6 +1723,7 @@
     if (tabId === 'vibe') {
       bindVideoElement();
     }
+    return Promise.resolve(true);
   }
 
   function bindVideoElement() {
@@ -2674,10 +2719,11 @@
       if (observer) observer.disconnect();
       section.removeEventListener('focusin', activate, true);
       section.removeEventListener('click', activate, true);
+      hydrateDeferredSectionContent(section);
       initialize();
     }
     if (!('IntersectionObserver' in window)) {
-      initialize();
+      activate();
       return;
     }
     section.addEventListener('focusin', activate, true);
@@ -2686,14 +2732,113 @@
       if (initialized) return;
       observer = new IntersectionObserver(function (entries) {
         if (entries.some(function (entry) { return entry.isIntersecting; })) activate();
-      }, { rootMargin: '160px 0px' });
+      }, { rootMargin: section.querySelector('template[data-howdi-deferred-content]') ? '800px 0px' : '160px 0px' });
       observer.observe(section);
     }
-    if (window.location.hash) observe();
+    if (window.location.hash) {
+      var targetId = getLocationHashId();
+      var existingTarget = targetId && document.getElementById(targetId);
+      var targetBelongsToSection = existingTarget ? section.contains(existingTarget) : Boolean(targetId && findDeferredTemplateTarget(section, targetId));
+      if (targetBelongsToSection && section.querySelector('template[data-howdi-deferred-content]')) {
+        activate();
+        window.requestAnimationFrame(function () { alignDeferredHashTarget(targetId, 0); });
+      } else {
+        observe();
+      }
+    }
     else window.addEventListener('scroll', observe, { once: true, passive: true });
   }
 
+  function getLocationHashId(href) {
+    var raw = href || window.location.hash;
+    if (!raw || raw.charAt(0) !== '#') return '';
+    try { return decodeURIComponent(raw.slice(1)); } catch (_) { return raw.slice(1); }
+  }
+
+  function alignDeferredHashTarget(targetId, attempt, restoreScrollBehavior) {
+    if (typeof restoreScrollBehavior === 'undefined') restoreScrollBehavior = document.documentElement.style.scrollBehavior;
+    if (attempt === 0) document.documentElement.style.scrollBehavior = 'auto';
+    var target = document.getElementById(targetId);
+    if (!target) {
+      document.documentElement.style.scrollBehavior = restoreScrollBehavior;
+      return;
+    }
+    var header = document.querySelector('.topnav');
+    var offset = header ? header.getBoundingClientRect().height + 12 : 84;
+    var delta = target.getBoundingClientRect().top - offset;
+    if (Math.abs(delta) > 2) window.scrollBy({ top: delta, left: 0, behavior: 'instant' });
+    if (attempt < 6) window.requestAnimationFrame(function () { alignDeferredHashTarget(targetId, attempt + 1, restoreScrollBehavior); });
+    else document.documentElement.style.scrollBehavior = restoreScrollBehavior;
+  }
+
+  function findDeferredTemplateTarget(section, targetId) {
+    if (!section || !targetId) return null;
+    var templates = section.querySelectorAll('template[data-howdi-deferred-content]');
+    for (var i = 0; i < templates.length; i += 1) {
+      var ids = templates[i].content.querySelectorAll('[id]');
+      for (var j = 0; j < ids.length; j += 1) {
+        if (ids[j].id === targetId) return templates[i];
+      }
+    }
+    return null;
+  }
+
+  function hydrateDeferredSectionContent(section) {
+    if (!section) return 0;
+    var templates = Array.prototype.slice.call(section.querySelectorAll('template[data-howdi-deferred-content]'));
+    templates.forEach(function (template) {
+      if (!template.parentNode) return;
+      template.parentNode.insertBefore(template.content, template);
+      template.remove();
+    });
+    return templates.length;
+  }
+
+  function findDeferredSectionForTarget(targetId) {
+    if (!targetId) return null;
+    var existing = document.getElementById(targetId);
+    var existingSection = existing && existing.closest('main > section');
+    if (existingSection && existingSection.querySelector('template[data-howdi-deferred-content]')) return existingSection;
+    var templates = document.querySelectorAll('template[data-howdi-deferred-content]');
+    for (var i = 0; i < templates.length; i += 1) {
+      var section = templates[i].closest('main > section');
+      if (findDeferredTemplateTarget(section, targetId)) return section;
+    }
+    return null;
+  }
+
+  function hydrateNextDeferredSectionForKeyboard(event) {
+    if (!event || event.key !== 'Tab') return;
+    var active = document.activeElement;
+    var templates = Array.prototype.slice.call(document.querySelectorAll('main > section template[data-howdi-deferred-content]'));
+    var sections = [];
+    templates.forEach(function (template) {
+      var section = template.closest('main > section');
+      if (section && sections.indexOf(section) === -1) sections.push(section);
+    });
+    sections.sort(function (a, b) {
+      return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+    var candidates = sections.filter(function (section) {
+      if (section.contains(active)) return false;
+      var relation = section.compareDocumentPosition(active);
+      return event.shiftKey
+        ? Boolean(relation & Node.DOCUMENT_POSITION_FOLLOWING)
+        : Boolean(relation & Node.DOCUMENT_POSITION_PRECEDING);
+    });
+    if (candidates.length) hydrateDeferredSectionContent(event.shiftKey ? candidates[candidates.length - 1] : candidates[0]);
+  }
+
   function wirePageFormsAndHero() {
+    document.addEventListener('click', function (event) {
+      var anchor = event.target.closest && event.target.closest('a[href^="#"]');
+      if (!anchor) return;
+      var targetId = getLocationHashId(anchor.getAttribute('href'));
+      var section = findDeferredSectionForTarget(targetId);
+      if (section) hydrateDeferredSectionContent(section);
+    }, true);
+    document.addEventListener('keydown', hydrateNextDeferredSectionForKeyboard, true);
+
     // 1. Hero Orbital pillar clicks jump straight into Interactive Ecosystem Demo
     var heroTabOrder = ['connect', 'shop', 'spark', 'move', 'work', 'learn'];
     var satellites = document.querySelectorAll('.orbital .satellite');
@@ -2702,9 +2847,10 @@
       sat.setAttribute('role', 'button');
       sat.setAttribute('tabindex', '0');
       sat.addEventListener('click', function () {
-        switchTab(targetTab);
         var gallery = document.getElementById('onboarding') || document.querySelector('.demo-gallery');
-        if (gallery) gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        Promise.resolve(switchTab(targetTab)).then(function () {
+          if (gallery) gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
       });
       sat.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter' || ev.key === ' ') {
@@ -2754,8 +2900,7 @@
         } else {
           window.location.hash = 'pillar-' + pid;
         }
-        switchTab(pid);
-        scrollOnboardingCleanly();
+        Promise.resolve(switchTab(pid)).then(scrollOnboardingCleanly);
       });
     });
 
@@ -3400,6 +3545,7 @@
     var storyOpenBtn = document.getElementById('story-open-btn');
     var storyCloseBtn = document.getElementById('story-close-btn');
     var storyBookShell = document.getElementById('story-book-shell');
+    var storyResourceStatus = document.getElementById('story-resource-status');
     var storyBookPage = document.getElementById('story-book-page');
     var storyProgress = document.getElementById('story-book-progress');
     var storyPagerInd = document.getElementById('story-pager-indicator');
@@ -3463,21 +3609,66 @@
 
     var storyOpening = false;
 
-    function openStoryBook(startIdx) {
+    function setStoryResourceState(message, retry) {
+      if (!storyResourceStatus) return;
+      storyResourceStatus.hidden = false;
+      storyResourceStatus.replaceChildren();
+      var status = document.createElement('p');
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      status.setAttribute('aria-atomic', 'true');
+      status.textContent = message;
+      storyResourceStatus.appendChild(status);
+      if (retry) {
+        var retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'demo-resource-retry';
+        retryBtn.textContent = 'Retry loading story';
+        retryBtn.addEventListener('click', function () {
+          retryBtn.disabled = true;
+          status.textContent = 'Retrying the interactive story…';
+          storyOpening = true;
+          retryInteractionStyles().then(function (loaded) {
+            storyOpening = false;
+            if (loaded) {
+              storyResourceStatus.hidden = true;
+              openStoryBook(0, true);
+            } else {
+              setStoryResourceState('The interactive story is still unavailable. Check your connection and try again.', true);
+            }
+          });
+        });
+        storyResourceStatus.appendChild(retryBtn);
+      }
+    }
+
+    function openStoryBook(startIdx, focusAfterOpen) {
       if (!storyBookShell) return;
+      var shouldFocus = focusAfterOpen !== false;
       if (!interactionStylesSettled) {
+        if (interactionStylesFailed) {
+          setStoryResourceState('The interactive story could not load. Check your connection and try again.', true);
+          return;
+        }
         if (storyOpening) return;
         storyOpening = true;
-        loadInteractionStyles().then(function () {
+        setStoryResourceState(interactionStylesFailed ? 'The interactive story could not load its styles.' : 'Loading the interactive story…', interactionStylesFailed);
+        loadInteractionStyles().then(function (loaded) {
           storyOpening = false;
-          openStoryBook(startIdx);
+          if (!loaded) {
+            setStoryResourceState('The interactive story could not load. Check your connection and try again.', true);
+            return;
+          }
+          if (storyResourceStatus) storyResourceStatus.hidden = true;
+          openStoryBook(startIdx, shouldFocus && document.activeElement === storyOpenBtn);
         });
         return;
       }
+      if (storyResourceStatus) storyResourceStatus.hidden = true;
       storyBookShell.hidden = false;
       if (storyOpenBtn) storyOpenBtn.setAttribute('aria-expanded', 'true');
-      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, true, true);
-      scrollElWithHeader(storyTabs[activeStoryIdx] || storyBookShell, true);
+      setActiveStoryStep(typeof startIdx === 'number' ? startIdx : 0, shouldFocus, true);
+      if (shouldFocus) scrollElWithHeader(storyTabs[activeStoryIdx] || storyBookShell, true);
     }
 
     function closeStoryBook() {
@@ -3518,7 +3709,7 @@
           if (activeTab) activeTab.focus({ preventScroll: true });
           scrollElWithHeader(activeTab || storyBookShell, true);
         } else {
-          openStoryBook(0);
+          openStoryBook(0, document.activeElement === storyOpenBtn);
         }
       });
     }
@@ -3620,9 +3811,10 @@
   function jumpToDeepLinkedPillar(instantScroll) {
     var deep = resolvePillarFromLocation();
     if (!deep) return false;
-    switchTab(deep);
+    var rendered = switchTab(deep);
     var gallery = document.getElementById('onboarding') || document.querySelector('.demo-gallery');
     if (gallery) {
+      var attempts = 0;
       var alignScroll = function () {
         var header = document.querySelector('.topnav');
         var navOffset = header ? header.getBoundingClientRect().height + 12 : 84;
@@ -3632,8 +3824,16 @@
         } catch (_) {
           window.scrollTo(0, targetTop);
         }
+        if (instantScroll && attempts < 5) {
+          attempts += 1;
+          requestAnimationFrame(function () {
+            var delta = gallery.getBoundingClientRect().top - navOffset;
+            if (Math.abs(delta) > 2) window.scrollBy(0, delta);
+            if (attempts < 5) requestAnimationFrame(alignScroll);
+          });
+        }
       };
-      requestAnimationFrame(alignScroll);
+      Promise.resolve(rendered).then(function () { requestAnimationFrame(alignScroll); }, function () { requestAnimationFrame(alignScroll); });
     }
     return true;
   }

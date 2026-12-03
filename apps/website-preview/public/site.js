@@ -254,19 +254,21 @@ function showEmailDraft(form, status, { subject, body }) {
   document.querySelectorAll('[data-interest]').forEach(btn=>btn.addEventListener('click',()=>{
     const on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',String(on));btn.classList.toggle('sel',on);
   }));
-  const pass=document.getElementById('pass-flip');
-  document.querySelectorAll('.pass-tone').forEach(btn=>btn.addEventListener('click',()=>{
+  document.addEventListener('click',event=>{
+    const btn=event.target.closest('.pass-tone');if(!btn)return;
+    const pass=document.getElementById('pass-flip');
     document.querySelectorAll('.pass-tone').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));
     if(pass)pass.dataset.theme=btn.dataset.theme;
-  }));
-  const site=document.getElementById('site-preview');
+  });
   const studio={
     shop:{brand:'AURA GOODS.',eyebrow:'A NEW WAY TO SHOP',headline:'Good things.<br>Made for you.',desc:'A beautiful storefront for everyday discoveries and independent brands.',button:'Explore collection ↗',art:'✦',strip:['✧ Curated discovery','✦ Your brand story','◎ Designed to grow']},
     service:{brand:'LOCAL PRO.',eyebrow:'YOUR SKILLS. YOUR STAGE.',headline:'Great work.<br>Closer to you.',desc:'A crisp services website for local professionals and trusted teams.',button:'Explore services ↗',art:'⌘',strip:['◎ Service menu','✦ About your team','↗ Client inquiries']},
     portfolio:{brand:'MAYA STUDIO.',eyebrow:'WORK WITH A STORY',headline:'Ideas worth<br>remembering.',desc:'A stylish portfolio space for creators, designers and makers.',button:'See selected work ↗',art:'✳',strip:['✧ Your projects','◎ Creative profile','✦ Contact showcase']},
     school:{brand:'BRIGHT FUTURES.',eyebrow:'A PLACE TO GROW',headline:'Learning<br>starts here.',desc:'A welcoming digital front door for schools, colleges and institutes.',button:'Explore programs ↗',art:'✎',strip:['◎ Programs','✦ Community','↗ Get in touch']}
   };
-  document.querySelectorAll('[data-studio]').forEach(btn=>btn.addEventListener('click',()=>{
+  document.addEventListener('click',event=>{
+    const btn=event.target.closest('[data-studio]');if(!btn)return;
+    const site=document.getElementById('site-preview');
     const key=btn.dataset.studio;const content=studio[key];if(!site||!content)return;
     document.querySelectorAll('[data-studio]').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));
     site.dataset.theme=key;
@@ -278,7 +280,7 @@ function showEmailDraft(form, status, { subject, body }) {
     document.getElementById('studio-art').textContent=content.art;
     document.getElementById('studio-strip').replaceChildren(...content.strip.map(s=>{const el=document.createElement('span');el.textContent=s;return el;}));
     window.dispatchEvent(new CustomEvent('howdi:studio-template',{detail:{key,content}}));
-  }));
+  });
   const form=document.getElementById('website-interest-form');
   if(form){
     document.getElementById('brief-submit-btn').disabled=false;
